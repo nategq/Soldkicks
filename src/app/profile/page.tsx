@@ -1,7 +1,7 @@
 import UsernameField from './UsernameField';
 import {saveUsername} from './username';
 import Link from 'next/link';
-import {db,viewer} from '@/lib/server';
+import {db,viewer,syncSeller} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {redirect} from 'next/navigation';
 import ProfileActions,{OrderPayment} from './actions';
@@ -10,6 +10,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
   const result=(await searchParams).username;
   const user=await viewer();
   if(!user) redirect('/login');
+  const seller=await syncSeller();
   const client=await db();
   const [{data:orders,error},{data:wins,error:winError}]=await Promise.all([
     client.from('orders').select('id,listing_id,buyer_id,status,amount_cents').order('created_at',{ascending:false}),
@@ -34,8 +35,8 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
         {result&&<p role="status">{result==='saved'?'Username saved.':result==='taken'?'That username is already taken. Try another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
       </form>
     </details>
-    <p>Card {profile.has_payment_method?'saved':'required for bidding'} · Seller {profile.seller_verified?'verified':'verification required'}</p></>}
-    <ProfileActions/>{reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
+    <p>Card {profile.has_payment_method?'saved':'required for bidding'} </p><p role="status">{seller.seller_verified?'Seller Verified / Stripe Onboarded':'Seller verification required'}</p></>}
+    <ProfileActions verified={seller.seller_verified}/>{reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </div>
   {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
     {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
