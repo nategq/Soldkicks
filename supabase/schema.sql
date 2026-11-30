@@ -1,0 +1,189 @@
+begin;
+create table public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  username text not null unique,
+  has_payment_method boolean not null default false,
+  stripe_customer_id text unique,
+  stripe_account_id text unique,
+  seller_verified boolean not null default false
+);
+create function public.create_profile() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.profiles (id, username) values (new.id, 'kicks_' || replace(new.id::text,'-',''));
+  return new;
+end $$;
+revoke execute on function public.create_profile() from public;
+create trigger soldkicks_profile after insert on auth.users for each row execute function public.create_profile();
+insert into public.profiles (id, username) select id, 'kicks_' || replace(id::text,'-','') from auth.users on conflict do nothing;
+
+create table public.live_streams (
+  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.profiles,
+  title text not null check (char_length(trim(title)) between 1 and 100),
+  status text not null default 'preparing' check (status in ('preparing','live','ended')),
+  pinned_listing_id uuid, created_at timestamptz not null default now()
+);
+create unique index one_open_stream on public.live_streams(seller_id) where status <> 'ended';
+create table public.sneaker_listings (
+  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.profiles,
+  brand text not null check (brand in ('Nike','Jordan','Adidas','New Balance','ASICS','Yeezy','Other Sneaker')),
+  model_name text not null check (char_length(trim(model_name)) between 1 and 100),
+  style_code_sku text not null check (style_code_sku ~ '^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$'),
+  us_size numeric(4,1) not null check (us_size between 0.5 and 30),
+  condition text not null check (condition in ('Deadstock','VNDS','Pre-Owned')),
+  box_status text not null check (box_status in ('OG All','Replacement Box','No Box')),
+  photo_urls text[] not null check (cardinality(photo_urls) between 4 and 8 and array_position(photo_urls,null) is null),
+  listing_type text not null check (listing_type in ('buy_now','timed_auction','live_auction')),
+  stream_id uuid references public.live_streams, ends_at timestamptz,
+  price_cents integer not null check (price_cents between 500 and 1000000),
+  buy_now_cents integer check (buy_now_cents between 500 and 1000000),
+  high_bid_cents integer, high_bidder_id uuid references public.profiles,
+  status text not null check (status in ('queued','active','sold')),
+  created_at timestamptz not null default now()
+);
+alter table public.live_streams add foreign key (pinned_listing_id) references public.sneaker_listings;
+create index listing_feed on public.sneaker_listings(status, created_at desc);
+create table public.bids (
+  id bigint generated always as identity primary key,
+  listing_id uuid not null references public.sneaker_listings,
+  bidder_id uuid not null references public.profiles, amount_cents integer not null check (amount_cents > 0),
+  created_at timestamptz not null default now()
+);
+create index bids_listing on public.bids(listing_id, id desc);
+create table public.live_chat (
+  id bigint generated always as identity primary key, stream_id uuid not null references public.live_streams,
+  author_id uuid not null references public.profiles, body text not null check (char_length(trim(body)) between 1 and 300),
+  created_at timestamptz not null default now()
+);
+create index chat_room on public.live_chat(stream_id,id desc);
+create index chat_rate_limit on public.live_chat(author_id,created_at desc);
+create function public.limit_chat_rate() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.author_id::text,0));
+  if exists(select 1 from public.live_chat where author_id=new.author_id and created_at>clock_timestamp()-interval '1 second') then
+    raise exception 'Wait a moment before sending another message';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.limit_chat_rate() from public;
+create trigger soldkicks_chat_rate before insert on public.live_chat for each row execute function public.limit_chat_rate();
+create table public.releases (
+  id uuid primary key default gen_random_uuid(), brand text not null, model_name text not null,
+  style_code_sku text not null unique, release_date date not null, source_url text check(source_url like 'https://%')
+);
+create table public.orders (
+  id uuid primary key default gen_random_uuid(), listing_id uuid not null references public.sneaker_listings,
+  buyer_id uuid not null references public.profiles, seller_id uuid not null references public.profiles,
+  amount_cents integer not null check(amount_cents > 0), fee_cents integer not null,
+  stripe_account_id text not null, checkout_expires_at timestamptz not null,
+  stripe_session_id text unique, status text not null default 'pending' check (status in ('pending','paid','expired')),
+  shipping jsonb, created_at timestamptz not null default now()
+);
+create unique index one_order on public.orders(listing_id) where status in ('pending','paid');
+alter table public.profiles enable row level security;
+alter table public.live_streams enable row level security;
+alter table public.sneaker_listings enable row level security;
+alter table public.bids enable row level security;
+alter table public.live_chat enable row level security;
+alter table public.releases enable row level security;
+alter table public.orders enable row level security;
+revoke all on public.profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders from anon, authenticated;
+grant select(id, username) on public.profiles to anon, authenticated;
+grant select on public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases to anon, authenticated;
+grant select on public.orders to authenticated;
+grant insert(stream_id,author_id,body) on public.live_chat to authenticated;
+grant usage on sequence public.live_chat_id_seq to authenticated;
+grant all on public.profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders to service_role;
+grant usage on sequence public.bids_id_seq, public.live_chat_id_seq to service_role;
+create policy profile_names on public.profiles for select using (true);
+create policy stream_read on public.live_streams for select using (status <> 'preparing' or seller_id = auth.uid());
+create policy listings_read on public.sneaker_listings for select using (status <> 'queued' or seller_id = auth.uid());
+create policy bids_read on public.bids for select using (exists(select 1 from public.sneaker_listings s where s.id=listing_id));
+create policy chat_read on public.live_chat for select using (exists(select 1 from public.live_streams s where s.id=stream_id));
+create policy chat_send on public.live_chat for insert to authenticated with check (author_id=auth.uid() and exists(select 1 from public.live_streams s where s.id=stream_id and s.status='live'));
+create policy releases_read on public.releases for select using (true);
+create policy orders_read on public.orders for select using (buyer_id=auth.uid() or seller_id=auth.uid());
+alter publication supabase_realtime add table public.sneaker_listings, public.bids, public.live_chat, public.live_streams;
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('sneaker-photos','sneaker-photos',true,8388608,array['image/jpeg','image/png','image/webp']);
+create policy sneaker_upload on storage.objects for insert to authenticated with check(
+  bucket_id='sneaker-photos' and (storage.foldername(name))[1]=auth.uid()::text
+);
+
+create function public.place_bid(p_user uuid, p_listing uuid) returns public.bids
+language plpgsql security invoker set search_path = '' as $$
+declare item public.sneaker_listings; placed public.bids; moment timestamptz; amount integer;
+begin
+  select * into item from public.sneaker_listings where id=p_listing for update;
+  moment := clock_timestamp();
+  if item.id is null or item.status <> 'active' or item.listing_type='buy_now'
+     or item.ends_at is null or item.ends_at <= moment then raise exception 'Auction is closed'; end if;
+  if item.seller_id=p_user or item.high_bidder_id=p_user then raise exception 'You cannot place this bid'; end if;
+  if not exists(select 1 from public.profiles where id=p_user and has_payment_method) then raise exception 'Save a card in your profile before bidding'; end if;
+  if exists(select 1 from public.orders where listing_id=p_listing and status='pending') then raise exception 'Checkout is in progress'; end if;
+  amount := coalesce(item.high_bid_cents+500,item.price_cents);
+  if amount > 1000000 then raise exception 'Maximum bid reached'; end if;
+  insert into public.bids(listing_id,bidder_id,amount_cents) values(p_listing,p_user,amount) returning * into placed;
+  update public.sneaker_listings set high_bid_cents=amount, high_bidder_id=p_user,
+    ends_at=case when ends_at-moment < interval '10 seconds' then moment+interval '15 seconds' else ends_at end
+    where id=p_listing;
+  return placed;
+end $$;
+create function public.reserve_checkout(p_user uuid, p_listing uuid) returns public.orders
+language plpgsql security invoker set search_path = '' as $$
+declare item public.sneaker_listings; purchase public.orders; seller public.profiles; amount integer;
+begin
+  select * into item from public.sneaker_listings where id=p_listing for update;
+  if item.id is null or item.status <> 'active' or item.seller_id=p_user then raise exception 'Listing is unavailable'; end if;
+  select * into purchase from public.orders where listing_id=p_listing and status='pending';
+  if purchase.id is not null then
+    if purchase.buyer_id <> p_user then raise exception 'Another checkout is in progress'; end if;
+    return purchase;
+  end if;
+  if item.listing_type='buy_now' then amount:=item.price_cents;
+  elsif item.ends_at <= clock_timestamp() then
+    if item.high_bidder_id is distinct from p_user then raise exception 'Checkout is reserved for the auction winner'; end if;
+    amount:=item.high_bid_cents;
+  elsif item.high_bidder_id is null then amount:=item.buy_now_cents;
+  end if;
+  if amount is null then raise exception 'Buy Now is unavailable'; end if;
+  select * into seller from public.profiles where id=item.seller_id;
+  if not seller.seller_verified then raise exception 'Seller cannot accept payments'; end if;
+  insert into public.orders(listing_id,buyer_id,seller_id,amount_cents,fee_cents,stripe_account_id,checkout_expires_at)
+  values(p_listing,p_user,item.seller_id,amount,round(amount*0.07),seller.stripe_account_id,clock_timestamp()+interval '45 minutes')
+  returning * into purchase;
+  return purchase;
+end $$;
+create function public.complete_checkout(p_order uuid,p_session text,p_amount integer,p_shipping jsonb) returns void
+language plpgsql security invoker set search_path = '' as $$
+declare listing uuid;
+begin
+  update public.orders set status='paid',stripe_session_id=p_session,shipping=p_shipping
+  where id=p_order and amount_cents=p_amount and (stripe_session_id is null or stripe_session_id=p_session)
+    and status in ('pending','paid') returning listing_id into listing;
+  if listing is null then raise exception 'Order mismatch'; end if;
+  update public.sneaker_listings set status='sold' where id=listing;
+end $$;
+revoke execute on function public.place_bid(uuid,uuid),public.reserve_checkout(uuid,uuid),public.complete_checkout(uuid,text,integer,jsonb) from public, anon, authenticated;
+grant execute on function public.place_bid(uuid,uuid),public.reserve_checkout(uuid,uuid),public.complete_checkout(uuid,text,integer,jsonb) to service_role;
+create function public.pin_listing(p_room uuid,p_seller uuid,p_listing uuid,p_seconds integer) returns void
+language plpgsql security invoker set search_path = '' as $$
+declare room public.live_streams; item public.sneaker_listings;
+begin
+  select * into room from public.live_streams where id=p_room and seller_id=p_seller and status='live' for update;
+  if room.id is null then raise exception 'Start broadcasting before pinning'; end if;
+  select * into item from public.sneaker_listings where id=room.pinned_listing_id for update;
+  if item.listing_type='live_auction' and item.status='active' and item.ends_at>clock_timestamp() then
+    raise exception 'Wait for the pinned auction to finish';
+  end if;
+  select * into item from public.sneaker_listings where id=p_listing and seller_id=p_seller for update;
+  if item.id is null then raise exception 'Choose a listing you own'; end if;
+  if item.status='queued' and item.listing_type='live_auction' and p_seconds in (15,30,60) then
+    update public.sneaker_listings set status='active',stream_id=p_room,ends_at=clock_timestamp()+make_interval(secs=>p_seconds) where id=item.id;
+  elsif item.status <> 'active' or item.listing_type <> 'buy_now' then raise exception 'Choose an available fixed-price pair or a queued live auction';
+  end if;
+  update public.live_streams set pinned_listing_id=item.id where id=p_room;
+end $$;
+revoke execute on function public.pin_listing(uuid,uuid,uuid,integer) from public, anon, authenticated;
+grant execute on function public.pin_listing(uuid,uuid,uuid,integer) to service_role;
+commit;

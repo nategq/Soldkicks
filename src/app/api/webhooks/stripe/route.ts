@@ -1,0 +1,60 @@
+import type Stripe from 'stripe';
+import {admin,stripe} from '@/lib/server';
+
+export async function POST(request:Request) {
+  const billing=stripe();
+  let event:Stripe.Event;
+  try {
+    const body=await request.text();
+    const signature=request.headers.get('stripe-signature') || '';
+    try {
+      event=billing.webhooks.constructEvent(body,signature,process.env.STRIPE_WEBHOOK_SECRET!);
+      if(event.account) throw new Error('Expected a platform event');
+    } catch {
+      event=billing.webhooks.constructEvent(body,signature,process.env.STRIPE_CONNECT_WEBHOOK_SECRET!);
+      if(!event.account || event.type!=='account.updated' || event.account!==event.data.object.id) {
+        return new Response('Incorrect Connect event',{status:400});
+      }
+    }
+    if (event.livemode!==(process.env.STRIPE_MODE==='live')) return new Response('Incorrect Stripe mode',{status:400});
+  } catch { return new Response('Invalid signature',{status:400}); }
+  const client=admin();
+  try {
+    if (event.type==='checkout.session.completed') {
+      const session=event.data.object;
+      if (session.mode==='payment' && session.payment_status==='paid') {
+        const {error}=await client.rpc('complete_checkout',{
+          p_order:session.metadata?.order_id,p_session:session.id,p_amount:session.amount_total,
+          p_shipping:session.collected_information?.shipping_details ?? null,
+        });
+        if (error) throw error;
+      }
+    }
+    if (event.type==='checkout.session.expired' && event.data.object.mode==='payment') {
+      const session=event.data.object;
+      const {error}=await client.from('orders').update({status:'expired'}).eq('id',session.metadata?.order_id).eq('status','pending');
+      if (error) throw error;
+    }
+    if (event.type==='setup_intent.succeeded' || event.type==='payment_method.attached' || event.type==='payment_method.detached') {
+      const object=event.data.object;
+      const previous=event.type==='payment_method.detached'?event.data.previous_attributes?.customer:null;
+      const customer=previous || object.customer;
+      const id=typeof customer==='string'?customer:customer?.id;
+      if (id) {
+        const methods=await billing.paymentMethods.list({customer:id,type:'card',limit:1});
+        const {error}=await client.from('profiles').update({has_payment_method:methods.data.length>0}).eq('stripe_customer_id',id);
+        if (error) throw error;
+      }
+    }
+    if (event.type==='account.updated') {
+      const connected=await billing.accounts.retrieve(event.data.object.id);
+      const {error}=await client.from('profiles').update({seller_verified:connected.charges_enabled && connected.payouts_enabled})
+        .eq('stripe_account_id',connected.id);
+      if (error) throw error;
+    }
+    return Response.json({received:true});
+  } catch (error) {
+    console.error(error);
+    return new Response('Retry event',{status:500});
+  }
+}

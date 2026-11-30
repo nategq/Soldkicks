@@ -1,0 +1,57 @@
+'use client';
+import {useEffect,useState} from 'react';
+import Link from 'next/link';
+import {dollars,send,type Listing} from '@/lib/market';
+
+export function useClock(){
+  const [now,setNow]=useState<number|null>(null);
+  useEffect(()=>{
+    const tick=()=>setNow(Date.now());
+    tick();
+    const timer=setInterval(tick,1000);
+    return ()=>clearInterval(timer);
+  },[]);
+  return now;
+}
+
+export default function ListingCard({item,userId,now,compact=false}:{item:Listing;userId:string|null;now:number|null;compact?:boolean}){
+  const [note,setNote]=useState('');
+  const [busy,setBusy]=useState(false);
+  const seconds=item.ends_at && now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
+  const active=item.status==='active';
+  const winner=seconds===0 && userId!==null && userId===item.high_bidder_id;
+  const canBuy=active && (item.listing_type==='buy_now' || winner || (seconds!==null && seconds>0 && !!item.buy_now_cents && !item.high_bid_cents));
+  const canBid=active && item.listing_type!=='buy_now' && seconds!==null && seconds>0;
+  async function act(path:'bids'|'checkout'){
+    if(!userId){window.location.assign('/login');return;}
+    setBusy(true);
+    setNote('');
+    try {
+      const data=await send(path,{listingId:item.id});
+      if(path==='checkout') window.location.assign(data.url);
+      else setNote('Bid placed.');
+    } catch(error){setNote((error as Error).message);}
+    finally {setBusy(false);}
+  }
+  return <article className={compact?'rounded-xl bg-zinc-950/85 p-4 backdrop-blur-md':'panel p-0 overflow-hidden'}>
+    {!compact&&<div className="grid grid-cols-4 gap-px bg-zinc-800">
+      {item.photo_urls.map((url,index)=><a key={url} href={url} target="_blank" rel="noreferrer" className={index===0?'col-span-4':''}>
+        <img src={url} alt={item.model_name+' photo '+(index+1)} className={index===0?'aspect-[4/3] w-full object-cover':'aspect-square w-full object-cover'} loading="lazy"/>
+      </a>)}
+    </div>}
+    <div className={compact?'space-y-2':'space-y-2 p-5'}>
+      <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.listing_type.replaceAll('_',' ')}</p>
+      <h3 className="text-xl font-black">{item.model_name}</h3>
+      <p className="muted text-sm">{item.style_code_sku} · US {item.us_size} · {item.condition} · {item.box_status}</p>
+      <p className="muted text-sm">Sold by @{item.seller?.username || 'seller'}</p>
+      <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
+      {seconds!==null&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?'Auction closed':seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
+      {item.status==='sold'&&<p>Sold</p>}
+      <div className="flex flex-wrap gap-2">
+        {canBid&&<button disabled={busy||userId!==null&&userId===item.high_bidder_id} className="primary" onClick={()=>act('bids')}>{item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>}
+        {canBuy&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
+        {note&&<p role="status" className="w-full text-sm">{note} {note.includes('card')&&<Link className="underline" href="/profile">Open profile</Link>}</p>}
+      </div>
+    </div>
+  </article>;
+}
