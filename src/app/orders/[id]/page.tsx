@@ -1,0 +1,46 @@
+import Link from 'next/link';
+import {notFound, redirect} from 'next/navigation';
+import {db, viewer} from '@/lib/server';
+import {dollars} from '@/lib/market';
+import {sendMessage, submitClaim} from './actions';
+
+export default async function OrderHelp({params,searchParams}: {
+  params:Promise<{id:string}>; searchParams:Promise<{error?:string}>
+}) {
+  const {id}=await params;
+  const user=await viewer();
+  if (!user) redirect('/login');
+  const client=await db();
+  const {data:order,error}=await client.from('orders').select('id,buyer_id,seller_id,amount_cents,status')
+    .eq('id',id).eq('status','paid').maybeSingle();
+  if (error) throw error;
+  if (!order) notFound();
+  const [thread,claim]=await Promise.all([
+    client.from('order_messages').select('id,author_id,body,created_at').eq('order_id',id).order('created_at'),
+    client.from('refund_cases').select('reason,details,status,decision_note').eq('order_id',id).maybeSingle(),
+  ]);
+  if (thread.error || claim.error) throw thread.error || claim.error;
+  const buyer=order.buyer_id===user.id;
+  return <article className="mx-auto max-w-2xl space-y-5">
+    <Link href="/profile">← Orders</Link><h1>Order help</h1>
+    <p>Order {id.slice(0,8)} · {dollars(order.amount_cents)}</p>
+    {(await searchParams).error&&<p role="alert">Your entry could not be saved. Refresh the order and try again.</p>}
+    <section className="panel space-y-4"><h2>Message the {buyer?'seller':'buyer'}</h2>
+      <p>Only you and the other person on this order can read this conversation.</p>
+      <ul className="space-y-3">{thread.data.map(message=><li key={message.id}>
+        <strong>{message.author_id===user.id?'You':buyer?'Seller':'Buyer'}</strong>
+        <p className="whitespace-pre-wrap break-words">{message.body}</p></li>)}</ul>
+      <form action={sendMessage.bind(null,id)} className="space-y-2">
+        <label>Message<textarea name="body" required maxLength={2000}/></label><button>Send message</button>
+      </form><Link href={'/orders/'+id} className="underline">Refresh conversation</Link>
+    </section>
+    {buyer&&<section className="panel space-y-3"><h2>{claim.data?'Refund request':'Report a problem'}</h2>
+      {claim.data?<><p>{claim.data.reason} · <strong>{claim.data.status}</strong></p>
+        <p className="break-words">{claim.data.details}</p>{claim.data.decision_note&&<p>Sold Kicks: {claim.data.decision_note}</p>}</>:
+        <form action={submitClaim.bind(null,id)} className="space-y-3"><p>Send your request directly to Sold Kicks for review.</p>
+        <label>What happened?<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>
+        {['Never arrived','Arrived damaged','Suspected counterfeit','Materially different from listing'].map(reason=><option key={reason}>{reason}</option>)}</select></label>
+        <label>Details<textarea name="details" maxLength={2000} required/></label><button>Submit refund request</button></form>}
+    </section>}
+  </article>;
+}
