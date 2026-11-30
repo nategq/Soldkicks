@@ -20,8 +20,20 @@ export const POST=endpoint(async request=>{
       }
     }
     if (!id) {
-      const connected=await billing.accounts.create({type:'express',country:'US',capabilities:{card_payments:{requested:true},transfers:{requested:true}},metadata:{profile_id:profile.id}},
-        {idempotencyKey:'seller-'+profile.id+(previous?'-replace-'+previous:'')});
+      const testMode=process.env.STRIPE_MODE==='test';
+      const connected=await billing.accounts.create({
+        ...(testMode ? {
+          controller:{
+            fees:{payer:'application'},
+            losses:{payments:'stripe'},
+            requirement_collection:'stripe',
+            stripe_dashboard:{type:'express'},
+          },
+        } as const : {type:'express'} as const),
+        country:'US',
+        capabilities:{card_payments:{requested:true},transfers:{requested:true}},
+        metadata:{profile_id:profile.id},
+      },{idempotencyKey:(testMode?'seller-test-controller-':'seller-')+profile.id+(previous?'-replace-'+previous:'')});
       id=connected.id;
       const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id,seller_verified:false}).eq('id',profile.id);
       if (error) throw error;
