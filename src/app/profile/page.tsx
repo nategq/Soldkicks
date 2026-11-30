@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import {db,viewer} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {redirect} from 'next/navigation';
@@ -17,13 +18,14 @@ export default async function Profile(){
     has_payment_method: boolean;
     seller_verified: boolean;
   }>();
+  const {data:reviewer}=await client.from('refund_reviewers').select('user_id').eq('user_id',user.id).maybeSingle();
   const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
   return <section className="space-y-5"><h1>Profile</h1><div className="panel space-y-3">
     {profileError || !profile ? <p role="alert">Your profile is temporarily unavailable.</p> : <>
     <h2>@{profile.username}</h2>
     <p>Card {profile.has_payment_method?'saved':'required for bidding'} · Seller {profile.seller_verified?'verified':'verification required'}</p></>}
-    <ProfileActions/>
+    <ProfileActions/>{reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </div>
   {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
     {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
@@ -36,6 +38,7 @@ export default async function Profile(){
     {!error&&!orders?.length&&<p className="muted">No orders yet.</p>}
     <ul className="divide-y divide-zinc-800">{orders?.map(order=><li className="py-3" key={order.id}>
       {order.buyer_id===user.id?'Purchase':'Sale'} · {dollars(order.amount_cents)} · {order.status} · {order.id.slice(0,8)}
+      {order.status==='paid'&&<Link className="button ml-2" href={'/orders/'+order.id}>Messages &amp; order help</Link>}
       {order.buyer_id===user.id&&order.status==='pending'&&<OrderPayment listingId={order.listing_id} label="Resume checkout"/>}
     </li>)}</ul>
   </div></section>;
