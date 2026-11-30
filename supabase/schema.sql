@@ -274,3 +274,17 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.order_review_exists(uuid) from public, anon;
 grant execute on function public.order_review_exists(uuid) to authenticated;
+
+create unique index marketplace_username_case_insensitive on public.marketplace_profiles(lower(username));
+create function public.change_my_username(p_name text) returns void
+language plpgsql security definer set search_path='' as $$
+declare chosen text := trim(p_name);
+begin
+  if chosen is null or chosen collate "C" !~ '^[A-Za-z0-9_]{3,24}$' then
+    raise exception using errcode='22023',message='Invalid username';
+  end if;
+  update public.marketplace_profiles set username=chosen where id=auth.uid();
+  if not found then raise exception 'Sign in to change your username'; end if;
+end $$;
+revoke all on function public.change_my_username(text) from public,anon;
+grant execute on function public.change_my_username(text) to authenticated;
