@@ -1,3 +1,4 @@
+import UsernameField from './UsernameField';
 import {saveUsername} from './username';
 import Link from 'next/link';
 import {db,viewer} from '@/lib/server';
@@ -28,8 +29,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
     <h2 className="break-all">@{profile.username}</h2>
     <details open={Boolean(result)}><summary className="cursor-pointer underline">Change username</summary>
       <form action={saveUsername} className="mt-3 grid max-w-md gap-2">
-        <label>Public username<input name="username" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" autoCapitalize="none" spellCheck={false} aria-describedby="username-help"/></label>
-        <p id="username-help" className="muted text-sm">Use 3–24 letters, numbers, or underscores.</p>
+        <UsernameField/>
         <button>Save username</button>
         {result&&<p role="status">{result==='saved'?'Username saved.':result==='taken'?'That username is already taken. Try another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
       </form>
