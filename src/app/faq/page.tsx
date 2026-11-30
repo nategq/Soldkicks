@@ -23,6 +23,10 @@ export default function FAQ() {
         <h2>How do live auctions work?</h2>
         <p>Verified sellers can queue a pair for their live room and show it on camera. When a room is live, open it from the homepage to watch and bid on the featured pair.</p>
       </section>
+      <section className="panel space-y-2">
+        <h2>How do I get help after a purchase?</h2>
+        <p>Open the paid order in your profile to message the seller privately or report a problem directly to Sold Kicks. We review claims for missing pairs, damage, suspected counterfeits, and pairs materially different from the listing. You can follow the decision and refund status on the order.</p>
+      </section>
     </article>
   );
 }
