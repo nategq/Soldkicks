@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {account,admin,endpoint,origin,stripe} from '@/lib/server';
+import {account,admin,endpoint,origin,stripe,viewer} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const profile=await account();
@@ -15,7 +15,7 @@ export const POST=endpoint(async request=>{
       const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id}).eq('id',profile.id);
       if (error) throw error;
     }
-    const link=await billing.accountLinks.create({account:id,type:'account_onboarding',refresh_url:origin()+'/profile',return_url:origin()+'/profile'});
+    const link=await billing.accountLinks.create({account:id,type:'account_onboarding',refresh_url:origin()+'/profile',return_url:origin()+'/api/stripe/onboard'});
     return {url:link.url};
   }
   let customer=profile.stripe_customer_id;
@@ -28,3 +28,19 @@ export const POST=endpoint(async request=>{
     success_url:origin()+'/profile?card=complete',cancel_url:origin()+'/profile'});
   return {url:session.url};
 });
+
+export async function GET() {
+  if (!(await viewer())) return Response.redirect(origin()+'/login',303);
+  const profile=await account();
+  if (profile.stripe_account_id) {
+    const seller=await stripe().accounts.retrieve(profile.stripe_account_id);
+    if (seller.metadata?.profile_id !== profile.id) {
+      return new Response('Seller account does not match this profile.',{status:409});
+    }
+    const {error}=await admin().from('marketplace_profiles')
+      .update({seller_verified:seller.charges_enabled && seller.payouts_enabled})
+      .eq('id',profile.id).eq('stripe_account_id',seller.id);
+    if (error) throw error;
+  }
+  return Response.redirect(origin()+'/profile',303);
+}
