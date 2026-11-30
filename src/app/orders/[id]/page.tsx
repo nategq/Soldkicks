@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {notFound, redirect} from 'next/navigation';
 import {db, viewer} from '@/lib/server';
 import {dollars} from '@/lib/market';
+import {postReview} from './post-review';
 import {sendMessage, submitClaim} from './actions';
 
 export default async function OrderHelp({params,searchParams}: {
@@ -21,6 +22,8 @@ export default async function OrderHelp({params,searchParams}: {
   ]);
   if (thread.error || claim.error) throw thread.error || claim.error;
   const buyer=order.buyer_id===user.id;
+  const review=buyer?await client.rpc('order_review_exists',{p_order:id}):null;
+  if(review?.error) throw review.error;
   return <article className="mx-auto max-w-2xl space-y-5">
     <Link href="/profile">← Orders</Link><h1>Order help</h1>
     <p>Order {id.slice(0,8)} · {dollars(order.amount_cents)}</p>
@@ -34,6 +37,11 @@ export default async function OrderHelp({params,searchParams}: {
         <label>Message<textarea name="body" required maxLength={2000}/></label><button>Send message</button>
       </form><Link href={'/orders/'+id} className="underline">Refresh conversation</Link>
     </section>
+    {buyer&&<section className="panel space-y-3"><h2>Review your seller</h2>
+      {review?.data?<p>Your review is published on the seller’s profile.</p>:<form action={postReview.bind(null,id)} className="space-y-3">
+        <label>Rating<select name="rating" required defaultValue=""><option disabled value="">Choose a rating</option>{[5,4,3,2,1].map(n=><option key={n} value={n}>{n} / 5</option>)}</select></label>
+        <label>Public review<textarea name="body" maxLength={1200} required/></label><button>Publish review</button>
+      </form>}</section>}
     {buyer&&<section className="panel space-y-3"><h2>{claim.data?'Refund request':'Report a problem'}</h2>
       {claim.data?<><p>{claim.data.reason} · <strong>{claim.data.status}</strong></p>
         <p className="break-words">{claim.data.details}</p>{claim.data.decision_note&&<p>Sold Kicks: {claim.data.decision_note}</p>}</>:
