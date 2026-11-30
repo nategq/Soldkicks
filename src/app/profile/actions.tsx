@@ -3,10 +3,10 @@ import {useState} from 'react';
 import {send} from '@/lib/market';
 import {browserDb} from '@/lib/browser';
 
-export default function ProfileActions(){
+export default function ProfileActions({verified}:{verified:boolean}){
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
-  async function act(action:'seller'|'card'|'logout'){
+  async function act(action:'seller'|'card'|'logout'|'payouts'){
     setBusy(true);
     try {
       if (action==='logout'){
@@ -19,7 +19,7 @@ export default function ProfileActions(){
   }
   return <div className="space-y-2"><div className="flex flex-wrap gap-2">
     <button disabled={busy} className="primary" onClick={()=>act('card')}>Save a card</button>
-    <button disabled={busy} onClick={()=>act('seller')}>Stripe seller onboarding</button>
+    <button disabled={busy} onClick={()=>act(verified?'payouts':'seller')}>{verified?'Manage Payouts':'Stripe seller onboarding'}</button>
     <button disabled={busy} onClick={()=>act('logout')}>Log out</button>
   </div><p role="status">{note}</p></div>;
 }
