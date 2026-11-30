@@ -1,6 +1,6 @@
 import {recordRefund} from '@/lib/order-refund';
 import type Stripe from 'stripe';
-import {admin,stripe} from '@/lib/server';
+import {admin,stripe,sellerReady} from '@/lib/server';
 
 export async function POST(request:Request) {
   const billing=stripe();
@@ -58,8 +58,8 @@ export async function POST(request:Request) {
     }
     if (event.type==='account.updated') {
       const connected=await billing.accounts.retrieve(event.data.object.id);
-      const {error}=await client.from('marketplace_profiles').update({seller_verified:connected.charges_enabled && connected.payouts_enabled})
-        .eq('stripe_account_id',connected.id);
+      const {error}=await client.from('marketplace_profiles').update({seller_verified:sellerReady(connected)})
+        .eq('stripe_account_id',connected.id).eq('id',connected.metadata?.profile_id || '00000000-0000-0000-0000-000000000000');
       if (error) throw error;
     }
     return Response.json({received:true});
