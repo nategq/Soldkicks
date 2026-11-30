@@ -16,6 +16,15 @@ revoke execute on function public.create_profile() from public;
 create trigger soldkicks_profile after insert on auth.users for each row execute function public.create_profile();
 insert into public.marketplace_profiles (id, username) select id, 'kicks_' || replace(id::text,'-','') from auth.users on conflict do nothing;
 
+create function public.my_marketplace_profile() returns table (username text, has_payment_method boolean, seller_verified boolean)
+language sql stable security definer set search_path = '' as $
+  select p.username, p.has_payment_method, p.seller_verified
+  from public.marketplace_profiles as p
+  where p.id = (select auth.uid())
+$;
+revoke all on function public.my_marketplace_profile() from public, anon;
+grant execute on function public.my_marketplace_profile() to authenticated;
+
 create table public.live_streams (
   id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.marketplace_profiles,
   title text not null check (char_length(trim(title)) between 1 and 100),
