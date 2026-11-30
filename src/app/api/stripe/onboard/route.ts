@@ -12,7 +12,7 @@ export const POST=endpoint(async request=>{
       const connected=await billing.accounts.create({type:'express',country:'US',capabilities:{card_payments:{requested:true},transfers:{requested:true}},metadata:{profile_id:profile.id}},
         {idempotencyKey:'seller-'+profile.id});
       id=connected.id;
-      const {error}=await client.from('profiles').update({stripe_account_id:id}).eq('id',profile.id);
+      const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id}).eq('id',profile.id);
       if (error) throw error;
     }
     const link=await billing.accountLinks.create({account:id,type:'account_onboarding',refresh_url:origin()+'/profile',return_url:origin()+'/profile'});
@@ -21,7 +21,7 @@ export const POST=endpoint(async request=>{
   let customer=profile.stripe_customer_id;
   if (!customer) {
     customer=(await billing.customers.create({metadata:{profile_id:profile.id}},{idempotencyKey:'buyer-'+profile.id})).id;
-    const {error}=await client.from('profiles').update({stripe_customer_id:customer}).eq('id',profile.id);
+    const {error}=await client.from('marketplace_profiles').update({stripe_customer_id:customer}).eq('id',profile.id);
     if (error) throw error;
   }
   const session=await billing.checkout.sessions.create({customer,mode:'setup',currency:'usd',allowed_payment_method_types:['card'],

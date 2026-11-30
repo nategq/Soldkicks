@@ -1,5 +1,5 @@
 begin;
-create table public.profiles (
+create table public.marketplace_profiles (
   id uuid primary key references auth.users on delete cascade,
   username text not null unique,
   has_payment_method boolean not null default false,
@@ -9,22 +9,22 @@ create table public.profiles (
 );
 create function public.create_profile() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  insert into public.profiles (id, username) values (new.id, 'kicks_' || replace(new.id::text,'-',''));
+  insert into public.marketplace_profiles (id, username) values (new.id, 'kicks_' || replace(new.id::text,'-',''));
   return new;
 end $$;
 revoke execute on function public.create_profile() from public;
 create trigger soldkicks_profile after insert on auth.users for each row execute function public.create_profile();
-insert into public.profiles (id, username) select id, 'kicks_' || replace(id::text,'-','') from auth.users on conflict do nothing;
+insert into public.marketplace_profiles (id, username) select id, 'kicks_' || replace(id::text,'-','') from auth.users on conflict do nothing;
 
 create table public.live_streams (
-  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.profiles,
+  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.marketplace_profiles,
   title text not null check (char_length(trim(title)) between 1 and 100),
   status text not null default 'preparing' check (status in ('preparing','live','ended')),
   pinned_listing_id uuid, created_at timestamptz not null default now()
 );
 create unique index one_open_stream on public.live_streams(seller_id) where status <> 'ended';
 create table public.sneaker_listings (
-  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.profiles,
+  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.marketplace_profiles,
   brand text not null check (brand in ('Nike','Jordan','Adidas','New Balance','ASICS','Yeezy','Other Sneaker')),
   model_name text not null check (char_length(trim(model_name)) between 1 and 100),
   style_code_sku text not null check (style_code_sku ~ '^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$'),
@@ -36,7 +36,7 @@ create table public.sneaker_listings (
   stream_id uuid references public.live_streams, ends_at timestamptz,
   price_cents integer not null check (price_cents between 500 and 1000000),
   buy_now_cents integer check (buy_now_cents between 500 and 1000000),
-  high_bid_cents integer, high_bidder_id uuid references public.profiles,
+  high_bid_cents integer, high_bidder_id uuid references public.marketplace_profiles,
   status text not null check (status in ('queued','active','sold')),
   created_at timestamptz not null default now()
 );
@@ -45,13 +45,13 @@ create index listing_feed on public.sneaker_listings(status, created_at desc);
 create table public.bids (
   id bigint generated always as identity primary key,
   listing_id uuid not null references public.sneaker_listings,
-  bidder_id uuid not null references public.profiles, amount_cents integer not null check (amount_cents > 0),
+  bidder_id uuid not null references public.marketplace_profiles, amount_cents integer not null check (amount_cents > 0),
   created_at timestamptz not null default now()
 );
 create index bids_listing on public.bids(listing_id, id desc);
 create table public.live_chat (
   id bigint generated always as identity primary key, stream_id uuid not null references public.live_streams,
-  author_id uuid not null references public.profiles, body text not null check (char_length(trim(body)) between 1 and 300),
+  author_id uuid not null references public.marketplace_profiles, body text not null check (char_length(trim(body)) between 1 and 300),
   created_at timestamptz not null default now()
 );
 create index chat_room on public.live_chat(stream_id,id desc);
@@ -72,29 +72,29 @@ create table public.releases (
 );
 create table public.orders (
   id uuid primary key default gen_random_uuid(), listing_id uuid not null references public.sneaker_listings,
-  buyer_id uuid not null references public.profiles, seller_id uuid not null references public.profiles,
+  buyer_id uuid not null references public.marketplace_profiles, seller_id uuid not null references public.marketplace_profiles,
   amount_cents integer not null check(amount_cents > 0), fee_cents integer not null,
   stripe_account_id text not null, checkout_expires_at timestamptz not null,
   stripe_session_id text unique, status text not null default 'pending' check (status in ('pending','paid','expired')),
   shipping jsonb, created_at timestamptz not null default now()
 );
 create unique index one_order on public.orders(listing_id) where status in ('pending','paid');
-alter table public.profiles enable row level security;
+alter table public.marketplace_profiles enable row level security;
 alter table public.live_streams enable row level security;
 alter table public.sneaker_listings enable row level security;
 alter table public.bids enable row level security;
 alter table public.live_chat enable row level security;
 alter table public.releases enable row level security;
 alter table public.orders enable row level security;
-revoke all on public.profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders from anon, authenticated;
-grant select(id, username) on public.profiles to anon, authenticated;
+revoke all on public.marketplace_profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders from anon, authenticated;
+grant select(id, username) on public.marketplace_profiles to anon, authenticated;
 grant select on public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases to anon, authenticated;
 grant select on public.orders to authenticated;
 grant insert(stream_id,author_id,body) on public.live_chat to authenticated;
 grant usage on sequence public.live_chat_id_seq to authenticated;
-grant all on public.profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders to service_role;
+grant all on public.marketplace_profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders to service_role;
 grant usage on sequence public.bids_id_seq, public.live_chat_id_seq to service_role;
-create policy profile_names on public.profiles for select using (true);
+create policy profile_names on public.marketplace_profiles for select using (true);
 create policy stream_read on public.live_streams for select using (status <> 'preparing' or seller_id = auth.uid());
 create policy listings_read on public.sneaker_listings for select using (status <> 'queued' or seller_id = auth.uid());
 create policy bids_read on public.bids for select using (exists(select 1 from public.sneaker_listings s where s.id=listing_id));
@@ -119,7 +119,7 @@ begin
   if item.id is null or item.status <> 'active' or item.listing_type='buy_now'
      or item.ends_at is null or item.ends_at <= moment then raise exception 'Auction is closed'; end if;
   if item.seller_id=p_user or item.high_bidder_id=p_user then raise exception 'You cannot place this bid'; end if;
-  if not exists(select 1 from public.profiles where id=p_user and has_payment_method) then raise exception 'Save a card in your profile before bidding'; end if;
+  if not exists(select 1 from public.marketplace_profiles where id=p_user and has_payment_method) then raise exception 'Save a card in your profile before bidding'; end if;
   if exists(select 1 from public.orders where listing_id=p_listing and status='pending') then raise exception 'Checkout is in progress'; end if;
   amount := coalesce(item.high_bid_cents+500,item.price_cents);
   if amount > 1000000 then raise exception 'Maximum bid reached'; end if;
@@ -131,7 +131,7 @@ begin
 end $$;
 create function public.reserve_checkout(p_user uuid, p_listing uuid) returns public.orders
 language plpgsql security invoker set search_path = '' as $$
-declare item public.sneaker_listings; purchase public.orders; seller public.profiles; amount integer;
+declare item public.sneaker_listings; purchase public.orders; seller public.marketplace_profiles; amount integer;
 begin
   select * into item from public.sneaker_listings where id=p_listing for update;
   if item.id is null or item.status <> 'active' or item.seller_id=p_user then raise exception 'Listing is unavailable'; end if;
@@ -147,7 +147,7 @@ begin
   elsif item.high_bidder_id is null then amount:=item.buy_now_cents;
   end if;
   if amount is null then raise exception 'Buy Now is unavailable'; end if;
-  select * into seller from public.profiles where id=item.seller_id;
+  select * into seller from public.marketplace_profiles where id=item.seller_id;
   if not seller.seller_verified then raise exception 'Seller cannot accept payments'; end if;
   insert into public.orders(listing_id,buyer_id,seller_id,amount_cents,fee_cents,stripe_account_id,checkout_expires_at)
   values(p_listing,p_user,item.seller_id,amount,round(amount*0.07),seller.stripe_account_id,clock_timestamp()+interval '45 minutes')

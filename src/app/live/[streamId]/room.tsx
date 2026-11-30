@@ -25,7 +25,7 @@ export default function LiveRoom({initial,userId}:{initial:Room;userId:string|nu
       const version=++revision;
       const [roomResult,chat]=await Promise.all([
         client.from('live_streams').select('*').eq('id',id).single(),
-        client.from('live_chat').select('id,body,author:profiles(username)').eq('stream_id',id).order('id',{ascending:false}).limit(50),
+        client.from('live_chat').select('id,body,author:marketplace_profiles(username)').eq('stream_id',id).order('id',{ascending:false}).limit(50),
       ]);
       if(disposed||version!==revision||!roomResult.data) return;
       setRoom(roomResult.data);
@@ -34,7 +34,7 @@ export default function LiveRoom({initial,userId}:{initial:Room;userId:string|nu
       if(!pinned){setItem(null);setBids([]);return;}
       const [listing,bidLog]=await Promise.all([
         client.from('sneaker_listings').select(listingFields).eq('id',pinned).maybeSingle(),
-        client.from('bids').select('id,amount_cents,bidder:profiles(username)').eq('listing_id',pinned).order('id',{ascending:false}).limit(10),
+        client.from('bids').select('id,amount_cents,bidder:marketplace_profiles(username)').eq('listing_id',pinned).order('id',{ascending:false}).limit(10),
       ]);
       if(disposed||version!==revision) return;
       if(!listing.error) setItem(listing.data as unknown as Listing|null);

@@ -42,13 +42,13 @@ export async function POST(request:Request) {
       const id=typeof customer==='string'?customer:customer?.id;
       if (id) {
         const methods=await billing.paymentMethods.list({customer:id,type:'card',limit:1});
-        const {error}=await client.from('profiles').update({has_payment_method:methods.data.length>0}).eq('stripe_customer_id',id);
+        const {error}=await client.from('marketplace_profiles').update({has_payment_method:methods.data.length>0}).eq('stripe_customer_id',id);
         if (error) throw error;
       }
     }
     if (event.type==='account.updated') {
       const connected=await billing.accounts.retrieve(event.data.object.id);
-      const {error}=await client.from('profiles').update({seller_verified:connected.charges_enabled && connected.payouts_enabled})
+      const {error}=await client.from('marketplace_profiles').update({seller_verified:connected.charges_enabled && connected.payouts_enabled})
         .eq('stripe_account_id',connected.id);
       if (error) throw error;
     }
