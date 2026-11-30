@@ -35,7 +35,7 @@ export default function Login(){
     finally {setBusy(false);}
   }
   return <section className="panel mx-auto max-w-md space-y-5">
-    <h1 className="!text-3xl">{mode==='login'?'Log in to Sold Kicks':mode==='signup'?'Create your Sold Kicks account':'Get a sign-in link'}</h1>
+    <h1 className="!text-3xl">{mode==='login'?'Log in to SoldKicks':mode==='signup'?'Create your SoldKicks account':'Get a sign-in link'}</h1>
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={busy} className={mode==='login'?'primary ring-2 ring-white':''} onClick={()=>{setMode('login');setNote('');}} aria-pressed={mode==='login'}>Log In</button>
       <button type="button" disabled={busy} className={mode==='signup'?'primary ring-2 ring-white':''} onClick={()=>{setMode('signup');setNote('');}} aria-pressed={mode==='signup'}>Sign Up</button>
