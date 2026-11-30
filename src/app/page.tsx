@@ -25,7 +25,7 @@ export default async function Home(){
     <section className="market-hero">
       <h1>Find your <em>next pair.</em></h1>
       <p>Buy. Sell. Bid. Go Live. Discover sneakers, build your audience, chat with buyers and showcase your inventory through fixed-price listings and live auctions.</p><p>Free early-access registration and no monthly membership fee. Eligible sellers can earn from completed sales once payments launch. Transaction fees and future paid features may apply.</p><Link href="/faq" className="underline">Explore benefits and fees</Link>
-      <Link href="/#sneaker-feed" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
+      <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
     </section>
     
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
