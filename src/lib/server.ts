@@ -73,3 +73,25 @@ export async function account() {
   if (error) throw error;
   return data;
 }
+
+// Sandbox onboarding may finish before Stripe enables capabilities. Never relax live checks.
+export function sellerReady(seller: Stripe.Account) {
+  return Boolean(seller.charges_enabled && seller.payouts_enabled ||
+    process.env.STRIPE_MODE === 'test' && seller.details_submitted &&
+    seller.requirements && seller.requirements.currently_due?.length === 0 &&
+    seller.requirements.past_due?.length === 0 && !seller.requirements.disabled_reason);
+}
+export async function syncSeller() {
+  const profile = await account();
+  if (!profile.stripe_account_id) return {...profile,seller_verified:false};
+  try {
+    const seller = await stripe().accounts.retrieve(profile.stripe_account_id);
+    const verified = seller.metadata?.profile_id === profile.id && sellerReady(seller);
+    const {error} = await admin().from('marketplace_profiles').update({seller_verified:verified}).eq('id',profile.id).eq('stripe_account_id',seller.id);
+    if (error) throw error;
+    return {...profile,seller_verified:verified};
+  } catch (error) {
+    console.error('Seller status sync failed',error);
+    return {...profile,seller_verified:false};
+  }
+}
