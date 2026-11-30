@@ -1,0 +1,37 @@
+import {account,db,viewer} from '@/lib/server';
+import {dollars} from '@/lib/market';
+import {redirect} from 'next/navigation';
+import ProfileActions,{OrderPayment} from './actions';
+
+export default async function Profile(){
+  const user=await viewer();
+  if(!user) redirect('/login');
+  const profile=await account();
+  const client=await db();
+  const [{data:orders,error},{data:wins,error:winError}]=await Promise.all([
+    client.from('orders').select('id,listing_id,buyer_id,status,amount_cents').order('created_at',{ascending:false}),
+    client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',user.id)
+      .eq('status','active').lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}),
+  ]);
+  const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
+  const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
+  return <section className="space-y-5"><h1>Profile</h1><div className="panel space-y-3">
+    <h2>@{profile.username}</h2>
+    <p>Card {profile.has_payment_method?'saved':'required for bidding'} · Seller {profile.seller_verified?'verified':'verification required'}</p>
+    <ProfileActions/>
+  </div>
+  {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
+    {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
+    <ul>{unpaid?.map(item=><li key={item.id} className="py-3">
+      {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
+    </li>)}</ul>
+  </div>}
+  <div className="panel"><h2>Orders</h2>
+    {error&&<p role="alert">Orders are temporarily unavailable.</p>}
+    {!error&&!orders?.length&&<p className="muted">No orders yet.</p>}
+    <ul className="divide-y divide-zinc-800">{orders?.map(order=><li className="py-3" key={order.id}>
+      {order.buyer_id===user.id?'Purchase':'Sale'} · {dollars(order.amount_cents)} · {order.status} · {order.id.slice(0,8)}
+      {order.buyer_id===user.id&&order.status==='pending'&&<OrderPayment listingId={order.listing_id} label="Resume checkout"/>}
+    </li>)}</ul>
+  </div></section>;
+}

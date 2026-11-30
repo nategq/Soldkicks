@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import '@stream-io/video-react-sdk/dist/css/styles.css';
+
+:root { color-scheme: dark; background:#09090b; color:#fafafa; }
+body { min-height:100vh; font-family:system-ui,sans-serif; }
+.shell { width:min(100% - 2rem,78rem); margin-inline:auto; }
+.panel { @apply rounded-2xl border border-zinc-800 bg-zinc-900 p-5; }
+.button,button { @apply inline-flex cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-semibold text-sm hover:border-zinc-400 disabled:opacity-50 disabled:cursor-not-allowed; }
+.primary { @apply border-red-500 bg-red-600 text-white hover:bg-red-500; }
+input,select,textarea { @apply w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white; }
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid #34d399; outline-offset:3px; }
+label { @apply grid gap-1.5 text-sm font-medium; }
+h1 { @apply text-4xl font-black tracking-tight md:text-6xl; }
+h2 { @apply text-xl font-bold md:text-2xl; }
+.muted { @apply text-zinc-400; }
+html { scroll-padding-top:8rem; }
