@@ -19,7 +19,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
       </nav>
     </header>
     <main className="shell py-8">{children}</main>
-    <footer className="shell py-4 text-sm"><Link href="/faq" className="underline">About Sold Kicks &amp; FAQ</Link> <Link href="/members" className="ml-4 underline">Members</Link><section aria-label="Customer support" className="mt-4 border-t border-zinc-800 pt-4"><h2 className="font-semibold">Contact Sold Kicks</h2><p className="mt-2">Questions about buying, selling or your account?</p><a className="underline" href="tel:+13477624704">(347) 762-4704</a></section></footer>
+    <footer className="shell py-4 text-sm"><Link href="/faq" className="underline">About Sold Kicks &amp; FAQ</Link> <Link href="/members" className="ml-4 underline">Members</Link><section aria-label="Customer support" className="mt-4 border-t border-zinc-800 pt-4"><h2 className="font-semibold">Contact Sold Kicks</h2><p className="mt-2">Questions about buying, selling or your account?</p><a className="underline" href="tel:+13477624704">(347) 762-4704</a><p className="mt-2"><a className="underline break-all" href="mailto:soldkicksofficial@gmail.com">soldkicksofficial@gmail.com</a></p></section></footer>
     <Install/>
   </body></html>;
 }
