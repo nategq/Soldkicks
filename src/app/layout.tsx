@@ -19,7 +19,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
       </nav>
     </header>
     <main className="shell py-8">{children}</main>
-    <footer className="shell py-4 text-sm"><Link href="/faq" className="underline">About Sold Kicks &amp; FAQ</Link></footer>
+    <footer className="shell py-4 text-sm"><Link href="/faq" className="underline">About Sold Kicks &amp; FAQ</Link> <Link href="/members" className="ml-4 underline">Members</Link></footer>
     <Install/>
   </body></html>;
 }
