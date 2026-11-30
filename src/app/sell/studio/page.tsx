@@ -1,11 +1,11 @@
 import {redirect} from 'next/navigation';
 import Link from 'next/link';
-import {account,db,viewer} from '@/lib/server';
+import {syncSeller,db,viewer} from '@/lib/server';
 import Studio from './studio';
 
 export default async function StudioPage(){
   if(!await viewer())redirect('/login');
-  const seller=await account();
+  const seller=await syncSeller();
   if(!seller.seller_verified)return <section className="space-y-5"><h1>Seller Studio</h1><p className="panel">Complete <Link href="/profile" className="underline">seller verification</Link> to go live.</p></section>;
   const client=await db();
   const [items,room]=await Promise.all([
