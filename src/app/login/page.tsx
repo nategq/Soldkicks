@@ -14,6 +14,7 @@ export default function Login(){
     const form=new FormData(event.currentTarget);
     const email=String(form.get('email'));
     const password=String(form.get('password')||'');
+    if(mode==='signup'&&form.get('terms')!=='on'){setNote('Please accept the terms to create an account.');return;}
     const emailRedirectTo=window.location.origin+'/auth/callback';
     setBusy(true);
     try {
@@ -24,8 +25,8 @@ export default function Login(){
         window.location.assign('/profile');
       } else {
         const {data,error}=mode==='magic'
-          ? await auth.signInWithOtp({email,options:{emailRedirectTo}})
-          : await auth.signUp({email,password,options:{emailRedirectTo}});
+          ? await auth.signInWithOtp({email,options:{emailRedirectTo,shouldCreateUser:false}})
+          : await auth.signUp({email,password,options:{emailRedirectTo,data:{terms_version:"2026-11-30",terms_accepted_at:new Date().toISOString()}}});
         if (error) throw error;
         if (data.session) window.location.assign('/profile');
         else setNote('Check your email and open the sign-in link in this browser.');
@@ -43,6 +44,7 @@ export default function Login(){
     <form onSubmit={submit} className="grid gap-4">
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
       {mode!=='magic'&&<label>Password<input name="password" type="password" minLength={8} autoComplete={mode==='signup'?'new-password':'current-password'} required/></label>}
+      {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <a className="underline" href="/terms" target="_blank" rel="noopener">Terms of Service</a> and acknowledge the <a className="underline" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>}
       <button className="primary" disabled={busy}>{busy?(mode==='signup'?'Creating account…':mode==='magic'?'Sending link…':'Logging in…'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>
     <p role="status">{note}</p>
