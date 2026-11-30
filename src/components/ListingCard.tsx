@@ -43,7 +43,7 @@ export default function ListingCard({item,userId,now,compact=false}:{item:Listin
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
       <p className="muted text-sm">{item.style_code_sku} · US {item.us_size} · {item.condition} · {item.box_status}</p>
-      <p className="muted text-sm">Sold by @{item.seller?.username || 'seller'}</p>
+      <p className="muted text-sm">Sold by {item.seller?<Link className="underline" href={'/members/'+encodeURIComponent(item.seller.username)}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
       {seconds!==null&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?'Auction closed':seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
       {item.status==='sold'&&<p>Sold</p>}

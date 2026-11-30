@@ -1,5 +1,5 @@
 begin;
-create table public.profiles (
+create table public.marketplace_profiles (
   id uuid primary key references auth.users on delete cascade,
   username text not null unique,
   has_payment_method boolean not null default false,
@@ -9,22 +9,31 @@ create table public.profiles (
 );
 create function public.create_profile() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  insert into public.profiles (id, username) values (new.id, 'kicks_' || replace(new.id::text,'-',''));
+  insert into public.marketplace_profiles (id, username) values (new.id, 'kicks_' || replace(new.id::text,'-',''));
   return new;
 end $$;
 revoke execute on function public.create_profile() from public;
 create trigger soldkicks_profile after insert on auth.users for each row execute function public.create_profile();
-insert into public.profiles (id, username) select id, 'kicks_' || replace(id::text,'-','') from auth.users on conflict do nothing;
+insert into public.marketplace_profiles (id, username) select id, 'kicks_' || replace(id::text,'-','') from auth.users on conflict do nothing;
+
+create function public.my_marketplace_profile() returns table (username text, has_payment_method boolean, seller_verified boolean)
+language sql stable security definer set search_path = '' as $
+  select p.username, p.has_payment_method, p.seller_verified
+  from public.marketplace_profiles as p
+  where p.id = (select auth.uid())
+$;
+revoke all on function public.my_marketplace_profile() from public, anon;
+grant execute on function public.my_marketplace_profile() to authenticated;
 
 create table public.live_streams (
-  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.profiles,
+  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.marketplace_profiles,
   title text not null check (char_length(trim(title)) between 1 and 100),
   status text not null default 'preparing' check (status in ('preparing','live','ended')),
   pinned_listing_id uuid, created_at timestamptz not null default now()
 );
 create unique index one_open_stream on public.live_streams(seller_id) where status <> 'ended';
 create table public.sneaker_listings (
-  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.profiles,
+  id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.marketplace_profiles,
   brand text not null check (brand in ('Nike','Jordan','Adidas','New Balance','ASICS','Yeezy','Other Sneaker')),
   model_name text not null check (char_length(trim(model_name)) between 1 and 100),
   style_code_sku text not null check (style_code_sku ~ '^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$'),
@@ -36,7 +45,7 @@ create table public.sneaker_listings (
   stream_id uuid references public.live_streams, ends_at timestamptz,
   price_cents integer not null check (price_cents between 500 and 1000000),
   buy_now_cents integer check (buy_now_cents between 500 and 1000000),
-  high_bid_cents integer, high_bidder_id uuid references public.profiles,
+  high_bid_cents integer, high_bidder_id uuid references public.marketplace_profiles,
   status text not null check (status in ('queued','active','sold')),
   created_at timestamptz not null default now()
 );
@@ -45,13 +54,13 @@ create index listing_feed on public.sneaker_listings(status, created_at desc);
 create table public.bids (
   id bigint generated always as identity primary key,
   listing_id uuid not null references public.sneaker_listings,
-  bidder_id uuid not null references public.profiles, amount_cents integer not null check (amount_cents > 0),
+  bidder_id uuid not null references public.marketplace_profiles, amount_cents integer not null check (amount_cents > 0),
   created_at timestamptz not null default now()
 );
 create index bids_listing on public.bids(listing_id, id desc);
 create table public.live_chat (
   id bigint generated always as identity primary key, stream_id uuid not null references public.live_streams,
-  author_id uuid not null references public.profiles, body text not null check (char_length(trim(body)) between 1 and 300),
+  author_id uuid not null references public.marketplace_profiles, body text not null check (char_length(trim(body)) between 1 and 300),
   created_at timestamptz not null default now()
 );
 create index chat_room on public.live_chat(stream_id,id desc);
@@ -72,29 +81,29 @@ create table public.releases (
 );
 create table public.orders (
   id uuid primary key default gen_random_uuid(), listing_id uuid not null references public.sneaker_listings,
-  buyer_id uuid not null references public.profiles, seller_id uuid not null references public.profiles,
+  buyer_id uuid not null references public.marketplace_profiles, seller_id uuid not null references public.marketplace_profiles,
   amount_cents integer not null check(amount_cents > 0), fee_cents integer not null,
   stripe_account_id text not null, checkout_expires_at timestamptz not null,
   stripe_session_id text unique, status text not null default 'pending' check (status in ('pending','paid','expired')),
   shipping jsonb, created_at timestamptz not null default now()
 );
 create unique index one_order on public.orders(listing_id) where status in ('pending','paid');
-alter table public.profiles enable row level security;
+alter table public.marketplace_profiles enable row level security;
 alter table public.live_streams enable row level security;
 alter table public.sneaker_listings enable row level security;
 alter table public.bids enable row level security;
 alter table public.live_chat enable row level security;
 alter table public.releases enable row level security;
 alter table public.orders enable row level security;
-revoke all on public.profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders from anon, authenticated;
-grant select(id, username) on public.profiles to anon, authenticated;
+revoke all on public.marketplace_profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders from anon, authenticated;
+grant select(id, username) on public.marketplace_profiles to anon, authenticated;
 grant select on public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases to anon, authenticated;
 grant select on public.orders to authenticated;
 grant insert(stream_id,author_id,body) on public.live_chat to authenticated;
 grant usage on sequence public.live_chat_id_seq to authenticated;
-grant all on public.profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders to service_role;
+grant all on public.marketplace_profiles, public.live_streams, public.sneaker_listings, public.bids, public.live_chat, public.releases, public.orders to service_role;
 grant usage on sequence public.bids_id_seq, public.live_chat_id_seq to service_role;
-create policy profile_names on public.profiles for select using (true);
+create policy profile_names on public.marketplace_profiles for select using (true);
 create policy stream_read on public.live_streams for select using (status <> 'preparing' or seller_id = auth.uid());
 create policy listings_read on public.sneaker_listings for select using (status <> 'queued' or seller_id = auth.uid());
 create policy bids_read on public.bids for select using (exists(select 1 from public.sneaker_listings s where s.id=listing_id));
@@ -119,7 +128,7 @@ begin
   if item.id is null or item.status <> 'active' or item.listing_type='buy_now'
      or item.ends_at is null or item.ends_at <= moment then raise exception 'Auction is closed'; end if;
   if item.seller_id=p_user or item.high_bidder_id=p_user then raise exception 'You cannot place this bid'; end if;
-  if not exists(select 1 from public.profiles where id=p_user and has_payment_method) then raise exception 'Save a card in your profile before bidding'; end if;
+  if not exists(select 1 from public.marketplace_profiles where id=p_user and has_payment_method) then raise exception 'Save a card in your profile before bidding'; end if;
   if exists(select 1 from public.orders where listing_id=p_listing and status='pending') then raise exception 'Checkout is in progress'; end if;
   amount := coalesce(item.high_bid_cents+500,item.price_cents);
   if amount > 1000000 then raise exception 'Maximum bid reached'; end if;
@@ -131,7 +140,7 @@ begin
 end $$;
 create function public.reserve_checkout(p_user uuid, p_listing uuid) returns public.orders
 language plpgsql security invoker set search_path = '' as $$
-declare item public.sneaker_listings; purchase public.orders; seller public.profiles; amount integer;
+declare item public.sneaker_listings; purchase public.orders; seller public.marketplace_profiles; amount integer;
 begin
   select * into item from public.sneaker_listings where id=p_listing for update;
   if item.id is null or item.status <> 'active' or item.seller_id=p_user then raise exception 'Listing is unavailable'; end if;
@@ -147,7 +156,7 @@ begin
   elsif item.high_bidder_id is null then amount:=item.buy_now_cents;
   end if;
   if amount is null then raise exception 'Buy Now is unavailable'; end if;
-  select * into seller from public.profiles where id=item.seller_id;
+  select * into seller from public.marketplace_profiles where id=item.seller_id;
   if not seller.seller_verified then raise exception 'Seller cannot accept payments'; end if;
   insert into public.orders(listing_id,buyer_id,seller_id,amount_cents,fee_cents,stripe_account_id,checkout_expires_at)
   values(p_listing,p_user,item.seller_id,amount,round(amount*0.07),seller.stripe_account_id,clock_timestamp()+interval '45 minutes')
@@ -187,3 +196,95 @@ end $$;
 revoke execute on function public.pin_listing(uuid,uuid,uuid,integer) from public, anon, authenticated;
 grant execute on function public.pin_listing(uuid,uuid,uuid,integer) to service_role;
 commit;
+
+create table public.refund_reviewers (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+create table public.order_messages (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id),
+  author_id uuid not null references auth.users(id),
+  body text not null check (length(trim(body)) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+create index order_messages_thread on public.order_messages(order_id, created_at);
+create table public.refund_cases (
+  order_id uuid primary key references public.orders(id),
+  reason text not null check (reason in ('Never arrived','Arrived damaged','Suspected counterfeit','Materially different from listing')),
+  details text not null check (length(trim(details)) between 1 and 2000),
+  status text not null default 'Submitted' check (status in ('Submitted','Declined','Processing','Refunded','Needs attention')),
+  decision_note text,
+  reviewed_by uuid references auth.users(id),
+  reviewed_at timestamptz,
+  refund_id text unique,
+  created_at timestamptz not null default now()
+);
+alter table public.refund_reviewers enable row level security;
+alter table public.order_messages enable row level security;
+alter table public.refund_cases enable row level security;
+revoke all on public.refund_reviewers, public.order_messages, public.refund_cases from public, anon, authenticated;
+grant all on public.refund_reviewers, public.order_messages, public.refund_cases to service_role;
+grant select on public.refund_reviewers, public.order_messages, public.refund_cases to authenticated;
+grant insert(order_id,author_id,body) on public.order_messages to authenticated;
+grant insert(order_id,reason,details) on public.refund_cases to authenticated;
+create policy own_reviewer_record on public.refund_reviewers for select to authenticated using (user_id = (select auth.uid()));
+create policy participant_messages on public.order_messages for select to authenticated using (
+ exists (select 1 from public.orders o where o.id=order_id and o.status='paid' and (select auth.uid()) in (o.buyer_id,o.seller_id))
+);
+create policy participant_message_insert on public.order_messages for insert to authenticated with check (
+ author_id=(select auth.uid()) and exists (select 1 from public.orders o where o.id=order_id and o.status='paid' and (select auth.uid()) in (o.buyer_id,o.seller_id))
+);
+create policy buyer_claim_insert on public.refund_cases for insert to authenticated with check (
+ exists (select 1 from public.orders o where o.id=order_id and o.status='paid' and o.buyer_id=(select auth.uid()))
+);
+create policy buyer_or_staff_case_read on public.refund_cases for select to authenticated using (
+ exists (select 1 from public.orders o where o.id=order_id and o.buyer_id=(select auth.uid()))
+ or exists(select 1 from public.refund_reviewers where user_id=(select auth.uid()))
+);
+
+create table public.seller_reviews (
+  order_id uuid primary key references public.orders(id),
+  seller_id uuid not null references public.marketplace_profiles(id),
+  rating smallint not null check (rating between 1 and 5),
+  body text not null check (length(trim(body)) between 1 and 1200),
+  test_purchase boolean not null,
+  created_at timestamptz not null default now()
+);
+create index seller_reviews_by_seller on public.seller_reviews(seller_id,created_at desc);
+alter table public.seller_reviews enable row level security;
+revoke all on public.seller_reviews from public, anon, authenticated;
+grant select(seller_id,rating,body,test_purchase,created_at) on public.seller_reviews to anon, authenticated;
+create policy public_review_read on public.seller_reviews for select using (true);
+create function public.submit_seller_review(p_order uuid,p_rating integer,p_body text)
+returns void language plpgsql security definer set search_path='' as $$
+declare purchase public.orders;
+begin
+  select * into purchase from public.orders where id=p_order and status='paid'
+    and buyer_id=auth.uid() and seller_id<>buyer_id;
+  if not found then raise exception 'A paid purchase from this seller is required'; end if;
+  insert into public.seller_reviews(order_id,seller_id,rating,body,test_purchase)
+    values(purchase.id,purchase.seller_id,p_rating,trim(p_body),coalesce(left(purchase.stripe_session_id,8) <> 'cs_live_',true));
+end $$;
+revoke all on function public.submit_seller_review(uuid,integer,text) from public, anon;
+grant execute on function public.submit_seller_review(uuid,integer,text) to authenticated;
+create function public.order_review_exists(p_order uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.seller_reviews r join public.orders o on o.id=r.order_id
+ where o.id=p_order and o.buyer_id=auth.uid())
+$$;
+revoke all on function public.order_review_exists(uuid) from public, anon;
+grant execute on function public.order_review_exists(uuid) to authenticated;
+
+create unique index marketplace_username_case_insensitive on public.marketplace_profiles(lower(username));
+create function public.change_my_username(p_name text) returns void
+language plpgsql security definer set search_path='' as $$
+declare chosen text := trim(p_name);
+begin
+  if chosen is null or chosen collate "C" !~ '^[A-Za-z0-9_]{3,24}$' then
+    raise exception using errcode='22023',message='Invalid username';
+  end if;
+  update public.marketplace_profiles set username=chosen where id=auth.uid();
+  if not found then raise exception 'Sign in to change your username'; end if;
+end $$;
+revoke all on function public.change_my_username(text) from public,anon;
+grant execute on function public.change_my_username(text) to authenticated;

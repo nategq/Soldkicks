@@ -69,7 +69,7 @@ export function endpoint(run: (request: Request) => Promise<unknown>, allowGuest
 export async function account() {
   const user = await viewer();
   if (!user) throw new RequestError('Log in to continue',401);
-  const {data,error} = await admin().from('profiles').select('*').eq('id',user.id).single();
+  const {data,error} = await admin().from('marketplace_profiles').select('*').eq('id',user.id).single();
   if (error) throw error;
   return data;
 }

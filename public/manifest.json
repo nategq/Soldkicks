@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Sold Kicks",
-  "short_name": "Sold Kicks",
+  "name": "SoldKicks",
+  "short_name": "SoldKicks",
   "description": "Shop sneakers, watch live sellers, and bid on pairs.",
   "start_url": "/",
   "scope": "/",

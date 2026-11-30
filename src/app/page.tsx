@@ -1,3 +1,5 @@
+import {Suspense} from 'react';
+import DropNews from '@/components/DropNews';
 import Link from 'next/link';
 import Feed from '@/components/Feed';
 import {configured,db,viewer} from '@/lib/server';
@@ -20,13 +22,15 @@ export default async function Home(){
     error=!!(items.error||live.error);
   }
   return <div className="space-y-9">
-    <section className="rounded-3xl border border-zinc-800 bg-gradient-to-br from-red-950 via-zinc-900 to-zinc-950 p-8 md:p-14">
-      <h1>Buy, sell, and bid on sneakers</h1>
-      <p className="mt-4 max-w-lg text-lg text-zinc-300">Shop fixed-price pairs or watch sellers show their sneakers live before you bid.</p>
-      <Link href="/#sneaker-feed" className="button primary mt-6">Shop sneakers</Link>
+    <section className="market-hero">
+      <h1>Find your <em>next pair.</em></h1>
+      <p>Buy. Sell. Bid. Go Live. Discover sneakers, build your audience, chat with buyers and showcase your inventory through fixed-price listings and live auctions.</p><p>Free early-access registration and no monthly membership fee. Eligible sellers can earn from completed sales once payments launch. Transaction fees and future paid features may apply.</p><Link href="/faq" className="underline">Explore benefits and fees</Link>
+      <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
     </section>
+    
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
     <Feed initial={listings} initialRooms={rooms} userId={user?.id??null} enabled={enabled}/>
+    <Suspense fallback={null}><DropNews/></Suspense>
   </div>;
 }

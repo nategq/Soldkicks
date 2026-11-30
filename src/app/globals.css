@@ -14,3 +14,38 @@ h1 { @apply text-4xl font-black tracking-tight md:text-6xl; }
 h2 { @apply text-xl font-bold md:text-2xl; }
 .muted { @apply text-zinc-400; }
 html { scroll-padding-top:8rem; }
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('/fonts/barlow-display.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+}
+:root { background: #081421; color: #f4f8fc; }
+.primary { background: #F58426; border-color: #F58426; color: #081421; }
+.primary:hover { background: #ffa350; }
+.market-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(1.5rem, 6vw, 4.75rem);
+  border: 1px solid #006BB6;
+  border-radius: 1.5rem;
+  background: linear-gradient(112deg, #081c31, #103e64 70%, #006BB6);
+}
+.market-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 65%;
+  background: repeating-linear-gradient(120deg, transparent 0 13px, #f5842626 14px 16px);
+  mask-image: linear-gradient(to right, transparent, black);
+}
+.market-hero h1 {
+  font: italic 800 clamp(3.6rem, 9vw, 8rem)/.92 'Barlow Condensed', sans-serif;
+  letter-spacing: -.035em;
+  text-transform: uppercase;
+}
+.market-hero em { display: block; color: #F58426; }
+.market-hero p { max-width: 33rem; margin: 1.4rem 0; color: #e3eef8; line-height: 1.55; }

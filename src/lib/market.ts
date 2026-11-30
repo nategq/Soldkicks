@@ -1,7 +1,7 @@
 export const brands=['Nike','Jordan','Adidas','New Balance','ASICS','Yeezy','Other Sneaker'] as const;
 export const conditions=['Deadstock','VNDS','Pre-Owned'] as const;
 export const boxes=['OG All','Replacement Box','No Box'] as const;
-export const listingFields='*, seller:profiles!sneaker_listings_seller_id_fkey(username), leader:profiles!sneaker_listings_high_bidder_id_fkey(username)';
+export const listingFields='*, seller:marketplace_profiles!sneaker_listings_seller_id_fkey(username), leader:marketplace_profiles!sneaker_listings_high_bidder_id_fkey(username)';
 export type Listing={
   id:string; brand:string; model_name:string; style_code_sku:string; us_size:number;
   condition:string; box_status:string; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';
