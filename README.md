@@ -17,6 +17,8 @@ Orders and bids are USD only. Checkout and seller onboarding are US only.
    magic-link email templates and configure SMTP for deployment. Populate the
    `releases` table from verified release dates and source links. Import any
    existing release-calendar data before routing customer traffic to this app.
+   On an existing SoldKicks database, apply the photo-count migration in
+   `supabase/migrations/` before deploying the updated listing form and API.
 3. **Stream.** Configure a Stream Video app and set `STREAM_API_KEY` and
    `STREAM_API_SECRET`. Use the `livestream` call type with backstage.
    Allow viewers (including anonymous viewers) to join live calls. Restrict
@@ -47,7 +49,7 @@ Orders and bids are USD only. Checkout and seller onboarding are US only.
 ## Test-mode acceptance run
 
 Use separate seller and buyer accounts. Complete test Express onboarding and
-confirm the profile shows seller verification. Upload four sneaker photos and
+confirm the profile shows seller verification. Upload 1–8 sneaker photos and
 publish fixed-price, timed, and queued live listings. Save a test card in the
 buyer profile. Start a broadcast and open the viewer room on another device.
 Check camera/audio, chat, pinning, the three durations, rejection of self-bids,
@@ -68,8 +70,7 @@ and offline fallback on both Android and iOS.
   application fee for Sold Kicks. This implementation does not hold funds in
   escrow. Confirm payout timing, refunds, disputes, tax, and shipping policies
   before enabling live payments.
-- The four-photo requirement verifies distinct stored objects owned by the
-  seller. Photo-based authenticity review and counterfeit report handling are
+- Listing photos must be distinct stored objects owned by the seller. Photo-based authenticity review and counterfeit report handling are
   operational steps. A SKU and photo count alone do not establish authenticity.
 - The release calendar reads from the database. There is no automated release
   feed or imported legacy calendar in this repository.

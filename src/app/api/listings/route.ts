@@ -1,12 +1,13 @@
 import {z} from 'zod';
 import {account,admin,endpoint,RequestError} from '@/lib/server';
+import {listingPhotoCount} from '@/lib/listing-photos';
 import {brands,boxes,conditions} from '@/lib/market';
 
 const input=z.object({
   brand:z.enum(brands),model_name:z.string().trim().min(1).max(100),
   style_code_sku:z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/),
   us_size:z.number().min(.5).max(30).multipleOf(.1),condition:z.enum(conditions),box_status:z.enum(boxes),
-  photos:z.array(z.string().min(1).max(200)).min(4).max(8),
+  photos:z.array(z.string().min(1).max(200)).min(listingPhotoCount.min).max(listingPhotoCount.max),
   listing_type:z.enum(['buy_now','timed_auction','live_auction']),
   price_cents:z.number().int().min(500).max(1000000),
   buy_now_cents:z.number().int().min(500).max(1000000).optional(),
@@ -17,7 +18,7 @@ export const POST=endpoint(async request=>{
   if (!user.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
   const {photos,days,...listing}=input.parse(await request.json());
   if (new Set(photos).size!==photos.length || photos.some(p=>!p.startsWith(user.id+'/') || !/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/.test(p))) {
-    throw new RequestError('Upload at least four distinct photos from your account');
+    throw new RequestError('Upload distinct photos from your account');
   }
   if (listing.listing_type==='timed_auction' && !days) throw new RequestError('Choose an auction duration');
   const client=admin();

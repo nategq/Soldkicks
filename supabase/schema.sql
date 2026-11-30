@@ -40,7 +40,7 @@ create table public.sneaker_listings (
   us_size numeric(4,1) not null check (us_size between 0.5 and 30),
   condition text not null check (condition in ('Deadstock','VNDS','Pre-Owned')),
   box_status text not null check (box_status in ('OG All','Replacement Box','No Box')),
-  photo_urls text[] not null check (cardinality(photo_urls) between 4 and 8 and array_position(photo_urls,null) is null),
+  photo_urls text[] not null check (cardinality(photo_urls) between 1 and 8 and array_position(photo_urls,null) is null),
   listing_type text not null check (listing_type in ('buy_now','timed_auction','live_auction')),
   stream_id uuid references public.live_streams, ends_at timestamptz,
   price_cents integer not null check (price_cents between 500 and 1000000),
