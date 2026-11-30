@@ -18,6 +18,8 @@ export default async function Layout({children}:{children:React.ReactNode}) {
         <Link href={user?'/profile':'/login'}>{user?'Profile':'Log In'}</Link>
       </nav>
     </header>
-    <main className="shell py-8">{children}</main><Install/>
+    <main className="shell py-8">{children}</main>
+    <footer className="shell py-4 text-sm"><Link href="/faq" className="underline">About Sold Kicks &amp; FAQ</Link></footer>
+    <Install/>
   </body></html>;
 }
