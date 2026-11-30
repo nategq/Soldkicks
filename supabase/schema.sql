@@ -196,3 +196,48 @@ end $$;
 revoke execute on function public.pin_listing(uuid,uuid,uuid,integer) from public, anon, authenticated;
 grant execute on function public.pin_listing(uuid,uuid,uuid,integer) to service_role;
 commit;
+
+create table public.refund_reviewers (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+create table public.order_messages (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id),
+  author_id uuid not null references auth.users(id),
+  body text not null check (length(trim(body)) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+create index order_messages_thread on public.order_messages(order_id, created_at);
+create table public.refund_cases (
+  order_id uuid primary key references public.orders(id),
+  reason text not null check (reason in ('Never arrived','Arrived damaged','Suspected counterfeit','Materially different from listing')),
+  details text not null check (length(trim(details)) between 1 and 2000),
+  status text not null default 'Submitted' check (status in ('Submitted','Declined','Processing','Refunded','Needs attention')),
+  decision_note text,
+  reviewed_by uuid references auth.users(id),
+  reviewed_at timestamptz,
+  refund_id text unique,
+  created_at timestamptz not null default now()
+);
+alter table public.refund_reviewers enable row level security;
+alter table public.order_messages enable row level security;
+alter table public.refund_cases enable row level security;
+revoke all on public.refund_reviewers, public.order_messages, public.refund_cases from public, anon, authenticated;
+grant all on public.refund_reviewers, public.order_messages, public.refund_cases to service_role;
+grant select on public.refund_reviewers, public.order_messages, public.refund_cases to authenticated;
+grant insert(order_id,author_id,body) on public.order_messages to authenticated;
+grant insert(order_id,reason,details) on public.refund_cases to authenticated;
+create policy own_reviewer_record on public.refund_reviewers for select to authenticated using (user_id = (select auth.uid()));
+create policy participant_messages on public.order_messages for select to authenticated using (
+ exists (select 1 from public.orders o where o.id=order_id and o.status='paid' and (select auth.uid()) in (o.buyer_id,o.seller_id))
+);
+create policy participant_message_insert on public.order_messages for insert to authenticated with check (
+ author_id=(select auth.uid()) and exists (select 1 from public.orders o where o.id=order_id and o.status='paid' and (select auth.uid()) in (o.buyer_id,o.seller_id))
+);
+create policy buyer_claim_insert on public.refund_cases for insert to authenticated with check (
+ exists (select 1 from public.orders o where o.id=order_id and o.status='paid' and o.buyer_id=(select auth.uid()))
+);
+create policy buyer_or_staff_case_read on public.refund_cases for select to authenticated using (
+ exists (select 1 from public.orders o where o.id=order_id and o.buyer_id=(select auth.uid()))
+ or exists(select 1 from public.refund_reviewers where user_id=(select auth.uid()))
+);
