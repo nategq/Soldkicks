@@ -1,0 +1,55 @@
+'use server';
+import {redirect,notFound} from 'next/navigation';
+import {revalidatePath} from 'next/cache';
+import {z} from 'zod';
+import {admin,db,stripe,viewer} from '@/lib/server';
+import {recordRefund} from '@/lib/order-refund';
+
+export async function review(orderId:string,form:FormData) {
+  const id=z.uuid().parse(orderId);
+  const user=await viewer();
+  if (!user) notFound();
+  const staff=await (await db()).from('refund_reviewers').select('user_id').eq('user_id',user.id).maybeSingle();
+  if (!staff.data) notFound();
+  const action=z.enum(['approve','decline','sync']).parse(form.get('decision'));
+  const client=admin();
+  try {
+    if (action!=='sync') {
+      const note=z.string().trim().min(1).max(1000).parse(form.get('note'));
+      const decision=await client.from('refund_cases').update({
+        status:action==='approve'?'Processing':'Declined',reviewed_by:user.id,
+        reviewed_at:new Date().toISOString(),decision_note:note,
+      }).eq('order_id',id).eq('status','Submitted').select('order_id').maybeSingle();
+      if (decision.error) throw decision.error;
+      if (!decision.data) throw new Error('Decision already recorded');
+    }
+    if (action!=='decline') {
+      const record=await client.from('refund_cases').select('refund_id,status').eq('order_id',id)
+        .in('status',['Processing','Needs attention']).single();
+      if (record.error) throw record.error;
+      const order=await client.from('orders').select('stripe_session_id,amount_cents').eq('id',id).eq('status','paid').single();
+      if (order.error) throw order.error;
+      const billing=stripe();
+      if (record.data.refund_id) {
+        await recordRefund(id,await billing.refunds.retrieve(record.data.refund_id));
+      } else {
+        const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id);
+        if (session.metadata?.order_id!==id || session.amount_total!==order.data.amount_cents ||
+          session.payment_status!=='paid' || typeof session.payment_intent!=='string') throw new Error('Payment mismatch');
+        const refunds=await billing.refunds.list({payment_intent:session.payment_intent,limit:100});
+        const prior=refunds.data.find(refund=>refund.metadata?.order_id===id && refund.amount===order.data.amount_cents);
+        if (!prior && refunds.data.length) throw new Error('Existing Stripe refund requires reconciliation');
+        const refund=prior??await billing.refunds.create({
+          payment_intent:session.payment_intent,amount:order.data.amount_cents,
+          reverse_transfer:true,refund_application_fee:true,metadata:{order_id:id},
+        },{idempotencyKey:'soldkicks-full-refund-'+id});
+        await recordRefund(id,refund);
+      }
+    }
+  } catch(error) {
+    console.error('Order refund review failed',id,error instanceof Error?error.name:'unknown');
+    redirect('/refund-review?error=review');
+  }
+  revalidatePath('/refund-review');
+  revalidatePath('/orders/'+id);
+}
