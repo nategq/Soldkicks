@@ -5,8 +5,8 @@ export const metadata = { title: 'Frequently asked questions' };
 export default function FAQ() {
   return (
     <article className="mx-auto max-w-2xl space-y-6">
-      <h1>Sold Kicks FAQ</h1>
-      <p>Sold Kicks is a sneakers-only marketplace where collectors can discover upcoming drops, list a pair, and bid in timed or live auctions.</p>
+      <h1>SoldKicks FAQ</h1>
+      <p>SoldKicks is a sneakers-only marketplace where collectors can discover upcoming drops, list a pair, and bid in timed or live auctions.</p>
       <section className="panel space-y-2">
         <h2>What can I explore without an account?</h2>
         <p>Browse the <Link className="underline" href="/#sneaker-feed">Sneaker Feed</Link>, read sneaker news on the homepage, and check <Link className="underline" href="/releases">upcoming releases</Link>.</p>
@@ -25,7 +25,7 @@ export default function FAQ() {
       </section>
       <section className="panel space-y-2">
         <h2>How do I get help after a purchase?</h2>
-        <p>Open the paid order in your profile to message the seller privately or report a problem directly to Sold Kicks. We review claims for missing pairs, damage, suspected counterfeits, and pairs materially different from the listing. You can follow the decision and refund status on the order.</p>
+        <p>Open the paid order in your profile to message the seller privately or report a problem directly to SoldKicks. We review claims for missing pairs, damage, suspected counterfeits, and pairs materially different from the listing. You can follow the decision and refund status on the order.</p>
       </section>
     {[["Is SoldKicks free?","Registration and designated early-access features are free, with no monthly membership fee. Real checkout is not enabled; the planned marketplace commission is 7%."],["Will it always be free?","Future paid services may be introduced with appropriate notice and authorization."],["Can I earn money?","Eligible sellers can earn from completed sales once real payments and payouts launch. Earnings are not guaranteed."],["Can overseas sellers join?","International sellers may express interest; actual selling depends on country eligibility, verification, shipping and customs requirements."],["Can I chat during live sales?","Live chat is included and undergoing launch testing."],["Who can review sellers?","Eligible verified purchasers only."],["Are replicas allowed?","Counterfeit goods and unauthorized replicas are prohibited."],["How do I contact support?","Email soldkicksofficial@gmail.com or call (347) 762-4704."]].map(([q,a])=><details key={q} className="panel"><summary className="cursor-pointer font-semibold">{q}</summary><p className="mt-2">{a}</p></details>)}<p><Link className="underline" href="/terms">Terms of Service</Link> · <Link className="underline" href="/privacy">Privacy Policy</Link></p></article>
   );
