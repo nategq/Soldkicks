@@ -22,24 +22,24 @@ html { scroll-padding-top:8rem; }
   font-weight: 800;
   font-display: swap;
 }
-:root { background: #100f18; color: #fff4df; }
-.primary { background: #ff9955; border-color: #ffac78; color: #211625; }
-.primary:hover { background: #ffb580; }
+:root { background: #081421; color: #f4f8fc; }
+.primary { background: #F58426; border-color: #F58426; color: #081421; }
+.primary:hover { background: #ffa350; }
 .market-hero {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   padding: clamp(1.5rem, 6vw, 4.75rem);
-  border: 1px solid #514568;
+  border: 1px solid #006BB6;
   border-radius: 1.5rem;
-  background: linear-gradient(112deg, #241a3d, #373051 70%, #49425f);
+  background: linear-gradient(112deg, #081c31, #103e64 70%, #006BB6);
 }
 .market-hero::after {
   content: '';
   position: absolute;
   z-index: -1;
   inset: 0 0 0 65%;
-  background: repeating-linear-gradient(120deg, transparent 0 13px, #ffbe911a 14px 16px);
+  background: repeating-linear-gradient(120deg, transparent 0 13px, #f5842626 14px 16px);
   mask-image: linear-gradient(to right, transparent, black);
 }
 .market-hero h1 {
@@ -47,5 +47,5 @@ html { scroll-padding-top:8rem; }
   letter-spacing: -.035em;
   text-transform: uppercase;
 }
-.market-hero em { display: block; color: #ffa267; }
-.market-hero p { max-width: 33rem; margin: 1.4rem 0; color: #ebe4f2; line-height: 1.55; }
+.market-hero em { display: block; color: #F58426; }
+.market-hero p { max-width: 33rem; margin: 1.4rem 0; color: #e3eef8; line-height: 1.55; }
