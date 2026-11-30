@@ -9,18 +9,19 @@ export const POST=endpoint(async request=>{
   if (action==='seller') {
     let id=profile.stripe_account_id;
     const previous=id;
+    // Match stripe(): only an explicit live mode selects live behavior.
+    const testMode=process.env.STRIPE_MODE!=='live';
     if (id) {
       try {
         const existing=await billing.accounts.retrieve(id);
         if(existing.metadata?.profile_id!==profile.id) throw new RequestError('Seller account does not match this profile. Contact support.',409);
       } catch(error) {
         const e=error as {code?:string;statusCode?:number};
-        if(process.env.STRIPE_MODE!=='test'||profile.seller_verified||(e.code!=='resource_missing'&&e.code!=='account_invalid'&&e.statusCode!==404)) throw error;
+        if(!testMode||profile.seller_verified||(e.code!=='resource_missing'&&e.code!=='account_invalid'&&e.statusCode!==404)) throw error;
         id=null;
       }
     }
     if (!id) {
-      const testMode=process.env.STRIPE_MODE==='test';
       const connected=await billing.accounts.create({
         ...(testMode ? {
           controller:{
@@ -33,7 +34,11 @@ export const POST=endpoint(async request=>{
         country:'US',
         capabilities:{card_payments:{requested:true},transfers:{requested:true}},
         metadata:{profile_id:profile.id},
-      },{idempotencyKey:(testMode?'seller-test-controller-':'seller-')+profile.id+(previous?'-replace-'+previous:'')});
+      },{idempotencyKey:(testMode?'seller-test-controller-':'seller-')+profile.id+(previous?'-replace-'+previous:'')}).catch((error:unknown)=>{
+        const e=error as {type?:string;code?:string;message?:string;requestId?:string};
+        console.error('Seller account creation failed',{testMode,type:e.type,code:e.code,message:e.message,requestId:e.requestId});
+        throw new RequestError('Stripe seller account creation failed. Contact support with the Stripe request reference: '+(e.requestId||'unavailable'),503);
+      });
       id=connected.id;
       const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id,seller_verified:false}).eq('id',profile.id);
       if (error) throw error;
