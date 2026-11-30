@@ -241,3 +241,36 @@ create policy buyer_or_staff_case_read on public.refund_cases for select to auth
  exists (select 1 from public.orders o where o.id=order_id and o.buyer_id=(select auth.uid()))
  or exists(select 1 from public.refund_reviewers where user_id=(select auth.uid()))
 );
+
+create table public.seller_reviews (
+  order_id uuid primary key references public.orders(id),
+  seller_id uuid not null references public.marketplace_profiles(id),
+  rating smallint not null check (rating between 1 and 5),
+  body text not null check (length(trim(body)) between 1 and 1200),
+  test_purchase boolean not null,
+  created_at timestamptz not null default now()
+);
+create index seller_reviews_by_seller on public.seller_reviews(seller_id,created_at desc);
+alter table public.seller_reviews enable row level security;
+revoke all on public.seller_reviews from public, anon, authenticated;
+grant select(seller_id,rating,body,test_purchase,created_at) on public.seller_reviews to anon, authenticated;
+create policy public_review_read on public.seller_reviews for select using (true);
+create function public.submit_seller_review(p_order uuid,p_rating integer,p_body text)
+returns void language plpgsql security definer set search_path='' as $$
+declare purchase public.orders;
+begin
+  select * into purchase from public.orders where id=p_order and status='paid'
+    and buyer_id=auth.uid() and seller_id<>buyer_id;
+  if not found then raise exception 'A paid purchase from this seller is required'; end if;
+  insert into public.seller_reviews(order_id,seller_id,rating,body,test_purchase)
+    values(purchase.id,purchase.seller_id,p_rating,trim(p_body),coalesce(left(purchase.stripe_session_id,8) <> 'cs_live_',true));
+end $$;
+revoke all on function public.submit_seller_review(uuid,integer,text) from public, anon;
+grant execute on function public.submit_seller_review(uuid,integer,text) to authenticated;
+create function public.order_review_exists(p_order uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.seller_reviews r join public.orders o on o.id=r.order_id
+ where o.id=p_order and o.buyer_id=auth.uid())
+$$;
+revoke all on function public.order_review_exists(uuid) from public, anon;
+grant execute on function public.order_review_exists(uuid) to authenticated;
