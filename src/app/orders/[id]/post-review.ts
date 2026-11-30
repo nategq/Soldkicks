@@ -1,0 +1,15 @@
+'use server';
+import {db} from '@/lib/server';
+import {redirect} from 'next/navigation';
+import {revalidatePath} from 'next/cache';
+import {z} from 'zod';
+
+export async function postReview(orderId:string, form:FormData) {
+  const id=z.uuid().parse(orderId);
+  const {error}=await (await db()).rpc('submit_seller_review',{
+    p_order:id,p_rating:Number(form.get('rating')),p_body:String(form.get('body')??'').trim(),
+  });
+  if(error && error.code!=='23505') redirect('/orders/'+id+'?error=review');
+  revalidatePath('/orders/'+id);
+  revalidatePath('/members/[username]','page');
+}
