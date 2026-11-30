@@ -1,4 +1,4 @@
-import {account,db,viewer} from '@/lib/server';
+import {db,viewer} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {redirect} from 'next/navigation';
 import ProfileActions,{OrderPayment} from './actions';
@@ -6,18 +6,23 @@ import ProfileActions,{OrderPayment} from './actions';
 export default async function Profile(){
   const user=await viewer();
   if(!user) redirect('/login');
-  const profile=await account();
   const client=await db();
   const [{data:orders,error},{data:wins,error:winError}]=await Promise.all([
     client.from('orders').select('id,listing_id,buyer_id,status,amount_cents').order('created_at',{ascending:false}),
     client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',user.id)
       .eq('status','active').lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}),
   ]);
+  const {data: profile, error: profileError} = await client.rpc('my_marketplace_profile').single<{
+    username: string;
+    has_payment_method: boolean;
+    seller_verified: boolean;
+  }>();
   const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
   return <section className="space-y-5"><h1>Profile</h1><div className="panel space-y-3">
+    {profileError || !profile ? <p role="alert">Your profile is temporarily unavailable.</p> : <>
     <h2>@{profile.username}</h2>
-    <p>Card {profile.has_payment_method?'saved':'required for bidding'} · Seller {profile.seller_verified?'verified':'verification required'}</p>
+    <p>Card {profile.has_payment_method?'saved':'required for bidding'} · Seller {profile.seller_verified?'verified':'verification required'}</p></>}
     <ProfileActions/>
   </div>
   {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
