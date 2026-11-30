@@ -11,11 +11,6 @@ function articlePhoto(html: string) {
   }
 }
 
-function briefExcerpt(snippet: string) {
-  const words = snippet.split('©')[0].trim().split(/\s+/);
-  return words.length > 20 ? words.slice(0, 20).join(' ').replace(/[,;:.]+$/, '') + '…' : words.join(' ');
-}
-
 async function getHeadlines() {
   const response = await fetch(publisher + '/feed/', {
     next: {revalidate: 3600},
@@ -24,14 +19,14 @@ async function getHeadlines() {
   });
   if (!response.ok) throw new Error('Feed unavailable');
   const feed = await parser.parseString(await response.text());
-  const stories = new Map<string, {title: string; date?: string; image?: string; excerpt: string}>();
+  const stories = new Map<string, {title: string; date?: string; image?: string}>();
   for (const item of feed.items) {
     const title = item.title?.trim();
     if (!title || !item.link || !URL.canParse(item.link)) continue;
     const url = new URL(item.link);
     if (url.origin !== publisher || url.username || url.password) continue;
     const timestamp = Date.parse(item.pubDate ?? '');
-    stories.set(url.href, {title, image: articlePhoto(item['content:encoded'] ?? item.content ?? ''), excerpt: briefExcerpt(item.contentSnippet ?? ''), date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined});
+    stories.set(url.href, {title, image: articlePhoto(item['content:encoded'] ?? item.content ?? ''), date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined});
     if (stories.size === 3) break;
   }
   return Array.from(stories);
@@ -51,7 +46,7 @@ export default async function DropNews() {
           <div className="p-5">
           <span className="text-xs font-semibold uppercase tracking-wider text-red-400">Sneaker News</span>
           <h3 className="my-3 text-xl font-bold leading-tight">{story.title}</h3>
-          {story.excerpt && <p className="mb-4 text-sm leading-relaxed text-zinc-300">{story.excerpt}</p>}
+
           {story.date && <time className="text-sm text-zinc-400" dateTime={story.date}>
             {new Intl.DateTimeFormat('en-US', {dateStyle:'medium', timeZone:'America/New_York'}).format(new Date(story.date))}
           </time>}
