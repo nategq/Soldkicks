@@ -1,3 +1,4 @@
+import {recordRefund} from '@/lib/order-refund';
 import type Stripe from 'stripe';
 import {admin,stripe} from '@/lib/server';
 
@@ -44,6 +45,15 @@ export async function POST(request:Request) {
         const methods=await billing.paymentMethods.list({customer:id,type:'card',limit:1});
         const {error}=await client.from('marketplace_profiles').update({has_payment_method:methods.data.length>0}).eq('stripe_customer_id',id);
         if (error) throw error;
+      }
+    }
+    if (event.type==='refund.updated' || event.type==='refund.failed' || event.type==='refund.created') {
+      const refund=await billing.refunds.retrieve(event.data.object.id);
+      const id=refund.metadata?.order_id;
+      if (id) {
+        const linked=await client.from('refund_cases').select('order_id').eq('order_id',id).eq('refund_id',refund.id).maybeSingle();
+        if (linked.error) throw linked.error;
+        if (linked.data) await recordRefund(id,refund);
       }
     }
     if (event.type==='account.updated') {
