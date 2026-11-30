@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {account,admin,endpoint,origin,stripe,viewer} from '@/lib/server';
+import {account,admin,endpoint,origin,stripe,viewer,RequestError} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const profile=await account();
@@ -8,11 +8,22 @@ export const POST=endpoint(async request=>{
   const client=admin();
   if (action==='seller') {
     let id=profile.stripe_account_id;
+    const previous=id;
+    if (id) {
+      try {
+        const existing=await billing.accounts.retrieve(id);
+        if(existing.metadata?.profile_id!==profile.id) throw new RequestError('Seller account does not match this profile. Contact support.',409);
+      } catch(error) {
+        const e=error as {code?:string;statusCode?:number};
+        if(process.env.STRIPE_MODE==='live'||profile.seller_verified||(e.code!=='resource_missing'&&e.statusCode!==404)) throw error;
+        id=null;
+      }
+    }
     if (!id) {
       const connected=await billing.accounts.create({type:'express',country:'US',capabilities:{card_payments:{requested:true},transfers:{requested:true}},metadata:{profile_id:profile.id}},
-        {idempotencyKey:'seller-'+profile.id});
+        {idempotencyKey:'seller-'+profile.id+(previous?'-replace-'+previous:'')});
       id=connected.id;
-      const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id}).eq('id',profile.id);
+      const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id,seller_verified:false}).eq('id',profile.id);
       if (error) throw error;
     }
     const link=await billing.accountLinks.create({account:id,type:'account_onboarding',refresh_url:origin()+'/profile',return_url:origin()+'/api/stripe/onboard'});
