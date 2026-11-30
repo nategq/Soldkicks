@@ -15,7 +15,7 @@ export const POST=endpoint(async request=>{
         if(existing.metadata?.profile_id!==profile.id) throw new RequestError('Seller account does not match this profile. Contact support.',409);
       } catch(error) {
         const e=error as {code?:string;statusCode?:number};
-        if(process.env.STRIPE_MODE==='live'||profile.seller_verified||(e.code!=='resource_missing'&&e.statusCode!==404)) throw error;
+        if(process.env.STRIPE_MODE!=='test'||profile.seller_verified||(e.code!=='resource_missing'&&e.code!=='account_invalid'&&e.statusCode!==404)) throw error;
         id=null;
       }
     }
