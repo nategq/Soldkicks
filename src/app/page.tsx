@@ -1,3 +1,5 @@
+import {Suspense} from 'react';
+import DropNews from '@/components/DropNews';
 import Link from 'next/link';
 import Feed from '@/components/Feed';
 import {configured,db,viewer} from '@/lib/server';
@@ -28,5 +30,6 @@ export default async function Home(){
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
     <Feed initial={listings} initialRooms={rooms} userId={user?.id??null} enabled={enabled}/>
+    <Suspense fallback={null}><DropNews/></Suspense>
   </div>;
 }
