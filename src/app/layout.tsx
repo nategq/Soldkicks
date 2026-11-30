@@ -12,7 +12,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
   return <html lang="en"><body>
     <header className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/95">
       <nav aria-label="Main navigation" className="shell flex flex-wrap items-center gap-x-5 gap-y-2 py-3">
-        <Link href="/" className="mr-auto text-2xl font-black italic tracking-tighter">SOLD<span className="text-red-500">KICKS</span></Link>
+        <Link href="/" className="mr-auto"><img src="/sold-kicks-mark.webp" width="90" height="60" alt="Sold Kicks home" /></Link>
         <Link href="/#live-rooms">Live Rooms</Link><Link href="/#sneaker-feed">Sneaker Feed</Link><Link href="/releases">Upcoming Releases</Link>
         <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary" href="/sell/studio">Go Live</Link>
         <Link href={user?'/profile':'/login'}>{user?'Profile':'Log In'}</Link>

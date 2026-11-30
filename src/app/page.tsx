@@ -22,10 +22,10 @@ export default async function Home(){
     error=!!(items.error||live.error);
   }
   return <div className="space-y-9">
-    <section className="rounded-3xl border border-zinc-800 bg-gradient-to-br from-red-950 via-zinc-900 to-zinc-950 p-8 md:p-14">
-      <h1>Buy, sell, and bid on sneakers</h1>
-      <p className="mt-4 max-w-lg text-lg text-zinc-300">Shop fixed-price pairs or watch sellers show their sneakers live before you bid.</p>
-      <Link href="/#sneaker-feed" className="button primary mt-6">Shop sneakers</Link>
+    <section className="market-hero">
+      <h1>Find your <em>next pair.</em></h1>
+      <p>Shop the feed, catch a seller live, or put your own pair up for auction.</p>
+      <Link href="/#sneaker-feed" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
     </section>
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
