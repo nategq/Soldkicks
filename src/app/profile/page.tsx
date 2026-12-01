@@ -10,8 +10,8 @@ import {dollars} from '@/lib/market';
 import {redirect} from 'next/navigation';
 import ProfileActions,{OrderPayment} from './actions';
 
-export default async function Profile({searchParams}:{searchParams:Promise<{username?:string;bio?:string;delivery?:string}>}){
-  const {username:result,delivery}=await searchParams;
+export default async function Profile({searchParams}:{searchParams:Promise<{username?:string;bio?:string;delivery?:string;seller?:string}>}){
+  const {username:result,delivery,seller:sellerResult}=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
   if(user.user_metadata?.username_required===true)return <section className="panel mx-auto max-w-md space-y-3"><h1>Choose your username</h1><p>Choose a unique public name to continue.</p><form action={saveUsername} className="grid gap-2"><UsernameField/><button className="primary">Save username &amp; continue</button>{result&&<p role="alert">{result==='taken'?'That username is already taken. Choose another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}</form></section>;
@@ -44,6 +44,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
     <BioForm initial={seller.bio??''}/>
     <Link href={'/sellers/'+user.id} className="inline-block underline">View public storefront</Link>
     <p>Card {profile.has_payment_method?'saved':'required for bidding'} </p><p role="status">{seller.seller_verified?'Seller Verified / Stripe Onboarded':'Seller verification required'}</p></>}
+    {seller.seller_verified?<Link href="/sell/post" className="button primary">+ Post Sneakers</Link>:sellerResult==='pending'&&<p role="status">Stripe is still reviewing your account. Refresh this page to check again.</p>}
     <Link href="/sell" className="button">Seller Dashboard</Link>
     <ProfileActions verified={seller.seller_verified}/>{reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </div>
