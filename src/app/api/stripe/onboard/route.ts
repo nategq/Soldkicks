@@ -65,6 +65,6 @@ export const POST=endpoint(async request=>{
 
 export async function GET() {
   if (!(await viewer())) return Response.redirect(origin()+'/login',303);
-  await syncSeller();
-  return Response.redirect(origin()+'/profile',303);
+  const seller=await syncSeller();
+  return Response.redirect(origin()+'/profile?seller='+ (seller.seller_verified?'verified':'pending'),303);
 }
