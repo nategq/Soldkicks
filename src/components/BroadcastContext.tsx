@@ -42,6 +42,26 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
  async function endLive(){if(!current.current||ending)return;if(!window.confirm('End this broadcast?'))return;setEnding(true);setEndError('');try{await send('rooms',{action:'end',roomId:current.current.roomId});await disconnect();}catch(error){setEndError((error as Error).message);}finally{setEnding(false);}}
  const pathname=usePathname();
  const docked=pathname==='/sell/studio';
+ const cameraCard=useRef<HTMLElement>(null);
+ useEffect(()=>{
+  if(!docked||!session)return;
+  const card=cameraCard.current;
+  const slot=document.getElementById('studio-camera-slot');
+  if(!card||!slot)return;
+  function position(){
+   if(!card||!slot)return;
+   const rect=slot.getBoundingClientRect();
+   card.style.position='absolute';
+   card.style.left=(rect.left+window.scrollX)+'px';
+   card.style.top=(rect.top+window.scrollY)+'px';
+   card.style.width=rect.width+'px';
+   slot.style.height=card.offsetHeight+'px';
+  }
+  const observer=new ResizeObserver(position);
+  observer.observe(card);observer.observe(slot);observer.observe(document.body);
+  window.addEventListener('resize',position);position();
+  return ()=>{observer.disconnect();window.removeEventListener('resize',position);card.style.position='';card.style.left='';card.style.top='';card.style.width='';slot.style.height='';};
+ },[docked,session]);
  async function connect(roomId:string,live:boolean){
   if(current.current){if(current.current.roomId===roomId)return;throw new Error('End the current broadcast first.');}
   if(connecting.current)throw new Error('Camera is connecting.');
@@ -67,7 +87,7 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   window.addEventListener('pagehide',exit);return ()=>window.removeEventListener('pagehide',exit);
  },[]);
  return <Context.Provider value={{session,connect,markLive,disconnect}}>
-  {session&&<aside aria-label="Local broadcast camera" className={docked?'shell mx-auto max-w-3xl pt-4':'fixed right-3 z-50 w-56 max-w-[65vw] rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-xl'} style={docked?undefined:{bottom:'calc(env(safe-area-inset-bottom) + 16px)'}}>
+  {session&&<aside ref={cameraCard} aria-label="Local broadcast camera" className={docked?'z-10 rounded-xl bg-zinc-950 p-2':'fixed right-3 z-50 w-56 max-w-[65vw] rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-xl'} style={docked?undefined:{bottom:'calc(env(safe-area-inset-bottom) + 16px)'}}>
    <div className="flex items-center justify-between gap-2"><strong className={session.live?'text-red-400':'text-zinc-300'}>{session.live?'● LIVE':'Camera preview'}</strong>{!docked&&<Link href="/sell/studio" aria-label="Expand camera and return to Studio">↗</Link>}</div>
    <StreamVideo client={session.client}><StreamCall call={session.call}><Camera call={session.call}/></StreamCall></StreamVideo>
    {!docked&&<><Link href="/sell/studio" className="button mt-2 block text-center">Return to Studio</Link><button type="button" disabled={ending} onClick={endLive} className="mt-2 w-full text-red-400">{ending?"Ending…":"End Live"}</button>{endError&&<p role="alert">{endError}</p>}</>}
