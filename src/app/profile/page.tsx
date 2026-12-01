@@ -1,6 +1,6 @@
 import Purchases from './Purchases';
 import UsernameField from './UsernameField';
-import {saveBio} from './bio';
+import BioForm from './BioForm';
 import PostedSneakers from './PostedSneakers';
 import {loadInventory} from '@/lib/studio-inventory';
 import {saveUsername} from './username';
@@ -11,7 +11,7 @@ import {redirect} from 'next/navigation';
 import ProfileActions,{OrderPayment} from './actions';
 
 export default async function Profile({searchParams}:{searchParams:Promise<{username?:string;bio?:string;delivery?:string}>}){
-  const {username:result,bio:bioResult,delivery}=await searchParams;
+  const {username:result,delivery}=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
   const seller=await syncSeller();
@@ -40,13 +40,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
         {result&&<p role="status">{result==='saved'?'Username saved.':result==='taken'?'That username is already taken. Try another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
       </form>
     </details>
-    <form action={saveBio} className="grid max-w-md gap-2">
-      <label>Seller Bio / About Me (Optional)
-        <textarea name="bio" className="w-full" defaultValue={seller.bio??''} rows={3} maxLength={500}/>
-      </label>
-      <button>Save bio</button>
-      {bioResult&&<p role="status">{bioResult==='saved'?'Seller bio saved.':'Could not save your bio. Please try again.'}</p>}
-    </form>
+    <BioForm initial={seller.bio??''}/>
     <Link href={'/sellers/'+user.id} className="inline-block underline">View public storefront</Link>
     <p>Card {profile.has_payment_method?'saved':'required for bidding'} </p><p role="status">{seller.seller_verified?'Seller Verified / Stripe Onboarded':'Seller verification required'}</p></>}
     <Link href="/sell" className="button">Seller Dashboard</Link>
