@@ -17,7 +17,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
     <header className="z-20 border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0">
       <nav aria-label="Main navigation" className="shell main-navigation">
         <Link href="/" className="nav-brand"><Image unoptimized src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home" /></Link>
-        <Link href="/live-rooms">Live Rooms</Link><Link href="/marketplace">Marketplace</Link><Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>
+        <Link href="/">Home</Link><Link href="/live-rooms">Live Rooms</Link><Link href="/marketplace">Marketplace</Link><Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>
         <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary" href="/sell/studio">Go Live</Link>
         <Link href={user?'/profile':'/login'}>{user?'Profile':'Log In'}</Link>
       </nav>
