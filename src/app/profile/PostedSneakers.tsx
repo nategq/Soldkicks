@@ -1,0 +1,108 @@
+'use client';
+
+import {useState,type FormEvent} from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import {useRouter} from 'next/navigation';
+import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,send,sizeSystems} from '@/lib/market';
+import type {ManagedListing} from '@/lib/studio-inventory';
+
+const modes={buy_now:'Fixed price',timed_auction:'Timed auction',live_auction:'Queue for live'};
+
+export default function PostedSneakers({listings}:{listings:ManagedListing[]}){
+  return <section id="posted-sneakers" className="panel space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2>My Posted Sneakers</h2>
+      <Link href="/sell/post" className="button">Post sneakers</Link>
+    </div>
+    {listings.length===0&&<p className="muted">No sneakers posted yet.</p>}
+    <ul className="divide-y divide-zinc-800">
+      {listings.map(item=><PostedSneaker key={item.id} item={item}/>)}
+    </ul>
+  </section>;
+}
+
+function PostedSneaker({item}:{item:ManagedListing}){
+  const router=useRouter();
+  const [editing,setEditing]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState('');
+  const [deleted,setDeleted]=useState(false);
+
+  async function save(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const form=new FormData(event.currentTarget);
+    const text=(field:string)=>String(form.get(field)??'');
+    setBusy(true);
+    setNote('');
+    try{
+      await send('listings',{
+        id:item.id,brand:text('brand'),main_color:text('main_color')||null,
+        size_system:text('size_system'),us_size:Number(text('size')),
+        condition:text('condition'),box_status:text('box_status'),
+        price_cents:Math.round(Number(text('price'))*100),listing_type:text('listing_type'),
+        description:text('description'),
+      },'PATCH');
+      setEditing(false);
+      setNote('Listing saved.');
+      router.refresh();
+    }catch(error){setNote((error as Error).message);}
+    finally{setBusy(false);}
+  }
+
+  async function remove(){
+    if(!window.confirm('Permanently delete this sneaker listing?')) return;
+    setBusy(true);
+    setNote('');
+    try{
+      await send('listings',{id:item.id},'DELETE');
+      setDeleted(true);
+      router.refresh();
+    }catch(error){setNote((error as Error).message);}
+    finally{setBusy(false);}
+  }
+
+  if(deleted) return null;
+  return <li className="space-y-3 py-3">
+    <div className="flex flex-wrap items-center gap-3">
+      {item.photo_urls[0]&&<Image unoptimized width={64} height={64} src={item.photo_urls[0]} alt="" className="size-16 rounded-lg object-cover"/>}
+      <div className="min-w-0 flex-1">
+        <p className="wrap-break-word font-bold">{item.brand} {item.model_name}</p>
+        <p className="muted text-sm">{listingSize(item)} · {dollars(item.price_cents)} · {modes[item.listing_type]} · <span className="capitalize">{item.status}</span></p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button disabled={busy} aria-expanded={editing} onClick={()=>{setEditing(!editing);setNote('');}}>{editing?'Cancel':'Edit'}</button>
+        <button disabled={busy} onClick={remove}>Delete</button>
+      </div>
+    </div>
+    {editing&&<form onSubmit={save}>
+      <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <label>Brand<input name="brand" defaultValue={item.brand} required maxLength={64}/></label>
+        <label>Main Color<select name="main_color" defaultValue={item.main_color??''}>
+          <option value="">Not specified</option>{colors.map(color=><option key={color}>{color}</option>)}
+        </select></label>
+        <label>Sizing system<select name="size_system" defaultValue={item.size_system??'US'}>
+          {sizeSystems.map(system=><option key={system}>{system}</option>)}
+        </select></label>
+        <label>Size<input name="size" type="number" min=".5" max="51" step=".1" defaultValue={item.us_size} required/></label>
+        <label>Condition<select name="condition" defaultValue={item.condition}>
+          {conditions.map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}
+        </select></label>
+        <label>Box status<select name="box_status" defaultValue={item.box_status}>
+          {boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}
+        </select></label>
+        <label>Price (USD)<input name="price" type="number" min="5" max="10000" step=".01" required defaultValue={(item.price_cents/100).toFixed(2)}/></label>
+        <label>Listing mode<select name="listing_type" defaultValue={item.listing_type}>
+          {item.listing_type==='timed_auction'&&<option value="timed_auction">Timed auction</option>}
+          <option value="buy_now">Fixed price</option>
+          <option value="live_auction">Queue for live</option>
+        </select></label>
+        <label className="sm:col-span-2">Description / Notes (Optional)
+          <textarea className="w-full" name="description" rows={3} maxLength={2000} defaultValue={item.description??''}/>
+        </label>
+        <button className="primary sm:col-span-2">{busy?'Saving…':'Save changes'}</button>
+      </fieldset>
+    </form>}
+    {note&&<p role="status">{note}</p>}
+  </li>;
+}

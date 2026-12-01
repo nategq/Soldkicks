@@ -20,17 +20,17 @@ export const boxLabels:Record<(typeof boxes)[number],string>={
 export const listingSize=({size_system,us_size}:Pick<Listing,'size_system'|'us_size'>)=>`${size_system??'US'} ${us_size}`;
 export const listingFields='*, seller:marketplace_profiles!sneaker_listings_seller_id_fkey(username), leader:marketplace_profiles!sneaker_listings_high_bidder_id_fkey(username)';
 export type Listing={
-  id:string; brand:string; model_name:string; style_code_sku:string; us_size:number;
-  size_system?:SizeSystem; main_color?:string|null;
+  id:string; seller_id:string; brand:string; model_name:string; style_code_sku:string; us_size:number;
+  size_system?:SizeSystem; main_color?:string|null; description?:string|null;
   condition:(typeof conditions)[number]; box_status:(typeof boxes)[number]; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';
-  price_cents:number; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
+  stream_id?:string|null; price_cents:number; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
   high_bidder_id:string|null; status:string; seller:{username:string}|null; leader:{username:string}|null;
 };
 export type Room={id:string;title:string;status:string;pinned_listing_id:string|null;pinned?:{photo_urls:string[]}|null};
 export const dollars=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 
-export async function send(path:string,body:object) {
-  const result=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+export async function send(path:string,body:object,method:'POST'|'PATCH'|'DELETE'='POST') {
+  const result=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data=await result.json();
   if (!result.ok) throw new Error(data.error || 'Request failed');
   return data;

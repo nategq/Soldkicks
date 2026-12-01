@@ -16,5 +16,8 @@ export default async function StudioPage(){
     client.from('live_streams').select('*').eq('seller_id',seller.id).neq('status','ended').maybeSingle(),
   ]);
   if(room.error)throw room.error;
-  return <Studio inventory={items} sellerId={seller.id} initial={room.data}/>;
+  return <div className="space-y-4">
+    <Link href="/profile#posted-sneakers" className="button">Manage posted sneakers</Link>
+    <Studio inventory={items} sellerId={seller.id} initial={room.data}/>
+  </div>;
 }

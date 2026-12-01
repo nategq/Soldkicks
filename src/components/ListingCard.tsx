@@ -47,6 +47,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
       <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],boxLabels[item.box_status]].filter(Boolean).join(' · ')}</p>
+      {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
       <p className="muted text-sm">Sold by {item.seller?<Link className="underline" href={'/members/'+encodeURIComponent(item.seller.username)}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
       {seconds!==null&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?'Auction closed':seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
