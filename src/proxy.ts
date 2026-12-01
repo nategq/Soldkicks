@@ -29,8 +29,8 @@ export async function proxy(request: NextRequest) {
     },
   }});
   const {data:{user},error}=await client.auth.getUser();
-  if(privateRoute && (error || !user)) return deny();
-  if(matches('/admin')){
+  if(privateRoute && pathname!=='/admin' && (error || !user)) return deny();
+  if(matches('/admin') && pathname!=='/admin'){
     const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
     if(!allowed || !user?.email_confirmed_at || user.email?.toLowerCase()!==allowed){
       const forbidden=new NextResponse('Forbidden',{status:403});
