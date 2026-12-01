@@ -4,5 +4,12 @@
     "deploymentEnabled": {
       "soldkicks/mobile-photo-validation": false
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/sneakers",
+      "destination": "/releases",
+      "permanent": true
+    }
+  ]
 }
