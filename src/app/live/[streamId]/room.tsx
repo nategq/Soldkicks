@@ -23,15 +23,15 @@ export default function LiveRoom({initial,userId,ownsRoom,fromStudio}:{initial:R
       const roomResult=await client.from('live_streams').select('*').eq('id',id).single();
       if(disposed||version!==revision||!roomResult.data) return;
       const pinned=roomResult.data.pinned_listing_id;
-      if(!pinned){setRoom(roomResult.data);setItem(null);setBids([]);return;}
+      if(!pinned||roomResult.data.status!=='live'){setRoom(roomResult.data);setItem(null);setBids([]);return;}
       const [listing,bidLog]=await Promise.all([
         client.from('sneaker_listings').select(listingFields).eq('id',pinned).maybeSingle(),
         client.from('bids').select('id,amount_cents,bidder:marketplace_profiles(username)').eq('listing_id',pinned).order('id',{ascending:false}).limit(10),
       ]);
       if(disposed||version!==revision) return;
       setRoom(roomResult.data);
-      if(!listing.error) setItem(listing.data as unknown as Listing|null);
-      if(bidLog.data) setBids(bidLog.data as unknown as Bid[]);
+      setItem(listing.data as unknown as Listing|null);
+      setBids((bidLog.data??[]) as unknown as Bid[]);
     }
     const channel=client.channel('room-'+id)
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'live_streams',filter:'id=eq.'+id},refresh)

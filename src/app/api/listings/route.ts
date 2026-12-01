@@ -5,6 +5,7 @@ import {colors,sizeRanges} from '@/lib/market';
 import {listingDetails} from '@/lib/listing-input';
 
 const input=listingDetails.extend({
+  price_cents:listingDetails.shape.price_cents.optional(),
   model_name:z.string().trim().max(100).optional(),
   style_code_sku:z.string().trim().regex(/^(?:[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63})?$/).default(''),
   size_system:listingDetails.shape.size_system.default('US'),
@@ -27,13 +28,15 @@ export const POST=endpoint(async request=>{
     throw new RequestError('Upload distinct photos from your account');
   }
   if (listing.listing_type==='timed_auction' && !days) throw new RequestError('Choose an auction duration');
+  if (listing.listing_type!=='live_auction' && listing.price_cents===undefined) throw new RequestError('Enter a price');
   const client=admin();
   const bucket=client.storage.from('sneaker-photos');
   for (const path of photos) {
     const {data,error}=await bucket.exists(path);
     if (error || !data) throw new RequestError('A sneaker photo could not be verified');
   }
-  const {data,error}=await client.from('sneaker_listings').insert({...listing,model_name:listing.model_name||'Sneaker',seller_id:user.id,
+  const {data,error}=await client.from('sneaker_listings').insert({...listing,price_cents:listing.price_cents??500,
+    buy_now_cents:listing.listing_type==='timed_auction'?listing.buy_now_cents:null,model_name:listing.model_name||'Sneaker',seller_id:user.id,
     photo_urls:photos.map(path=>bucket.getPublicUrl(path).data.publicUrl),
     status:listing.listing_type==='live_auction'?'queued':'active',
     ends_at:listing.listing_type==='timed_auction'?new Date(Date.now()+days!*86400000).toISOString():null,

@@ -12,7 +12,7 @@ export default async function StudioPage(){
   if(!seller.seller_verified)return <section className="space-y-5"><h1>Seller Studio</h1><p className="panel">Complete <Link href="/profile" className="underline">seller verification</Link> to post sneakers and go live.</p></section>;
   const client=await db();
   const [items,room]=await Promise.all([
-    loadInventory(client,seller.id),
+    loadInventory(client,seller.id,true),
     client.from('live_streams').select('*').eq('seller_id',seller.id).neq('status','ended').maybeSingle(),
   ]);
   if(room.error)throw room.error;

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {StreamCall,ParticipantView,useCallStateHooks,type Call,type StreamVideoClient} from '@stream-io/video-react-sdk';
 import {Video} from '@/components/Video';
 import Image from 'next/image';
+import {useClock} from '@/components/ListingCard';
 import LiveChat from '@/components/LiveChat';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
@@ -15,13 +16,14 @@ function Preview(){
   return local?<ParticipantView participant={local} className="aspect-video"/>:<p className="muted">Camera preview is off.</p>;
 }
 
-function Broadcast({client,room,inventory,onStatus}:{client:StreamVideoClient;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void}){
+function Broadcast({client,room,inventory,onStatus,onRefresh}:{client:StreamVideoClient;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
   const [call,setCall]=useState<Call|null>(null);
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const cameraRelease=useRef<(()=>void)|null>(null);
   const [selection,setSelection]=useState('');
-  const [duration,setDuration]=useState(30);
+  const [duration,setDuration]=useState('30');
+  const now=useClock();
   useEffect(()=>{
     if(!call)return;
     const release=cameraRelease.current;
@@ -64,19 +66,32 @@ function Broadcast({client,room,inventory,onStatus}:{client:StreamVideoClient;ro
       throw error;
     }
   }
-  async function act(action:'camera'|'start'|'end'|'pin'){
+  const pinned=inventory.find(item=>item.id===room.pinned_listing_id&&item.listing_type==='live_auction');
+  const remaining=pinned?.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(pinned.ends_at)-now)/1000)):null;
+  const flashOpen=pinned?.status==='active'&&remaining!==0;
+
+  async function act(action:'camera'|'start'|'end'|'start_flash'|'end_flash',form?:FormData){
     setBusy(true);
     setNote('');
     try{
       if(action==='camera'){
         await enableCamera();
       }else{
-        await send('rooms',{action,roomId:room.id,...(action==='pin'?{listingId:selection,seconds:duration}:{})});
+        const result=await send('rooms',{action,roomId:room.id,
+          ...(action==='start_flash'?{
+            listingId:listing?.id,seconds:duration==='open'?null:Number(duration),
+            priceCents:Math.round(Number(form?.get('price'))*100),
+          }:{}),
+          ...(action==='end_flash'?{listingId:pinned?.id}:{}),
+        });
         if(action==='start') onStatus('live');
         if(action==='end'){setCall(null);onStatus('ended');}
-        if(action==='pin'){
+        if(action==='start_flash'||action==='end_flash'){
+          await onRefresh();
           setSelection('');
-          setNote('Sneaker pinned to the live room.');
+          setNote(action==='start_flash'?'Flash bid started.':result.winningBidCents===null
+            ?'Flash bid ended without a winner.'
+            :'Winning bid awarded at '+dollars(result.winningBidCents)+'. The winner can pay from their profile.');
         }
       }
     }catch(error){setNote((error as Error).message);}
@@ -90,16 +105,31 @@ function Broadcast({client,room,inventory,onStatus}:{client:StreamVideoClient;ro
       <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
       {room.status==='live'&&<Link className="button" href={'/live/'+room.id+'?studio=1'} target="_blank" rel="noopener noreferrer">Open Viewer Room</Link>}
     </div>
-    {!canBroadcast&&room.status!=='live'&&<p role="status">Post a sneaker with at least one photo before going live.</p>}
-    {room.status==='live'&&<div className="grid gap-3">
-      <label>Sneaker to pin<select value={listing?.id??''} onChange={e=>setSelection(e.target.value)}><option value="">Select inventory</option>
-        {candidates.map(item=><option key={item.id} value={item.id}>{item.brand} {item.model_name}</option>)}
-      </select></label>
-      {listing?.listing_type==='live_auction'&&<label>Auction duration<select value={duration} onChange={e=>setDuration(Number(e.target.value))}>
-        {[15,30,60].map(seconds=><option key={seconds} value={seconds}>{seconds} seconds</option>)}
-      </select></label>}
-      <button disabled={busy||!listing} onClick={()=>act('pin')}>{listing?.listing_type==='live_auction'?'Pin and start auction':'Pin sneaker'}</button>
-    </div>}
+    {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
+    {room.status==='live'&&<>
+      {pinned&&<section className="space-y-2">
+        <h3 className="font-bold">{pinned.brand} {pinned.model_name}</h3>
+        <p>{pinned.status==='sold'?'Sold':flashOpen?(remaining===null?'Open · No Timer':remaining+' seconds remaining')
+          :pinned.high_bid_cents!==null?'Winner awarded · Awaiting payment':'Flash bid ended'}
+          {pinned.high_bid_cents!==null&&' · '+dollars(pinned.high_bid_cents)}</p>
+        {flashOpen&&<button className="primary" disabled={busy} onClick={()=>act('end_flash')}>End Bid &amp; Award Winner Now</button>}
+        {!flashOpen&&pinned.status==='active'&&pinned.high_bid_cents===null&&
+          <button disabled={busy} onClick={()=>act('end_flash')}>Return sneaker to queue</button>}
+      </section>}
+      <form onSubmit={event=>{event.preventDefault();void act('start_flash',new FormData(event.currentTarget));}}>
+        <fieldset disabled={busy||flashOpen} className="grid gap-3">
+          <label>Live queue<select value={listing?.id??''} onChange={e=>setSelection(e.target.value)} required><option value="">Select a sneaker</option>
+            {candidates.map(item=><option key={item.id} value={item.id}>{item.brand} {item.model_name}</option>)}
+          </select></label>
+          {listing&&<label>Starting price (USD)<input key={listing.id} name="price" type="number" min="5" max="10000" step=".01" required defaultValue={(listing.price_cents/100).toFixed(2)}/></label>}
+          <label>Flash bid duration<select value={duration} onChange={e=>setDuration(e.target.value)}>
+            {[15,30,60].map(seconds=><option key={seconds} value={seconds}>{seconds} seconds</option>)}
+            <option value="open">Open / No Timer</option>
+          </select></label>
+          <button className="primary" disabled={!listing}>Pin &amp; Start Flash Bid</button>
+        </fieldset>
+      </form>
+    </>}
     <p role="status">{note}</p>
   </div>;
 }
@@ -111,6 +141,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
   const [busy,setBusy]=useState(false);
   const hasInventory=inventory.some(item=>canPin(item)&&item.photo_urls.length>0);
   const roomId=room?.id;
+  const refreshAfterAction=useRef<()=>Promise<void>>(async()=>{});
   useEffect(()=>{
     const client=browserDb();
     let active=true;
@@ -119,7 +150,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
     async function refreshInventory(){
       const version=++inventoryVersion;
       try{
-        const items=await loadInventory(client,sellerId);
+        const items=await loadInventory(client,sellerId,true);
         if(active&&version===inventoryVersion)setInventory(items);
       }catch(error){console.error(error);}
     }
@@ -129,9 +160,10 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
       const {data}=await client.from('live_streams').select('*').eq('id',roomId).maybeSingle();
       if(active&&version===roomVersion&&data)setRoom(data);
     }
-    const refresh=()=>{void refreshInventory();void refreshRoom();};
+    const refresh=async()=>{await Promise.all([refreshInventory(),refreshRoom()]);};
+    refreshAfterAction.current=refresh;
     const channel=client.channel('studio-'+sellerId)
-      .on('postgres_changes',{event:'*',schema:'public',table:'sneaker_listings',filter:'seller_id=eq.'+sellerId},refreshInventory);
+      .on('postgres_changes',{event:'*',schema:'public',table:'sneaker_listings',filter:'seller_id=eq.'+sellerId},refresh);
     if(roomId)channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'live_streams',filter:'id=eq.'+roomId},refreshRoom);
     channel.subscribe(status=>{if(status==='SUBSCRIBED')refresh();});
     const poll=setInterval(refresh,10000);
@@ -150,23 +182,23 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
     <section className="panel space-y-4">
       <h2>How to go live</h2>
       <ol className="list-decimal space-y-2 pl-5">
-        <li><strong>Post a sneaker.</strong> Choose Fixed price or Queue for live and add at least one photo.</li>
+        <li><strong>Post a sneaker.</strong> Choose Live Stream Only and add at least one photo.</li>
         <li><strong>Prepare your room.</strong> Enter a title, then enable your camera and microphone and check the preview.</li>
-        <li><strong>Start your broadcast.</strong> Select Start Broadcast, then pin a sneaker so viewers can buy or bid.</li>
+        <li><strong>Start your broadcast.</strong> Select Start Broadcast, then pin a queued sneaker and start a flash bid.</li>
       </ol>
       <Link href="/sell/post" className={!hasInventory?'button primary':'button'}>
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Video>{client=><Broadcast client={client} room={room} inventory={inventory} onStatus={status=>{
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Video>{client=><Broadcast client={client} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
     }}/>}</Video>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">
       <label>Room title<input name="title" maxLength={100} required/></label><button className="primary" disabled={busy}>Prepare room</button><p role="status">{note}</p>
     </form>}
     <section className="space-y-3">
-      <h2>Your sneaker inventory</h2>
-      {inventory.length===0&&<p className="panel muted">You haven’t posted any sneakers yet.</p>}
+      <h2>Live sneaker inventory</h2>
+      {inventory.length===0&&<p className="panel muted">You haven’t queued any live-only sneakers yet.</p>}
       <ul className="grid gap-3 sm:grid-cols-2">
         {inventory.map(item=>{
           const pinned=room?.status==='live'&&room.pinned_listing_id===item.id;
@@ -178,7 +210,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
               </a>)}
             </div>
             <p className="muted">{item.main_color??'Color unspecified'} · {listingSize(item)}</p>
-            <p>{dollars(item.price_cents)} · <span className="capitalize">{item.status.replaceAll('_',' ')}</span></p>
+            <p>{item.status!=='queued'&&dollars(item.high_bid_cents??item.price_cents)+' · '}<span className="capitalize">{item.status.replaceAll('_',' ')}</span></p>
             {pinned&&<p className="font-bold text-emerald-400">Pinned live</p>}
           </li>;
         })}

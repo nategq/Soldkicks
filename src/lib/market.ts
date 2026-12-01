@@ -26,7 +26,7 @@ export type Listing={
   stream_id?:string|null; price_cents:number; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
   high_bidder_id:string|null; status:string; seller:{username:string}|null; leader:{username:string}|null;
 };
-export type Room={id:string;title:string;status:string;pinned_listing_id:string|null;pinned?:{photo_urls:string[]}|null};
+export type Room={id:string;title:string;status:string;pinned_listing_id:string|null};
 export const dollars=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 
 export async function send(path:string,body:object,method:'POST'|'PATCH'|'DELETE'='POST') {

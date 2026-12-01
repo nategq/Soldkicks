@@ -4,7 +4,9 @@ import {account,admin,endpoint,RequestError,video} from '@/lib/server';
 const schema=z.discriminatedUnion('action',[
   z.object({action:z.literal('prepare'),title:z.string().trim().min(1).max(100)}),
   z.object({action:z.enum(['start','end']),roomId:z.uuid()}),
-  z.object({action:z.literal('pin'),roomId:z.uuid(),listingId:z.uuid(),seconds:z.union([z.literal(15),z.literal(30),z.literal(60)]).optional()}),
+  z.object({action:z.literal('start_flash'),roomId:z.uuid(),listingId:z.uuid(),
+    seconds:z.union([z.literal(15),z.literal(30),z.literal(60),z.null()]),priceCents:z.number().int().min(500).max(1000000)}),
+  z.object({action:z.literal('end_flash'),roomId:z.uuid(),listingId:z.uuid()}),
 ]);
 
 export const POST=endpoint(async request=>{
@@ -28,21 +30,28 @@ export const POST=endpoint(async request=>{
   if (error) throw error;
   if(room?.status==='ended' && payload.action==='end') return {id:room.id};
   if (!room || room.status==='ended') throw new RequestError('Room is closed',409);
-  if (payload.action==='pin') {
-    const {error:pinError}=await client.rpc('pin_listing',{p_room:room.id,p_seller:seller.id,p_listing:payload.listingId,p_seconds:payload.seconds??null});
-    if (pinError?.code==='P0001') throw new RequestError(pinError.message,409);
-    if (pinError) throw pinError;
-  } else {
-    const call=video().video.call('livestream',room.id);
-    if (payload.action==='start') {
-      const {data:inventory,error:inventoryError}=await client.from('sneaker_listings').select('photo_urls').eq('seller_id',seller.id).or('status.eq.queued,and(status.eq.active,listing_type.eq.buy_now)');
-      if(inventoryError) throw inventoryError;
-      if(!inventory?.some(item=>Array.isArray(item.photo_urls)&&item.photo_urls.length>0)) throw new RequestError('Post a fixed-price sneaker or queue one for live with at least one photo before broadcasting',409);
-      await call.goLive();
-    }
-    else await call.end();
-    const {error:updateError}=await client.from('live_streams').update({status:payload.action==='start'?'live':'ended'}).eq('id',room.id).neq('status','ended');
-    if (updateError) throw updateError;
+  if (payload.action==='start_flash'||payload.action==='end_flash') {
+    const args={p_room:room.id,p_seller:seller.id,p_listing:payload.listingId};
+    const result=payload.action==='start_flash'
+      ?await client.rpc('start_flash_bid',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents})
+      :await client.rpc('end_flash_bid',args);
+    if(result.error?.code==='P0001') throw new RequestError(result.error.message,409);
+    if(result.error) throw result.error;
+    return {id:room.id,winningBidCents:result.data};
   }
+  const call=video().video.call('livestream',room.id);
+  if(payload.action==='end'){
+    await call.end();
+    const {error:finishError}=await client.rpc('finish_live_room',{p_room:room.id,p_seller:seller.id});
+    if(finishError) throw finishError;
+    return {id:room.id};
+  }
+  const {data:inventory,error:inventoryError}=await client.from('sneaker_listings')
+    .select('id').eq('seller_id',seller.id).eq('status','queued').eq('listing_type','live_auction').limit(1);
+  if(inventoryError) throw inventoryError;
+  if(!inventory?.length) throw new RequestError('Queue a live-only sneaker before broadcasting',409);
+  await call.goLive();
+  const {error:updateError}=await client.from('live_streams').update({status:'live'}).eq('id',room.id).neq('status','ended');
+  if(updateError) throw updateError;
   return {id:room.id};
 });
