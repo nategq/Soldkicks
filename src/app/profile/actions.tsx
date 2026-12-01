@@ -24,7 +24,6 @@ export default function ProfileActions({verified}:{verified:boolean}){
   return <div className="space-y-2"><div className="flex flex-wrap gap-2">
     <button disabled={busy} className="primary" onClick={()=>act('card')}>Save a card</button>
     <button disabled={busy} onClick={()=>act(verified?'payouts':'seller')}>{verified?'Manage Payouts':'Stripe seller onboarding'}</button>
-    <button disabled={busy} onClick={()=>act('logout')}>Log out</button>
   </div><p role="status">{note}</p></div>;
 }
 
