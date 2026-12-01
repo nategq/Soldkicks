@@ -54,7 +54,7 @@ export default function LiveRoom({initial,userId}:{initial:Room;userId:string|nu
     event.preventDefault();
     const form=event.currentTarget;
     const body=String(new FormData(form).get('body')).trim();
-    if(!userId||!body)return;
+    if(!userId||!body||room.status!=='live')return;
     setBusy(true);
     try{
       const {error}=await browserDb().from('live_chat').insert({stream_id:room.id,author_id:userId,body});
@@ -64,7 +64,7 @@ export default function LiveRoom({initial,userId}:{initial:Room;userId:string|nu
     }catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
-  return <section className="space-y-5"><h1>{room.title}</h1>
+  return <section className="space-y-5"><h1>{room.title}</h1><span className={room.status==='live'?'text-red-400 font-bold':'text-zinc-400 font-bold'}>{room.status==='live'?'● LIVE':room.status==='ended'?'ENDED':'PREPARING'}</span>
     <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
       <div className="relative min-w-0 overflow-hidden rounded-2xl bg-zinc-900">
         {room.status==='live'?<div className="min-h-64"><Player roomId={room.id}/></div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
@@ -74,6 +74,7 @@ export default function LiveRoom({initial,userId}:{initial:Room;userId:string|nu
         <h2>Live Chat</h2>
         <ul className="max-h-64 space-y-2 overflow-auto break-words" aria-live="polite">{messages.map(m=><li key={m.id}><b className="text-emerald-400">@{m.author?.username||'member'}</b> {m.body}</li>)}</ul>
         {room.status==='live'&&(userId?<form onSubmit={chat} className="flex gap-2"><input aria-label="Chat message" maxLength={300} name="body" required/><button disabled={busy}>Send</button></form>:<Link href="/login" className="underline">Log in to chat</Link>)}
+        {room.status==='ended'&&<p role="status">Chat is closed. This stream has ended.</p>}
         {note&&<p role="status">{note}</p>}
         <h2>Bid activity</h2>
         <ul className="space-y-1" aria-live="polite">{bids.map(bid=><li key={bid.id}>@{bid.bidder?.username||'bidder'} · {dollars(bid.amount_cents)}</li>)}</ul>
