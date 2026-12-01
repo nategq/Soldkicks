@@ -4,7 +4,7 @@ import {viewer} from '@/lib/server';
 import './globals.css';
 import Install from '@/components/Install';
 
-export const metadata:Metadata={title:{default:'SoldKicks | Sneaker Marketplace',template:'%s | SoldKicks'},description:'Shop sneakers, bid on pairs, and watch sellers go live.',manifest:'/manifest.json',appleWebApp:{capable:true,title:'SoldKicks'},icons:{apple:'/icon-192.png'}};
+export const metadata:Metadata={title:{default:'SoldKicks | Sneaker Marketplace',template:'%s | SoldKicks'},metadataBase:new URL('https://soldkicks.com'),applicationName:'SoldKicks',description:'Discover SoldKicks, an independent sneaker marketplace for buying, selling, live sneaker auctions, seller listings and upcoming sneaker releases.',openGraph:{type:'website',siteName:'SoldKicks',title:'SoldKicks | Buy, Sell & Bid on Sneakers',description:'Explore sneaker listings, auctions and live seller rooms on SoldKicks.'},twitter:{card:'summary',title:'SoldKicks | Sneaker Marketplace',description:'Explore sneaker listings, auctions and live seller rooms.'},manifest:'/manifest.json',appleWebApp:{capable:true,title:'SoldKicks'},icons:{apple:'/icon-192.png'}};
 export const viewport:Viewport={width:'device-width',initialScale:1,themeColor:'#09090b'};
 
 export default async function Layout({children}:{children:React.ReactNode}) {
@@ -12,7 +12,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
   const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const isAdmin=Boolean(allowed && user?.email_confirmed_at && user.email?.toLowerCase()===allowed);
   return <html lang="en"><body>
-    <header className="z-20 border-b border-zinc-800 bg-zinc-950/95 md:sticky md:top-0">
+    <header className="z-20 border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0">
       <nav aria-label="Main navigation" className="shell main-navigation">
         <Link href="/" className="nav-brand"><img src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home" /></Link>
         <Link href="/live-rooms">Live Rooms</Link><Link href="/marketplace">Marketplace</Link><Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>

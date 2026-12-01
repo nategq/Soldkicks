@@ -1,9 +1,12 @@
+import type {Metadata} from 'next';
 import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
 import Link from 'next/link';
 import Feed from '@/components/Feed';
 import {configured,db,viewer} from '@/lib/server';
 import {listingFields,type Listing,type Room} from '@/lib/market';
+
+export const metadata: Metadata = {alternates:{canonical:'https://soldkicks.com/'},openGraph:{url:'https://soldkicks.com/',siteName:'SoldKicks',type:'website',title:'SoldKicks | Sneaker Marketplace',description:'Buy, sell, bid and discover live sneaker auctions.'}};
 
 export default async function Home(){
   const enabled=configured();

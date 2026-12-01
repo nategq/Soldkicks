@@ -15,7 +15,7 @@ export default async function OrderHelp({params,searchParams}: {
   const {data:order,error}=await client.from('orders').select('id,buyer_id,seller_id,amount_cents,status')
     .eq('id',id).eq('status','paid').maybeSingle();
   if (error) throw error;
-  if (!order) notFound();
+  if (!order || (order.buyer_id!==user.id && order.seller_id!==user.id)) notFound();
   const [thread,claim]=await Promise.all([
     client.from('order_messages').select('id,author_id,body,created_at').eq('order_id',id).order('created_at'),
     client.from('refund_cases').select('reason,details,status,decision_note').eq('order_id',id).maybeSingle(),
