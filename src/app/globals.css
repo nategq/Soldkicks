@@ -82,3 +82,9 @@ html { scroll-padding-top:8rem; }
   }
   .market-hero h1 { font-size: clamp(2.75rem, 11vw, 5rem); }
 }
+
+.shell, .panel, fieldset, main, footer, nav { min-width:0; }
+.shell { max-width:calc(100% - 2rem); }
+input, select, textarea, video { min-width:0; max-width:100%; }
+footer section { max-width:100%; overflow-wrap:anywhere; }
+@media(max-width:767px){ header { padding-top:env(safe-area-inset-top,0px); } main.shell { padding-bottom:calc(6rem + env(safe-area-inset-bottom,0px)); } .panel { padding:1rem; } .main-navigation > a { min-width:0; overflow-wrap:anywhere; } }
