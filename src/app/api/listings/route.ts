@@ -1,20 +1,19 @@
 import {z} from 'zod';
-import {account,admin,endpoint,RequestError} from '@/lib/server';
+import {account,admin,db,endpoint,RequestError,viewer} from '@/lib/server';
 import {listingPhotoCount} from '@/lib/listing-photos';
-import {boxes,colors,conditions,sizeRanges,sizeSystems} from '@/lib/market';
+import {colors,sizeRanges} from '@/lib/market';
+import {listingDetails} from '@/lib/listing-input';
 
-const input=z.object({
-  brand:z.string().trim().min(1).max(64).refine(value=>!Array.from(value).some(character=>character.charCodeAt(0)<32||(character.charCodeAt(0)>=127&&character.charCodeAt(0)<=159))),
+const input=listingDetails.extend({
   model_name:z.string().trim().max(100).optional(),
   style_code_sku:z.string().trim().regex(/^(?:[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63})?$/).default(''),
-  size_system:z.enum(sizeSystems).default('US'),
+  size_system:listingDetails.shape.size_system.default('US'),
   us_size:z.number().multipleOf(.5),
   main_color:z.enum(colors),
-  condition:z.enum(conditions).default('Not specified'),
-  box_status:z.enum(boxes).default('Not specified'),
+  condition:listingDetails.shape.condition.default('Not specified'),
+  box_status:listingDetails.shape.box_status.default('Not specified'),
   photos:z.array(z.string().min(1).max(200)).min(listingPhotoCount.min).max(listingPhotoCount.max),
-  listing_type:z.enum(['buy_now','timed_auction','live_auction']).default('buy_now'),
-  price_cents:z.number().int().min(500).max(1000000),
+  listing_type:listingDetails.shape.listing_type.default('buy_now'),
   buy_now_cents:z.number().int().min(500).max(1000000).optional(),
   days:z.union([z.literal(1),z.literal(3),z.literal(7)]).optional(),
 });
@@ -41,4 +40,35 @@ export const POST=endpoint(async request=>{
   }).select('id').single();
   if (error) throw error;
   return data;
+});
+
+const listingId=z.object({id:z.uuid()});
+const change=listingDetails.extend(listingId.shape);
+
+function mutationResult(data:{id:string}|null,error:{code:string;message:string}|null){
+  if(error?.code==='P0001') throw new RequestError(error.message,409);
+  if(error?.code==='23514') throw new RequestError('Choose US 4–16 or EU 36–51 in half sizes.');
+  if(error) throw error;
+  if(!data) throw new RequestError('Listing not found',404);
+  return data;
+}
+
+export const PATCH=endpoint(async request=>{
+  const {id,...details}=change.parse(await request.json());
+  const client=await db();
+  const user=await viewer();
+  if(!user) throw new RequestError('Log in to continue',401);
+  const {data,error}=await client.from('sneaker_listings').update(details)
+    .eq('id',id).eq('seller_id',user.id).select('id').maybeSingle();
+  return mutationResult(data,error);
+});
+
+export const DELETE=endpoint(async request=>{
+  const {id}=listingId.parse(await request.json());
+  const client=await db();
+  const user=await viewer();
+  if(!user) throw new RequestError('Log in to continue',401);
+  const {data,error}=await client.from('sneaker_listings').delete()
+    .eq('id',id).eq('seller_id',user.id).select('id').maybeSingle();
+  return mutationResult(data,error);
 });

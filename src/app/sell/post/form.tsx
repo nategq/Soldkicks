@@ -52,7 +52,7 @@ export default function ListingForm({sellerId}:{sellerId:string}){
         brand:brand==='Other Sneaker'?text('custom_brand'):brand,
         model_name:text('model_name'),style_code_sku:text('sku'),
         size_system:sizeSystem,us_size:Number(text('size')),main_color:text('color'),
-        condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:cents('price'),photos,
+        condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:cents('price'),description:text('description'),photos,
         ...(mode==='timed_auction'?{days:Number(text('days'))}:{}),
         ...(mode!=='buy_now'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
       });
@@ -88,6 +88,7 @@ export default function ListingForm({sellerId}:{sellerId:string}){
     <label>{mode==='buy_now'?'Price':'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>
     {mode==='timed_auction'&&<label>Duration<select name="days"><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option></select></label>}
     {mode!=='buy_now'&&<label>Optional Buy Now price (USD)<input name="buy_now" type="number" min="5" max="10000" step=".01"/></label>}
+    <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full" name="description" maxLength={2000} rows={3}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
       <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>choose(e.target.files)}/>
