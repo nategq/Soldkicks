@@ -30,6 +30,11 @@ export async function proxy(request: NextRequest) {
   }});
   const {data:{user},error}=await client.auth.getUser();
   if(privateRoute && pathname!=='/admin' && (error || !user)) return deny();
+  if(user?.user_metadata?.username_required===true && !matches('/profile') && !matches('/auth') && !matches('/login')){
+    const next=NextResponse.redirect(new URL('/profile',request.url));
+    response.cookies.getAll().forEach(cookie=>next.cookies.set(cookie));
+    return finish(next);
+  }
   if(matches('/admin') && pathname!=='/admin'){
     const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
     if(!allowed || !user?.email_confirmed_at || user.email?.toLowerCase()!==allowed){
