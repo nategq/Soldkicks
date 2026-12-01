@@ -1,10 +1,13 @@
 'use client';
+import {useBroadcast} from '@/components/BroadcastContext';
 import {useState} from 'react';
 import {browserDb} from '@/lib/browser';
 export default function SignOut({switchAccount=false}:{switchAccount?:boolean}){
+ const {session}=useBroadcast();
  const [busy,setBusy]=useState(false);
  const [note,setNote]=useState('');
  async function logout(){
+  if(session){setNote('End your camera session in Seller Studio before signing out.');return;}
   setBusy(true);setNote('');
   try{
    const {error}=await browserDb().auth.signOut({scope:'local'});
