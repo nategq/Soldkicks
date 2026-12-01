@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Parser from 'rss-parser';
 
 const publisher = 'https://sneakernews.com';
@@ -42,7 +43,7 @@ export default async function DropNews() {
     {stories.length ? <ul className="grid gap-3 md:grid-cols-3">
       {stories.map(([href, story]) => <li key={href}>
         <a href={href} className="block h-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 transition hover:border-red-500 focus-visible:outline-red-500">
-          {story.image && <img src={story.image} alt="" loading="lazy" decoding="async" width={1200} height={840} className="aspect-[10/7] w-full bg-zinc-100 object-contain" />}
+          {story.image && <Image unoptimized src={story.image} alt="" loading="lazy" decoding="async" width={1200} height={840} className="aspect-[10/7] w-full bg-zinc-100 object-contain" />}
           <div className="p-5">
           <span className="text-xs font-semibold uppercase tracking-wider text-red-400">Sneaker News</span>
           <h3 className="my-3 text-xl font-bold leading-tight">{story.title}</h3>

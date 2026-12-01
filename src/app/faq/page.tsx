@@ -17,7 +17,19 @@ export default function FAQ() {
       </section>
       <section className="panel space-y-2">
         <h2>How do I sell a pair?</h2>
-        <p>Complete seller verification in your profile. Under <Link className="underline" href="/sell/post">Post Sneakers</Link>, add the SKU, size, condition, box details, and 1–8 photos. Set a fixed price or run an auction for 24 hours, 3 days, or 7 days. You can stay offline while buyers bid.</p>
+        <p>Complete seller verification in your profile. Under <Link className="underline" href="/sell/post">Post Sneakers</Link>, choose the brand, size, main color, and price and upload 1–8 photos. Model name, SKU, condition, and box status are optional. Choose Other Sneaker to enter a brand yourself. You can sell at a fixed price or run a 24-hour, 3-day, or 7-day auction while offline.</p>
+      </section>
+      <section className="panel space-y-2">
+        <h2>How do I start a broadcast?</h2>
+        <p>Post a fixed-price sneaker or queue one for live, then open <Link className="underline" href="/sell/studio">Seller Studio</Link>. Prepare a room, enable your camera and microphone, and check your preview. Select Start Broadcast and pin a sneaker so viewers can buy or bid.</p>
+      </section>
+      <section className="panel space-y-2">
+        <h2>Which sizing system should I use?</h2>
+        <p>Use the size printed on the sneaker or box and select its sizing system. US sizes run from 4 to 16 and EU sizes run from 36 to 51, in half-size increments. Buyers see the system and size you select. Brand sizing can vary.</p>
+      </section>
+      <section className="panel space-y-2">
+        <h2>How should I describe the condition and box?</h2>
+        <p>Choose brand new for never-worn pairs, like new for lightly worn pairs, or used for pairs with visible wear. Show any wear in your photos. For the box, choose original box and all original accessories, replacement box, or no box. You can leave either field unspecified.</p>
       </section>
       <section className="panel space-y-2">
         <h2>How do live auctions work?</h2>

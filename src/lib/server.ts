@@ -38,6 +38,19 @@ export function origin() {
   return new URL(process.env.NEXT_PUBLIC_APP_URL!).origin;
 }
 
+export function validRequestOrigin(request:Request) {
+  const supplied=request.headers.get('origin');
+  if (!supplied) return false;
+  if (supplied==='https://soldkicks.com' || supplied==='https://www.soldkicks.com') return true;
+  if (process.env.NEXT_PUBLIC_APP_URL && supplied===origin()) return true;
+
+  // Vercel supplies these exact hostnames for this deployment and its branch alias.
+  if (process.env.VERCEL_ENV!=='preview') return false;
+  return [process.env.VERCEL_URL,process.env.VERCEL_BRANCH_URL].some(
+    host=>host && /^[a-z0-9-]+\.vercel\.app$/.test(host) && supplied===`https://${host}`,
+  );
+}
+
 export const video = () => new StreamClient(process.env.STREAM_API_KEY!,process.env.STREAM_API_SECRET!);
 export function stripe() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -53,7 +66,7 @@ export class RequestError extends Error {
 export function endpoint(run: (request: Request) => Promise<unknown>, allowGuest=false) {
   return async (request: Request) => {
     try {
-      if (request.headers.get('origin') !== origin()) throw new RequestError('Invalid request origin',403);
+      if (!validRequestOrigin(request)) throw new RequestError('Invalid request origin',403);
       const user = await viewer();
       if (!user && !allowGuest) throw new RequestError('Log in to continue',401);
       return Response.json(await run(request));
