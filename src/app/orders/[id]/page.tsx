@@ -1,3 +1,4 @@
+import {paidOrderStatuses} from '@/lib/orders';
 import Link from 'next/link';
 import {notFound, redirect} from 'next/navigation';
 import {db, viewer} from '@/lib/server';
@@ -6,14 +7,14 @@ import {postReview} from './post-review';
 import {sendMessage, submitClaim} from './actions';
 
 export default async function OrderHelp({params,searchParams}: {
-  params:Promise<{id:string}>; searchParams:Promise<{error?:string}>
+  params:Promise<{id:string}>; searchParams:Promise<{error?:string;receipt?:string}>
 }) {
   const {id}=await params;
   const user=await viewer();
   if (!user) redirect('/login');
   const client=await db();
   const {data:order,error}=await client.from('orders').select('id,buyer_id,seller_id,amount_cents,status')
-    .eq('id',id).eq('status','paid').maybeSingle();
+    .eq('id',id).in('status',paidOrderStatuses).maybeSingle();
   if (error) throw error;
   if (!order || (order.buyer_id!==user.id && order.seller_id!==user.id)) notFound();
   const [thread,claim]=await Promise.all([
@@ -24,10 +25,12 @@ export default async function OrderHelp({params,searchParams}: {
   const buyer=order.buyer_id===user.id;
   const review=buyer?await client.rpc('order_review_exists',{p_order:id}):null;
   if(review?.error) throw review.error;
+  const feedback=await searchParams;
   return <article className="mx-auto max-w-2xl space-y-5">
     <Link href="/profile">← Orders</Link><h1>Order help</h1>
     <p>Order {id.slice(0,8)} · {dollars(order.amount_cents)}</p>
-    {(await searchParams).error&&<p role="alert">Your entry could not be saved. Refresh the order and try again.</p>}
+    {feedback.receipt&&<p role="status">The Stripe receipt is temporarily unavailable.</p>}
+    {feedback.error&&<p role="alert">Your entry could not be saved. Refresh the order and try again.</p>}
     <section className="panel space-y-4"><h2>Message the {buyer?'seller':'buyer'}</h2>
       <p>Only you and the other person on this order can read this conversation.</p>
       <ul className="space-y-3">{thread.data.map(message=><li key={message.id}>
@@ -42,7 +45,7 @@ export default async function OrderHelp({params,searchParams}: {
         <label>Rating<select name="rating" required defaultValue=""><option disabled value="">Choose a rating</option>{[5,4,3,2,1].map(n=><option key={n} value={n}>{n} / 5</option>)}</select></label>
         <label>Public review<textarea name="body" maxLength={1200} required/></label><button>Publish review</button>
       </form>}</section>}
-    {buyer&&<section className="panel space-y-3"><h2>{claim.data?'Refund request':'Report a problem'}</h2>
+    {buyer&&<section className="panel space-y-3"><h2 id="report-a-problem">{claim.data?'Refund request':'Report a problem'}</h2>
       {claim.data?<><p>{claim.data.reason} · <strong>{claim.data.status}</strong></p>
         <p className="break-words">{claim.data.details}</p>{claim.data.decision_note&&<p>Sold Kicks: {claim.data.decision_note}</p>}</>:
         <form action={submitClaim.bind(null,id)} className="space-y-3"><p>Send your request directly to Sold Kicks for review.</p>

@@ -1,0 +1,69 @@
+import Link from 'next/link';
+import {redirect} from 'next/navigation';
+import OrderAddress, {hasShippingAddress} from '@/components/OrderAddress';
+import OrderSneaker from '@/components/OrderSneaker';
+import OrderTracking from '@/components/OrderTracking';
+import {markAsShipped} from '@/app/orders/[id]/fulfillment';
+import {dollars} from '@/lib/market';
+import {orderStatusLabel, paidOrderStatuses, shippingCarriers} from '@/lib/orders';
+import {db, viewer} from '@/lib/server';
+
+export const metadata = {title: 'Seller Dashboard'};
+
+const feedback: Record<string, string> = {
+  saved: 'Order marked as shipped.',
+  invalid: 'Enter a valid tracking number for the selected carrier.',
+  unavailable: 'The order could not be marked as shipped. Refresh your orders and try again.',
+};
+
+export default async function SellerDashboard({searchParams}: {searchParams: Promise<{shipping?: string}>}) {
+  const user = await viewer();
+  if (!user) redirect('/login');
+
+  const client = await db();
+  const [{data: orders, error}, addresses, {shipping}] = await Promise.all([
+    client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,shipping_carrier,tracking_number,shipped_at')
+      .eq('seller_id', user.id).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
+    client.rpc('seller_order_addresses'),
+    searchParams,
+  ]);
+  const addressByOrder = new Map<string, Parameters<typeof OrderAddress>[0]['shipping']>(
+    (addresses.data ?? []).map((row: {order_id: string; shipping: Parameters<typeof OrderAddress>[0]['shipping']}) => [row.order_id, row.shipping]),
+  );
+
+  return <section className="space-y-5">
+    <h1>Seller Dashboard</h1>
+    <nav aria-label="Seller navigation" className="flex flex-wrap gap-2">
+      <Link href="/sell/post" className="button">Post Sneakers</Link>
+      <Link href="/sell/studio" className="button">Seller Studio</Link>
+      <Link href="/profile" className="button">Profile &amp; Payouts</Link>
+    </nav>
+    <section id="orders-shipping" className="panel space-y-3">
+      <h2>My Orders &amp; Shipping</h2>
+      {shipping && Object.hasOwn(feedback, shipping) && <p role="status">{feedback[shipping]}</p>}
+      {(error || addresses.error) && <p role="alert">Some order information is temporarily unavailable.</p>}
+      {!error && !orders?.length && <p className="muted">No paid orders yet.</p>}
+      <ul className="divide-y divide-zinc-800">{orders?.map(order => {
+        const address = addressByOrder.get(order.id);
+        return <li key={order.id} className="space-y-3 py-4">
+          <OrderSneaker item={order}/>
+          <p className="break-all">Order {order.id}</p>
+          <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)} <span className="ml-2 rounded border border-zinc-600 px-2 py-1 text-sm">Payment verified</span></p>
+          <div><h4 className="font-semibold">Ship to</h4><OrderAddress shipping={address}/></div>
+          {order.shipping_carrier && order.tracking_number && <OrderTracking carrier={order.shipping_carrier} tracking={order.tracking_number}/>}
+          {order.shipped_at && <p>Shipped {new Date(order.shipped_at).toLocaleDateString('en-US', {timeZone: 'UTC'})} UTC</p>}
+          {(order.status === 'paid' || order.status === 'awaiting_shipment') && hasShippingAddress(address) &&
+            <form action={markAsShipped.bind(null, order.id)} className="flex flex-wrap items-end gap-3">
+              <label>Shipping carrier<select name="carrier" required defaultValue="">
+                <option value="" disabled>Choose a carrier</option>
+                {shippingCarriers.map(carrier => <option key={carrier}>{carrier}</option>)}
+              </select></label>
+              <label>Tracking number<input name="tracking" required maxLength={48} spellCheck={false} autoComplete="off"/></label>
+              <button>Mark as Shipped</button>
+            </form>}
+          <Link href={'/orders/' + order.id} className="underline">Messages &amp; order help</Link>
+        </li>;
+      })}</ul>
+    </section>
+  </section>;
+}

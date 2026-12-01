@@ -1,4 +1,5 @@
 'use server';
+import {paidOrderStatuses} from '@/lib/orders';
 import {redirect,notFound} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
@@ -27,7 +28,7 @@ export async function review(orderId:string,form:FormData) {
       const record=await client.from('refund_cases').select('refund_id,status').eq('order_id',id)
         .in('status',['Processing','Needs attention']).single();
       if (record.error) throw record.error;
-      const order=await client.from('orders').select('stripe_session_id,amount_cents').eq('id',id).eq('status','paid').single();
+      const order=await client.from('orders').select('stripe_session_id,amount_cents').eq('id',id).in('status',paidOrderStatuses).single();
       if (order.error) throw order.error;
       const billing=stripe();
       if (record.data.refund_id) {

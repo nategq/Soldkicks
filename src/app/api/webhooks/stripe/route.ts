@@ -23,15 +23,20 @@ export async function POST(request:Request) {
   try {
     if (event.type==='checkout.session.completed') {
       const session=event.data.object;
-      if (session.mode==='payment' && session.payment_status==='paid') {
-        const {error}=await client.rpc('complete_checkout',{
-          p_order:session.metadata?.order_id,p_session:session.id,p_amount:session.amount_total,
-          p_shipping:session.collected_information?.shipping_details ?? null,
+      if (session.mode==='payment' && session.payment_status==='paid' && session.metadata?.order_id) {
+        const legacy=session as typeof session & {shipping_details?: Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
+        const shipping=session.collected_information?.shipping_details ?? legacy.shipping_details ?? null;
+        if (session.currency!=='usd') throw new Error('Unexpected order currency');
+        const {error}=await client.rpc('complete_order_checkout',{
+          p_order:session.metadata.order_id,p_session:session.id,p_amount:session.amount_total,
+          p_shipping:shipping,
+          p_buyer_name:session.customer_details?.name ?? shipping?.name ?? null,
+          p_email:session.customer_details?.email ?? session.customer_email ?? null,
         });
         if (error) throw error;
       }
     }
-    if (event.type==='checkout.session.expired' && event.data.object.mode==='payment') {
+    if (event.type==='checkout.session.expired' && event.data.object.mode==='payment' && event.data.object.metadata?.order_id) {
       const session=event.data.object;
       const {error}=await client.from('orders').update({status:'expired'}).eq('id',session.metadata?.order_id).eq('status','pending');
       if (error) throw error;
