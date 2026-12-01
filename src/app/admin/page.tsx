@@ -10,7 +10,7 @@ const money=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency
 export default async function Admin({searchParams}:{searchParams:Promise<{q?:string;status?:string}>}){
  const user=await viewer();if(!user)return <AdminLogin message="Sign in with your verified administrator account."/>;
  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
- if(!allowed||!user.email_confirmed_at||user.email?.toLowerCase()!==allowed)return <AdminLogin message="Administrator authorization required."/>;
+ if(!allowed||!user.email_confirmed_at||user.email?.toLowerCase()!==allowed)return <AdminLogin message="Administrator authorization required. Sign in with your verified administrator email." signedIn/>;
  const client=admin();const params=await searchParams;
  const [metrics,orders,profiles,items]=await Promise.all([client.rpc('admin_metrics'),client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,created_at').order('created_at',{ascending:false}).limit(100),client.from('marketplace_profiles').select('id,username,seller_verified').limit(10000),client.from('sneaker_listings').select('id,model_name').limit(10000)]);
  if(metrics.error||orders.error||profiles.error||items.error)throw new Error('Admin data unavailable');
