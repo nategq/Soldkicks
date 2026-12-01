@@ -1,15 +1,18 @@
 'use client';
+import {useBroadcast} from '@/components/BroadcastContext';
 import {useState} from 'react';
 import {send} from '@/lib/market';
 import {browserDb} from '@/lib/browser';
 
 export default function ProfileActions({verified}:{verified:boolean}){
+  const {session}=useBroadcast();
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
   async function act(action:'seller'|'card'|'logout'|'payouts'){
     setBusy(true);
     try {
       if (action==='logout'){
+        if(session)throw new Error('End your camera session in Seller Studio before signing out.');
         const {error}=await browserDb().auth.signOut();
         if(error) throw error;
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
