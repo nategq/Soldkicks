@@ -1,6 +1,6 @@
 'use client';
 
-import {useState,useId} from 'react';
+import {useState,useId,useRef} from 'react';
 import {send} from '@/lib/market';
 import {maxScanImageBytes,scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
 
@@ -34,7 +34,9 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const fileId=useId();
-  async function scan(getFile:()=>File|Promise<File>){
+  const camera=useRef<HTMLInputElement>(null);
+  async function scan(getFile:()=>File|Promise<File>,selected=method){
+    const method=selected;
     if(!method||method==='manual'||busy||disabled) return;
     setBusy(true);
     setNote('Scanning…');
@@ -84,10 +86,12 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     <h2>{studio?'SmartScan™ — Scan & Pin Sneaker':'SoldKicks SmartScan™'}</h2>
     <div className="flex flex-wrap gap-2" role="group" aria-label="SmartScan method">
       {methods.map(([value,label])=><button key={value} type="button" aria-pressed={method===value} disabled={busy||disabled}
-        onClick={()=>{setMethod(value);setNote('');if(value==='manual')onManual();}}>{label}</button>)}
+        onClick={()=>{setMethod(value);setNote('');if(value==='manual')onManual();else if(!studio)camera.current?.click();}}>{label}</button>)}
     </div>
+    <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void scan(()=>file);}}/>
     {method&&method!=='manual'&&<div className="flex flex-wrap items-end gap-3">
-      <label htmlFor={fileId}>{method==='barcode'?'Barcode or QR photo':method==='label'?'Box label photo':'Sneaker photo'}
+      {!studio&&<button type="button" disabled={busy||disabled} onClick={()=>camera.current?.click()}>Open camera</button>}
+      <label htmlFor={fileId}>Upload existing photo: {method==='barcode'?'Barcode or QR photo':method==='label'?'Box label photo':'Sneaker photo'}
         <input id={fileId} type="file" accept={scanImageTypes.join(',')} disabled={busy||disabled} onChange={event=>{
           const file=event.currentTarget.files?.[0];
           event.currentTarget.value='';
