@@ -1,6 +1,9 @@
 'use client';
 import {useRef,useState,type FormEvent} from 'react';
-import {listingPhotoCount} from '@/lib/listing-photos';
+import Image from 'next/image';
+import {useRouter} from 'next/navigation';
+import PhotoLibrary from '@/components/PhotoLibrary';
+import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
@@ -16,6 +19,7 @@ type StudioOptions={
 };
 
 export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:StudioOptions}){
+  const router=useRouter();
   const [showForm,setShowForm]=useState(!studio);
   const [detected,setDetected]=useState<SmartScanResult|null>(null);
   const [savedId,setSavedId]=useState<string|null>(null);
@@ -37,14 +41,21 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [paths,setPaths]=useState<string[]>([]);
+  const [libraryOpen,setLibraryOpen]=useState(false);
+  const [selectedPhotos,setSelectedPhotos]=useState<LibraryPhoto[]>([]);
+  const photoCount=files.length+selectedPhotos.length;
+  function togglePhoto(photo:LibraryPhoto){
+    setSelectedPhotos(current=>current.some(item=>item.path===photo.path)
+      ?current.filter(item=>item.path!==photo.path)
+      :[...current,photo]);
+  }
   function choose(values:FileList|null){
     const next=Array.from(values??[]);
-    setPaths([]);
-    if(next.length>listingPhotoCount.max||next.some(file=>!extensions[file.type]||file.size>8388608)){
-      setFiles([]);
+    if(next.length+selectedPhotos.length>listingPhotoCount.max||next.some(file=>!extensions[file.type]||file.size>8388608)){
       setNote(`Choose up to ${listingPhotoCount.max} JPG, PNG, or WebP photos, each no larger than 8 MB.`);
       return;
     }
+    setPaths([]);
     setFiles(next);
     setNote('');
   }
@@ -61,12 +72,12 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     if(result.description||result.colorway)setDescription(
       [result.colorway&&'Colorway: '+result.colorway,result.description].filter(Boolean).join('\n').slice(0,2000),
     );
-    if(photo&&files.length===0){setFiles([photo]);setPaths([]);}
+    if(photo&&photoCount===0){setFiles([photo]);setPaths([]);}
   }
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(!savedId&&(files.length<listingPhotoCount.min||files.length>listingPhotoCount.max)){
+    if(!savedId&&(photoCount<listingPhotoCount.min||photoCount>listingPhotoCount.max)){
       setNote(`Choose ${listingPhotoCount.min}–${listingPhotoCount.max} photos.`);
       return;
     }
@@ -79,20 +90,21 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     try{
       let id=savedId;
       if(!id){
-        const photos=[...paths];
+        const uploaded=[...paths];
         const storage=browserDb().storage.from('sneaker-photos');
-        for(const file of files.slice(photos.length)){
+        for(const file of files.slice(uploaded.length)){
           const path=sellerId+'/'+crypto.randomUUID()+'.'+extensions[file.type];
           const {error}=await storage.upload(path,file,{contentType:file.type,upsert:false});
           if(error) throw error;
-          photos.push(path);
-          setPaths([...photos]);
+          uploaded.push(path);
+          setPaths([...uploaded]);
         }
         const created=await send('listings',{
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
           size_system:sizeSystem,us_size:Number(text('size')),main_color:text('color'),
-          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),photos,
+          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
+          photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
           ...(mode==='timed_auction'?{days:Number(text('days'))}:{}),
           ...(mode==='timed_auction'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
@@ -104,12 +116,12 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
         await studio.pin(id,cents('price'),duration==='open'?null:Number(duration));
         setPinned(true);
         setNote('Sneaker pinned and flash bid started.');
-      }else window.location.assign(mode==='live_auction'?'/sell/studio':'/#sneaker-feed');
+      }else router.push(mode==='live_auction'?'/sell/studio':'/#sneaker-feed');
     }catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
   function manualEntry(photo?:File){
-    if(photo&&files.length===0){setFiles([photo]);setPaths([]);}
+    if(photo&&photoCount===0){setFiles([photo]);setPaths([]);}
     if(showForm)formRef.current?.querySelector('select')?.focus();
     setShowForm(true);
   }
@@ -118,7 +130,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     <SmartScan onMatch={applyScan} onManual={manualEntry} studio={Boolean(studio)} snapshot={studio?.snapshot}
       disabled={busy||Boolean(savedId)}/>
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
-      <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);
+      <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
         setBrand('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
     </div>}
     {showForm&&!pinned&&<form ref={formRef} onSubmit={submit} className="panel">
@@ -164,9 +176,24 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={3}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
-      <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>choose(e.target.files)}/>
-      <span className="muted">{files.length} selected</span>
+      <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{choose(e.target.files);e.target.value='';}}/>
+      <span className="muted">{files.length} uploads selected</span>
     </label>
+    <div className="space-y-2 sm:col-span-2">
+      <button type="button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(value=>!value)}>My Photo Library</button>
+      <p role="status">{photoCount} of {listingPhotoCount.max} photos selected</p>
+      {selectedPhotos.length>0&&<ul aria-label="Selected library photos" className="flex flex-wrap gap-2">
+        {selectedPhotos.map((photo,index)=><li key={photo.path}>
+          <button type="button" aria-label={'Remove selected library photo '+(index+1)} onClick={()=>togglePhoto(photo)}>
+            <Image unoptimized src={photo.url} width={56} height={56} alt="" className="aspect-square rounded object-cover"/>
+            Remove
+          </button>
+        </li>)}
+      </ul>}
+    </div>
+    {libraryOpen&&<PhotoLibrary selected={selectedPhotos} onToggle={togglePhoto}
+      onHide={path=>setSelectedPhotos(current=>current.filter(photo=>photo.path!==path))}
+      full={photoCount>=listingPhotoCount.max} disabled={busy||Boolean(savedId)}/>}
     <label className="sm:col-span-2"><input className="!inline-block !w-auto" name="authenticity" type="checkbox" required/> I attest that these sneakers are authentic.</label>
     </fieldset>
     <fieldset disabled={busy} className="mt-4 grid gap-4 sm:grid-cols-2">

@@ -1,5 +1,5 @@
 'use client';
-import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {StreamVideoClient,StreamVideo,StreamCall,useCallStateHooks,type Call} from '@stream-io/video-react-sdk';
 import {usePathname} from 'next/navigation';
 import Link from 'next/link';
@@ -7,14 +7,18 @@ import {send} from '@/lib/market';
 
 type Identity={apiKey:string;user:{id:string};token:string};
 type Session={client:StreamVideoClient;call:Call;roomId:string;live:boolean;release?:()=>void};
-type Controls={session:Session|null;connect:(roomId:string,live:boolean)=>Promise<void>;markLive:()=>void;disconnect:()=>Promise<void>;snapshot:()=>Promise<File>};
+type Controls={session:Session|null;connect:(roomId:string,live:boolean)=>Promise<void>;markLive:()=>void;disconnect:()=>Promise<void>;snapshot:(frame:HTMLVideoElement|null)=>Promise<File>};
 const Context=createContext<Controls|null>(null);
 export function useBroadcast(){const value=useContext(Context);if(!value)throw new Error('Broadcast provider missing');return value;}
 
-function Camera({call}:{call:Call}){
+function Camera({call,onVideo}:{call:Call;onVideo?:(element:HTMLVideoElement|null)=>void}){
+ const video=useRef<HTMLVideoElement>(null);
+ const attachVideo=useCallback((element:HTMLVideoElement|null)=>{
+  video.current=element;
+  onVideo?.(element);
+ },[onVideo]);
  const {useLocalParticipant}=useCallStateHooks();
  const stream=useLocalParticipant()?.videoStream;
- const video=useRef<HTMLVideoElement>(null);
  const [paused,setPaused]=useState(false);
  const [note,setNote]=useState('');
  useEffect(()=>{
@@ -27,10 +31,10 @@ function Camera({call}:{call:Call}){
   document.addEventListener('visibilitychange',check);
   element.addEventListener('pause',check);element.addEventListener('playing',check);
   void element.play().catch(check);
-  return ()=>{document.removeEventListener('visibilitychange',check);element.removeEventListener('pause',check);element.removeEventListener('playing',check);for(const track of tracks){track.removeEventListener('mute',check);track.removeEventListener('unmute',check);track.removeEventListener('ended',check);}};
+  return ()=>{document.removeEventListener('visibilitychange',check);element.removeEventListener('pause',check);element.removeEventListener('playing',check);element.srcObject=null;for(const track of tracks){track.removeEventListener('mute',check);track.removeEventListener('unmute',check);track.removeEventListener('ended',check);}};
  },[stream]);
  async function resume(){try{setNote('');if(!stream?.getVideoTracks().some(track=>track.readyState==='live'&&!track.muted&&track.enabled)){await call.camera.disable();await call.camera.enable();}await video.current?.play();setPaused(false);}catch{setNote('Camera unavailable. Check browser permissions and try again.');}}
- return <><video ref={video} autoPlay muted playsInline className="aspect-video w-full rounded-lg bg-black object-contain"/>{paused&&<button type="button" onClick={resume}>Resume camera</button>}{note&&<p role="status">{note}</p>}</>;
+ return <><video ref={attachVideo} autoPlay muted playsInline className="aspect-video w-full rounded-lg bg-black object-contain"/>{paused&&<button type="button" onClick={resume}>Resume camera</button>}{note&&<p role="status">{note}</p>}</>;
 }
 
 export default function BroadcastProvider({children}:{children:ReactNode}){
@@ -42,9 +46,7 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
  async function endLive(){if(!current.current||ending)return;if(!window.confirm('End this broadcast?'))return;setEnding(true);setEndError('');try{await send('rooms',{action:'end',roomId:current.current.roomId});await disconnect();}catch(error){setEndError((error as Error).message);}finally{setEnding(false);}}
  const pathname=usePathname();
  const docked=pathname==='/sell/studio';
- const cameraCard=useRef<HTMLElement>(null);
- async function snapshot(){
-  const frame=cameraCard.current?.querySelector('video');
+ async function snapshot(frame:HTMLVideoElement|null){
   const stream=frame?.srcObject;
   if(!frame||frame.paused||!frame.videoWidth||!(stream instanceof MediaStream)||
     !stream.getVideoTracks().some(track=>track.readyState==='live'&&track.enabled&&!track.muted)){
@@ -61,25 +63,6 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   if(!photo) throw new Error('No snapshot was captured. Try again.');
   return new File([photo],'sneaker-snapshot.jpg',{type:'image/jpeg'});
  }
- useEffect(()=>{
-  if(!docked||!session)return;
-  const card=cameraCard.current;
-  const slot=document.getElementById('studio-camera-slot');
-  if(!card||!slot)return;
-  function position(){
-   if(!card||!slot)return;
-   const rect=slot.getBoundingClientRect();
-   card.style.position='absolute';
-   card.style.left=(rect.left+window.scrollX)+'px';
-   card.style.top=(rect.top+window.scrollY)+'px';
-   card.style.width=rect.width+'px';
-   slot.style.height=card.offsetHeight+'px';
-  }
-  const observer=new ResizeObserver(position);
-  observer.observe(card);observer.observe(slot);observer.observe(document.body);
-  window.addEventListener('resize',position);position();
-  return ()=>{observer.disconnect();window.removeEventListener('resize',position);card.style.position='';card.style.left='';card.style.top='';card.style.width='';slot.style.height='';};
- },[docked,session]);
  async function connect(roomId:string,live:boolean){
   if(current.current){if(current.current.roomId===roomId)return;throw new Error('End the current broadcast first.');}
   if(connecting.current)throw new Error('Camera is connecting.');
@@ -105,11 +88,20 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   window.addEventListener('pagehide',exit);return ()=>window.removeEventListener('pagehide',exit);
  },[]);
  return <Context.Provider value={{session,connect,markLive,disconnect,snapshot}}>
-  {session&&<aside ref={cameraCard} aria-label="Local broadcast camera" className={docked?'z-10 rounded-xl bg-zinc-950 p-2':'fixed right-3 z-50 w-56 max-w-[65vw] rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-xl'} style={docked?undefined:{bottom:'calc(env(safe-area-inset-bottom) + 16px)'}}>
-   <div className="flex items-center justify-between gap-2"><strong className={session.live?'text-red-400':'text-zinc-300'}>{session.live?'● LIVE':'Camera preview'}</strong>{!docked&&<Link href="/sell/studio" aria-label="Expand camera and return to Studio">↗</Link>}</div>
-   <StreamVideo client={session.client}><StreamCall call={session.call}><Camera call={session.call}/></StreamCall></StreamVideo>
-   {!docked&&<><Link href="/sell/studio" className="button mt-2 block text-center">Return to Studio</Link><button type="button" disabled={ending} onClick={endLive} className="mt-2 w-full text-red-400">{ending?"Ending…":"End Live"}</button>{endError&&<p role="alert">{endError}</p>}</>}
+  {session&&!docked&&<aside aria-label="Local broadcast camera" className="fixed right-3 z-50 w-56 max-w-[65vw] rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-xl" style={{bottom:'calc(env(safe-area-inset-bottom) + 16px)'}}>
+   <BroadcastCamera session={session}/>
+   <Link href="/sell/studio" className="button mt-2 block text-center">Return to Studio</Link>
+   <button type="button" disabled={ending} onClick={endLive} className="mt-2 w-full text-red-400">{ending?"Ending…":"End Live"}</button>
+   {endError&&<p role="alert">{endError}</p>}
   </aside>}
   {children}
  </Context.Provider>;
+}
+
+
+export function BroadcastCamera({session,onVideo}:{session:Session;onVideo?:(element:HTMLVideoElement|null)=>void}){
+ return <div className="space-y-2 rounded-xl bg-zinc-950 p-2">
+  <strong className={session.live?'text-red-400':'text-zinc-300'}>{session.live?'● LIVE':'Camera preview'}</strong>
+  <StreamVideo client={session.client}><StreamCall call={session.call}><Camera call={session.call} onVideo={onVideo}/></StreamCall></StreamVideo>
+ </div>;
 }

@@ -3,17 +3,19 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import ListingCard,{useClock} from '@/components/ListingCard';
 import LiveChat from '@/components/LiveChat';
+import {useBroadcast} from '@/components/BroadcastContext';
 import {Player} from '@/components/Video';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingFields,type Listing,type Room} from '@/lib/market';
 
 type Bid={id:number;amount_cents:number;bidder:{username:string}|null};
 
-export default function LiveRoom({initial,userId,ownsRoom,fromStudio}:{initial:Room;userId:string|null;ownsRoom:boolean;fromStudio:boolean}){
+export default function LiveRoom({initial,userId,ownsRoom}:{initial:Room;userId:string|null;ownsRoom:boolean}){
   const [room,setRoom]=useState(initial);
   const [item,setItem]=useState<Listing|null>(null);
   const [bids,setBids]=useState<Bid[]>([]);
   const now=useClock();
+  const {session}=useBroadcast();
   useEffect(()=>{
     const client=browserDb();
     const id=initial.id;
@@ -43,11 +45,11 @@ export default function LiveRoom({initial,userId,ownsRoom,fromStudio}:{initial:R
     return ()=>{disposed=true;clearInterval(poll);void client.removeChannel(channel);};
   },[initial.id]);
   return <section className="space-y-5"><h1>{room.title}</h1>
-    {ownsRoom&&(fromStudio?<button onClick={()=>window.close()}>← Back to Seller Studio</button>:<Link className="button" href="/sell/studio">← Back to Seller Studio</Link>)}
+    {(ownsRoom||session)&&<Link className="button" href="/sell/studio">← Return to Studio</Link>}
     <span className={room.status==='live'?'text-red-400 font-bold':'text-zinc-400 font-bold'}>{room.status==='live'?'● LIVE':room.status==='ended'?'ENDED':'PREPARING'}</span>
     <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
       <div className="relative min-w-0 overflow-hidden rounded-2xl bg-zinc-900">
-        {room.status==='live'?<div className="min-h-64"><Player roomId={room.id} spectator={ownsRoom}/></div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
+        {room.status==='live'?<div className="min-h-64"><Player roomId={room.id} spectator={ownsRoom||Boolean(session)}/></div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
         {item&&<div className="p-3 md:absolute md:inset-x-3 md:bottom-3"><ListingCard key={item.id} item={item} roomId={room.id} liveOffer={room.status==='live'&&room.pinned_listing_id===item.id} userId={userId} now={now} compact/></div>}
       </div>
       <aside className="panel min-w-0 space-y-3">
