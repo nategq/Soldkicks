@@ -100,6 +100,9 @@ function Broadcast({client,room,inventory,onStatus,onRefresh}:{client:StreamVide
   return <div className="panel space-y-4">
     {call&&<StreamCall call={call}><Preview/></StreamCall>}
     <div className="flex flex-wrap gap-2">
+      <Link className="button" href="/" target={call?'_blank':undefined} rel={call?'noopener noreferrer':undefined}>← Home{call?' (new tab)':''}</Link>
+      <Link className="button" href="/sell" target={call?'_blank':undefined} rel={call?'noopener noreferrer':undefined}>Seller Dashboard</Link>
+      {call&&<p className="w-full text-sm">Keep this Studio tab open while browsing. Return to this tab to manage your camera and broadcast. Mobile browsers may pause camera access in the background.</p>}
       {!call&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!call||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
       <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
