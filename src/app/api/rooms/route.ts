@@ -9,8 +9,8 @@ const schema=z.discriminatedUnion('action',[
 
 export const POST=endpoint(async request=>{
   const seller=await account();
-  if (!seller.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
   const payload=schema.parse(await request.json());
+  if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
   if (payload.action==='prepare') {
     let {data:room,error}=await client.from('live_streams').select('*').eq('seller_id',seller.id).neq('status','ended').maybeSingle();
@@ -26,6 +26,7 @@ export const POST=endpoint(async request=>{
   }
   const {data:room,error}=await client.from('live_streams').select('*').eq('id',payload.roomId).eq('seller_id',seller.id).maybeSingle();
   if (error) throw error;
+  if(room?.status==='ended' && payload.action==='end') return {id:room.id};
   if (!room || room.status==='ended') throw new RequestError('Room is closed',409);
   if (payload.action==='pin') {
     const {error:pinError}=await client.rpc('pin_listing',{p_room:room.id,p_seller:seller.id,p_listing:payload.listingId,p_seconds:payload.seconds??null});
@@ -33,7 +34,12 @@ export const POST=endpoint(async request=>{
     if (pinError) throw pinError;
   } else {
     const call=video().video.call('livestream',room.id);
-    if (payload.action==='start') await call.goLive();
+    if (payload.action==='start') {
+      const {data:inventory,error:inventoryError}=await client.from('sneaker_listings').select('photo_urls').eq('seller_id',seller.id).or('status.eq.queued,and(status.eq.active,listing_type.eq.buy_now)');
+      if(inventoryError) throw inventoryError;
+      if(!inventory?.some(item=>Array.isArray(item.photo_urls)&&item.photo_urls.length>0)) throw new RequestError('Post a sneaker with at least one photo before going live',409);
+      await call.goLive();
+    }
     else await call.end();
     const {error:updateError}=await client.from('live_streams').update({status:payload.action==='start'?'live':'ended'}).eq('id',room.id).neq('status','ended');
     if (updateError) throw updateError;
