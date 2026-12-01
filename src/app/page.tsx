@@ -4,7 +4,7 @@ import DropNews from '@/components/DropNews';
 import Link from 'next/link';
 import Feed from '@/components/Feed';
 import {configured,db,viewer} from '@/lib/server';
-import {listingFields,type Listing,type Room} from '@/lib/market';
+import {listingFields,liveRoomFields,type Listing,type Room} from '@/lib/market';
 
 export const metadata: Metadata = {alternates:{canonical:'https://soldkicks.com/'},openGraph:{url:'https://soldkicks.com/',siteName:'SoldKicks',type:'website',title:'SoldKicks | Sneaker Marketplace',description:'Buy, sell, bid and discover live sneaker auctions.'}};
 
@@ -17,8 +17,8 @@ export default async function Home(){
   if(enabled){
     const client=await db();
     const [items,live]=await Promise.all([
-      client.from('sneaker_listings').select(listingFields).eq('status','active').eq('listing_type','buy_now').order('created_at',{ascending:false}).limit(100),
-      client.from('live_streams').select('*, pinned:sneaker_listings!live_streams_pinned_listing_id_fkey(photo_urls)').eq('status','live').order('created_at',{ascending:false}).limit(24),
+      client.from('sneaker_listings').select(listingFields).eq('status','active').in('listing_type',['buy_now','timed_auction']).order('created_at',{ascending:false}).limit(100),
+      client.from('live_streams').select(liveRoomFields).eq('status','live').order('created_at',{ascending:false}).limit(24),
     ]);
     listings=(items.data??[]) as unknown as Listing[];
     rooms=live.data??[];

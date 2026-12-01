@@ -12,7 +12,9 @@ export default function ListingForm({sellerId}:{sellerId:string}){
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
   const {min,max}=sizeRanges[sizeSystem];
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
-  const [mode,setMode]=useState('buy_now');
+  const [destination,setDestination]=useState('marketplace');
+  const [marketMode,setMarketMode]=useState('buy_now');
+  const mode=destination==='live'?'live_auction':marketMode;
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [paths,setPaths]=useState<string[]>([]);
@@ -52,9 +54,9 @@ export default function ListingForm({sellerId}:{sellerId:string}){
         brand:brand==='Other Sneaker'?text('custom_brand'):brand,
         model_name:text('model_name'),style_code_sku:text('sku'),
         size_system:sizeSystem,us_size:Number(text('size')),main_color:text('color'),
-        condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:cents('price'),description:text('description'),photos,
+        condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'?undefined:cents('price'),description:text('description'),photos,
         ...(mode==='timed_auction'?{days:Number(text('days'))}:{}),
-        ...(mode!=='buy_now'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
+        ...(mode==='timed_auction'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
       });
       window.location.assign(mode==='live_auction'?'/sell/studio':'/#sneaker-feed');
     }catch(error){setNote((error as Error).message);}
@@ -84,10 +86,17 @@ export default function ListingForm({sellerId}:{sellerId:string}){
     <label>Style code / SKU (optional)<input name="sku" maxLength={64}/></label>
     <label>Condition (optional)<select name="condition">{conditions.map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
     <label>Box status (optional)<select name="box">{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
-    <label>Listing type<select value={mode} onChange={e=>setMode(e.target.value)}><option value="buy_now">Fixed price</option><option value="timed_auction">Timed auction</option><option value="live_auction">Queue for live</option></select></label>
-    <label>{mode==='buy_now'?'Price':'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>
+    <fieldset className="grid gap-2 sm:col-span-2">
+      <legend className="font-bold">Where will this sneaker be sold?</legend>
+      <label><input className="!inline-block !w-auto" type="radio" name="destination" checked={destination==='marketplace'} onChange={()=>setDestination('marketplace')}/> Marketplace Listing (Shown on Homepage)</label>
+      <label><input className="!inline-block !w-auto" type="radio" name="destination" checked={destination==='live'} onChange={()=>setDestination('live')}/> Live Stream Only (Exclusive to Live Room)</label>
+    </fieldset>
+    {destination==='marketplace'?<>
+      <label>Marketplace format<select value={marketMode} onChange={e=>setMarketMode(e.target.value)}><option value="buy_now">Fixed Price (Buy Now)</option><option value="timed_auction">Timed Auction</option></select></label>
+      <label>{mode==='buy_now'?'Price':'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>
+    </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>}
     {mode==='timed_auction'&&<label>Duration<select name="days"><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option></select></label>}
-    {mode!=='buy_now'&&<label>Optional Buy Now price (USD)<input name="buy_now" type="number" min="5" max="10000" step=".01"/></label>}
+    {mode==='timed_auction'&&<label>Optional Buy Now price (USD)<input name="buy_now" type="number" min="5" max="10000" step=".01"/></label>}
     <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full" name="description" maxLength={2000} rows={3}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files

@@ -23,23 +23,20 @@ export default async function SellerStorefront({params,searchParams}:{
   if(!seller.data) notFound();
 
   const items:Listing[]=[];
-  type StoreListing=Listing & {room:{status:string;pinned_listing_id:string|null}|null};
   const now=new Date().toISOString();
   const pageSize=100;
   for(let offset=0;;offset+=pageSize){
-    const {data,error}=await client.from('sneaker_listings').select(listingFields+', room:live_streams!sneaker_listings_stream_id_fkey(status,pinned_listing_id)')
-      .eq('seller_id',id).eq('status','active').or('ends_at.is.null,ends_at.gt.'+now)
+    const {data,error}=await client.from('sneaker_listings').select(listingFields)
+      .eq('seller_id',id).eq('status','active').in('listing_type',['buy_now','timed_auction']).or('ends_at.is.null,ends_at.gt.'+now)
       .order('created_at',{ascending:false}).order('id').range(offset,offset+pageSize-1);
     if(error) throw error;
-    const available=(data as unknown as StoreListing[]).filter(item=>item.listing_type!=='live_auction'||
-      (item.room?.status==='live'&&item.room.pinned_listing_id===item.id));
-    items.push(...available);
+    items.push(...(data as unknown as Listing[]));
     if(data.length<pageSize) break;
   }
   let highlighted=items.find(item=>item.id===selected);
   if(!highlighted&&user&&selected&&z.uuid().safeParse(selected).success){
     const {data,error}=await client.from('sneaker_listings').select(listingFields)
-      .eq('seller_id',id).eq('id',selected).eq('status','active').eq('high_bidder_id',user.id)
+      .eq('seller_id',id).eq('id',selected).eq('status','active').in('listing_type',['buy_now','timed_auction']).eq('high_bidder_id',user.id)
       .lte('ends_at',now).maybeSingle();
     if(error) throw error;
     highlighted=(data as unknown as Listing|null)??undefined;
