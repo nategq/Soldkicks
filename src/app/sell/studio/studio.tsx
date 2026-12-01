@@ -21,6 +21,15 @@ function Broadcast({client,room,inventory,onStatus}:{client:StreamVideoClient;ro
   const [selection,setSelection]=useState('');
   const [duration,setDuration]=useState(30);
   useEffect(()=>()=>{if(call)void call.leave().catch(console.error);},[call]);
+  useEffect(()=>{
+    if(room.status!=='live') return;
+    const endOnExit=(event:PageTransitionEvent)=>{
+      if(event.persisted) return;
+      void fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end',roomId:room.id}),keepalive:true}).catch(()=>{});
+    };
+    window.addEventListener('pagehide',endOnExit);
+    return ()=>window.removeEventListener('pagehide',endOnExit);
+  },[room.id,room.status]);
   const listing=inventory.find(item=>item.id===selection);
   async function act(action:'camera'|'start'|'end'|'pin'){
     setBusy(true);
