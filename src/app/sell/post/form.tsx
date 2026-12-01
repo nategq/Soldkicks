@@ -1,4 +1,5 @@
 'use client';
+import PhotoLibrary from '@/components/PhotoLibrary';
 import {useRouter} from 'next/navigation';
 import {useState,type FormEvent} from 'react';
 import {listingPhotoCount} from '@/lib/listing-photos';
@@ -9,8 +10,7 @@ const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','im
 
 export default function ListingForm({sellerId}:{sellerId:string}){
   const router=useRouter();
-  const [library,setLibrary]=useState<{path:string;url:string}[]>([]);
-  const [selected,setSelected]=useState<string[]>([]);
+  const [selected,setSelected]=useState<string[]>(()=>Array.from(new Set((typeof window==='undefined'?'':new URLSearchParams(window.location.search).get('photos')??'').split(',').filter(Boolean))).slice(0,8));
   const [files,setFiles]=useState<File[]>([]);
   const [brand,setBrand]=useState('');
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
@@ -22,7 +22,6 @@ export default function ListingForm({sellerId}:{sellerId:string}){
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [paths,setPaths]=useState<string[]>([]);
-  async function loadLibrary(){try{const response=await fetch('/api/photos');const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to load photos');setLibrary(Array.isArray(data)?data:data.data??[]);}catch(error){setNote((error as Error).message);}}
   function choose(values:FileList|null){
     const next=Array.from(values??[]);
     setPaths([]);
@@ -108,7 +107,7 @@ export default function ListingForm({sellerId}:{sellerId:string}){
       <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>choose(e.target.files)}/>
       <span className="muted">{files.length} selected</span>
     </label>
-    <section className="sm:col-span-2 space-y-2"><h2>My Photo Library</h2><button type="button" onClick={loadLibrary}>Select from Previous Photos</button><p>{selected.length+files.length} of 8 photos selected</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{library.map(photo=><label key={photo.path} className="min-w-0"><span className="block aspect-square rounded bg-cover bg-center" style={{backgroundImage:'url("'+photo.url+'")'}}/><input type="checkbox" checked={selected.includes(photo.path)} disabled={!selected.includes(photo.path)&&selected.length+files.length>=listingPhotoCount.max} onChange={e=>setSelected(old=>e.target.checked?[...old,photo.path]:old.filter(p=>p!==photo.path))}/> Reuse photo</label>)}</div></section>
+    <div className="sm:col-span-2"><PhotoLibrary selected={selected} onChange={setSelected} max={listingPhotoCount.max-files.length}/></div>
     <button className="primary sm:col-span-2">{busy?'Uploading…':mode==='live_auction'?'Queue sneakers':'Publish listing'}</button>
     <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
   </fieldset></form>;
