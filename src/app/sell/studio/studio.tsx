@@ -54,13 +54,11 @@ function Broadcast({room,inventory,onStatus,onRefresh}:{room:Room;inventory:Inve
   }
   return <div className="panel space-y-4">
     <div className="flex flex-wrap gap-2">
-      <Link className="button" href="/">← Home</Link>
-      <Link className="button" href="/sell">Seller Dashboard</Link>
       {!call&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!call||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
-      <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
-      {room.status==='live'&&<Link className="button" href={'/live/'+room.id+'?studio=1'}>Open Viewer Room</Link>}
     </div>
+    {call&&<div id="studio-camera-slot" className="w-full"/>}
+    <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<>
       {pinned&&<section className="space-y-2">
@@ -135,6 +133,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
     finally{setBusy(false);}
   }
   return <section className="mx-auto max-w-3xl space-y-4"><h1>Seller Studio</h1>
+    <nav aria-label="Studio navigation" className="flex flex-wrap gap-2"><Link className="button" href="/">← Home</Link><Link className="button" href="/sell">Seller Dashboard</Link>{room?.status==='live'&&<Link className="button" href={'/live/'+room.id+'?studio=1'}>Open Viewer Room</Link>}</nav>
     <section className="panel space-y-4">
       <h2>How to go live</h2>
       <ol className="list-decimal space-y-2 pl-5">
