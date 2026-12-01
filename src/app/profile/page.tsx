@@ -14,6 +14,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
   const {username:result,delivery}=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
+  if(user.user_metadata?.username_required===true)return <section className="panel mx-auto max-w-md space-y-3"><h1>Choose your username</h1><p>Choose a unique public name to continue.</p><form action={saveUsername} className="grid gap-2"><UsernameField/><button className="primary">Save username &amp; continue</button>{result&&<p role="alert">{result==='taken'?'That username is already taken. Choose another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}</form></section>;
   const seller=await syncSeller();
   const client=await db();
   const [{data:orders,error},{data:wins,error:winError},inventory]=await Promise.all([
