@@ -16,21 +16,22 @@ export function useClock(){
   return now;
 }
 
-export default function ListingCard({item,userId,now,compact=false}:{item:Listing;userId:string|null;now:number|null;compact?:boolean}){
+export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean}){
   const router=useRouter();
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
   const seconds=item.ends_at && now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
   const active=item.status==='active';
   const winner=seconds===0 && userId!==null && userId===item.high_bidder_id;
-  const canBuy=active && (item.listing_type==='buy_now' || winner || (seconds!==null && seconds>0 && !!item.buy_now_cents && !item.high_bid_cents));
-  const canBid=active && item.listing_type!=='buy_now' && seconds!==null && seconds>0;
+  const eligible=item.listing_type!=='live_auction'||liveOffer;
+  const canBuy=active && (item.listing_type==='buy_now' || winner || (eligible && seconds!==null && seconds>0 && !!item.buy_now_cents && !item.high_bid_cents));
+  const canBid=active && eligible && item.listing_type!=='buy_now' && seconds!==null && seconds>0;
   async function act(path:'bids'|'checkout'){
     if(!userId){router.push('/login');return;}
     setBusy(true);
     setNote('');
     try {
-      const data=await send(path,{listingId:item.id});
+      const data=await send(path,{listingId:item.id,roomId});
       if(path==='checkout') window.location.assign(data.url);
       else setNote('Bid placed.');
     } catch(error){setNote((error as Error).message);}

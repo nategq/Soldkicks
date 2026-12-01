@@ -17,9 +17,13 @@ export default function Feed({initial,initialRooms,userId,enabled,view='home',se
     const client=browserDb();
     let active=true;
     async function refresh(){
+      const itemsQuery=client.from('sneaker_listings').select(listingFields).eq('status','active');
+      if(view==='home')itemsQuery.eq('listing_type','buy_now');
+      if(view==='shop')itemsQuery.neq('listing_type','live_auction');
+      if(view==='auctions')itemsQuery.eq('listing_type','timed_auction');
       const [items,live]=await Promise.all([
-        client.from('sneaker_listings').select(listingFields).eq('status','active').order('created_at',{ascending:false}).limit(100),
-        client.from('live_streams').select('*').eq('status','live').order('created_at',{ascending:false}).limit(100),
+        itemsQuery.order('created_at',{ascending:false}).limit(100),
+        client.from('live_streams').select('*, pinned:sneaker_listings!live_streams_pinned_listing_id_fkey(photo_urls)').eq('status','live').order('created_at',{ascending:false}).limit(100),
       ]);
       if(active&&items.data) setListings(items.data as unknown as Listing[]);
       if(active&&live.data) setRooms(live.data);
@@ -30,13 +34,13 @@ export default function Feed({initial,initialRooms,userId,enabled,view='home',se
       .subscribe(status=>{if(status==='SUBSCRIBED') void refresh();});
     const poll=setInterval(refresh,15000);
     return ()=>{active=false;clearInterval(poll);void client.removeChannel(channel);};
-  },[enabled]);
+  },[enabled,view]);
   const matching=listings.filter(item=>(!selected||item.id===selected)&&(filter==='all'||item.listing_type===filter)&&
     (item.ends_at===null || now===null || Date.parse(item.ends_at)>now || (userId!==null && userId===item.high_bidder_id))&&
     (item.brand+' '+item.model_name+' '+item.style_code_sku+' '+item.condition).toLowerCase().includes(query.trim().toLowerCase()));
   const featured:Listing[]=[];
   const add=(items:Listing[],count:number)=>{for(const item of items.filter(x=>!featured.some(y=>y.id===x.id)).slice(0,count))featured.push(item);};
-  add(matching,2);add(matching.filter(x=>x.listing_type==='timed_auction'),2);const remaining=matching.filter(x=>!featured.some(y=>y.id===x.id));
+  add(matching,2);const remaining=matching.filter(x=>!featured.some(y=>y.id===x.id));
   const offset=remaining.length?Math.floor((now??0)/300000)%remaining.length:0;
   const rotated=[...remaining.slice(offset),...remaining.slice(0,offset)];
   const seen=new Set(featured.map(x=>x.seller?.username));
@@ -46,7 +50,7 @@ export default function Feed({initial,initialRooms,userId,enabled,view='home',se
       <div className="flex items-center justify-between gap-2"><h2>Live Now</h2>{view==='home'&&<Link className="text-emerald-400 text-sm" href="/live-rooms">View all →</Link>}</div>
       {rooms.length===0?<p className="panel muted">No live rooms right now.</p>:<ul className="grid grid-cols-3 gap-2 sm:gap-4">
         {(view==='home'?[...rooms.slice(0,2),...rooms.slice(2).filter((_,i)=>i===Math.floor((now??0)/300000)%Math.max(1,rooms.length-2))]:rooms).map(room=><li key={room.id} className="panel min-w-0 !p-2"><Link href={'/live/'+room.id} className="block">
-          <div className="aspect-[3/4] rounded-xl bg-zinc-800 flex items-center justify-center text-zinc-400 text-xs text-center overflow-hidden">{listings.find(x=>x.id===room.pinned_listing_id)?.photo_urls[0]?<Image unoptimized width={300} height={400} className="h-full w-full object-cover" src={listings.find(x=>x.id===room.pinned_listing_id)!.photo_urls[0]} alt="Featured sneaker"/>:"Watch live"}</div><span className={room.status==='live'?'text-sm font-bold text-red-400':'text-sm font-bold text-zinc-400'}>{room.status==='live'?'● LIVE':'ENDED'}</span><h3 className="mt-2 text-sm font-bold break-words">{room.title}</h3>
+          <div className="aspect-[3/4] rounded-xl bg-zinc-800 flex items-center justify-center text-zinc-400 text-xs text-center overflow-hidden">{room.pinned?.photo_urls[0]?<Image unoptimized width={300} height={400} className="h-full w-full object-cover" src={room.pinned.photo_urls[0]} alt="Featured sneaker"/>:"Watch live"}</div><span className={room.status==='live'?'text-sm font-bold text-red-400':'text-sm font-bold text-zinc-400'}>{room.status==='live'?'● LIVE':'ENDED'}</span><h3 className="mt-2 text-sm font-bold break-words">{room.title}</h3>
         </Link></li>)}
       </ul>}
     </section>}

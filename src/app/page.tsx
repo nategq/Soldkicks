@@ -17,8 +17,8 @@ export default async function Home(){
   if(enabled){
     const client=await db();
     const [items,live]=await Promise.all([
-      client.from('sneaker_listings').select(listingFields).eq('status','active').order('created_at',{ascending:false}).limit(100),
-      client.from('live_streams').select('*').eq('status','live').order('created_at',{ascending:false}).limit(24),
+      client.from('sneaker_listings').select(listingFields).eq('status','active').eq('listing_type','buy_now').order('created_at',{ascending:false}).limit(100),
+      client.from('live_streams').select('*, pinned:sneaker_listings!live_streams_pinned_listing_id_fkey(photo_urls)').eq('status','live').order('created_at',{ascending:false}).limit(24),
     ]);
     listings=(items.data??[]) as unknown as Listing[];
     rooms=live.data??[];

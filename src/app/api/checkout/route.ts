@@ -3,10 +3,10 @@ import {account,admin,endpoint,origin,RequestError,stripe} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const buyer=await account();
-  const {listingId}=z.object({listingId:z.uuid()}).parse(await request.json());
+  const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).parse(await request.json());
   const billing=stripe();
   const client=admin();
-  const {data:order,error}=await client.rpc('reserve_checkout',{p_listing:listingId,p_user:buyer.id}).single();
+  const {data:order,error}=await client.rpc('reserve_checkout',{p_listing:listingId,p_user:buyer.id,p_room:roomId??null}).single();
   if (error?.code==='P0001') throw new RequestError(error.message,409);
   if (error || !order) throw error || new Error('Missing order');
   const purchase=order as {id:string; amount_cents:number;fee_cents:number;stripe_account_id:string;checkout_expires_at:string;stripe_session_id:string|null};
