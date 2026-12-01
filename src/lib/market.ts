@@ -26,8 +26,7 @@ export type Listing={
   stream_id?:string|null; price_cents:number; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
   high_bidder_id:string|null; status:string; seller:{username:string}|null; leader:{username:string}|null;
 };
-export const liveRoomFields='*, host:marketplace_profiles!live_streams_seller_id_fkey(username), pinned:sneaker_listings!live_streams_pinned_listing_id_fkey(brand,model_name,photo_urls)';
-export type Room={id:string;title:string;status:string;pinned_listing_id:string|null;seller_id?:string;host?:{username:string}|null;pinned?:{brand:string;model_name:string;photo_urls:string[]}|null};
+export type Room={id:string;title:string;status:string;pinned_listing_id:string|null};
 export const dollars=(cents:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 
 export async function send(path:string,body:object,method:'POST'|'PATCH'|'DELETE'='POST') {
