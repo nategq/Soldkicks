@@ -1,0 +1,56 @@
+import Link from 'next/link';
+import OrderSneaker from '@/components/OrderSneaker';
+import OrderTracking from '@/components/OrderTracking';
+import {paidOrderStatuses, orderStatusLabel} from '@/lib/orders';
+import {dollars} from '@/lib/market';
+import {confirmDelivery} from '@/app/orders/[id]/fulfillment';
+import {OrderPayment} from './actions';
+
+type Purchase = {
+  id: string;
+  listing_id: string | null;
+  seller_id: string;
+  status: string;
+  amount_cents: number;
+  sneaker_title: string | null;
+  sneaker_size: number | null;
+  sneaker_size_system: string | null;
+  sneaker_photo: string | null;
+  shipping_carrier: string | null;
+  tracking_number: string | null;
+  seller: {username: string} | {username: string}[] | null;
+  refund_cases: {status: string} | {status: string}[] | null;
+};
+
+export default function Purchases({orders, unavailable, delivery}: {
+  orders: Purchase[] | null; unavailable: boolean; delivery?: string;
+}) {
+  return <section id="purchases" className="panel space-y-3">
+    <h2>My Purchases</h2>
+    {delivery && <p role="status">{delivery === 'saved' ? 'Delivery confirmed.' : 'Delivery could not be confirmed. Refresh your purchases and try again.'}</p>}
+    {unavailable && <p role="alert">Purchases are temporarily unavailable.</p>}
+    {!unavailable && !orders?.length && <p className="muted">No purchases yet.</p>}
+    <ul className="divide-y divide-zinc-800">{orders?.map(order => {
+      const verified = paidOrderStatuses.includes(order.status);
+      const seller = Array.isArray(order.seller) ? order.seller[0] : order.seller;
+      const claim = Array.isArray(order.refund_cases) ? order.refund_cases[0] : order.refund_cases;
+      const orderUrl = '/orders/' + order.id;
+      return <li key={order.id} className="space-y-2 py-4">
+        <OrderSneaker item={order}/>
+        <p>Seller <Link href={'/sellers/' + order.seller_id} className="underline">{seller ? '@' + seller.username : 'storefront'}</Link></p>
+        <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)}</p>
+        {verified && <p>{claim?.status === 'Refunded' ? 'Payment refunded' : 'Payment verified'}</p>}
+        {order.shipping_carrier && order.tracking_number && <OrderTracking carrier={order.shipping_carrier} tracking={order.tracking_number}/>}
+        <div className="flex flex-wrap gap-2">
+          {order.status === 'pending' && order.listing_id && <OrderPayment listingId={order.listing_id} label="Resume checkout"/>}
+          {verified && <>
+            <a className="button" href={orderUrl + '/receipt'}>Payment receipt</a>
+            <Link className="button" href={orderUrl}>Order help</Link>
+            <Link className="button" href={orderUrl + '#report-a-problem'}>Report a Problem</Link>
+          </>}
+          {order.status === 'shipped' && <form action={confirmDelivery.bind(null, order.id)}><button>Confirm Delivery</button></form>}
+        </div>
+      </li>;
+    })}</ul>
+  </section>;
+}
