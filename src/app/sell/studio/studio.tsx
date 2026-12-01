@@ -51,10 +51,11 @@ function Broadcast({client,room,inventory,onStatus}:{client:StreamVideoClient;ro
     {call&&<StreamCall call={call}><Preview/></StreamCall>}
     <div className="flex flex-wrap gap-2">
       {!call&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
-      {room.status!=='live'&&<button disabled={!call||busy} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
-      <button disabled={busy} onClick={()=>act('end')}>End Room</button>
+      {room.status!=='live'&&<button disabled={!call||busy||inventory.length===0} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
+      <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
       {room.status==='live'&&<Link className="button" href={'/live/'+room.id} target="_blank">Open viewer room</Link>}
     </div>
+    {inventory.length===0&&room.status!=='live'&&<p role="status">Post a sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<div className="grid gap-3">
       <label>Sneaker to pin<select value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Select inventory</option>
         {inventory.filter(item=>!used.includes(item.id)).map(item=><option key={item.id} value={item.id}>{item.model_name}</option>)}
