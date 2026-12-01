@@ -5,12 +5,13 @@ import {useBroadcast} from '@/components/BroadcastContext';
 import Image from 'next/image';
 import {useClock} from '@/components/ListingCard';
 import LiveChat from '@/components/LiveChat';
+import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
-function Broadcast({room,inventory,onStatus,onRefresh}:{room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
-  const {session,connect,markLive,disconnect}=useBroadcast();
+function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
+  const {session,connect,markLive,disconnect,snapshot}=useBroadcast();
   const call=session?.roomId===room.id?session.call:null;
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
@@ -52,7 +53,12 @@ function Broadcast({room,inventory,onStatus,onRefresh}:{room:Room;inventory:Inve
     }catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
-  return <div className="panel space-y-4">
+  async function pinScan(listingId:string,priceCents:number,seconds:number|null){
+    await send('rooms',{action:'start_flash',roomId:room.id,listingId,seconds,priceCents});
+    await onRefresh();
+  }
+
+  return <div className="space-y-4"><div className="panel space-y-4">
     <div className="flex flex-wrap gap-2">
       {!call&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!call||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
@@ -85,6 +91,8 @@ function Broadcast({room,inventory,onStatus,onRefresh}:{room:Room;inventory:Inve
       </form>
     </>}
     <p role="status">{note}</p>
+  </div>
+    <ListingForm sellerId={sellerId} studio={{snapshot:call?snapshot:undefined,canPin:room.status==='live'&&!flashOpen&&!busy,pin:pinScan}}/>
   </div>;
 }
 
@@ -145,7 +153,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
     }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">
