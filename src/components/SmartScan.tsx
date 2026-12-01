@@ -1,6 +1,6 @@
 'use client';
 
-import {useState,useId,useRef} from 'react';
+import {useState,useId,useRef,useEffect} from 'react';
 import {send} from '@/lib/market';
 import {maxScanImageBytes,scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
 
@@ -35,6 +35,30 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
   const [note,setNote]=useState('');
   const fileId=useId();
   const camera=useRef<HTMLInputElement>(null);
+  const video=useRef<HTMLVideoElement>(null);
+  const [live,setLive]=useState(false);
+  useEffect(()=>{
+    if(!live||studio||disabled)return;
+    let cancelled=false;
+    let controls:{stop:()=>void}|undefined;
+    let stream:MediaStream|undefined;
+    async function start(){
+      try{
+        const {BrowserMultiFormatReader}=await import('@zxing/browser');
+        if(cancelled)return;
+        stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+        if(cancelled){stream.getTracks().forEach(t=>t.stop());return;}
+        let found=false;
+        controls=await new BrowserMultiFormatReader().decodeFromStream(stream,video.current!, (result,_error,scanner)=>{
+          if(!result||cancelled||found)return;
+          found=true;scanner.stop();setLive(false);setBusy(true);setNote('Looking up barcode…');
+          void (async()=>{try{const response=await send('smartscan',{code:result.getText()}) as {result:SmartScanResult|null;message?:string};if(response.result){onMatch(response.result);setNote('Match found. Review the details below.');}else setNote(response.message??'No catalog match. Try box label or AI recognition.');}catch{setNote('Lookup failed. Try again.');}finally{setBusy(false);}})();
+        });
+        if(cancelled)controls.stop();
+      }catch{if(!cancelled){setNote('Camera unavailable. Allow camera access or upload a photo.');setLive(false);}}
+    }
+    void start();return()=>{cancelled=true;controls?.stop();stream?.getTracks().forEach(t=>t.stop());};
+  },[live,studio,disabled,onMatch]);
   async function scan(getFile:()=>File|Promise<File>,selected=method){
     const method=selected;
     if(!method||method==='manual'||busy||disabled) return;
@@ -86,11 +110,12 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     <h2>{studio?'SmartScan™ — Scan & Pin Sneaker':'SoldKicks SmartScan™'}</h2>
     <div className="flex flex-wrap gap-2" role="group" aria-label="SmartScan method">
       {methods.map(([value,label])=><button key={value} type="button" aria-pressed={method===value} disabled={busy||disabled}
-        onClick={()=>{setMethod(value);setNote('');if(value==='manual')onManual();else if(!studio)camera.current?.click();}}>{label}</button>)}
+        onClick={()=>{setMethod(value);setNote('');setLive(false);if(value==='manual')onManual();else if(!studio){if(value==='barcode')setLive(true);else camera.current?.click();}}}>{label}</button>)}
     </div>
+    {live&&<div className="space-y-2"><video ref={video} autoPlay muted playsInline className="w-full rounded-lg"/><p>Align the barcode or QR code inside the camera view.</p><button type="button" onClick={()=>setLive(false)}>Close scanner</button></div>}
     <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void scan(()=>file);}}/>
     {method&&method!=='manual'&&<div className="flex flex-wrap items-end gap-3">
-      {!studio&&<button type="button" disabled={busy||disabled} onClick={()=>camera.current?.click()}>Open camera</button>}
+      {!studio&&<button type="button" disabled={busy||disabled} onClick={()=>method==='barcode'?setLive(true):camera.current?.click()}>Open camera</button>}
       <label htmlFor={fileId}>Upload existing photo: {method==='barcode'?'Barcode or QR photo':method==='label'?'Box label photo':'Sneaker photo'}
         <input id={fileId} type="file" accept={scanImageTypes.join(',')} disabled={busy||disabled} onChange={event=>{
           const file=event.currentTarget.files?.[0];
