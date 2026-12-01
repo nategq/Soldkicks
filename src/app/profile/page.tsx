@@ -1,3 +1,4 @@
+import SignOut from '@/components/SignOut';
 import UsernameField from './UsernameField';
 import {saveBio} from './bio';
 import PostedSneakers from './PostedSneakers';
@@ -29,7 +30,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
   const {data:reviewer}=await client.from('refund_reviewers').select('user_id').eq('user_id',user.id).maybeSingle();
   const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
-  return <section className="space-y-5"><h1>Profile</h1><div className="panel space-y-3">
+  return <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-2"><h1>Profile</h1><SignOut/></div><div className="panel space-y-3">
     {profileError || !profile ? <p role="alert">Your profile is temporarily unavailable.</p> : <>
     <h2 className="break-all">@{profile.username}</h2>
     <details open={Boolean(result)}><summary className="cursor-pointer underline">Change username</summary>
