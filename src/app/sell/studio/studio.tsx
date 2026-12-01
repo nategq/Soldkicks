@@ -1,8 +1,7 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import Link from 'next/link';
-import {StreamCall,ParticipantView,useCallStateHooks,type Call,type StreamVideoClient} from '@stream-io/video-react-sdk';
-import {Video} from '@/components/Video';
+import {useBroadcast} from '@/components/BroadcastContext';
 import Image from 'next/image';
 import {useClock} from '@/components/ListingCard';
 import LiveChat from '@/components/LiveChat';
@@ -10,62 +9,18 @@ import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
-function Preview(){
-  const {useLocalParticipant}=useCallStateHooks();
-  const local=useLocalParticipant();
-  return local?<ParticipantView participant={local} className="aspect-video"/>:<p className="muted">Camera preview is off.</p>;
-}
-
-function Broadcast({client,room,inventory,onStatus,onRefresh}:{client:StreamVideoClient;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
-  const [call,setCall]=useState<Call|null>(null);
+function Broadcast({room,inventory,onStatus,onRefresh}:{room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
+  const {session,connect,markLive,disconnect}=useBroadcast();
+  const call=session?.roomId===room.id?session.call:null;
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
-  const cameraRelease=useRef<(()=>void)|null>(null);
   const [selection,setSelection]=useState('');
   const [duration,setDuration]=useState('30');
   const now=useClock();
-  useEffect(()=>{
-    if(!call)return;
-    const release=cameraRelease.current;
-    return ()=>{void call.leave().catch(console.error).finally(()=>release?.());};
-  },[call]);
-  useEffect(()=>{
-    if(!call||room.status!=='live') return;
-    const endOnExit=(event:PageTransitionEvent)=>{
-      if(event.persisted) return;
-      void fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end',roomId:room.id}),keepalive:true}).catch(()=>{});
-    };
-    window.addEventListener('pagehide',endOnExit);
-    return ()=>window.removeEventListener('pagehide',endOnExit);
-  },[call,room.id,room.status]);
   const candidates=inventory.filter(item=>canPin(item)&&item.id!==room.pinned_listing_id);
   const listing=candidates.find(item=>item.id===selection);
   const canBroadcast=inventory.some(item=>canPin(item)&&item.photo_urls.length>0);
 
-  async function enableCamera(){
-    if(navigator.locks){
-      await new Promise<void>((resolve,reject)=>{
-        void navigator.locks.request('soldkicks-camera-'+room.id,{ifAvailable:true},lock=>{
-          if(!lock){reject(new Error('The camera is already connected in another Seller Studio tab.'));return;}
-          return new Promise<void>(release=>{
-            cameraRelease.current=release;
-            resolve();
-          });
-        }).catch(reject);
-      });
-    }
-    const next=client.call('livestream',room.id);
-    try{
-      await next.join();
-      await next.camera.enable();
-      await next.microphone.enable();
-      setCall(next);
-    }catch(error){
-      await next.leave().catch(()=>{});
-      cameraRelease.current?.();
-      throw error;
-    }
-  }
   const pinned=inventory.find(item=>item.id===room.pinned_listing_id&&item.listing_type==='live_auction');
   const remaining=pinned?.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(pinned.ends_at)-now)/1000)):null;
   const flashOpen=pinned?.status==='active'&&remaining!==0;
@@ -75,7 +30,7 @@ function Broadcast({client,room,inventory,onStatus,onRefresh}:{client:StreamVide
     setNote('');
     try{
       if(action==='camera'){
-        await enableCamera();
+        await connect(room.id,room.status==='live');
       }else{
         const result=await send('rooms',{action,roomId:room.id,
           ...(action==='start_flash'?{
@@ -84,8 +39,8 @@ function Broadcast({client,room,inventory,onStatus,onRefresh}:{client:StreamVide
           }:{}),
           ...(action==='end_flash'?{listingId:pinned?.id}:{}),
         });
-        if(action==='start') onStatus('live');
-        if(action==='end'){setCall(null);onStatus('ended');}
+        if(action==='start'){markLive();onStatus('live');}
+        if(action==='end'){try{await disconnect();}finally{onStatus('ended');}}
         if(action==='start_flash'||action==='end_flash'){
           await onRefresh();
           setSelection('');
@@ -98,15 +53,13 @@ function Broadcast({client,room,inventory,onStatus,onRefresh}:{client:StreamVide
     finally{setBusy(false);}
   }
   return <div className="panel space-y-4">
-    {call&&<StreamCall call={call}><Preview/></StreamCall>}
     <div className="flex flex-wrap gap-2">
-      <Link className="button" href="/" target={call?'_blank':undefined} rel={call?'noopener noreferrer':undefined}>← Home{call?' (new tab)':''}</Link>
-      <Link className="button" href="/sell" target={call?'_blank':undefined} rel={call?'noopener noreferrer':undefined}>Seller Dashboard</Link>
-      {call&&<p className="w-full text-sm">Keep this Studio tab open while browsing. Return to this tab to manage your camera and broadcast. Mobile browsers may pause camera access in the background.</p>}
+      <Link className="button" href="/">← Home</Link>
+      <Link className="button" href="/sell">Seller Dashboard</Link>
       {!call&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!call||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
       <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
-      {room.status==='live'&&<Link className="button" href={'/live/'+room.id+'?studio=1'} target="_blank" rel="noopener noreferrer">Open Viewer Room</Link>}
+      {room.status==='live'&&<Link className="button" href={'/live/'+room.id+'?studio=1'}>Open Viewer Room</Link>}
     </div>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<>
@@ -193,10 +146,10 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Video>{client=><Broadcast client={client} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
-    }}/>}</Video>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">
+    }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">
       <label>Room title<input name="title" maxLength={100} required/></label><button className="primary" disabled={busy}>Prepare room</button><p role="status">{note}</p>
     </form>}
     <section className="space-y-3">
