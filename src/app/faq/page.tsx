@@ -17,7 +17,7 @@ export default function FAQ() {
       </section>
       <section className="panel space-y-2">
         <h2>How do I sell a pair?</h2>
-        <p>Complete seller verification in your profile. Under <Link className="underline" href="/sell/post">Post Sneakers</Link>, add the SKU, size, condition, box details, and at least four photos. Set a fixed price or run an auction for 24 hours, 3 days, or 7 days. You can stay offline while buyers bid.</p>
+        <p>Complete seller verification in your profile. Under <Link className="underline" href="/sell/post">Post Sneakers</Link>, add the SKU, size, condition, box details, and 1–8 photos. Set a fixed price or run an auction for 24 hours, 3 days, or 7 days. You can stay offline while buyers bid.</p>
       </section>
       <section className="panel space-y-2">
         <h2>How do live auctions work?</h2>

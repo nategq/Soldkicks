@@ -1,20 +1,32 @@
 'use client';
 
-import {useEffect, useState} from 'react';
+import {useEffect, useState, useSyncExternalStore} from 'react';
 import {usePathname} from 'next/navigation';
+
+const standalone = '(display-mode: standalone)';
+
+function subscribeToDisplayMode(onChange: () => void) {
+  const media = window.matchMedia(standalone);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+function getShowInstallTip() {
+  return /iPhone/i.test(navigator.userAgent) && !window.matchMedia(standalone).matches;
+}
+
+const getServerInstallTip = () => false;
 
 export default function Install() {
   const pathname = usePathname();
   const [status, setStatus] = useState('');
   const [link, setLink] = useState('');
-  const [showInstallTip, setShowInstallTip] = useState(false);
+  const showInstallTip = useSyncExternalStore(subscribeToDisplayMode, getShowInstallTip, getServerInstallTip);
 
   useEffect(() => {
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.register('/sw.js').catch(console.error);
     }
-    const iphone = /iPhone/i.test(navigator.userAgent);
-    setShowInstallTip(iphone && !window.matchMedia('(display-mode: standalone)').matches);
   }, []);
 
   async function share() {

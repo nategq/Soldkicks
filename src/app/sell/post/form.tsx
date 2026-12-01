@@ -1,5 +1,6 @@
 'use client';
 import {useState,type FormEvent} from 'react';
+import {listingPhotoCount} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
 import {boxes,brands,conditions,send} from '@/lib/market';
 
@@ -13,17 +14,21 @@ export default function ListingForm({sellerId}:{sellerId:string}){
   const [paths,setPaths]=useState<string[]>([]);
   function choose(values:FileList|null){
     const next=Array.from(values??[]);
-    if(next.length>8||next.some(file=>!extensions[file.type]||file.size>8388608)){
-      setNote('Choose up to eight JPG, PNG, or WebP photos, each no larger than 8 MB.');
+    setPaths([]);
+    if(next.length>listingPhotoCount.max||next.some(file=>!extensions[file.type]||file.size>8388608)){
+      setFiles([]);
+      setNote(`Choose up to ${listingPhotoCount.max} JPG, PNG, or WebP photos, each no larger than 8 MB.`);
       return;
     }
-    setPaths([]);
     setFiles(next);
     setNote('');
   }
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(files.length<4){setNote('Choose at least four photos.');return;}
+    if(files.length<listingPhotoCount.min||files.length>listingPhotoCount.max){
+      setNote(`Choose ${listingPhotoCount.min}–${listingPhotoCount.max} photos.`);
+      return;
+    }
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
     const cents=(key:string)=>Math.round(Number(text(key))*100);
@@ -49,7 +54,7 @@ export default function ListingForm({sellerId}:{sellerId:string}){
     }catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
-  return <form onSubmit={submit} className="panel"><fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+  return <form onSubmit={submit} className="panel"><fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
     <label>Brand<select name="brand">{brands.map(value=><option key={value}>{value}</option>)}</select></label>
     <label>Model name<input name="model_name" maxLength={100} required/></label>
     <label>Style code / SKU<input name="sku" maxLength={64} required/></label>
@@ -61,11 +66,11 @@ export default function ListingForm({sellerId}:{sellerId:string}){
     {mode==='timed_auction'&&<label>Duration<select name="days"><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option></select></label>}
     {mode!=='buy_now'&&<label>Optional Buy Now price (USD)<input name="buy_now" type="number" min="5" max="10000" step=".01"/></label>}
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
-      Drop 4–8 sneaker photos here, or select files
-      <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>choose(e.target.files)}/>
+      Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
+      <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>choose(e.target.files)}/>
       <span className="muted">{files.length} selected</span>
     </label>
     <button className="primary sm:col-span-2">{busy?'Uploading…':mode==='live_auction'?'Queue sneakers':'Publish listing'}</button>
-    <p role="status" className="sm:col-span-2">{note}</p>
+    <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
   </fieldset></form>;
 }
