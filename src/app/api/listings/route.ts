@@ -11,7 +11,8 @@ const input=listingDetails.extend({
   size_system:listingDetails.shape.size_system.default('US'),
   us_size:z.number().multipleOf(.5),
   main_color:z.enum(colors),
-  condition:listingDetails.shape.condition.default('Not specified'),
+  condition:listingDetails.shape.condition.refine(value=>value!=='Not specified'),
+  authenticity_attested:z.literal(true),
   box_status:listingDetails.shape.box_status.default('Not specified'),
   photos:z.array(z.string().min(1).max(200)).min(listingPhotoCount.min).max(listingPhotoCount.max),
   listing_type:listingDetails.shape.listing_type.default('buy_now'),
@@ -21,7 +22,9 @@ const input=listingDetails.extend({
 export const POST=endpoint(async request=>{
   const user=await account();
   if (!user.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
-  const {photos,days,...listing}=input.parse(await request.json());
+  const payload=input.parse(await request.json());
+  const {photos,days,authenticity_attested,...listing}=payload;
+  if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
   const {min,max}=sizeRanges[listing.size_system];
   if (listing.us_size<min || listing.us_size>max) throw new RequestError(`Choose a ${listing.size_system} size from ${min} to ${max}`);
   if (new Set(photos).size!==photos.length || photos.some(p=>!p.startsWith(user.id+'/') || !/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/.test(p))) {

@@ -7,7 +7,7 @@ import {send} from '@/lib/market';
 
 type Identity={apiKey:string;user:{id:string};token:string};
 type Session={client:StreamVideoClient;call:Call;roomId:string;live:boolean;release?:()=>void};
-type Controls={session:Session|null;connect:(roomId:string,live:boolean)=>Promise<void>;markLive:()=>void;disconnect:()=>Promise<void>};
+type Controls={session:Session|null;connect:(roomId:string,live:boolean)=>Promise<void>;markLive:()=>void;disconnect:()=>Promise<void>;snapshot:()=>Promise<File>};
 const Context=createContext<Controls|null>(null);
 export function useBroadcast(){const value=useContext(Context);if(!value)throw new Error('Broadcast provider missing');return value;}
 
@@ -43,6 +43,24 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
  const pathname=usePathname();
  const docked=pathname==='/sell/studio';
  const cameraCard=useRef<HTMLElement>(null);
+ async function snapshot(){
+  const frame=cameraCard.current?.querySelector('video');
+  const stream=frame?.srcObject;
+  if(!frame||frame.paused||!frame.videoWidth||!(stream instanceof MediaStream)||
+    !stream.getVideoTracks().some(track=>track.readyState==='live'&&track.enabled&&!track.muted)){
+   throw new Error('No live camera frame is available. Upload a photo or resume the camera.');
+  }
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(1,1600/Math.max(frame.videoWidth,frame.videoHeight));
+  canvas.width=Math.max(1,Math.round(frame.videoWidth*scale));
+  canvas.height=Math.max(1,Math.round(frame.videoHeight*scale));
+  const context=canvas.getContext('2d');
+  if(!context) throw new Error('This browser could not capture a snapshot.');
+  context.drawImage(frame,0,0,canvas.width,canvas.height);
+  const photo=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.85));
+  if(!photo) throw new Error('No snapshot was captured. Try again.');
+  return new File([photo],'sneaker-snapshot.jpg',{type:'image/jpeg'});
+ }
  useEffect(()=>{
   if(!docked||!session)return;
   const card=cameraCard.current;
@@ -86,7 +104,7 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   const exit=(event:PageTransitionEvent)=>{const active=current.current;if(!event.persisted&&active?.live)void fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end',roomId:active.roomId}),keepalive:true}).catch(()=>{});};
   window.addEventListener('pagehide',exit);return ()=>window.removeEventListener('pagehide',exit);
  },[]);
- return <Context.Provider value={{session,connect,markLive,disconnect}}>
+ return <Context.Provider value={{session,connect,markLive,disconnect,snapshot}}>
   {session&&<aside ref={cameraCard} aria-label="Local broadcast camera" className={docked?'z-10 rounded-xl bg-zinc-950 p-2':'fixed right-3 z-50 w-56 max-w-[65vw] rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-xl'} style={docked?undefined:{bottom:'calc(env(safe-area-inset-bottom) + 16px)'}}>
    <div className="flex items-center justify-between gap-2"><strong className={session.live?'text-red-400':'text-zinc-300'}>{session.live?'● LIVE':'Camera preview'}</strong>{!docked&&<Link href="/sell/studio" aria-label="Expand camera and return to Studio">↗</Link>}</div>
    <StreamVideo client={session.client}><StreamCall call={session.call}><Camera call={session.call}/></StreamCall></StreamVideo>
