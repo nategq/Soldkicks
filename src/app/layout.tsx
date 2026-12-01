@@ -12,7 +12,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
   const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const isAdmin=Boolean(allowed && user?.email_confirmed_at && user.email?.toLowerCase()===allowed);
   return <html lang="en"><body>
-    <header className="z-20 border-b border-zinc-800 bg-zinc-950/95 md:sticky md:top-0">
+    <header className="z-20 border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0">
       <nav aria-label="Main navigation" className="shell main-navigation">
         <Link href="/" className="nav-brand"><img src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home" /></Link>
         <Link href="/live-rooms">Live Rooms</Link><Link href="/marketplace">Marketplace</Link><Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>
