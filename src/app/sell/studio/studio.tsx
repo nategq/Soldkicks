@@ -1,7 +1,7 @@
 'use client';
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import Link from 'next/link';
-import {useBroadcast} from '@/components/BroadcastContext';
+import {BroadcastCamera,useBroadcast} from '@/components/BroadcastContext';
 import Image from 'next/image';
 import {useClock} from '@/components/ListingCard';
 import LiveChat from '@/components/LiveChat';
@@ -12,7 +12,9 @@ import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
 function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
   const {session,connect,markLive,disconnect,snapshot}=useBroadcast();
-  const call=session?.roomId===room.id?session.call:null;
+  const activeSession=session?.roomId===room.id?session:null;
+  const video=useRef<HTMLVideoElement>(null);
+  const attachVideo=useCallback((element:HTMLVideoElement|null)=>{video.current=element;},[]);
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [selection,setSelection]=useState('');
@@ -60,10 +62,10 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
 
   return <div className="space-y-4"><div className="panel space-y-4">
     <div className="flex flex-wrap gap-2">
-      {!call&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
-      {room.status!=='live'&&<button disabled={!call||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
+      {!activeSession&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
+      {room.status!=='live'&&<button disabled={!activeSession||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
     </div>
-    {call&&<div id="studio-camera-slot" className="w-full"/>}
+    {activeSession&&<BroadcastCamera session={activeSession} onVideo={attachVideo}/>}
     <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<>
@@ -92,7 +94,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     </>}
     <p role="status">{note}</p>
   </div>
-    <ListingForm sellerId={sellerId} studio={{snapshot:call?snapshot:undefined,canPin:room.status==='live'&&!flashOpen&&!busy,pin:pinScan}}/>
+    <ListingForm sellerId={sellerId} studio={{snapshot:activeSession?()=>snapshot(video.current):undefined,canPin:room.status==='live'&&!flashOpen&&!busy,pin:pinScan}}/>
   </div>;
 }
 
@@ -141,7 +143,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
     finally{setBusy(false);}
   }
   return <section className="mx-auto max-w-3xl space-y-4"><h1>Seller Studio</h1>
-    <nav aria-label="Studio navigation" className="flex flex-wrap gap-2"><Link className="button" href="/">← Home</Link><Link className="button" href="/sell">Seller Dashboard</Link>{room?.status==='live'&&<Link className="button" href={'/live/'+room.id+'?studio=1'}>Open Viewer Room</Link>}</nav>
+    <nav aria-label="Studio navigation" className="flex flex-wrap gap-2"><Link className="button" href="/">← Home</Link><Link className="button" href="/sell">Seller Dashboard</Link>{room?.status==='live'&&<Link className="button" href={'/live/'+room.id}>Open Viewer Room</Link>}</nav>
     <section className="panel space-y-4">
       <h2>How to go live</h2>
       <ol className="list-decimal space-y-2 pl-5">

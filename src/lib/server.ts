@@ -66,7 +66,9 @@ export class RequestError extends Error {
 export function endpoint(run: (request: Request) => Promise<unknown>, allowGuest=false) {
   return async (request: Request) => {
     try {
-      if (!validRequestOrigin(request)) throw new RequestError('Invalid request origin',403);
+      const readWithoutOrigin=request.method==='GET'&&!request.headers.has('origin')
+        && ['same-origin',null].includes(request.headers.get('sec-fetch-site'));
+      if (!readWithoutOrigin&&!validRequestOrigin(request)) throw new RequestError('Invalid request origin',403);
       const user = await viewer();
       if (!user && !allowGuest) throw new RequestError('Log in to continue',401);
       return Response.json(await run(request));
