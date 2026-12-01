@@ -4,11 +4,14 @@ export const GET=endpoint(async()=>{
  const user=await account();
  const client=admin();
  const bucket=client.storage.from('sneaker-photos');
+ const {data:hiddenData,error:hiddenError}=await bucket.list(user.id+'/hidden',{limit:1000});
+ if(hiddenError)throw hiddenError;
+ const hidden=new Set((hiddenData??[]).map(file=>file.name));
  const photos=[];
  for(let offset=0;;offset+=100){
   const {data,error}=await bucket.list(user.id,{limit:100,offset,sortBy:{column:'name',order:'asc'}});
   if(error)throw error;
-  for(const file of data??[]){if(!file.id||!/^[\w-]+\.(jpg|png|webp)$/.test(file.name))continue;
+  for(const file of data??[]){if(hidden.has(file.name)||!file.id||!/^[\w-]+\.(jpg|png|webp)$/.test(file.name))continue;
    const path=user.id+'/'+file.name;
    photos.push({path,url:bucket.getPublicUrl(path).data.publicUrl});
   }
@@ -22,10 +25,8 @@ export const DELETE=endpoint(async request=>{
  if(!path.startsWith(user.id+'/')||! /^[\w-]+\/[\w-]+\.(jpg|png|webp)$/.test(path))throw new RequestError('Invalid photo',403);
  const client=admin();
  const bucket=client.storage.from('sneaker-photos');
- const url=bucket.getPublicUrl(path).data.publicUrl;
- const {data,error}=await client.from('sneaker_listings').select('id').contains('photo_urls',[url]).limit(1);
+ const name=path.split('/')[1];
+ const {error}=await bucket.upload(user.id+'/hidden/'+name,new Blob(['hidden'],{type:'text/plain'}),{contentType:'text/plain',upsert:true});
  if(error)throw error;
- if(data?.length)throw new RequestError('This photo is attached to a listing and cannot be deleted.',409);
- // Fail closed until historical order references and concurrent listing writes can be verified.
- throw new RequestError('Permanent deletion is temporarily disabled to protect historical orders.',409);
+ return {hidden:true};
 });
