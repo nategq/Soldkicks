@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import {viewer} from '@/lib/server';
 import './globals.css';
+import SignOut from '@/components/SignOut';
 import Install from '@/components/Install';
 
 export const metadata:Metadata={verification:{google:'-mDLIIQwhv46fxBLFwietT-lyTT--pGXf-yTMkE0KuY'},title:{default:'SoldKicks | Sneaker Marketplace',template:'%s | SoldKicks'},metadataBase:new URL('https://soldkicks.com'),applicationName:'SoldKicks',description:'Discover SoldKicks, an independent sneaker marketplace for buying, selling, live sneaker auctions, seller listings and upcoming sneaker releases.',openGraph:{type:'website',siteName:'SoldKicks',title:'SoldKicks | Buy, Sell & Bid on Sneakers',description:'Explore sneaker listings, auctions and live seller rooms on SoldKicks.'},twitter:{card:'summary',title:'SoldKicks | Sneaker Marketplace',description:'Explore sneaker listings, auctions and live seller rooms.'},manifest:'/manifest.json',appleWebApp:{capable:true,title:'SoldKicks'},icons:{apple:'/icon-192.png'}};
@@ -20,6 +21,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
         <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary" href="/sell/studio">Go Live</Link>
         <Link href={user?'/profile':'/login'}>{user?'Profile':'Log In'}</Link>
       </nav>
+      {user&&<div className="shell flex flex-wrap items-center justify-end gap-2 py-2"><SignOut switchAccount/><SignOut/></div>}
       {isAdmin && <div className="shell flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 py-2 text-sm"><span className="rounded-md border border-amber-500/60 px-2 py-1 font-semibold text-amber-300">Admin Mode</span><Link href="/admin" className="underline text-amber-300">Admin Panel</Link></div>}
     </header>
     <main className="shell py-8">{children}</main>
