@@ -12,6 +12,7 @@ export default function ProfileActions({verified}:{verified:boolean}){
       if (action==='logout'){
         const {error}=await browserDb().auth.signOut();
         if(error) throw error;
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
         window.location.assign('/');
       } else window.location.assign((await send('stripe/onboard',{action})).url);
     } catch(error){setNote((error as Error).message);}

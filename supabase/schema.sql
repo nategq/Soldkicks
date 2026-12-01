@@ -17,11 +17,11 @@ create trigger soldkicks_profile after insert on auth.users for each row execute
 insert into public.marketplace_profiles (id, username) select id, 'kicks_' || replace(id::text,'-','') from auth.users on conflict do nothing;
 
 create function public.my_marketplace_profile() returns table (username text, has_payment_method boolean, seller_verified boolean)
-language sql stable security definer set search_path = '' as $
+language sql stable security definer set search_path = '' as $$
   select p.username, p.has_payment_method, p.seller_verified
   from public.marketplace_profiles as p
   where p.id = (select auth.uid())
-$;
+$$;
 revoke all on function public.my_marketplace_profile() from public, anon;
 grant execute on function public.my_marketplace_profile() to authenticated;
 
@@ -34,12 +34,20 @@ create table public.live_streams (
 create unique index one_open_stream on public.live_streams(seller_id) where status <> 'ended';
 create table public.sneaker_listings (
   id uuid primary key default gen_random_uuid(), seller_id uuid not null references public.marketplace_profiles,
-  brand text not null check (brand in ('Nike','Jordan','Adidas','New Balance','ASICS','Yeezy','Other Sneaker')),
-  model_name text not null check (char_length(trim(model_name)) between 1 and 100),
-  style_code_sku text not null check (style_code_sku ~ '^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$'),
-  us_size numeric(4,1) not null check (us_size between 0.5 and 30),
-  condition text not null check (condition in ('Deadstock','VNDS','Pre-Owned')),
-  box_status text not null check (box_status in ('OG All','Replacement Box','No Box')),
+  brand text not null check (char_length(trim(brand)) between 1 and 64 and brand !~ '[[:cntrl:]]'),
+  model_name text not null default 'Sneaker' check (char_length(trim(model_name)) between 1 and 100),
+  style_code_sku text not null default '' check (style_code_sku = '' or style_code_sku ~ '^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$'),
+  size_system text not null default 'US' check (size_system in ('US','EU')),
+  main_color text check (main_color in ('Black','White','Gray','Brown','Beige','Red','Orange','Yellow','Green','Blue','Purple','Pink','Metallic','Multicolor','Other')),
+  us_size numeric(4,1) not null constraint sneaker_listings_us_size_check check (
+    (size_system = 'US' and (
+      (main_color is null and us_size between 0.5 and 30)
+      or (us_size between 4 and 16 and mod(us_size, 0.5) = 0)
+    ))
+    or (size_system = 'EU' and us_size between 36 and 51 and mod(us_size, 0.5) = 0)
+  ),
+  condition text not null default 'Not specified' check (condition in ('Not specified','Deadstock','VNDS','Pre-Owned')),
+  box_status text not null default 'Not specified' check (box_status in ('Not specified','OG All','Replacement Box','No Box')),
   photo_urls text[] not null check (cardinality(photo_urls) between 1 and 8 and array_position(photo_urls,null) is null),
   listing_type text not null check (listing_type in ('buy_now','timed_auction','live_auction')),
   stream_id uuid references public.live_streams, ends_at timestamptz,

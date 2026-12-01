@@ -37,7 +37,7 @@ export const POST=endpoint(async request=>{
     if (payload.action==='start') {
       const {data:inventory,error:inventoryError}=await client.from('sneaker_listings').select('photo_urls').eq('seller_id',seller.id).or('status.eq.queued,and(status.eq.active,listing_type.eq.buy_now)');
       if(inventoryError) throw inventoryError;
-      if(!inventory?.some(item=>Array.isArray(item.photo_urls)&&item.photo_urls.length>0)) throw new RequestError('Post a sneaker with at least one photo before going live',409);
+      if(!inventory?.some(item=>Array.isArray(item.photo_urls)&&item.photo_urls.length>0)) throw new RequestError('Post a fixed-price sneaker or queue one for live with at least one photo before broadcasting',409);
       await call.goLive();
     }
     else await call.end();

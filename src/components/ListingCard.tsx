@@ -1,7 +1,9 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
-import {dollars,send,type Listing} from '@/lib/market';
+import Image from 'next/image';
+import {useRouter} from 'next/navigation';
+import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
 
 export function useClock(){
   const [now,setNow]=useState<number|null>(null);
@@ -15,6 +17,7 @@ export function useClock(){
 }
 
 export default function ListingCard({item,userId,now,compact=false}:{item:Listing;userId:string|null;now:number|null;compact?:boolean}){
+  const router=useRouter();
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
   const seconds=item.ends_at && now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
@@ -23,7 +26,7 @@ export default function ListingCard({item,userId,now,compact=false}:{item:Listin
   const canBuy=active && (item.listing_type==='buy_now' || winner || (seconds!==null && seconds>0 && !!item.buy_now_cents && !item.high_bid_cents));
   const canBid=active && item.listing_type!=='buy_now' && seconds!==null && seconds>0;
   async function act(path:'bids'|'checkout'){
-    if(!userId){window.location.assign('/login');return;}
+    if(!userId){router.push('/login');return;}
     setBusy(true);
     setNote('');
     try {
@@ -36,13 +39,13 @@ export default function ListingCard({item,userId,now,compact=false}:{item:Listin
   return <article className={compact?'rounded-xl bg-zinc-950/85 p-4 backdrop-blur-md':'panel p-0 overflow-hidden'}>
     {!compact&&<div className="grid grid-cols-4 gap-px bg-zinc-800">
       {item.photo_urls.map((url,index)=><a key={url} href={url} target="_blank" rel="noreferrer" className={index===0?'col-span-4':''}>
-        <img src={url} alt={item.model_name+' photo '+(index+1)} className={index===0?'aspect-[4/3] w-full object-cover':'aspect-square w-full object-cover'} loading="lazy"/>
+        <Image unoptimized width={index===0?640:160} height={index===0?480:160} src={url} alt={item.model_name+' photo '+(index+1)} className={index===0?'aspect-[4/3] w-full object-cover':'aspect-square w-full object-cover'} loading="lazy"/>
       </a>)}
     </div>}
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
-      <p className="muted text-sm">{item.style_code_sku} · US {item.us_size} · {item.condition} · {item.box_status}</p>
+      <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],boxLabels[item.box_status]].filter(Boolean).join(' · ')}</p>
       <p className="muted text-sm">Sold by {item.seller?<Link className="underline" href={'/members/'+encodeURIComponent(item.seller.username)}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
       {seconds!==null&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?'Auction closed':seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}

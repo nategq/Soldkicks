@@ -1,8 +1,9 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {browserDb} from '@/lib/browser';
-import {dollars,listingFields,type Listing,type Room} from '@/lib/market';
+import {dollars,listingFields,listingSize,type Listing,type Room} from '@/lib/market';
 import ListingCard,{useClock} from './ListingCard';
 
 export default function Feed({initial,initialRooms,userId,enabled,view='home',selected=null}:{initial:Listing[];initialRooms:Room[];userId:string|null;enabled:boolean;view?:'home'|'live'|'shop'|'auctions';selected?:string|null}){
@@ -45,7 +46,7 @@ export default function Feed({initial,initialRooms,userId,enabled,view='home',se
       <div className="flex items-center justify-between gap-2"><h2>Live Now</h2>{view==='home'&&<Link className="text-emerald-400 text-sm" href="/live-rooms">View all →</Link>}</div>
       {rooms.length===0?<p className="panel muted">No live rooms right now.</p>:<ul className="grid grid-cols-3 gap-2 sm:gap-4">
         {(view==='home'?[...rooms.slice(0,2),...rooms.slice(2).filter((_,i)=>i===Math.floor((now??0)/300000)%Math.max(1,rooms.length-2))]:rooms).map(room=><li key={room.id} className="panel min-w-0 !p-2"><Link href={'/live/'+room.id} className="block">
-          <div className="aspect-[3/4] rounded-xl bg-zinc-800 flex items-center justify-center text-zinc-400 text-xs text-center overflow-hidden">{listings.find(x=>x.id===room.pinned_listing_id)?.photo_urls[0]?<img className="h-full w-full object-cover" src={listings.find(x=>x.id===room.pinned_listing_id)!.photo_urls[0]} alt="Featured sneaker"/>:"Watch live"}</div><span className={room.status==='live'?'text-sm font-bold text-red-400':'text-sm font-bold text-zinc-400'}>{room.status==='live'?'● LIVE':'ENDED'}</span><h3 className="mt-2 text-sm font-bold break-words">{room.title}</h3>
+          <div className="aspect-[3/4] rounded-xl bg-zinc-800 flex items-center justify-center text-zinc-400 text-xs text-center overflow-hidden">{listings.find(x=>x.id===room.pinned_listing_id)?.photo_urls[0]?<Image unoptimized width={300} height={400} className="h-full w-full object-cover" src={listings.find(x=>x.id===room.pinned_listing_id)!.photo_urls[0]} alt="Featured sneaker"/>:"Watch live"}</div><span className={room.status==='live'?'text-sm font-bold text-red-400':'text-sm font-bold text-zinc-400'}>{room.status==='live'?'● LIVE':'ENDED'}</span><h3 className="mt-2 text-sm font-bold break-words">{room.title}</h3>
         </Link></li>)}
       </ul>}
     </section>}
@@ -55,7 +56,7 @@ export default function Feed({initial,initialRooms,userId,enabled,view='home',se
       </div>
       {view==='shop'&&<div className="flex flex-wrap gap-2">{[['all','All'],['buy_now','Buy Now'],['timed_auction','Timed Auctions']].map(([key,label])=>
         <button key={key} className={filter===key?'primary':''} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}</div>}
-      {matching.length===0?<p className="panel muted">No sneakers match this view.</p>:view==='home'?<div className="grid grid-cols-3 gap-2 sm:gap-4">{featured.map(item=><Link key={item.id} href={'/marketplace?listing='+encodeURIComponent(item.id)} className="min-w-0 space-y-1">{item.photo_urls[0]?<img src={item.photo_urls[0]} alt={item.model_name} className="aspect-square w-full rounded-xl object-cover" loading="lazy"/>:<div className="aspect-square rounded-xl bg-zinc-800"/>}<h3 className="text-sm font-semibold break-words">{item.model_name}</h3><p className="font-black tabular-nums">{dollars(item.high_bid_cents??item.price_cents)}</p></Link>)}</div>:<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {matching.length===0?<p className="panel muted">No sneakers match this view.</p>:view==='home'?<div className="grid grid-cols-3 gap-2 sm:gap-4">{featured.map(item=><Link key={item.id} href={'/marketplace?listing='+encodeURIComponent(item.id)} className="min-w-0 space-y-1">{item.photo_urls[0]?<Image unoptimized width={320} height={320} src={item.photo_urls[0]} alt={item.model_name} className="aspect-square w-full rounded-xl object-cover" loading="lazy"/>:<div className="aspect-square rounded-xl bg-zinc-800"/>}<h3 className="text-sm font-semibold break-words">{item.model_name}</h3><p className="muted text-xs">{[listingSize(item),item.main_color].filter(Boolean).join(' · ')}</p><p className="font-black tabular-nums">{dollars(item.high_bid_cents??item.price_cents)}</p></Link>)}</div>:<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {matching.map(item=><ListingCard key={item.id} item={item} userId={userId} now={now}/>)}
       </div>}
     </section>}
