@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import PhotoLibrary from '@/components/PhotoLibrary';
 import Link from 'next/link';
 import {useBroadcast} from '@/components/BroadcastContext';
 import Image from 'next/image';
@@ -8,6 +9,8 @@ import LiveChat from '@/components/LiveChat';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
+
+function StudioPhotos(){const [selected,setSelected]=useState<string[]>([]);return <section className="panel"><PhotoLibrary selected={selected} onChange={setSelected}/><Link href={'/sell/post?photos='+encodeURIComponent(selected.join(','))} className="button">Create listing with selected photos</Link></section>;}
 
 function Broadcast({room,inventory,onStatus,onRefresh}:{room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
   const {session,connect,markLive,disconnect}=useBroadcast();
@@ -134,7 +137,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
     catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
-  return <section className="mx-auto max-w-3xl space-y-4"><h1>Seller Studio</h1>
+  return <section className="mx-auto max-w-3xl space-y-4"><h1>Seller Studio</h1><StudioPhotos/>
     <section className="panel space-y-4">
       <h2>How to go live</h2>
       <ol className="list-decimal space-y-2 pl-5">
