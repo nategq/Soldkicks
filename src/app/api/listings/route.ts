@@ -14,7 +14,7 @@ const input=listingDetails.extend({
   condition:listingDetails.shape.condition.refine(value=>value!=='Not specified'),
   authenticity_attested:z.literal(true),
   box_status:listingDetails.shape.box_status.default('Not specified'),
-  scan_memory:z.object({embedding:z.array(z.number().finite()).length(512).optional(),colorway:z.string().trim().max(150).optional()}).optional(),
+  scan_memory:z.object({embedding:z.array(z.number().finite()).length(512).optional(),colorway:z.string().trim().max(150).optional(),retailPrice:z.number().positive().max(10000).optional()}).optional(),
   photos:z.array(z.string().min(1).max(200)).min(listingPhotoCount.min).max(listingPhotoCount.max),
   listing_type:listingDetails.shape.listing_type.default('buy_now'),
   buy_now_cents:z.number().int().min(500).max(1000000).optional(),
@@ -39,7 +39,7 @@ export const POST=endpoint(async request=>{
     const {data,error}=await bucket.exists(path);
     if (error || !data) throw new RequestError('A sneaker photo could not be verified');
   }
-  const {data,error}=await client.from('sneaker_listings').insert({...listing,price_cents:listing.price_cents??500,
+  const {data,error}=await client.from('sneaker_listings').insert({...listing,retail_price_cents:scan_memory?.retailPrice?Math.round(scan_memory.retailPrice*100):null,price_cents:listing.price_cents??500,
     buy_now_cents:listing.listing_type==='timed_auction'?listing.buy_now_cents:null,model_name:listing.model_name||'Sneaker',seller_id:user.id,
     photo_urls:photos.map(path=>bucket.getPublicUrl(path).data.publicUrl),
     status:listing.listing_type==='live_auction'?'queued':'active',
@@ -49,7 +49,7 @@ export const POST=endpoint(async request=>{
   if(scan_memory&&listing.style_code_sku&&listing.model_name){
     const {error:memoryError}=await client.from('sneaker_catalog').insert({
       brand:listing.brand,model:listing.model_name,style_code:listing.style_code_sku.toUpperCase(),
-      colorway:scan_memory.colorway||listing.main_color,review_status:'pending',
+      colorway:scan_memory.colorway||listing.main_color,review_status:'pending',retail_price_cents:scan_memory.retailPrice?Math.round(scan_memory.retailPrice*100):null,
       ...(scan_memory.embedding?.some(n=>n!==0)?{image_embedding:JSON.stringify(scan_memory.embedding),embedding_model:'openai/clip-vit-base-patch32'}:{})
     });
     if(memoryError)console.warn('SmartScan catalog contribution failed',memoryError.code);
