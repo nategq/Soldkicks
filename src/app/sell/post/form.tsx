@@ -22,6 +22,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
   const router=useRouter();
   const [showForm,setShowForm]=useState(!studio);
   const [detected,setDetected]=useState<SmartScanResult|null>(null);
+  const [scanNotice,setScanNotice]=useState('');
   const [savedId,setSavedId]=useState<string|null>(null);
   const [duration,setDuration]=useState('30');
   const [pinned,setPinned]=useState(false);
@@ -70,18 +71,21 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     setDetected(result);
     setShowForm(true);
     if(result.brand){
-      const known=brands.find(value=>value.toLowerCase()===result.brand?.toLowerCase());
+      const normalized=result.brand.trim().toLowerCase().replace(/^air jordan$|^nike jordan$/,'jordan');
+      const known=brands.find(value=>value.toLowerCase()===normalized);
       setBrand(known??'Other Sneaker');
       setCustomBrand(known?'':result.brand);
     }
-    const color=colors.find(c=>result.colorway?.toLowerCase().split(/[ /,-]+/).includes(c.toLowerCase()));
-    if(color)setMainColor(color);
+    const colorText=(result.colorway??'').trim().toLowerCase().replace(/\bgrey\b/g,'gray');
+    const color=colors.find(c=>c.toLowerCase()===colorText)||colorText.split(/[ /,;-]+/).map(word=>colors.find(c=>c.toLowerCase()===word)).find(Boolean);
+    setMainColor(color??'Other');
     if(result.model)setModel(result.model);
     if(result.styleCode)setSku(result.styleCode);
     if(result.description||result.colorway)setDescription(
       [result.colorway&&'Colorway: '+result.colorway,result.description].filter(Boolean).join('\n').slice(0,2000),
     );
     if(photo&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
+    setScanNotice(photo?(photoCount<listingPhotoCount.max?'Sneaker matched — details filled and photo attached.':'Sneaker matched — photo queue is full; remove a photo to add another.'):'Sneaker matched — review suggested details and add a sneaker photo.');
   }
 
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -146,6 +150,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     {showForm&&!pinned&&<form ref={formRef} onSubmit={submit} className="panel">
     <fieldset disabled={busy||Boolean(savedId)} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
     {detected&&<div className="sm:col-span-2 space-y-1">
+      <p role="status" className="rounded-lg border border-emerald-600 bg-emerald-950 p-3 text-emerald-200">{scanNotice}</p>
       {detected.colorway&&<p>Detected colorway: {detected.colorway}</p>}
       {detected.retailPrice!==null&&<p>Detected retail price: {new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(detected.retailPrice)}</p>}
     </div>}
