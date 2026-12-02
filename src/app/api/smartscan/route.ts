@@ -10,6 +10,7 @@ const input=z.object({
   code:z.string().trim().min(1).max(2048).optional(),
   label:z.string().trim().min(1).max(3000).optional(),
   image:imageInput.optional(),
+  embedding:z.array(z.number().finite()).length(512).optional(),
 }).refine(value=>value.code||value.label||value.image);
 
 const details=z.object({
@@ -86,14 +87,14 @@ async function recognize(payload:z.infer<typeof input>,key:string):Promise<Sneak
   return output?details.parse(JSON.parse(output)):null;
 }
 
-async function visualMatch(client:ReturnType<typeof admin>, image:z.infer<typeof imageInput>){
+async function visualMatch(client:ReturnType<typeof admin>, image:z.infer<typeof imageInput>, supplied?:number[]){
   // Optional inference provider: never call a paid endpoint implicitly.
   const url=process.env.SMARTSCAN_CLIP_ENDPOINT;
   const token=process.env.SMARTSCAN_CLIP_TOKEN;
-  if(!url)return null;
-  const response=await fetch(url,{method:'POST',headers:{'Content-Type':image.mimeType,...(token?{Authorization:'Bearer '+token}:{})},body:Buffer.from(image.data,'base64'),signal:AbortSignal.timeout(8000)});
-  if(!response.ok)return null;
-  const raw=await response.json();
+  if(!url&&!supplied)return null;
+  const response= supplied?null:await fetch(url!,{method:'POST',headers:{'Content-Type':image.mimeType,...(token?{Authorization:'Bearer '+token}:{})},body:Buffer.from(image.data,'base64'),signal:AbortSignal.timeout(8000)});
+  if(response&&!response.ok)return null;
+  const raw=supplied??await response!.json();
   const vector=Array.isArray(raw)&&Array.isArray(raw[0])?raw[0]:raw;
   if(!Array.isArray(vector)||vector.length!==512||!vector.every((n:unknown)=>typeof n==='number'&&Number.isFinite(n))||!vector.some(n=>n!==0))return null;
   const {data,error}=await client.rpc('smartscan_visual_matches',{query_embedding:JSON.stringify(vector),min_similarity:0.90});
@@ -125,7 +126,7 @@ export const POST=endpoint(async request=>{
   }
   if(payload.image){
     try{
-      const row=await visualMatch(client,payload.image);
+      const row=await visualMatch(client,payload.image,payload.embedding);
       if(row)return {result:catalogDetails(row)};
     }catch{console.warn('SmartScan visual lookup unavailable');}
   }
