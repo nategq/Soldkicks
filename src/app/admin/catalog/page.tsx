@@ -22,15 +22,29 @@ async function mutate(form:FormData){
   const fields=z.object({brand:z.string().trim().min(1).max(64),model:z.string().trim().min(1).max(100),colorway:z.string().trim().max(150),style_code:z.string().trim().min(1).max(64),description:z.string().trim().max(1800)}).parse(Object.fromEntries(['brand','model','colorway','style_code','description'].map(k=>[k,form.get(k)])));
   const {data:previous,error:readError}=await client.from('sneaker_catalog').select('brand,model,colorway,style_code').eq('id',id).single();
   if(readError)throw new Error('Catalog entry unavailable');
+  const photo=form.get('reference_photo');
+  let referencePhotoPath:string|undefined;
+  if(photo instanceof File&&photo.size>0){
+    const ext:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+    if(!ext[photo.type]||photo.size>750000||form.get('photo_rights')!=='on')throw new Error('Upload an authorized JPG, PNG or WebP under 750 KB.');
+    const bytes=new Uint8Array(await photo.arrayBuffer());
+    const valid=photo.type==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:photo.type==='image/png'?bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71:String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
+    if(!valid)throw new Error('Invalid reference image.');
+    referencePhotoPath='catalog/'+crypto.randomUUID()+'.'+ext[photo.type];
+    const {error}=await client.storage.from('sneaker-photos').upload(referencePhotoPath,bytes,{contentType:photo.type,upsert:false});
+    if(error)throw new Error('Reference photo upload failed');
+  }
+  const retail=String(form.get('retail_price')??'').trim();
+  const retailPrice=retail?z.coerce.number().positive().max(10000).parse(retail):null;
   const changed=previous.brand!==fields.brand||previous.model!==fields.model||previous.colorway!==fields.colorway||previous.style_code!==fields.style_code;
-  const {error}=await client.from('sneaker_catalog').update({...fields,...(changed?{image_embedding:null,embedding_model:null}:{}),...(action==='approve'?{review_status:'approved'}:action==='reject'?{review_status:'rejected'}:changed?{review_status:'pending'}:{})}).eq('id',id);
+  const {error}=await client.from('sneaker_catalog').update({...fields,retail_price_cents:retailPrice===null?null:Math.round(retailPrice*100),...(referencePhotoPath?{reference_photo_path:referencePhotoPath}:changed?{reference_photo_path:null}:{}),...(changed?{image_embedding:null,embedding_model:null}:{}),...(action==='approve'?{review_status:'approved'}:action==='reject'?{review_status:'rejected'}:changed?{review_status:'pending'}:{})}).eq('id',id);
   if(error)throw new Error('Catalog update failed');
  }
  revalidatePath('/admin/catalog');
 }
 export default async function Catalog(){
  await authorize();
- const {data,error}=await admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,embedding_model').order('review_status',{ascending:false}).limit(200);
+ const {data,error}=await admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,embedding_model,retail_price_cents,reference_photo_path').order('review_status',{ascending:false}).limit(200);
  if(error)throw new Error('Catalog unavailable');
- return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SmartScan™ Catalog</h1><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{data.map(row=><form key={row.id} action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button><button name="action" value="delete">Delete permanently</button></div></form>)}</main>;
+ return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SmartScan™ Catalog</h1><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{data.map(row=><form key={row.id} action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Suggested retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><label>Reference photo (authorized images only, max 750 KB)<input type="file" name="reference_photo" accept="image/jpeg,image/png,image/webp"/></label><label><input type="checkbox" name="photo_rights"/> I have permission to display and reuse this photo in marketplace listings.</label>{row.reference_photo_path&&<p>Reference photo attached</p>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button><button name="action" value="delete">Delete permanently</button></div></form>)}</main>;
 }
