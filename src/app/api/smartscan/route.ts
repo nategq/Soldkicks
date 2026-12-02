@@ -59,14 +59,9 @@ function validImage(image:z.infer<typeof imageInput>){
 }
 
 async function recognize(payload:z.infer<typeof input>,key:string):Promise<SneakerDetails|null>{
-  const configured=process.env.GEMINI_MODEL||'gemini-2.5-flash';
-  const discovery=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000)});
-  if(!discovery.ok)throw new Error('Gemini model discovery HTTP '+discovery.status);
-  const available=((await discovery.json()).models??[]) as {name:string;supportedGenerationMethods?:string[]}[];
-  const candidates=available.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/^models\/gemini-[\d.]+-flash(?:-lite)?$/.test(m.name));
-  const model=candidates.find(m=>m.name==='models/'+configured)?.name.slice(7)??candidates.sort((a,b)=>b.name.localeCompare(a.name,undefined,{numeric:true}))[0]?.name.slice(7);
-  if(!model)throw new Error('No supported recognition model available');
-  const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+  const base='https://generativelanguage.googleapis.com/v1beta';
+  const configured=(process.env.GEMINI_MODEL||'gemini-2.5-flash').replace(/^models\//,'');
+  const generate=(model:string)=>fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`,{
     method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
     signal:AbortSignal.timeout(20000),
     body:JSON.stringify({
@@ -80,6 +75,17 @@ async function recognize(payload:z.infer<typeof input>,key:string):Promise<Sneak
       }},
     }),
   });
+  let response=await generate(configured);
+  if(response.status===404){
+    const discovery=await fetch(base+'/models?pageSize=100',{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000)});
+    if(!discovery.ok)throw new Error('Gemini model discovery HTTP '+discovery.status);
+    const available=((await discovery.json()).models??[]) as {name:string;supportedGenerationMethods?:string[]}[];
+    const candidates=available.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/^models\/gemini-[\w.-]+-flash(?:-[\w.-]+)?$/.test(m.name)&&m.name!=='models/'+configured&&!/embedding|image|audio|tts|live|robotics/i.test(m.name));
+    for(const candidate of candidates.slice(0,3)){
+      response=await generate(candidate.name.slice(7));
+      if(response.status!==404)break;
+    }
+  }
   if(!response.ok) throw new Error(`Gemini returned HTTP ${response.status}`);
   const body=await response.json();
   const output=body.candidates?.[0]?.content?.parts?.filter((part:{thought?:boolean})=>!part.thought)
