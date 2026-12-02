@@ -76,7 +76,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
   },[disabled]);
   function frameCanvas(preview:HTMLVideoElement){
     const canvas=document.createElement('canvas');
-    const scale=Math.min(1,1280/Math.max(preview.videoWidth,preview.videoHeight));
+    const scale=Math.min(1,1024/Math.max(preview.videoWidth,preview.videoHeight));
     canvas.width=Math.round(preview.videoWidth*scale);canvas.height=Math.round(preview.videoHeight*scale);
     const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Camera frame unavailable');
     ctx.drawImage(preview,0,0,canvas.width,canvas.height);return canvas;
@@ -85,6 +85,31 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     const blob=await new Promise<Blob|null>(resolve=>frameCanvas(preview).toBlob(resolve,'image/jpeg',.8));
     if(!blob)throw new Error('Camera capture failed');
     return new File([blob],'smartscan.jpg',{type:'image/jpeg'});
+  }
+  async function scanNow(){
+    if(running.current||disabled)return;
+    running.current=true;setBusy(true);setNote('Capturing & analyzing sneaker...');
+    const session=generation.current;
+    try{
+      const preview=video.current;
+      if(!preview||!preview.videoWidth||preview.readyState<2)throw new Error('Camera is not ready. Wait for the preview and try again.');
+      const canvas=frameCanvas(preview);
+      const encoded=canvas.toDataURL('image/jpeg',.8).split(',')[1];
+      canvas.width=0;canvas.height=0;
+      if(!encoded)throw new Error('Camera frame capture failed.');
+      const response=await fetch('/api/smartscan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:{mimeType:'image/jpeg',data:encoded}}),signal:AbortSignal.timeout(45000)});
+      const raw=await response.text();
+      let data:{result?:SmartScanResult;error?:string;message?:string};
+      try{data=JSON.parse(raw);}catch{throw new Error('HTTP '+response.status+': Invalid recognition response');}
+      if(!response.ok)throw new Error('HTTP '+response.status+': '+(data.error||response.statusText));
+      if(session!==generation.current)return;
+      if(data.result){
+        const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+        closeCamera();onMatch(data.result,new File([bytes],'smartscan.jpg',{type:'image/jpeg'}));
+        setNote('Scan complete. Review and confirm the detected details below.');
+      }else setNote(data.message||'No sneaker match found.');
+    }catch(error){if(session===generation.current)setNote(error instanceof Error?error.message:'Recognition failed');}
+    finally{running.current=false;setBusy(false);}
   }
   async function openCamera(){
     if(stream.current||running.current||disabled)return;
@@ -178,11 +203,13 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     </div>
     {live&&!disabled&&<div className="space-y-2">
       <div className="relative overflow-hidden rounded-xl border border-zinc-700 bg-black">
-        <video ref={video} autoPlay muted playsInline className="w-full max-h-96 object-contain"/>
-        <div aria-hidden="true" className="pointer-events-none absolute left-[8%] right-[8%] top-1/2 aspect-[2/1] -translate-y-1/2 rounded-xl border-2 border-orange-400"/>
+        <video ref={video} autoPlay muted playsInline className="w-full aspect-[3/4] max-h-[70vh] object-contain"/>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-3">
+          {['top-0 left-0 border-t-2 border-l-2 rounded-tl-lg','top-0 right-0 border-t-2 border-r-2 rounded-tr-lg','bottom-0 left-0 border-b-2 border-l-2 rounded-bl-lg','bottom-0 right-0 border-b-2 border-r-2 rounded-br-lg'].map(c=><span key={c} className={'absolute h-8 w-8 border-orange-400 '+c}/>)}
+        </div>
       </div>
-      <p className="muted">Hold the sneaker sideways inside the frame. Barcodes scan automatically.</p>
-      <button className="primary w-full" type="button" disabled={busy||disabled} onClick={()=>{if(video.current?.videoWidth)void scan(()=>captureFrame(video.current!),generation.current);}}>Scan Sneaker Now</button>
+      <p className="muted">Fit the entire shoe inside the preview. Barcodes scan automatically.</p>
+      <button className="primary w-full" type="button" disabled={busy||disabled} onClick={()=>void scanNow()}>{busy?'Capturing & analyzing…':'Scan Sneaker Now'}</button>
       <button type="button" onClick={closeCamera}>Close Camera</button>
     </div>}
     <p role="status">{note}</p>
