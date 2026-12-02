@@ -11,5 +11,6 @@
       "destination": "/releases",
       "permanent": true
     }
-  ]
+  ],
+  "installCommand": "npm install --onnxruntime-node-install-cuda=skip"
 }
