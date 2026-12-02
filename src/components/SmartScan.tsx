@@ -209,7 +209,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
           {['top-0 left-0 border-t-2 border-l-2 rounded-tl-lg','top-0 right-0 border-t-2 border-r-2 rounded-tr-lg','bottom-0 left-0 border-b-2 border-l-2 rounded-bl-lg','bottom-0 right-0 border-b-2 border-r-2 rounded-br-lg'].map(c=><span key={c} className={'absolute h-8 w-8 border-orange-400 '+c}/>)}
         </div>
       </div>
-      <p className="muted">Fit the entire shoe inside the preview. Barcodes scan automatically.</p>
+      <p className="muted">Fit the entire shoe inside the preview. Barcodes scan automatically. Tip: Scan the shoe, box barcode, or inside size tag for exact model &amp; US retail price.</p>
       <button className="primary w-full" type="button" disabled={busy||disabled} onClick={()=>void scanNow()}>{busy?'Capturing & analyzing…':'Scan Sneaker Now'}</button>
       <button type="button" onClick={closeCamera}>Close Camera</button>
     </div>}
