@@ -86,6 +86,23 @@ async function recognize(payload:z.infer<typeof input>,key:string):Promise<Sneak
   return output?details.parse(JSON.parse(output)):null;
 }
 
+async function visualMatch(client:ReturnType<typeof admin>, image:z.infer<typeof imageInput>){
+  // Optional inference provider: never call a paid endpoint implicitly.
+  const url=process.env.SMARTSCAN_CLIP_ENDPOINT;
+  const token=process.env.SMARTSCAN_CLIP_TOKEN;
+  if(!url)return null;
+  const response=await fetch(url,{method:'POST',headers:{'Content-Type':image.mimeType,...(token?{Authorization:'Bearer '+token}:{})},body:Buffer.from(image.data,'base64'),signal:AbortSignal.timeout(8000)});
+  if(!response.ok)return null;
+  const raw=await response.json();
+  const vector=Array.isArray(raw)&&Array.isArray(raw[0])?raw[0]:raw;
+  if(!Array.isArray(vector)||vector.length!==512||!vector.every((n:unknown)=>typeof n==='number'&&Number.isFinite(n))||!vector.some(n=>n!==0))return null;
+  const {data,error}=await client.rpc('smartscan_visual_matches',{query_embedding:JSON.stringify(vector),min_similarity:0.90});
+  if(error||!data?.length)return null;
+  if(data.length>1&&data[0].similarity-data[1].similarity<0.04)return null;
+  const match=await client.from('sneaker_catalog').select('*').eq('id',data[0].catalog_id).eq('review_status','approved').maybeSingle();
+  return catalogRow(match.data,match.error);
+}
+
 export const POST=endpoint(async request=>{
   const seller=await account();
   if(!seller.seller_verified) throw new RequestError('Complete seller verification to use SmartScan.',403);
@@ -105,6 +122,12 @@ export const POST=endpoint(async request=>{
   for(const code of new Set(codes)){
     const row=await lookupStyle(client,code);
     if(row) return {result:catalogDetails(row)};
+  }
+  if(payload.image){
+    try{
+      const row=await visualMatch(client,payload.image);
+      if(row)return {result:catalogDetails(row)};
+    }catch{console.warn('SmartScan visual lookup unavailable');}
   }
   const key=process.env.GEMINI_API_KEY;
   if(key){
