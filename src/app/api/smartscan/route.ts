@@ -75,15 +75,22 @@ async function recognize(payload:z.infer<typeof input>,key:string):Promise<Sneak
       }},
     }),
   });
+  const retryable=(status:number)=>[404,429,500,502,503,504].includes(status);
   let response=await generate(configured);
-  if([404,429,500,502,503,504].includes(response.status)){
-    const discovery=await fetch(base+'/models?pageSize=100',{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000)});
-    if(!discovery.ok)throw new Error('Gemini model discovery HTTP '+discovery.status);
-    const available=((await discovery.json()).models??[]) as {name:string;supportedGenerationMethods?:string[]}[];
-    const candidates=available.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/^models\/gemini-[\w.-]+-flash(?:-[\w.-]+)?$/.test(m.name)&&m.name!=='models/'+configured&&!/embedding|image|audio|tts|live|robotics/i.test(m.name));
-    for(const candidate of candidates.slice(0,2)){
-      response=await generate(candidate.name.slice(7));
-      if(![404,429,500,502,503,504].includes(response.status))break;
+  if(retryable(response.status)){
+    let available:{name:string;supportedGenerationMethods?:string[]}[]=[];
+    try{
+      const discovery=await fetch(base+'/models?pageSize=100',{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000)});
+      if(discovery.ok)available=(await discovery.json()).models??[];
+    }catch{/* Try known Flash alternatives if discovery is temporarily unavailable. */}
+    const discovered=available.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/^models\/gemini-[\w.-]+-flash(?:-[\w.-]+)?$/.test(m.name)&&!/embedding|image|audio|tts|live|robotics/i.test(m.name)).map(m=>m.name.slice(7));
+    const preferred=['gemini-2.5-flash-lite','gemini-2.0-flash'];
+    const candidates=[...new Set([...preferred.filter(m=>!discovered.length||discovered.includes(m)),...discovered,configured])].filter(m=>m!==configured);
+    for(const model of candidates.slice(0,3)){
+      await new Promise(resolve=>setTimeout(resolve,500));
+      await response.body?.cancel().catch(()=>{});
+      try{response=await generate(model);}catch{continue;}
+      if(!retryable(response.status))break;
     }
   }
   if(!response.ok) throw new Error(`Gemini returned HTTP ${response.status}`);
