@@ -23,7 +23,7 @@ export type Listing={
   id:string; seller_id:string; brand:string; model_name:string; style_code_sku:string; us_size:number;
   size_system?:SizeSystem; main_color?:string|null; description?:string|null;
   condition:(typeof conditions)[number]; box_status:(typeof boxes)[number]; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';
-  stream_id?:string|null; price_cents:number; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
+  stream_id?:string|null; price_cents:number; retail_price_cents?:number|null; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
   high_bidder_id:string|null; status:string; seller:{username:string}|null; leader:{username:string}|null;
 };
 export type Room={id:string;title:string;status:string;pinned_listing_id:string|null};
