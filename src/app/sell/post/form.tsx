@@ -119,7 +119,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
-          ...(detected?{scan_memory:{embedding:detected.embedding,colorway:detected.colorway??undefined}}:{}),
+          ...(detected?{scan_memory:{embedding:detected.embedding,colorway:detected.colorway??undefined,retailPrice:detected.styleCode?.toUpperCase()===text('sku').trim().toUpperCase()?detected.retailPrice??undefined:undefined}}:{}),
           ...(mode==='timed_auction'?{days:Number(text('days'))}:{}),
           ...(mode==='timed_auction'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
         });
@@ -148,7 +148,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
         setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
     </div>}
     {showForm&&!pinned&&<form ref={formRef} onSubmit={submit} className="panel">
-    <fieldset disabled={busy||Boolean(savedId)} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+    <fieldset disabled={busy||Boolean(savedId)} className="grid min-w-0 grid-cols-1 gap-2 sm:gap-4 sm:grid-cols-2">
     {detected&&<div className="sm:col-span-2 space-y-1">
       <p role="status" className="rounded-lg border border-emerald-600 bg-emerald-950 p-3 text-emerald-200">{scanNotice}</p>
       {detected.colorway&&<p>Detected colorway: {detected.colorway}</p>}
@@ -186,11 +186,11 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     </fieldset>}
     {!studio&&(destination==='marketplace'?<>
       <label>Marketplace format<select value={marketMode} onChange={e=>setMarketMode(e.target.value)}><option value="buy_now">Fixed Price (Buy Now)</option><option value="timed_auction">Timed Auction</option></select></label>
-      <label>{mode==='buy_now'?'Price':'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>
+      <div><label>{mode==='buy_now'?'Price':'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)input.value=detected.retailPrice!.toFixed(2);}}>Use Retail Price</button></div>}</div>
     </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
     {mode==='timed_auction'&&<label>Duration<select name="days"><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option></select></label>}
     {mode==='timed_auction'&&<label>Optional Buy Now price (USD)<input name="buy_now" type="number" min="5" max="10000" step=".01"/></label>}
-    <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={3}/></label>
+    <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full resize-y !min-h-0" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={2}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
       <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{choose(e.target.files);e.target.value='';}}/>
