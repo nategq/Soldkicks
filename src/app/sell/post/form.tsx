@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState,type FormEvent} from 'react';
+import {useRef,useState,useEffect,type FormEvent} from 'react';
 import Image from 'next/image';
 import {useRouter} from 'next/navigation';
 import PhotoLibrary from '@/components/PhotoLibrary';
@@ -31,6 +31,12 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
   const [description,setDescription]=useState('');
   const formRef=useRef<HTMLFormElement>(null);
   const [files,setFiles]=useState<File[]>([]);
+  const [previews,setPreviews]=useState<string[]>([]);
+  useEffect(()=>{
+    const urls=files.map(file=>URL.createObjectURL(file));
+    setPreviews(urls);
+    return ()=>urls.forEach(url=>URL.revokeObjectURL(url));
+  },[files]);
   const [brand,setBrand]=useState('');
   const [mainColor,setMainColor]=useState('');
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
@@ -75,7 +81,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     if(result.description||result.colorway)setDescription(
       [result.colorway&&'Colorway: '+result.colorway,result.description].filter(Boolean).join('\n').slice(0,2000),
     );
-    if(photo&&photoCount===0){setFiles([photo]);setPaths([]);}
+    if(photo&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
   }
 
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -167,9 +173,11 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     <label>Condition<select name="condition" defaultValue="" required><option value="">Select condition</option>{conditions.filter(value=>value!=='Not specified').map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
     <label>Box status (optional)<select name="box">{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
     {!studio&&<fieldset className="grid gap-2 sm:col-span-2">
-      <legend className="font-bold">Where will this sneaker be sold?</legend>
-      <label><input className="!inline-block !w-auto" type="radio" name="destination" checked={destination==='marketplace'} onChange={()=>setDestination('marketplace')}/> Marketplace Listing (Shown on Homepage)</label>
-      <label><input className="!inline-block !w-auto" type="radio" name="destination" checked={destination==='live'} onChange={()=>setDestination('live')}/> Live Stream Only (Exclusive to Live Room)</label>
+      <legend className="font-bold">List On</legend>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="List On">
+        <button type="button" aria-pressed={destination==='marketplace'} className={'!rounded-full '+(destination==='marketplace'?'primary':'')} onClick={()=>setDestination('marketplace')}>Marketplace</button>
+        <button type="button" aria-pressed={destination==='live'} className={'!rounded-full '+(destination==='live'?'primary':'')} onClick={()=>setDestination('live')}>Live Room</button>
+      </div>
     </fieldset>}
     {!studio&&(destination==='marketplace'?<>
       <label>Marketplace format<select value={marketMode} onChange={e=>setMarketMode(e.target.value)}><option value="buy_now">Fixed Price (Buy Now)</option><option value="timed_auction">Timed Auction</option></select></label>
@@ -186,6 +194,9 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     <div className="space-y-2 sm:col-span-2">
       <button type="button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(value=>!value)}>My Photo Library</button>
       <p role="status">{photoCount} of {listingPhotoCount.max} photos selected</p>
+      {previews.length>0&&<ul aria-label="Selected sneaker photos" className="flex flex-wrap gap-2">
+        {previews.map((url,index)=><li key={url}><button type="button" aria-label={'Remove photo '+(index+1)} onClick={()=>{setFiles(current=>current.filter((_,i)=>i!==index));setPaths([]);}}><Image unoptimized src={url} width={80} height={80} alt={'Sneaker photo '+(index+1)} className="aspect-square rounded object-cover"/>Remove</button></li>)}
+      </ul>}
       {selectedPhotos.length>0&&<ul aria-label="Selected library photos" className="flex flex-wrap gap-2">
         {selectedPhotos.map((photo,index)=><li key={photo.path}>
           <button type="button" aria-label={'Remove selected library photo '+(index+1)} onClick={()=>togglePhoto(photo)}>
