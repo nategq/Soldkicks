@@ -135,7 +135,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     finally{setBusy(false);}
   }
   function manualEntry(photo?:File){
-    if(photo&&photoCount===0){setFiles([photo]);setPaths([]);}
+    if(photo&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}else if(photo){setNote('Photo queue is full (8 photos). Remove a photo before scanning again.');}
     if(showForm)formRef.current?.querySelector('select')?.focus();
     setShowForm(true);
   }
