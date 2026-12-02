@@ -53,6 +53,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
       <p className="muted text-sm">Sold by {item.seller?<Link className="underline" href={'/members/'+encodeURIComponent(item.seller.username)}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
+      {item.retail_price_cents!=null&&<p className="muted text-xs">Suggested retail: {dollars(item.retail_price_cents)}</p>}
       {openFlash&&<p className="text-sm text-emerald-400">Open · No Timer</p>}
       {seconds!==null&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?(live&&item.high_bidder_id?'Winner awarded':'Auction closed'):seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
       {item.status==='sold'&&<p>Sold</p>}
