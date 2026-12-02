@@ -90,6 +90,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     if(running.current||disabled)return;
     running.current=true;setBusy(true);setNote('Capturing & analyzing sneaker...');
     const session=generation.current;
+    let captured:File|undefined;
     try{
       const preview=video.current;
       if(!preview||!preview.videoWidth||preview.readyState<2)throw new Error('Camera is not ready. Wait for the preview and try again.');
@@ -97,6 +98,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       const encoded=canvas.toDataURL('image/jpeg',.8).split(',')[1];
       canvas.width=0;canvas.height=0;
       if(!encoded)throw new Error('Camera frame capture failed.');
+      captured=new File([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],'smartscan.jpg',{type:'image/jpeg'});
       const response=await fetch('/api/smartscan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:{mimeType:'image/jpeg',data:encoded}}),signal:AbortSignal.timeout(45000)});
       const raw=await response.text();
       let data:{result?:SmartScanResult;error?:string;message?:string};
@@ -104,11 +106,10 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       if(!response.ok)throw new Error('HTTP '+response.status+': '+(data.error||response.statusText));
       if(session!==generation.current)return;
       if(data.result){
-        const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
-        closeCamera();onMatch(data.result,new File([bytes],'smartscan.jpg',{type:'image/jpeg'}));
+        closeCamera();onMatch(data.result,captured);
         setNote('Scan complete. Review and confirm the detected details below.');
-      }else setNote(data.message||'No sneaker match found.');
-    }catch(error){if(session===generation.current)setNote(error instanceof Error?error.message:'Recognition failed');}
+      }else {onManual(captured);setNote((data.message||'No sneaker match found.')+' Captured photo retained.');}
+    }catch(error){if(session===generation.current){if(captured)onManual(captured);setNote((error instanceof Error?error.message:'Recognition failed')+(captured?' — captured photo retained.':''));}}
     finally{running.current=false;setBusy(false);}
   }
   async function openCamera(){
