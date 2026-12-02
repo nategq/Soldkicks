@@ -58,7 +58,13 @@ function validImage(image:z.infer<typeof imageInput>){
 }
 
 async function recognize(payload:z.infer<typeof input>,key:string):Promise<SneakerDetails|null>{
-  const model=process.env.GEMINI_MODEL||'gemini-2.5-flash';
+  const configured=process.env.GEMINI_MODEL;
+  const discovery=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000)});
+  if(!discovery.ok)throw new Error('Recognition model discovery failed');
+  const available=((await discovery.json()).models??[]) as {name:string;supportedGenerationMethods?:string[]}[];
+  const candidates=available.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/^models\/gemini-[\d.]+-flash(?:-lite)?$/.test(m.name));
+  const model=candidates.find(m=>m.name==='models/'+configured)?.name.slice(7)??candidates.sort((a,b)=>b.name.localeCompare(a.name,undefined,{numeric:true}))[0]?.name.slice(7);
+  if(!model)throw new Error('No supported recognition model available');
   const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
     method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
     signal:AbortSignal.timeout(20000),
