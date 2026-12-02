@@ -28,7 +28,7 @@ function catalogDetails(row:Record<string,unknown>):SmartScanResult{
   return {...details.parse({
     brand:row.brand,model:row.model??row.model_name,colorway:row.colorway,
     styleCode:row.style_code,retailPrice:price,description:row.description,
-  }),source:'catalog'};
+  }),source:'catalog',...(typeof row.reference_photo_path==='string'?{referencePhotoUrl:admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}:{})};
 }
 
 function catalogRow(data:unknown,error:{code:string;message:string}|null){
