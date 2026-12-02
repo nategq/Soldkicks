@@ -74,6 +74,18 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     stream.current?.getTracks().forEach(track=>track.stop());
     stream.current=null;
   },[disabled]);
+  function frameCanvas(preview:HTMLVideoElement){
+    const canvas=document.createElement('canvas');
+    const scale=Math.min(1,1280/Math.max(preview.videoWidth,preview.videoHeight));
+    canvas.width=Math.round(preview.videoWidth*scale);canvas.height=Math.round(preview.videoHeight*scale);
+    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Camera frame unavailable');
+    ctx.drawImage(preview,0,0,canvas.width,canvas.height);return canvas;
+  }
+  async function captureFrame(preview:HTMLVideoElement){
+    const blob=await new Promise<Blob|null>(resolve=>frameCanvas(preview).toBlob(resolve,'image/jpeg',.8));
+    if(!blob)throw new Error('Camera capture failed');
+    return new File([blob],'smartscan.jpg',{type:'image/jpeg'});
+  }
   async function openCamera(){
     if(stream.current||running.current||disabled)return;
     const session=++generation.current;
@@ -90,23 +102,16 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       if(!preview)throw new Error('Camera preview unavailable');
       preview.srcObject=media;
       await preview.play();
-      for(let attempt=0;attempt<3&&session===generation.current;attempt++){
-        await new Promise(resolve=>setTimeout(resolve,attempt===0?1200:2500));
-        if(session!==generation.current)break;
-        if(!preview.videoWidth)continue;
-        const canvas=document.createElement('canvas');
-        const scale=Math.min(1,1280/Math.max(preview.videoWidth,preview.videoHeight));
-        canvas.width=Math.round(preview.videoWidth*scale);
-        canvas.height=Math.round(preview.videoHeight*scale);
-        const ctx=canvas.getContext('2d');
-        if(!ctx)throw new Error('Camera frame unavailable');
-        ctx.drawImage(preview,0,0,canvas.width,canvas.height);
-        const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.8));
-        if(!blob||session!==generation.current)continue;
-        const matched=await scan(()=>new File([blob],'smartscan.jpg',{type:'image/jpeg'}),session);
-        if(matched||session!==generation.current)return;
+      setNote('Point at a barcode or tap Scan Sneaker Now.');
+      while(session===generation.current){
+        await new Promise(resolve=>setTimeout(resolve,900));
+        if(session!==generation.current||running.current||!preview.videoWidth)continue;
+        try{
+          const {BrowserMultiFormatReader}=await import('@zxing/browser');
+          const code=new BrowserMultiFormatReader().decodeFromCanvas(frameCanvas(preview)).getText();
+          if(code&&!running.current)await scan(()=>captureFrame(preview),session);
+        }catch{/* No barcode in this frame; keep the preview open. */}
       }
-      if(session===generation.current){closeCamera();setNote('No match found. Reopen the camera and try a closer view, upload a photo, or enter details manually.');}
     }catch{
       if(session===generation.current){closeCamera();setNote('Camera unavailable. Allow camera access or upload a photo.');}
     }
@@ -140,7 +145,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       const embedding=looksLikeLabel?undefined:await clipEmbedding(file);
       const payload={code,label,image,embedding};
       if(session!==undefined&&session!==generation.current)return false;
-      const {result}=await send('smartscan',payload) as {result:SmartScanResult|null;message?:string};
+      const {result,message}=await send('smartscan',payload) as {result:SmartScanResult|null;message?:string};
       if(session!==undefined&&session!==generation.current)return false;
       if(result){
         if(session!==undefined)closeCamera();
@@ -149,12 +154,12 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
         return true;
       }else{
         if(studio&&session===undefined) onManual(sneakerPhoto);
-        setNote('No match found. Try another photo or enter the details manually.');
+        setNote(message||'No match found. Try another photo or enter the details manually.');
       }
-    }catch{
+    }catch(error){
       if(session!==undefined&&session!==generation.current)return false;
       if(studio) onManual(sneakerPhoto);
-      setNote('Scan could not be completed. Try a clear JPG, PNG or WebP photo up to 8 MB, or enter the details manually.');
+      setNote(error instanceof Error?error.message:'Scan could not be completed.');
     }finally{running.current=false;setBusy(false);}
     return false;
   }
@@ -174,9 +179,10 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     {live&&!disabled&&<div className="space-y-2">
       <div className="relative overflow-hidden rounded-xl border border-zinc-700 bg-black">
         <video ref={video} autoPlay muted playsInline className="w-full max-h-96 object-contain"/>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-[18%] rounded-xl border-2 border-orange-400"/>
+        <div aria-hidden="true" className="pointer-events-none absolute left-[8%] right-[8%] top-1/2 aspect-[2/1] -translate-y-1/2 rounded-xl border-2 border-orange-400"/>
       </div>
-      <p className="muted">Hold the sneaker or label steady inside the frame. Scanning automatically.</p>
+      <p className="muted">Hold the sneaker sideways inside the frame. Barcodes scan automatically.</p>
+      <button className="primary w-full" type="button" disabled={busy||disabled} onClick={()=>{if(video.current?.videoWidth)void scan(()=>captureFrame(video.current!),generation.current);}}>Scan Sneaker Now</button>
       <button type="button" onClick={closeCamera}>Close Camera</button>
     </div>}
     <p role="status">{note}</p>
