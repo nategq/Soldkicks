@@ -59,9 +59,9 @@ function validImage(image:z.infer<typeof imageInput>){
 }
 
 async function recognize(payload:z.infer<typeof input>,key:string):Promise<SneakerDetails|null>{
-  const configured=process.env.GEMINI_MODEL;
+  const configured=process.env.GEMINI_MODEL||'gemini-2.5-flash';
   const discovery=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000)});
-  if(!discovery.ok)throw new Error('Recognition model discovery failed');
+  if(!discovery.ok)throw new Error('Gemini model discovery HTTP '+discovery.status);
   const available=((await discovery.json()).models??[]) as {name:string;supportedGenerationMethods?:string[]}[];
   const candidates=available.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/^models\/gemini-[\d.]+-flash(?:-lite)?$/.test(m.name));
   const model=candidates.find(m=>m.name==='models/'+configured)?.name.slice(7)??candidates.sort((a,b)=>b.name.localeCompare(a.name,undefined,{numeric:true}))[0]?.name.slice(7);
@@ -141,7 +141,7 @@ export const POST=endpoint(async request=>{
       if(result&&(result.brand||result.model||result.styleCode)) return {result:{...result,source:'gemini'}};
     }catch(error){
       console.error('SmartScan recognition failed',error instanceof Error?error.message:'Unknown error');
-      if(labelCodes.length!==1) throw new RequestError('AI recognition is unavailable. Try again or enter the details manually.',503);
+      if(labelCodes.length!==1) throw new RequestError(error instanceof Error&&/^(Gemini (returned|model discovery) HTTP \d+|No supported recognition model available)$/.test(error.message)?error.message:'AI recognition failed or timed out. Try again.',503);
     }
   }
   if(labelCodes.length===1) return {result:{...details.parse({styleCode:labelCodes[0]}),source:'label'}};
