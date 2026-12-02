@@ -138,7 +138,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     <p className="muted">Point your camera at a sneaker, barcode, QR code or box label. SmartScan automatically looks for product details to help fill out your listing. Review all suggested details before publishing.</p>
     <div className="flex flex-wrap items-center gap-3">
       {!studio&&<button className="button primary" type="button" disabled={busy||disabled||live} onClick={()=>void openCamera()}>Open SmartScan Camera</button>}
-      {studio&&snapshot&&<button className="button primary" type="button" disabled={busy||disabled} onClick={()=>void scan(snapshot)}>Scan with Live Camera</button>}
+      {studio&&snapshot&&<button className="button primary" type="button" disabled={busy||disabled} onClick={()=>void scan(snapshot)}>{busy?'Scanning…':'Scan Item'}</button>}
       <input id={fileId} type="file" accept={scanImageTypes.join(',')} className="hidden" disabled={busy||disabled} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void scan(()=>file);
       }}/>
