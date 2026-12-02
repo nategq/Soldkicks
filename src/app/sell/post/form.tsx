@@ -32,6 +32,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
   const formRef=useRef<HTMLFormElement>(null);
   const [files,setFiles]=useState<File[]>([]);
   const [brand,setBrand]=useState('');
+  const [mainColor,setMainColor]=useState('');
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
   const {min,max}=sizeRanges[sizeSystem];
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
@@ -67,6 +68,8 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
       setBrand(known??'Other Sneaker');
       setCustomBrand(known?'':result.brand);
     }
+    const color=colors.find(c=>result.colorway?.toLowerCase().split(/[ /,-]+/).includes(c.toLowerCase()));
+    if(color)setMainColor(color);
     if(result.model)setModel(result.model);
     if(result.styleCode)setSku(result.styleCode);
     if(result.description||result.colorway)setDescription(
@@ -132,7 +135,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
       disabled={busy||Boolean(savedId)}/>
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
       <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
-        setBrand('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
+        setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
     </div>}
     {showForm&&!pinned&&<form ref={formRef} onSubmit={submit} className="panel">
     <fieldset disabled={busy||Boolean(savedId)} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -155,7 +158,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
         {sizes.map(size=><option key={size} value={size}>{size}</option>)}
       </select></label>
     </div>
-    <label>Main Color<select name="color" defaultValue="" required>
+    <label>Main Color<select name="color" value={mainColor} onChange={e=>setMainColor(e.target.value)} required>
       <option value="">Select color</option>
       {colors.map(color=><option key={color}>{color}</option>)}
     </select></label>
