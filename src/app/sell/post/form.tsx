@@ -40,6 +40,9 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
   },[files]);
   const [brand,setBrand]=useState('');
   const [mainColor,setMainColor]=useState('');
+  const [condition,setCondition]=useState('');
+  const [referenceBusy,setReferenceBusy]=useState(false);
+  const [referenceAdded,setReferenceAdded]=useState(false);
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
   const {min,max}=sizeRanges[sizeSystem];
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
@@ -68,7 +71,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     setNote('');
   }
   function applyScan(result:SmartScanResult,photo?:File){
-    setDetected(result);
+    setDetected(result);setReferenceAdded(false);
     setShowForm(true);
     if(result.brand){
       const normalized=result.brand.trim().toLowerCase().replace(/^air jordan$|^nike jordan$/,'jordan');
@@ -88,13 +91,28 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     setScanNotice(photo?(photoCount<listingPhotoCount.max?'Sneaker matched — details filled and photo attached.':'Sneaker matched — photo queue is full; remove a photo to add another.'):'Sneaker matched — review suggested details and add a sneaker photo.');
   }
 
+  async function addReference(){
+    if(!detected?.referencePhotoUrl||referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max)return;
+    setReferenceBusy(true);
+    try{
+      const response=await fetch(detected.referencePhotoUrl);
+      if(!response.ok)throw new Error('Reference photo unavailable');
+      const blob=await response.blob();
+      if(!extensions[blob.type]||blob.size>8388608)throw new Error('Invalid reference photo');
+      setFiles(current=>[...current,new File([blob],'catalog-reference.'+extensions[blob.type],{type:blob.type})]);
+      setPaths([]);setReferenceAdded(true);
+      setDescription(current=>(current+'\nIncludes catalog reference photo; not a photograph of the actual item.').trim().slice(0,2000));
+    }catch(error){setNote(error instanceof Error?error.message:'Reference photo unavailable');}
+    finally{setReferenceBusy(false);}
+  }
+
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(!savedId&&(photoCount<listingPhotoCount.min||photoCount>listingPhotoCount.max)){
       setNote(`Choose ${listingPhotoCount.min}–${listingPhotoCount.max} photos.`);
       return;
     }
-    if(busy||pinned||studio&&!studio.canPin)return;
+    if(busy||referenceBusy||pinned||studio&&!studio.canPin)return;
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
     const cents=(key:string)=>Math.round(Number(text(key))*100);
@@ -151,6 +169,11 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     <fieldset disabled={busy||Boolean(savedId)} className="grid min-w-0 grid-cols-1 gap-2 sm:gap-4 sm:grid-cols-2">
     {detected&&<div className="sm:col-span-2 space-y-1">
       <p role="status" className="rounded-lg border border-emerald-600 bg-emerald-950 p-3 text-emerald-200">{scanNotice}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Your Captured Photo</p>{previews[0]?<Image unoptimized src={previews[0]} width={240} height={180} alt="Your sneaker photo" className="aspect-[4/3] w-full object-contain"/>:<p className="muted text-xs">No photo selected</p>}</div>
+        <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Matched Reference Sneaker</p>{detected.referencePhotoUrl?<Image unoptimized src={detected.referencePhotoUrl} width={240} height={180} alt="Catalog reference photo" className="aspect-[4/3] w-full object-contain"/>:<div className="space-y-1 p-2 text-xs"><p className="muted">Reference photo not yet available</p><strong>{detected.brand} {detected.model}</strong><p>{detected.colorway}</p><p>{detected.styleCode}</p>{detected.retailPrice!=null&&<p>MSRP: ${detected.retailPrice.toFixed(2)}</p>}</div>}</div>
+      </div>
+      {detected.referencePhotoUrl&&(condition==='Deadstock'||mode==='live_auction')&&<button type="button" disabled={referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max} onClick={()=>void addReference()}>{referenceAdded?'Reference photo added':referenceBusy?'Adding…':'Use Reference Photo'}</button>}
       {detected.colorway&&<p>Detected colorway: {detected.colorway}</p>}
       {detected.retailPrice!==null&&<p>Detected retail price: {new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(detected.retailPrice)}</p>}
     </div>}
@@ -175,7 +198,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     </select></label>
     <label>Model name (optional)<input name="model_name" value={model} onChange={e=>setModel(e.target.value)} maxLength={100}/></label>
     <label>Style code / SKU (optional)<input name="sku" value={sku} onChange={e=>setSku(e.target.value)} maxLength={64}/></label>
-    <label>Condition<select name="condition" defaultValue="" required><option value="">Select condition</option>{conditions.filter(value=>value!=='Not specified').map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
+    <label>Condition<select name="condition" value={condition} onChange={e=>setCondition(e.target.value)} required><option value="">Select condition</option>{conditions.filter(value=>value!=='Not specified').map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
     <label>Box status (optional)<select name="box">{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
     {!studio&&<fieldset className="grid gap-2 sm:col-span-2">
       <legend className="font-bold">List On</legend>
