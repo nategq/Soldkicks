@@ -5,6 +5,31 @@ import {send} from '@/lib/market';
 import {maxScanImageBytes,scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
 
 
+// Load the quantized vision-only model lazily, with one inference at a time.
+let clipLoader:Promise<{run:(file:File)=>Promise<number[]>}>|undefined;
+async function clipEmbedding(file:File):Promise<number[]|undefined>{
+  try{
+    if(!clipLoader)clipLoader=(async()=>{
+      const {CLIPVisionModelWithProjection,AutoProcessor,RawImage,env}=await import('@huggingface/transformers');
+      env.allowLocalModels=false;
+      env.backends.onnx.wasm!.numThreads=1;
+      const model=await CLIPVisionModelWithProjection.from_pretrained('Xenova/clip-vit-base-patch32',{dtype:'q8',device:'wasm'});
+      const processor=await AutoProcessor.from_pretrained('Xenova/clip-vit-base-patch32');
+      return {run:async(file:File)=>{
+        const url=URL.createObjectURL(file);
+        try{
+          const image=await RawImage.fromURL(url);
+          const inputs=await processor(image);
+          const output=await model(inputs);
+          return Array.from(output.image_embeds.data as Float32Array);
+        }finally{URL.revokeObjectURL(url);}
+      }};
+    })();
+    const vector=await (await clipLoader).run(file);
+    return vector.length===512&&vector.every(Number.isFinite)?vector:undefined;
+  }catch{clipLoader=undefined;return undefined;}
+}
+
 async function visionImage(file:File){
   const bitmap=await createImageBitmap(file);
   const canvas=document.createElement('canvas');
@@ -112,7 +137,8 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       }catch{/* Continue with visual recognition if text reading fails. */}
       const looksLikeLabel=!!code||!!(label&&/\b(?:UPC|EAN|SKU|STYLE|US\s*SIZE)\b/i.test(label));
       if(!looksLikeLabel) sneakerPhoto=file;
-      const payload={code,label,image};
+      const embedding=looksLikeLabel?undefined:await clipEmbedding(file);
+      const payload={code,label,image,embedding};
       if(session!==undefined&&session!==generation.current)return false;
       const {result}=await send('smartscan',payload) as {result:SmartScanResult|null;message?:string};
       if(session!==undefined&&session!==generation.current)return false;
