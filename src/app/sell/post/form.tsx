@@ -106,6 +106,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
+          ...(detected?{scan_memory:{embedding:detected.embedding,colorway:detected.colorway??undefined}}:{}),
           ...(mode==='timed_auction'?{days:Number(text('days'))}:{}),
           ...(mode==='timed_auction'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
         });
