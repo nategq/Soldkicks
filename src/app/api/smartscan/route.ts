@@ -37,7 +37,7 @@ function catalogRow(data:unknown,error:{code:string;message:string}|null){
 
 async function lookupStyle(client:ReturnType<typeof admin>,styleCode:string){
   const {data,error}=await client.from('sneaker_catalog').select('*')
-    .ilike('style_code',styleCode.replaceAll('_','\\_')).limit(2);
+    .eq('review_status','approved').ilike('style_code',styleCode.replaceAll('_','\\_')).limit(2);
   return catalogRow(data?.length===1?data[0]:null,error);
 }
 
@@ -98,7 +98,7 @@ export const POST=endpoint(async request=>{
     const {data,error}=await client.from('sneaker_catalog_barcode').select('sneaker_catalog(*)')
       .eq('barcode',payload.code).maybeSingle();
     const row=catalogRow(data?.sneaker_catalog??null,error);
-    if(row) return {result:catalogDetails(row)};
+    if(row?.review_status==='approved') return {result:catalogDetails(row)};
   }
   const labelCodes=payload.label?labelStyleCodes(payload.label):[];
   const codes=[...(payload.code&&styleCodePattern.test(payload.code)?[payload.code]:[]),...labelCodes];
