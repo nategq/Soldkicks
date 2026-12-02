@@ -144,7 +144,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       if(session!==undefined&&session!==generation.current)return false;
       if(result){
         if(session!==undefined)closeCamera();
-        onMatch(result,sneakerPhoto);
+        onMatch({...result,embedding},sneakerPhoto);
         setNote('Scan complete. Review and confirm the detected details below.');
         return true;
       }else{
