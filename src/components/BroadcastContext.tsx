@@ -88,10 +88,10 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   window.addEventListener('pagehide',exit);return ()=>window.removeEventListener('pagehide',exit);
  },[]);
  return <Context.Provider value={{session,connect,markLive,disconnect,snapshot}}>
-  {session&&!docked&&<aside aria-label="Local broadcast camera" className="fixed right-3 z-50 w-56 max-w-[65vw] rounded-xl border border-zinc-700 bg-zinc-950 p-2 shadow-xl" style={{bottom:'calc(env(safe-area-inset-bottom) + 16px)'}}>
-   <BroadcastCamera session={session}/>
+  {session&&!docked&&<aside aria-label="Local broadcast camera" className="relative z-10 mx-auto flex max-w-full flex-wrap items-center justify-center gap-2 border-b border-zinc-700 bg-zinc-950 p-2">
+   <div className="w-20 shrink-0"><BroadcastCamera session={session}/></div>
    <Link href="/sell/studio" className="button mt-2 block text-center">Return to Studio</Link>
-   <button type="button" disabled={ending} onClick={endLive} className="mt-2 w-full text-red-400">{ending?"Ending…":"End Live"}</button>
+   <button type="button" disabled={ending} onClick={endLive} className="text-red-400">{ending?"Ending…":"End Live"}</button>
    {endError&&<p role="alert">{endError}</p>}
   </aside>}
   {children}
