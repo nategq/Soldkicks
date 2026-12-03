@@ -2,23 +2,26 @@
 import {useState,type FormEvent} from 'react';
 import {browserDb} from '@/lib/browser';
 
-export default function LoginForm({hasLinkError}:{hasLinkError:boolean}){
-  const [mode,setMode]=useState<'login'|'signup'|'magic'>('login');
-  const [note,setNote]=useState(hasLinkError?'This link expired or could not be verified. Request a new one.':'');
+export default function LoginForm({hasLinkError,startRecovery=false,resetDone=false}:{hasLinkError:boolean;startRecovery?:boolean;resetDone?:boolean}){
+  const [mode,setMode]=useState<'login'|'signup'|'magic'|'recovery'>(startRecovery?'recovery':'login');
+  const [note,setNote]=useState(hasLinkError?'This link expired or could not be verified. Request a new one and open it in the same browser.':resetDone?'Password updated. Log in with your new password.':'');
   const [busy,setBusy]=useState(false);
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if (busy) return;
     setNote('');
     const form=new FormData(event.currentTarget);
-    const email=String(form.get('email'));
+    const email=String(form.get('email')??'').trim();
     const password=String(form.get('password')||'');
     if(mode==='signup'&&form.get('terms')!=='on'){setNote('Please accept the terms to create an account.');return;}
     const emailRedirectTo=window.location.origin+'/auth/callback';
     setBusy(true);
     try {
       const auth=browserDb().auth;
-      if (mode==='login') {
+      if(mode==='recovery'){
+        await auth.resetPasswordForEmail(email,{redirectTo:emailRedirectTo});
+        setNote('If this email is registered, we’ll send a reset link. Check your spam folder and open the link in this same browser.');
+      } else if (mode==='login') {
         const {error}=await auth.signInWithPassword({email,password});
         if (error) throw error;
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
@@ -32,11 +35,13 @@ export default function LoginForm({hasLinkError}:{hasLinkError:boolean}){
         if (data.session) window.location.assign('/profile');
         else setNote('Check your email and open the sign-in link in this browser.');
       }
-    } catch(error){ setNote((error as Error).message); }
+    } catch(error){
+      setNote(mode==='recovery'?'Could not request a link right now. Please try again.':(error as Error).message);
+    }
     finally {setBusy(false);}
   }
   return <section className="panel mx-auto max-w-md space-y-5">
-    <p className="text-sm">Customer &amp; seller login · <a className="underline" href="/admin">Admin portal</a></p><h1 className="!text-3xl">{mode==='login'?'Log in to SoldKicks':mode==='signup'?'Create your SoldKicks account':'Get a sign-in link'}</h1>
+    <p className="text-sm">Customer &amp; seller login · <a className="underline" href="/admin">Admin portal</a></p><h1 className="!text-3xl">{mode==='login'?'Log in to SoldKicks':mode==='signup'?'Create your SoldKicks account':mode==='recovery'?'Reset your password':'Get a sign-in link'}</h1>
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={busy} className={mode==='login'?'primary ring-2 ring-white':''} onClick={()=>{setMode('login');setNote('');}} aria-pressed={mode==='login'}>Log In</button>
       <button type="button" disabled={busy} className={mode==='signup'?'primary ring-2 ring-white':''} onClick={()=>{setMode('signup');setNote('');}} aria-pressed={mode==='signup'}>Sign Up</button>
@@ -44,10 +49,12 @@ export default function LoginForm({hasLinkError}:{hasLinkError:boolean}){
     </div>
     <form onSubmit={submit} className="grid gap-4">
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
-      {mode!=='magic'&&<label>Password<input name="password" type="password" minLength={8} autoComplete={mode==='signup'?'new-password':'current-password'} required/></label>}
+      {mode!=='magic'&&mode!=='recovery'&&<label>Password<input name="password" type="password" minLength={8} autoComplete={mode==='signup'?'new-password':'current-password'} required/></label>}
       {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <a className="underline" href="/terms" target="_blank" rel="noopener">Terms of Service</a> and acknowledge the <a className="underline" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>}
-      <button className="primary" disabled={busy}>{busy?(mode==='signup'?'Creating account…':mode==='magic'?'Sending link…':'Logging in…'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
+      <button className="primary" disabled={busy}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?'Send reset link':mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>
+    {mode==='recovery'?<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('login');setNote('');}}>Back to log in</button>
+      :mode==='login'&&<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('recovery');setNote('');}}>Forgot password?</button>}
     <p role="status">{note}</p>
   </section>;
 }
