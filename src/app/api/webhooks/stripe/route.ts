@@ -1,3 +1,4 @@
+import {notifyOrder} from '@/lib/email';
 import {recordRefund} from '@/lib/order-refund';
 import type Stripe from 'stripe';
 import {admin,stripe,sellerReady} from '@/lib/server';
@@ -34,6 +35,7 @@ export async function POST(request:Request) {
           p_email:session.customer_details?.email ?? session.customer_email ?? null,
         });
         if (error) throw error;
+        await notifyOrder(session.metadata.order_id, 'purchase');
       }
     }
     if (event.type==='checkout.session.expired' && event.data.object.mode==='payment' && event.data.object.metadata?.order_id) {
