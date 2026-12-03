@@ -21,11 +21,12 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   if (!user) redirect('/login');
 
   const client = await db();
-  const [{data: orders, error}, addresses, {shipping}] = await Promise.all([
+  const [{data: orders, error}, addresses, {shipping}, stats] = await Promise.all([
     client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,shipping_carrier,tracking_number,shipped_at')
       .eq('seller_id', user.id).eq('is_official',false).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
     client.rpc('seller_order_addresses'),
     searchParams,
+    client.rpc('my_storefront_stats').maybeSingle<{visiting_sessions:number;paid_sales:number}>(),
   ]);
   const addressByOrder = new Map<string, Parameters<typeof OrderAddress>[0]['shipping']>(
     (addresses.data ?? []).map((row: {order_id: string; shipping: Parameters<typeof OrderAddress>[0]['shipping']}) => [row.order_id, row.shipping]),
@@ -34,10 +35,15 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   return <section className="space-y-5">
     <h1>Seller Dashboard</h1>
     <nav aria-label="Seller navigation" className="flex flex-wrap gap-2">
+      <Link href={'/sellers/'+user.id} className="button">My Storefront</Link>
       <Link href="/sell/post" className="button">Post Sneakers</Link>
       <Link href="/sell/studio" className="button">Seller Studio</Link>
       <Link href="/profile" className="button">Profile &amp; Payouts</Link>
     </nav>
+    {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">
+      <div className="panel"><h2>Store visitors</h2><p className="text-2xl font-semibold">{stats.data.visiting_sessions}</p><p className="muted text-sm">Unique browsing sessions in the last 30 days</p></div>
+      <div className="panel"><h2>Paid sales</h2><p className="text-2xl font-semibold">{stats.data.paid_sales}</p><p className="muted text-sm">All-time orders after recorded full refunds · live payments</p></div>
+    </section>}
     <section id="orders-shipping" className="panel space-y-3">
       <h2>My Orders &amp; Shipping</h2>
       {shipping && Object.hasOwn(feedback, shipping) && <p role="status">{feedback[shipping]}</p>}

@@ -43,6 +43,14 @@ Use an isolated test database and the SoldKicks Stripe sandbox for test purchase
 - Complete an official purchase with the same Stripe sandbox. Confirm the charge has no transfer or application fee, the order records the captured amount and processing fee, and available stock falls by one. Approve a full refund and check that the official order report reflects the refund, with the cost snapshots preserved.
 - Resend the paid and refunded webhook events for each order. Confirm each order stays settled once, then expire an unpaid official Checkout Session and confirm it restores one unit. Check the sandbox webhook endpoint points to the isolated environment before sending any events.
 
+## Storefront rollout
+
+Validate [the storefront migration](../supabase/migrations/20261203190556_seller_storefront.sql) and [its SQL tests](../tests/seller-storefront.sql) against a disposable database before applying it to the deployment database. Production recorded the additive migration as `20261203190556`. The live feed starts with 50 rooms and uses cursor pagination to load the rest. Broadcasting follows the existing seller and provider limits.
+
+Keep saved storefront settings and analytics if you roll back the application. Those database additions are compatible with the previous storefront.
+
+Storefront visitors count distinct recorded browsing sessions over the last 30 days. Owner visits, opted-out browsers and visits through Vercel previews are excluded. Repeated visits within the same browser session count once. Paid sales show live-mode orders, excluding orders with a completed full refund recorded by SoldKicks.
+
 ## Repeatable checks
 
 ```sh

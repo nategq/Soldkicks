@@ -1,15 +1,16 @@
 'use client';
 
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
-import {loadLiveFeed,type LiveFeedRoom} from '@/lib/live-feed';
+import {loadLiveFeed,loadLiveFeedRoom,type LiveFeedCursor,type LiveFeedPage,type LiveFeedRoom} from '@/lib/live-feed';
 import {dollars,listingSize} from '@/lib/market';
+import LiveSwipeFeed from './LiveSwipeFeed';
 
 function LiveRoomCard({room,spotlight}:{room:LiveFeedRoom;spotlight:boolean}){
   const sneaker=room.pinned;
-  return <Link href={'/live/'+room.id} className={
+  return <Link href={'/live/'+room.id} prefetch={false} className={
     'group grid min-w-0 grid-rows-[1fr_auto] gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-3 transition hover:border-emerald-400 sm:p-4 '+
     (spotlight?'h-full':'min-h-72 bg-linear-to-br from-zinc-900 to-zinc-950 sm:min-h-96')
   }>
@@ -36,30 +37,94 @@ function LiveRoomCard({room,spotlight}:{room:LiveFeedRoom;spotlight:boolean}){
   </Link>;
 }
 
-export default function LiveFeed({initial,enabled,spotlight=false}:{initial:LiveFeedRoom[];enabled:boolean;spotlight?:boolean}){
-  const [rooms,setRooms]=useState(initial);
+// PostgREST renders these timestamps in UTC; retain their fractional precision.
+function newestFirst(a:LiveFeedCursor,b:LiveFeedCursor){
+  if(a.created_at!==b.created_at) return a.created_at>b.created_at?-1:1;
+  return a.id===b.id?0:a.id>b.id?-1:1;
+}
+
+function mergeRooms(current:LiveFeedRoom[],incoming:LiveFeedRoom[],ended:Set<string>){
+  const next=new Map(current.map(room=>[room.id,room]));
+  for(const room of incoming) next.set(room.id,room);
+  return [...next.values()].filter(room=>!ended.has(room.id)).sort(newestFirst);
+}
+
+function LoadMore({load,busy,failed}:{load:()=>void;busy:boolean;failed:boolean}){
+  const marker=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(!marker.current||busy||failed) return;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)) load();
+    });
+    observer.observe(marker.current);
+    return ()=>observer.disconnect();
+  },[load,busy,failed]);
+  return <button ref={marker} type="button" onClick={load} disabled={busy} className="my-2">
+    {busy?'Loading live sellers…':failed?'Retry loading live sellers':'Load more live sellers'}
+  </button>;
+}
+
+export default function LiveFeed({initial,enabled,spotlight=false}:{initial:LiveFeedPage;enabled:boolean;spotlight?:boolean}){
+  const [rooms,setRooms]=useState(initial.rooms);
+  const [hasMore,setHasMore]=useState(Boolean(initial.next));
+  const [loading,setLoading]=useState(false);
+  const [loadError,setLoadError]=useState(false);
+  const requestMore=useRef<()=>void>(()=>{});
+  const loadMore=useCallback(()=>requestMore.current(),[]);
+
   useEffect(()=>{
     if(!enabled) return;
     const client=browserDb();
-    let request:AbortController|undefined;
+    const controller=new AbortController();
+    const ended=new Set<string>();
+    let cursor=initial.next;
+    let expanded=false;
+    let refreshing=false;
+    let paging=false;
     let scheduled:ReturnType<typeof setTimeout>|undefined;
-    let active=true;
-    let refreshPending=false;
 
     async function refresh(){
-      if(request){refreshPending=true;return;}
-      const controller=new AbortController();
-      request=controller;
+      if(refreshing||controller.signal.aborted) return;
+      refreshing=true;
       try{
-        const next=await loadLiveFeed(client,spotlight,controller.signal);
-        if(active) setRooms(next);
+        const page=await loadLiveFeed(client,null,controller.signal);
+        if(controller.signal.aborted) return;
+        if(!expanded||!page.next){
+          cursor=page.next;
+          setHasMore(Boolean(cursor));
+        }
+        const boundary=page.next;
+        setRooms(current=>{
+          const older=expanded&&boundary?current.filter(room=>newestFirst(room,boundary)>0):[];
+          return mergeRooms(older,page.rooms,ended);
+        });
       }catch(error){
-        if(active) console.error('Could not refresh live rooms',error);
+        if(!controller.signal.aborted) console.error('Could not refresh live rooms',error);
       }finally{
-        request=undefined;
-        if(active&&refreshPending){refreshPending=false;scheduleRefresh();}
+        refreshing=false;
       }
     }
+
+    requestMore.current=async()=>{
+      if(paging||!cursor||controller.signal.aborted) return;
+      const after=cursor;
+      paging=true;
+      expanded=true;
+      setLoading(true);
+      setLoadError(false);
+      try{
+        const page=await loadLiveFeed(client,after,controller.signal);
+        if(controller.signal.aborted||cursor!==after) return;
+        cursor=page.next;
+        setHasMore(Boolean(cursor));
+        setRooms(current=>mergeRooms(current,page.rooms,ended));
+      }catch{
+        if(!controller.signal.aborted) setLoadError(true);
+      }finally{
+        paging=false;
+        if(!controller.signal.aborted) setLoading(false);
+      }
+    };
 
     function scheduleRefresh(){
       if(scheduled) return;
@@ -70,21 +135,49 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
     }
 
     const channel=client.channel(spotlight?'live-spotlight':'live-directory')
-      .on('postgres_changes',{event:'*',schema:'public',table:'live_streams'},scheduleRefresh)
+      .on('postgres_changes',{event:'*',schema:'public',table:'live_streams'},event=>{
+        const change=event.eventType==='DELETE'?event.old:event.new;
+        const id=typeof change.id==='string'?change.id:null;
+        if(id&&(event.eventType==='DELETE'||change.status==='ended')){
+          ended.add(id);
+          setRooms(current=>current.filter(room=>room.id!==id));
+        }else if(id&&change.status==='live'){
+          // A host may start a room that was prepared before the newest page.
+          void loadLiveFeedRoom(client,id,controller.signal).then(room=>{
+            if(room&&!controller.signal.aborted) setRooms(current=>
+              !cursor||newestFirst(room,cursor)<=0?mergeRooms(current,[room],ended):current);
+          }).catch(()=>scheduleRefresh());
+        }
+        scheduleRefresh();
+      })
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'sneaker_listings',filter:'listing_type=eq.live_auction'},scheduleRefresh)
       .subscribe(status=>{if(status==='SUBSCRIBED') void refresh();});
-    const poll=setInterval(()=>void refresh(),10000);
-    return ()=>{active=false;request?.abort();clearTimeout(scheduled);clearInterval(poll);void client.removeChannel(channel);};
-  },[enabled,spotlight]);
+    const poll=setInterval(()=>void refresh(),15000);
+    return ()=>{
+      controller.abort();
+      requestMore.current=()=>{};
+      clearTimeout(scheduled);
+      clearInterval(poll);
+      void client.removeChannel(channel);
+    };
+  },[enabled,initial.next,spotlight]);
 
-  return <section id={spotlight?'live-rooms':undefined} className={spotlight?'space-y-4':'mx-auto max-w-lg space-y-5'}>
+  const more=()=>hasMore?<LoadMore load={loadMore} busy={loading} failed={loadError}/>:null;
+  return <section id={spotlight?'live-rooms':undefined} className={spotlight?'space-y-4':'mx-auto max-w-3xl space-y-5'}>
     {spotlight?<div className="flex flex-wrap items-center justify-between gap-3">
       <h2>Live Now</h2>
       <Link className="button primary" href="/live-rooms">View All Live Sellers →</Link>
     </div>:<h1>Live Rooms</h1>}
-    {rooms.length===0?<p className="panel muted">No live rooms right now.</p>:
-      <ul className={spotlight?'grid gap-3 sm:grid-cols-2 lg:grid-cols-4':'grid gap-5'}>
-        {rooms.map(room=><li key={room.id} className="min-w-0"><LiveRoomCard room={room} spotlight={spotlight}/></li>)}
-      </ul>}
+    {rooms.length===0&&!hasMore?<p className="panel muted">No live rooms right now.</p>:<>
+      {spotlight&&rooms.length>1&&<a href="#after-live-feed" className="underline md:hidden">Skip live previews</a>}
+      <LiveSwipeFeed rooms={rooms} more={more()}/>
+      <div aria-label="Live seller rooms" className={spotlight?'hidden max-h-[32rem] overflow-y-auto md:block':'hidden md:block'} tabIndex={spotlight?0:undefined}>
+        <ul className={spotlight?'grid gap-3 md:grid-cols-2 lg:grid-cols-4':'grid gap-5'}>
+          {rooms.map(room=><li key={room.id} className="min-w-0"><LiveRoomCard room={room} spotlight={spotlight}/></li>)}
+        </ul>
+        {more()}
+      </div>
+    </>}
+    {spotlight&&<span id="after-live-feed"/>}
   </section>;
 }

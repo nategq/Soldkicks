@@ -18,6 +18,7 @@ export default function StorefrontSellerActions({sellerId,verified,live}:{seller
         {posting?'Close posting form':'Post sneakers'}
       </button>
       <Link href="/sell/studio" className="button">{live?'Return to studio':'Go live'}</Link>
+      <Link href="/sell" className="self-center underline">Seller dashboard</Link>
     </div>
     {posting&&<ListingForm sellerId={sellerId} onMarketplacePosted={id=>{
       setPosting(false);

@@ -7,6 +7,10 @@ import {dollars,listingFields,listingSize,type Listing} from '@/lib/market';
 import {loadSellerLiveRoom} from '@/lib/live-feed';
 import FeaturedSneaker from './FeaturedSneaker';
 import StorefrontLive from './StorefrontLive';
+import StorefrontBrand from './StorefrontBrand';
+import StorefrontVisit from './StorefrontVisit';
+import StorefrontEditor from './StorefrontEditor';
+import {storefrontLogo,type StorefrontSettings} from '@/lib/storefront';
 import StorefrontSellerActions,{RemoveStorefrontListing} from './StorefrontSellerActions';
 
 export default async function SellerStorefront({params,searchParams}:{
@@ -17,8 +21,18 @@ export default async function SellerStorefront({params,searchParams}:{
   if(!configured()||!z.uuid().safeParse(id).success) notFound();
   const {listing:selected,page:pageParam}=await searchParams;
   const client=await db();
+  const shopProfile=async()=>{
+    const profile=await client.from('marketplace_profiles')
+      .select('username,bio,store_name,store_tagline,store_accent,store_banner_path').eq('id',id)
+      .maybeSingle<StorefrontSettings&{username:string}>();
+    if(profile.error?.code!=='42703') return {...profile,customizable:true};
+    const legacy=await client.from('marketplace_profiles').select('username,bio').eq('id',id).maybeSingle();
+    return {...legacy,customizable:false,data:legacy.data&&{
+      ...legacy.data,store_name:null,store_tagline:null,store_accent:null,store_banner_path:null,
+    }};
+  };
   const [seller,summary,user,room]=await Promise.all([
-    client.from('marketplace_profiles').select('username,bio').eq('id',id).maybeSingle(),
+    shopProfile(),
     client.rpc('seller_rating_summary',{p_seller:id}).single<{rating:number|null;review_count:number}>(),
     viewer(),
     loadSellerLiveRoom(client,id).catch(()=>null),
@@ -26,6 +40,8 @@ export default async function SellerStorefront({params,searchParams}:{
   if(seller.error||summary.error) throw seller.error||summary.error;
   if(!seller.data) notFound();
 
+  const shop=seller.data;
+  const banner=shop.store_banner_path?client.storage.from('sneaker-photos').getPublicUrl(shop.store_banner_path).data.publicUrl:null;
   const now=new Date().toISOString();
   const ownsStore=user?.id===id;
   const page=Math.min(1000000,Math.max(1,Number.parseInt(pageParam??'',10)||1));
@@ -53,27 +69,24 @@ export default async function SellerStorefront({params,searchParams}:{
   };
   const reviews=summary.data?.review_count??0;
   return <div className="space-y-6">
+    {!ownsStore&&<StorefrontVisit sellerId={id}/>}
     <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-      <header className="panel min-w-0 space-y-2 overflow-hidden">
-        <div className="relative flex min-h-32 items-center justify-center overflow-hidden rounded-xl border-b-4 border-[#F58426] bg-[#006BB6] p-5">
-          <Image src="/sold-kicks-mark.webp" alt="SoldKicks" width={220} height={110} className="h-auto max-h-28 w-auto object-contain" priority/>
-        </div>
-        <h1 className="wrap-break-word">@{seller.data.username}</h1>
-        <Link href={'/members/'+encodeURIComponent(seller.data.username)} className="inline-block underline">
+      <StorefrontBrand shop={shop} username={shop.username} banner={banner}>
+        <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block underline">
           {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
         </Link>
-        {seller.data.bio&&<p className="wrap-break-word whitespace-pre-wrap">{seller.data.bio}</p>}
-      </header>
+      </StorefrontBrand>
       <StorefrontLive key={id} sellerId={id} initial={room}/>
     </div>
     {ownsStore&&<StorefrontSellerActions sellerId={id} verified={ownerProfile?.data?.seller_verified===true} live={Boolean(room)}/>}
+    {ownsStore&&seller.customizable&&ownerProfile?.data?.seller_verified&&<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop}/>}
     {highlighted&&<section className="mx-auto max-w-2xl space-y-3" aria-label="Featured sneaker">
       <FeaturedSneaker item={highlighted} userId={user?.id??null}/>
       {ownsStore&&<RemoveStorefrontListing key={highlighted.id} id={highlighted.id} name={highlighted.brand+' '+highlighted.model_name} returnTo={'/sellers/'+id}/>}
     </section>}
     {selected&&!highlighted&&<p role="status">This sneaker is no longer available.</p>}
     <section className="relative isolate overflow-hidden rounded-xl border border-[#006BB6]/40 p-3 space-y-3 sm:p-5">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center opacity-10"><Image src="/sold-kicks-mark.webp" alt="" width={640} height={320} className="h-auto w-full max-w-xl object-contain"/></div>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center opacity-10"><Image src={banner??storefrontLogo} alt="" width={640} height={320} unoptimized className={banner?'size-full object-cover':'h-auto w-full max-w-xl object-contain'}/></div>
       <h2>{highlighted?'More From This Seller':'Sneakers for Sale'}</h2>
       {others.length===0&&<p className="muted">No {highlighted?'other ':''}sneakers for sale right now.</p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">

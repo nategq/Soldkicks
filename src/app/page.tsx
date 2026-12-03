@@ -3,7 +3,7 @@ import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
 import Link from 'next/link';
 import LiveFeed from '@/components/LiveFeed';
-import {loadLiveFeed,type LiveFeedRoom} from '@/lib/live-feed';
+import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
 import {configured,db} from '@/lib/server';
 import {homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
@@ -14,14 +14,14 @@ export default async function Home(){
   const enabled=configured();
   let listings:HomeSneaker[]=[];
   let official:HomeSneaker[]=[];
-  let rooms:LiveFeedRoom[]=[];
+  let rooms:LiveFeedPage={rooms:[],next:null};
   let error=false;
   if(enabled){
     const client=await db();
     const [items,drops,live]=await Promise.allSettled([
       homeSneakers(client,false,homePageSize),
       homeSneakers(client,true,homePageSize),
-      loadLiveFeed(client,true),
+      loadLiveFeed(client),
     ]);
     if(items.status==='fulfilled') listings=items.value;
     if(drops.status==='fulfilled') official=drops.value;
