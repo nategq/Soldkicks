@@ -5,7 +5,8 @@ const schema=z.discriminatedUnion('action',[
   z.object({action:z.literal('prepare'),title:z.string().trim().min(1).max(100)}),
   z.object({action:z.enum(['start','end']),roomId:z.uuid()}),
   z.object({action:z.literal('start_flash'),roomId:z.uuid(),listingId:z.uuid(),
-    seconds:z.union([z.literal(15),z.literal(30),z.literal(60),z.null()]),priceCents:z.number().int().min(500).max(1000000)}),
+    seconds:z.union([z.literal(15),z.literal(30),z.literal(60),z.null()]),priceCents:z.number().int().min(500).max(1000000),
+    promo:z.string().trim().refine(value=>Array.from(value).length<=40&&!/[\u0000-\u001F\u007F]/u.test(value)).optional()}),
   z.object({action:z.literal('end_flash'),roomId:z.uuid(),listingId:z.uuid()}),
 ]);
 
@@ -33,7 +34,9 @@ export const POST=endpoint(async request=>{
   if (payload.action==='start_flash'||payload.action==='end_flash') {
     const args={p_room:room.id,p_seller:seller.id,p_listing:payload.listingId};
     const result=payload.action==='start_flash'
-      ?await client.rpc('start_flash_bid',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents})
+      ?await (payload.promo===undefined
+        ?client.rpc('start_flash_bid',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents})
+        :client.rpc('start_flash_bid_with_promo',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents,p_promo:payload.promo}))
       :await client.rpc('end_flash_bid',args);
     if(result.error?.code==='P0001') throw new RequestError(result.error.message,409);
     if(result.error) throw result.error;

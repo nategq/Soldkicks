@@ -16,8 +16,15 @@ declare
 begin
   insert into public.live_streams(id,seller_id,title,status) values(room,seller,'Decline recovery fixture','live');
   insert into public.sneaker_listings(id,seller_id,brand,us_size,photo_urls,listing_type,price_cents,status,stream_id,ends_at,high_bidder_id,high_bid_cents)
-  values(item,seller,'Jordan',9,array['/fixture.webp'],'live_auction',5000,'active',room,now()-interval '1 minute',buyer,5500);
-  update public.live_streams set pinned_listing_id=item where id=room;
+  values(item,seller,'Jordan',9,array['/fixture.webp'],'live_auction',5000,'queued',null,null,null,null);
+  begin
+    perform public.start_flash_bid_with_promo(room,seller,item,30,5000,repeat('x',41));
+    raise check_violation using message='Oversized promo was accepted';
+  exception when raise_exception then null;
+  end;
+  perform public.start_flash_bid_with_promo(room,seller,item,30,5000,'🔥👟 Bid now');
+  assert exists(select 1 from public.live_streams where id=room and auction_promo='🔥👟 Bid now');
+  update public.sneaker_listings set ends_at=now()-interval '1 minute',high_bidder_id=buyer,high_bid_cents=5500 where id=item;
   purchase:=public.reserve_market_checkout(buyer,item,room,false,false);
   assert purchase.fee_cents=385;
   update public.orders set stripe_session_id='cs_test_declined_fixture' where id=purchase.id;

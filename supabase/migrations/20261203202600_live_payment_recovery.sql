@@ -1,9 +1,26 @@
 begin;
+set local lock_timeout='5s';
 
 alter table public.orders
   add column live_payment_declined_at timestamptz,
   add column live_payment_relisted_at timestamptz;
 alter table public.sneaker_listings add column live_round_started_at timestamptz;
+alter table public.live_streams add column auction_promo text not null default ''
+  check (char_length(auction_promo)<=40 and auction_promo !~ '[[:cntrl:]]');
+
+create function public.start_flash_bid_with_promo(p_room uuid,p_seller uuid,p_listing uuid,p_seconds integer,p_price_cents integer,p_promo text)
+returns void language plpgsql security invoker set search_path='' as $
+declare promo text:=btrim(coalesce(p_promo,''));
+begin
+  if char_length(promo)>40 or promo ~ '[[:cntrl:]]' then
+    raise exception 'Use a promo message of up to 40 characters';
+  end if;
+  perform public.start_flash_bid(p_room,p_seller,p_listing,p_seconds,p_price_cents);
+  update public.live_streams set auction_promo=promo where id=p_room and seller_id=p_seller;
+end $;
+revoke execute on function public.start_flash_bid_with_promo(uuid,uuid,uuid,integer,integer,text) from public,anon,authenticated;
+grant execute on function public.start_flash_bid_with_promo(uuid,uuid,uuid,integer,integer,text) to service_role;
+
 create index orders_live_decline_seller on public.orders(seller_id,live_payment_declined_at desc)
   where live_payment_declined_at is not null and live_payment_relisted_at is null;
 
