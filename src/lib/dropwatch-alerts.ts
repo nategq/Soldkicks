@@ -13,7 +13,7 @@ type Follow={
 export function followTarget(kind:FollowKind,target:string){
   const value=target.trim().toLowerCase();
   if(kind==='release')return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)?value:null;
-  return value.length>0&&value.length<=100&&!/[\u0000-\u001f\u007f]/.test(value)?value:null;
+  return value.length>0&&value.length<=100&&!Array.from(value).some(char=>char.charCodeAt(0)<32||char.charCodeAt(0)===127)?value:null;
 }
 
 export const dropWatchViewer=cache(viewer);
