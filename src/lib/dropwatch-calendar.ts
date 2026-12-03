@@ -23,7 +23,7 @@ export function officialBrandRelease(drop:{brand:string;source_url:string|null})
     try {
       const url=new URL(drop.source_url);
       if(url.protocol==='https:'&&!url.port&&!url.username&&!url.password
-        &&(url.hostname===brand.host||url.hostname==='www.'+brand.host))return {url:url.href,exact:true};
+        &&(url.hostname===brand.host||url.hostname==='www.'+brand.host||(brand.host==='nike.com'&&url.hostname==='about.nike.com')))return {url:url.href,exact:true};
     } catch {/* Use the known brand launch calendar. */}
   }
   return {url:brand.official,exact:false};
@@ -61,12 +61,21 @@ export function featuredReleaseHref(drop:{brand:string;id:string;release_date:st
 }
 
 export function homeDrops<T extends {id:string;brand:string;release_date:string|null;release_at:string|null;featured:boolean}>(candidates:T[]){
-  return [...candidates].sort((a,b)=>{
+  const sorted=[...candidates].sort((a,b)=>{
     const date=(a.release_date??'9999-12-31').localeCompare(b.release_date??'9999-12-31');
     if(date)return date;
     const jordan=Number(calendarBrandForName(b.brand)?.slug==='jordan')-Number(calendarBrandForName(a.brand)?.slug==='jordan');
     if(jordan)return jordan;
     const time=(a.release_at?Date.parse(a.release_at):Infinity)-(b.release_at?Date.parse(b.release_at):Infinity);
     return time||Number(b.featured)-Number(a.featured)||a.id.localeCompare(b.id);
-  }).slice(0,6);
+  });
+  const first=sorted.slice(0,6);
+  const firstDate=first[0]?.release_date;
+  if(firstDate&&first.length===6&&!first.some(drop=>calendarBrandForName(drop.brand)?.slug==='jordan')){
+    const jordan=sorted.find(drop=>calendarBrandForName(drop.brand)?.slug==='jordan'&&drop.release_date);
+    if(jordan?.release_date&&Date.parse(jordan.release_date)-Date.parse(firstDate)<=7*24*60*60*1000){
+      first[5]=jordan;
+    }
+  }
+  return first;
 }

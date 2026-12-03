@@ -39,3 +39,12 @@ test('Homepage puts the earliest launch day first and Jordan leads its day',()=>
   ]);
   assert.deepEqual(found.map(d=>d.id),['earliest','jordan','nike','later','tbd']);
 });
+
+test('a near-term Jordan gets a slot without displacing the earliest upcoming drop',()=>{
+  const nike=Array.from({length:6},(_,index)=>({id:'nike-'+index,brand:'Nike',release_date:'2026-12-04',release_at:null,featured:false}));
+  const jordan={id:'jordan',brand:'Jordan',release_date:'2026-12-05',release_at:null,featured:false};
+  const picks=homeDrops([...nike,jordan]);
+  assert.equal(picks[0].id,'nike-0');
+  assert.equal(picks[5].id,'jordan');
+  assert.equal(homeDrops([...nike,{...jordan,release_date:'2026-12-12'}])[5].id,'nike-5');
+});
