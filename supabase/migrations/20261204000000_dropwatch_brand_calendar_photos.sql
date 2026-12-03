@@ -9,7 +9,7 @@ alter table public.releases
 alter table public.releases add column if not exists calendar_archive boolean not null default false;
 
 create or replace function public.dropwatch_import_approved(payload jsonb) returns integer
-language sql security invoker set search_path = '' as $
+language sql security invoker set search_path = '' as $$
   with changed as (
     insert into public.releases (brand, model_name, style_code_sku, colorway, retail_price_cents,
       release_date, release_at, status, source_url, published, feed_revision, calendar_archive)
@@ -26,12 +26,12 @@ language sql security invoker set search_path = '' as $
     returning 1
   )
   select count(*)::integer from changed;
-$;
+$$;
 revoke all on function public.dropwatch_import_approved(jsonb) from public, anon, authenticated;
 grant execute on function public.dropwatch_import_approved(jsonb) to service_role;
 
 create or replace function public.dropwatch_social_on_release() returns trigger
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $$
 declare event_kind text;
 begin
   if not new.published or (tg_op='INSERT' and new.calendar_archive) then return new; end if;
@@ -46,7 +46,7 @@ begin
   on conflict (release_id,destination_version,dedupe_key) do nothing;
   return new;
 end;
-$;
+$$;
 revoke execute on function public.dropwatch_social_on_release() from public,anon,authenticated;
 
 create index if not exists dropwatch_brand_year_idx

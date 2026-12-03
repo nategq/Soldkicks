@@ -9,7 +9,8 @@ export type PublicDrop={
   featured:boolean; release_changed_at:string|null;
 };
 export type DisplayDrop=PublicDrop&{imageUrl:string|null; rssPhotoUrl:string|null};
-const columns='id,brand,model_name,colorway,style_code_sku,release_date,release_at,status,image_path,image_url,retail_price_cents,source_url,featured,release_changed_at';
+const photoColumn='image_url';
+const columns='id,brand,model_name,colorway,style_code_sku,release_date,release_at,status,image_path,retail_price_cents,source_url,featured,release_changed_at';
 const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 const dateOnlyFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',dateStyle:'long'});
 const timedFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
@@ -36,6 +37,12 @@ function asDisplayDrop(client:SupabaseClient,drop:PublicDrop):DisplayDrop{
   return {...drop,imageUrl,rssPhotoUrl};
 }
 
+async function withOptionalPhoto<T extends {error:{code?:string}|null}>(query:(fields:string)=>PromiseLike<T>){
+  const result=await query(columns+','+photoColumn);
+  // Allow existing rows to render on previews before the additive migration.
+  return result.error?.code==='42703'||result.error?.code==='PGRST204'?await query(columns):result;
+}
+
 export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey=''}={}){
   if(!configured())return {drops:[],error:false,more:false};
   try {
@@ -47,14 +54,16 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
     const dates=past
       ? 'release_at.lte.'+iso+',and(release_at.is.null,release_date.lt.'+date+')'
       : 'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
-    const query=client.from('releases').select(columns).eq('published',true).or(dates);
-    if(brandKey)query.eq('brand_key',brandKey);
-    if(featuredFirst)query.order('featured',{ascending:false});
-    const {data,error}=await query.order('release_date',{ascending:!past,nullsFirst:false})
-      .order('release_at',{ascending:!past,nullsFirst:false}).order('id')
-      .range(offset,offset+limit).abortSignal(AbortSignal.timeout(3000));
+    const {data,error}=await withOptionalPhoto(fields=>{
+      const query=client.from('releases').select(fields).eq('published',true).or(dates);
+      if(brandKey)query.eq('brand_key',brandKey);
+      if(featuredFirst)query.order('featured',{ascending:false});
+      return query.order('release_date',{ascending:!past,nullsFirst:false})
+        .order('release_at',{ascending:!past,nullsFirst:false}).order('id')
+        .range(offset,offset+limit).abortSignal(AbortSignal.timeout(3000));
+    });
     if(error)throw error;
-    const rows=(data??[]) as PublicDrop[];
+    const rows=(data??[]) as unknown as PublicDrop[];
     return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)),error:false,more:rows.length>limit};
   }catch(error){
     console.error('DropWatch calendar lookup failed',error);
@@ -64,10 +73,10 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
 
 export async function findPublicDrop(client:SupabaseClient,id:string){
   if(!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id))return null;
-  const {data,error}=await client.from('releases').select(columns).eq('id',id).eq('published',true)
-    .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+  const {data,error}=await withOptionalPhoto(fields=>client.from('releases').select(fields).eq('id',id).eq('published',true)
+    .abortSignal(AbortSignal.timeout(4000)).maybeSingle());
   if(error)throw error;
-  return data?asDisplayDrop(client,data as PublicDrop):null;
+  return data?asDisplayDrop(client,data as unknown as PublicDrop):null;
 }
 
 export async function listBrandCalendar(brand:CalendarBrand,year:number,month:number,offset:number,limit:number,excludeId?:string){
@@ -75,13 +84,15 @@ export async function listBrandCalendar(brand:CalendarBrand,year:number,month:nu
   try {
     const client=await db();
     const {start,end}=calendarDateRange(year,month);
-    const query=client.from('releases').select(columns).eq('published',true)
-      .eq('brand_key',brand.key).gte('release_date',start).lt('release_date',end);
-    if(excludeId)query.neq('id',excludeId);
-    const {data,error}=await query.order('release_date').order('release_at',{nullsFirst:false}).order('id')
-      .range(offset,offset+limit).abortSignal(AbortSignal.timeout(4000));
+    const {data,error}=await withOptionalPhoto(fields=>{
+      const query=client.from('releases').select(fields).eq('published',true)
+        .eq('brand_key',brand.key).gte('release_date',start).lt('release_date',end);
+      if(excludeId)query.neq('id',excludeId);
+      return query.order('release_date').order('release_at',{nullsFirst:false}).order('id')
+        .range(offset,offset+limit).abortSignal(AbortSignal.timeout(4000));
+    });
     if(error)throw error;
-    const rows=(data??[]) as PublicDrop[];
+    const rows=(data??[]) as unknown as PublicDrop[];
     return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)),error:false,more:rows.length>limit};
   }catch(error){
     console.error('DropWatch brand calendar lookup failed',error);
