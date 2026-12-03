@@ -2,16 +2,16 @@ import OrderAddress from '@/components/OrderAddress';
 import SignOut from '@/components/SignOut';
 import Terminal from './Terminal';
 import {admin,viewer,stripe} from '@/lib/server';
-import AdminLogin from './AdminLogin';
+import {redirect} from 'next/navigation';
 import Link from 'next/link';
 export const dynamic='force-dynamic';
 type Point={label:string;value:number;visitors?:number};
 function Bars({title,points}:{title:string;points:Point[]}){const max=Math.max(1,...points.map(p=>p.value));return <section className="panel"><h2>{title}</h2>{!points.length&&<p>No observations yet.</p>}{points.map(p=><div key={p.label} className="my-2"><div className="flex justify-between"><span>{p.label}</span><span>{p.value}{p.visitors!==undefined?' / '+p.visitors+' sessions':''}</span></div><div style={{height:8,background:'#334155',borderRadius:4}}><div style={{height:8,width:(100*p.value/max)+'%',background:'#38bdf8',borderRadius:4}}/></div></div>)}</section>}
 const money=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
 export default async function Admin({searchParams}:{searchParams:Promise<{q?:string;status?:string}>}){
- const user=await viewer();if(!user)return <AdminLogin message="Sign in with your verified administrator account."/>;
+ const user=await viewer();if(!user)redirect('/login');
  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
- if(!allowed||!user.email_confirmed_at||user.email?.toLowerCase()!==allowed)return <AdminLogin message="Administrator authorization required. Sign in with your verified administrator email." signedIn/>;
+ if(!allowed||!user.email_confirmed_at||user.email?.toLowerCase()!==allowed)redirect('/profile');
  const client=admin();const params=await searchParams;
  const [metrics,orders,profiles,items]=await Promise.all([client.rpc('admin_metrics'),client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,created_at,shipping').order('created_at',{ascending:false}).limit(100),client.from('marketplace_profiles').select('id,username,seller_verified').limit(10000),client.from('sneaker_listings').select('id,model_name').limit(10000)]);
  if(metrics.error||orders.error||profiles.error||items.error)throw new Error('Admin data unavailable');
