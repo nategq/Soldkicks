@@ -31,7 +31,6 @@ export default async function ReleaseDetail({params}:PageProps<'/releases/[id]'>
   const drop=await readDrop(id);
   if(!drop)notFound();
   const source=releaseSource(drop.source_url);
-  const path='/releases/'+drop.id;
   const matches=await getDropWatchMatches(await db(),drop.brand,drop.style_code_sku).catch(error=>{
     console.error('DropWatch listing lookup failed',error);
     return null;
@@ -69,8 +68,8 @@ export default async function ReleaseDetail({params}:PageProps<'/releases/[id]'>
       <h2 id="drop-alerts">Get drop alerts</h2>
       <p className="text-sm text-zinc-300">Follow this sneaker or brand for reminders and launch date changes.</p>
       <div className="flex flex-wrap items-start gap-3">
-        <DropWatchFollow kind="release" target={drop.id} returnTo={path}/>
-        <DropWatchFollow kind="brand" target={drop.brand} returnTo={path}/>
+        <DropWatchFollow kind="release" target={drop.id} name={drop.model_name}/>
+        <DropWatchFollow kind="brand" target={drop.brand}/>
       </div>
     </section>
     <section aria-labelledby="shop-release" className="panel space-y-4">
