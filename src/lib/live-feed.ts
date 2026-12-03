@@ -35,6 +35,13 @@ export async function loadLiveFeedRoom(client:SupabaseClient,id:string,signal:Ab
   return data;
 }
 
+export async function reloadLiveFeedRooms(client:SupabaseClient,ids:string[],signal:AbortSignal){
+  const {data,error}=await client.from('live_streams').select(roomFields)
+    .eq('status','live').in('id',ids).abortSignal(signal).returns<LiveFeedRoom[]>();
+  if(error) throw error;
+  return data;
+}
+
 export async function loadSellerLiveRoom(client:SupabaseClient,sellerId:string,signal?:AbortSignal){
   const query=client.from('live_streams').select('id,title').eq('seller_id',sellerId).eq('status','live');
   if(signal) query.abortSignal(signal);

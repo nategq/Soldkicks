@@ -4,7 +4,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
-import {loadLiveFeed,loadLiveFeedRoom,type LiveFeedCursor,type LiveFeedPage,type LiveFeedRoom} from '@/lib/live-feed';
+import {liveFeedPageSize,loadLiveFeed,loadLiveFeedRoom,reloadLiveFeedRooms,type LiveFeedCursor,type LiveFeedPage,type LiveFeedRoom} from '@/lib/live-feed';
 import {dollars,listingSize} from '@/lib/market';
 import LiveSwipeFeed from './LiveSwipeFeed';
 
@@ -69,8 +69,10 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
   const [hasMore,setHasMore]=useState(Boolean(initial.next));
   const [loading,setLoading]=useState(false);
   const [loadError,setLoadError]=useState(false);
+  const loadedRooms=useRef(initial.rooms);
   const requestMore=useRef<()=>void>(()=>{});
   const loadMore=useCallback(()=>requestMore.current(),[]);
+  useEffect(()=>{loadedRooms.current=rooms;},[rooms]);
 
   useEffect(()=>{
     if(!enabled) return;
@@ -81,6 +83,8 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
     let expanded=false;
     let refreshing=false;
     let paging=false;
+    let checkingOlder=false;
+    let olderOffset=0;
     let scheduled:ReturnType<typeof setTimeout>|undefined;
 
     async function refresh(){
@@ -102,6 +106,27 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
         if(!controller.signal.aborted) console.error('Could not refresh live rooms',error);
       }finally{
         refreshing=false;
+      }
+    }
+
+    async function refreshOlderRooms(){
+      if(checkingOlder||!expanded||controller.signal.aborted) return;
+      const older=loadedRooms.current.slice(liveFeedPageSize);
+      if(!older.length) return;
+      if(olderOffset>=older.length) olderOffset=0;
+      const ids=older.slice(olderOffset,olderOffset+liveFeedPageSize).map(room=>room.id);
+      checkingOlder=true;
+      try{
+        const live=await reloadLiveFeedRooms(client,ids,controller.signal);
+        if(controller.signal.aborted) return;
+        const active=new Set(live.map(room=>room.id));
+        for(const id of ids) if(!active.has(id)) ended.add(id);
+        olderOffset+=active.size;
+        setRooms(current=>mergeRooms(current,live,ended));
+      }catch(error){
+        if(!controller.signal.aborted) console.error('Could not refresh loaded live rooms',error);
+      }finally{
+        checkingOlder=false;
       }
     }
 
@@ -152,7 +177,10 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
       })
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'sneaker_listings',filter:'listing_type=eq.live_auction'},scheduleRefresh)
       .subscribe(status=>{if(status==='SUBSCRIBED') void refresh();});
-    const poll=setInterval(()=>void refresh(),15000);
+    const poll=setInterval(()=>{
+      void refresh();
+      void refreshOlderRooms();
+    },15000);
     return ()=>{
       controller.abort();
       requestMore.current=()=>{};
