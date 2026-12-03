@@ -28,7 +28,7 @@ async function pagePhoto(href: string, origin: string) {
     for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
       if (!/\s(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["']/i.test(tag[0])) continue;
       const value = tag[0].match(/\scontent=["']([^"']+)["']/i)?.[1];
-      const photo = value && safePhoto(value);
+      const photo = value && safePhoto(value, origin);
       if (photo) return photo;
     }
   } catch { /* Keep cards available if the publisher is unavailable. */ }
