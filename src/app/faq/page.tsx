@@ -15,8 +15,8 @@ const questions = [
       <ul className="list-disc space-y-2 pl-5">
         <li><strong>Browse.</strong> See fresh listings on the <Link className="underline" href="/#sneaker-feed">homepage</Link>, open a seller’s storefront to browse their available pairs, or search the <Link className="underline" href="/marketplace">marketplace</Link>.</li>
         <li><strong>Shop Official Drops.</strong> Look below the homepage live rooms for releases from SoldKicks when a drop is available.</li>
-        <li><strong>Bid live.</strong> Open a <Link className="underline" href="/live-rooms">Live Room</Link> to watch sellers showcase sneakers, chat, and bid before the timer ends.</li>
-        <li><strong>Check out securely.</strong> Use Buy Now when checkout is available. See your order and any shipping updates in your <Link className="underline" href="/profile">profile</Link>.</li>
+        <li><strong>Bid live.</strong> Open a <Link className="underline" href="/live-rooms">Live Room</Link> to watch sellers showcase sneakers, chat, and bid before the timer ends. Live bids require a saved card.</li>
+        <li><strong>Check out securely.</strong> Use Buy Now or pay for a winning bid when checkout is available. See your order and any shipping updates in your <Link className="underline" href="/profile">profile</Link>.</li>
       </ul>
     ),
   },

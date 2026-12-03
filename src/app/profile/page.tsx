@@ -42,7 +42,8 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
     </details>
     <BioForm initial={seller.bio??''}/>
     <Link href={'/sellers/'+user.id} className="inline-block underline">View public storefront</Link>
-    <p>Card {profile.has_payment_method?'saved':'required for bidding'} </p><p role="status">{seller.seller_verified?'Seller Verified / Stripe Onboarded':'Seller verification required'}</p></>}
+    <p>{profile.has_payment_method?'Card saved for live bidding.':'Save a card if you plan to bid live.'}</p>
+    <p role="status">{seller.seller_verified?'Seller Verified / Stripe Onboarded':'Seller verification required to post sneakers or go live.'}</p></>}
     <Link href="/sell" className="button">Seller Dashboard</Link>
     <ProfileActions verified={seller.seller_verified}/>{reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </div>
