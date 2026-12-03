@@ -88,7 +88,9 @@ export function rssFeed(items:FeedItem[],page:number,more:boolean){
   const e=escapeXml;
   const tag=(name:string,value:string|null)=>value===null?'':'<'+name+'>'+e(value)+'</'+name+'>';
   const item=items.map(release=>'<item>'+tag('title',release.productName)+tag('link',release.url)+
-    '<guid isPermaLink="true">'+e(release.url)+'</guid>'+tag('description',release.caption)+
+    '<guid isPermaLink="true">'+e(release.url)+'</guid>'+
+    // RSS descriptions can be rendered as HTML. Escape for both the XML and the consumer’s HTML layer.
+    tag('description',e(release.caption))+
     tag('pubDate',release.updatedAt?new Date(release.updatedAt).toUTCString():null)+
     tag('category',release.brand)+tag('dk:brand',release.brand)+tag('dk:sneakerName',release.sneakerName)+
     tag('dk:colorway',release.colorway)+tag('dk:styleCode',release.styleCode)+tag('dk:releaseDate',release.releaseDate)+
