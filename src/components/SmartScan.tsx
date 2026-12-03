@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import {useState,useId,useRef,useEffect} from 'react';
 import {send} from '@/lib/market';
 import {maxScanImageBytes,scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
@@ -55,6 +56,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
 }){
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
+  const [releaseId,setReleaseId]=useState<string>();
   const fileId=useId();
   const video=useRef<HTMLVideoElement>(null);
   const stream=useRef<MediaStream|null>(null);
@@ -88,7 +90,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
   }
   async function scanNow(){
     if(running.current||disabled)return;
-    running.current=true;setBusy(true);setNote('Capturing & analyzing sneaker...');
+    running.current=true;setBusy(true);setReleaseId(undefined);setNote('Capturing & analyzing sneaker...');
     const session=generation.current;
     let captured:File|undefined;
     try{
@@ -106,7 +108,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       if(!response.ok)throw new Error('HTTP '+response.status+': '+(data.error||response.statusText));
       if(session!==generation.current)return;
       if(data.result){
-        closeCamera();onMatch(data.result,captured);
+        closeCamera();onMatch(data.result,captured);setReleaseId(data.result.releaseId);
         setNote('Scan complete. Review and confirm the detected details below.');
       }else {onManual(captured);setNote((data.message||'No sneaker match found.')+' Captured photo retained.');}
     }catch(error){if(session===generation.current){if(captured)onManual(captured);setNote((error instanceof Error?error.message:'Recognition failed')+(captured?' — captured photo retained.':''));}}
@@ -146,6 +148,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     if(running.current||disabled) return false;
     running.current=true;
     setBusy(true);
+    setReleaseId(undefined);
     setNote('Scanning…');
     let sneakerPhoto:File|undefined;
     try{
@@ -176,6 +179,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       if(result){
         if(session!==undefined)closeCamera();
         onMatch({...result,embedding},sneakerPhoto);
+        setReleaseId(result.releaseId);
         setNote('Scan complete. Review and confirm the detected details below.');
         return true;
       }else{
@@ -200,7 +204,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
         const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void scan(()=>file);
       }}/>
       <button type="button" disabled={busy||disabled||live} onClick={()=>document.getElementById(fileId)?.click()}>Upload a Photo</button>
-      <button type="button" disabled={busy||disabled||live} onClick={()=>{setNote('');onManual();}}>Manual Entry</button>
+      <button type="button" disabled={busy||disabled||live} onClick={()=>{setNote('');setReleaseId(undefined);onManual();}}>Manual Entry</button>
     </div>
     {live&&!disabled&&<div className="space-y-2">
       <div className="relative overflow-hidden rounded-xl border border-zinc-700 bg-black">
@@ -214,5 +218,6 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       <button type="button" onClick={closeCamera}>Close Camera</button>
     </div>}
     <p role="status">{note}</p>
+    {releaseId&&<Link className="text-sm underline" href={'/releases/'+releaseId} target="_blank" rel="noreferrer">View the DropWatch release</Link>}
   </section>;
 }
