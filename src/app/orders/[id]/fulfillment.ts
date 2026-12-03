@@ -1,5 +1,6 @@
 'use server';
 
+import {notifyOrder} from '@/lib/email';
 import {redirect} from 'next/navigation';
 import {z} from 'zod';
 import {db, viewer} from '@/lib/server';
@@ -19,6 +20,7 @@ export async function markAsShipped(orderId: string, form: FormData) {
   const {data, error} = await (await db()).rpc('ship_order', {
     p_order: id, p_carrier: input.data.carrier, p_tracking: input.data.tracking,
   });
+  if (data && !error) await notifyOrder(id, 'shipping');
   const result = error?.code === '22023' ? 'invalid' : data && !error ? 'saved' : 'unavailable';
   redirect('/sell?shipping=' + result + '#orders-shipping');
 }

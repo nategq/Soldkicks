@@ -11,7 +11,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
-      - run: npm ci
+      # Match the Vercel install command while the SmartScan lockfile is regenerated.
+      - run: npm install --onnxruntime-node-install-cuda=skip
       - run: npm run lint -- --max-warnings=0
+      - run: npm run typecheck
