@@ -12,5 +12,11 @@
       "permanent": true
     }
   ],
-  "installCommand": "npm install --onnxruntime-node-install-cuda=skip"
+  "installCommand": "npm install --onnxruntime-node-install-cuda=skip",
+  "crons": [
+    {
+      "path": "/api/cron/dropwatch",
+      "schedule": "0 9 * * *"
+    }
+  ]
 }
