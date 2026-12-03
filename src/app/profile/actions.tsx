@@ -27,7 +27,7 @@ export default function ProfileActions({verified}:{verified:boolean}){
     <button type="button" disabled={busy} className="primary" onClick={()=>act('seller')}>Become a Seller</button>
   </section>}
   <div className="flex flex-wrap gap-2">
-    <button type="button" disabled={busy} onClick={()=>act('card')}>Save a card for live bidding</button>
+    <button type="button" disabled={busy} onClick={()=>act('card')}>Save a card for live bidding or checkout</button>
     {verified&&<button type="button" disabled={busy} onClick={()=>act('payouts')}>Manage Payouts</button>}
   </div>{note&&<p role="status">{note}</p>}</div>;
 }
@@ -41,5 +41,11 @@ export function OrderPayment({listingId,label}:{listingId:string;label:string}){
     catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
-  return <div className="mt-2"><button className="primary" disabled={busy} onClick={pay}>{label}</button>{note&&<p role="status">{note}</p>}</div>;
+  async function saveCard(){
+    setBusy(true);
+    try{window.location.assign((await send('stripe/onboard',{action:'card'})).url);}
+    catch(error){setNote((error as Error).message);setBusy(false);}
+  }
+  return <div className="mt-2"><button className="primary" disabled={busy} onClick={pay}>{label}</button>{note&&<p role="status">{note}</p>}
+    {note==='Add a verified card to check out'&&<button disabled={busy} onClick={()=>void saveCard()}>Add card securely</button>}</div>;
 }

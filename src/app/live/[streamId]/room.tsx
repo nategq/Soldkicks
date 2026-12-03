@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import ListingCard,{useClock} from '@/components/ListingCard';
+import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import LiveChat from '@/components/LiveChat';
 import {useBroadcast} from '@/components/BroadcastContext';
 import {Player} from '@/components/Video';
@@ -26,10 +27,11 @@ export default function LiveRoom({initial,userId,ownsRoom}:{initial:Room;userId:
       if(disposed||version!==revision||!roomResult.data) return;
       const pinned=roomResult.data.pinned_listing_id;
       if(!pinned||roomResult.data.status!=='live'){setRoom(roomResult.data);setItem(null);setBids([]);return;}
-      const [listing,bidLog]=await Promise.all([
-        client.from('sneaker_listings').select(listingFields).eq('id',pinned).maybeSingle(),
-        client.from('bids').select('id,amount_cents,bidder:marketplace_profiles(username)').eq('listing_id',pinned).order('id',{ascending:false}).limit(10),
-      ]);
+      const listing=await client.from('sneaker_listings').select(listingFields).eq('id',pinned).maybeSingle();
+      const bidQuery=client.from('bids').select('id,amount_cents,bidder:marketplace_profiles(username)')
+        .eq('listing_id',pinned).order('id',{ascending:false}).limit(10);
+      if(listing.data?.live_round_started_at) bidQuery.gte('created_at',listing.data.live_round_started_at);
+      const bidLog=await bidQuery;
       if(disposed||version!==revision) return;
       setRoom(roomResult.data);
       setItem(listing.data as unknown as Listing|null);
@@ -53,6 +55,7 @@ export default function LiveRoom({initial,userId,ownsRoom}:{initial:Room;userId:
         {item&&<div className="p-3 md:absolute md:inset-x-3 md:bottom-3"><ListingCard key={item.id} item={item} roomId={room.id} liveOffer={room.status==='live'&&room.pinned_listing_id===item.id} userId={userId} now={now} compact/></div>}
       </div>
       <aside className="panel min-w-0 space-y-3">
+        {ownsRoom&&<LivePaymentRecovery roomId={room.id}/>}
         <LiveChat room={room} userId={userId}/>
         <h2>Bid activity</h2>
         <ul className="space-y-1" aria-live="polite">{bids.map(bid=><li key={bid.id}>@{bid.bidder?.username||'bidder'} · {dollars(bid.amount_cents)}</li>)}</ul>

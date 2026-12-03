@@ -42,7 +42,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   async function saveBidCard(){
     setBusy(true);
     try{
-      const data=await send('stripe/onboard',{action:'card'});
+      const data=await send('stripe/onboard',{action:'card',returnRoomId:roomId});
       window.location.assign(data.url);
     }catch(error){setNote((error as Error).message);setBusy(false);}
   }
@@ -67,7 +67,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       <div className="flex flex-wrap gap-2">
         {canBid&&<button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" onClick={()=>act('bids')}>{item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>}
         {canBuy&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
-        {note&&<p role="status" className="w-full text-sm">{note} {live&&note==='Save a card in your profile before bidding live'&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}
+        {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out')&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}
       </div>
     </div>
   </article>;

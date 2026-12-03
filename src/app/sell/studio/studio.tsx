@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {BroadcastCamera,useBroadcast} from '@/components/BroadcastContext';
 import Image from 'next/image';
 import {useClock} from '@/components/ListingCard';
+import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import LiveChat from '@/components/LiveChat';
 import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
@@ -69,6 +70,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<>
+      <LivePaymentRecovery roomId={room.id} onRestart={()=>void onRefresh()}/>
       {pinned&&<section className="space-y-2">
         <h3 className="font-bold">{pinned.brand} {pinned.model_name}</h3>
         <p>{pinned.status==='sold'?'Sold':flashOpen?(remaining===null?'Open · No Timer':remaining+' seconds remaining')
