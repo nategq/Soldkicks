@@ -36,7 +36,9 @@ export async function POST(request:Request){
     if(!response.ok){
       const error=await response.json().catch(()=>null);
       const name=typeof error?.name==='string'&&/^[a-z_]{1,80}$/.test(error.name)?error.name:'unknown';
-      console.error('Support email retrieval failed',response.status,name);
+      const message=typeof error?.message==='string'?error.message:'';
+      const safeMessage=message.replace(/re_[A-Za-z0-9_-]+/g,'[redacted]').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,'[redacted]').replace(/[a-f0-9]{8}-[a-f0-9-]{27}/gi,'[id]').slice(0,240);
+      console.error('Support email retrieval failed',response.status,name,safeMessage);
       return new Response('Retry',{status:502});
     }
     const mail=await response.json();
