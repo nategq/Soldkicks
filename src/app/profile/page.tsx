@@ -1,61 +1,105 @@
 import Purchases from './Purchases';
+import SavedItems from './SavedItems';
 import UsernameField from './UsernameField';
 import BioForm from './BioForm';
 import PostedSneakers from './PostedSneakers';
+import DashboardDrawer from '@/components/DashboardDrawer';
 import {loadInventory} from '@/lib/studio-inventory';
 import {saveUsername} from './username';
 import Link from 'next/link';
-import {db,viewer,syncSeller} from '@/lib/server';
+import {account,db,viewer,syncSeller} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {redirect} from 'next/navigation';
 import ProfileActions,{OrderPayment} from './actions';
 
-export default async function Profile({searchParams}:{searchParams:Promise<{username?:string;bio?:string;delivery?:string}>}){
-  const {username:result,delivery}=await searchParams;
+const views = [
+  {key:'purchases',label:'My Purchases',href:'/profile?view=purchases'},
+  {key:'saved',label:'Saved Items',href:'/profile?view=saved'},
+  {key:'settings',label:'Profile & Settings',href:'/profile?view=settings'},
+  {key:'seller',label:'Become a Seller',href:'/profile?view=seller'},
+] as const;
+
+export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string}>}){
+  const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
-  const seller=await syncSeller();
+  const {data:role}=await (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>();
+  const current=views.find(item=>item.key===params.view)??(params.username||params.bio?views[2]:views[0]);
+
+  return <section className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><p className="muted text-sm">SoldKicks account</p><h1>Buyer Dashboard</h1></div>
+      <DashboardDrawer items={views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
+        ?{label:'Seller Dashboard',href:'/sell'}:{label,href})} active={current.href} label="Buyer Dashboard"/>
+    </div>
+    {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery}/>}
+    {current.key==='saved'&&<SavedItems userId={user.id}/>}
+    {current.key==='settings'&&<AccountSettings userId={user.id} result={params.username}/>}
+    {current.key==='seller'&&<SellerTools userId={user.id}/>}
+  </section>;
+}
+
+async function BuyerPurchases({userId,delivery}:{userId:string;delivery?:string}){
   const client=await db();
-  const [{data:orders,error},{data:wins,error:winError},inventory]=await Promise.all([
-    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',user.id).order('created_at',{ascending:false}),
-    client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',user.id)
+  const [{data:orders,error},{data:wins,error:winError}]=await Promise.all([
+    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',userId).order('created_at',{ascending:false}),
+    client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',userId)
       .eq('status','active').lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}),
-    loadInventory(client,user.id),
   ]);
-  const {data: profile, error: profileError} = await client.rpc('my_marketplace_profile').single<{
-    username: string;
-    has_payment_method: boolean;
-    seller_verified: boolean;
-  }>();
-  const {data:reviewer}=await client.from('refund_reviewers').select('user_id').eq('user_id',user.id).maybeSingle();
   const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
-  return <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-2"><h1>Profile</h1></div><div className="panel space-y-3">
-    {profileError || !profile ? <p role="alert">Your profile is temporarily unavailable.</p> : <>
-    <h2 className="break-all">@{profile.username}</h2>
-    <details open={Boolean(result)}><summary className="cursor-pointer underline">Change username</summary>
-      <form action={saveUsername} className="mt-3 grid max-w-md gap-2">
-        <UsernameField/>
-        <button>Save username</button>
-        {result&&<p role="status">{result==='saved'?'Username saved.':result==='taken'?'That username is already taken. Try another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
-      </form>
-    </details>
-    <BioForm initial={seller.bio??''}/>
-    <Link href={'/sellers/'+user.id} className="inline-block underline">View public storefront</Link>
-    <p>{profile.has_payment_method?'Card saved for live bidding.':'Save a card if you plan to bid live.'}</p>
-    {seller.seller_verified&&<p role="status">Seller Verified / Stripe Onboarded</p>}</>}
-    {(seller.seller_verified||seller.stripe_account_id||inventory.length>0)&&<Link href="/sell" className="button">Seller Dashboard</Link>}
-    <Link href="#purchases" className="button">My Purchases</Link>
+  return <>
+    {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
+      {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
+      <ul>{unpaid?.map(item=><li key={item.id} className="py-3">
+        {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
+      </li>)}</ul>
+    </div>}
+    <Purchases orders={orders} unavailable={Boolean(error)} delivery={delivery}/>
+  </>;
+}
+
+async function AccountSettings({userId,result}:{userId:string;result?:string}){
+  const client=await db();
+  const [{data:profile,error:profileError},personal,{data:reviewer}]=await Promise.all([
+    client.rpc('my_marketplace_profile').single<{username:string;has_payment_method:boolean}>(),
+    account(),
+    client.from('refund_reviewers').select('user_id').eq('user_id',userId).maybeSingle(),
+  ]);
+  return <section className="panel space-y-3">
+    <h2>Account Settings</h2>
+    {profileError||!profile?<p role="alert">Your profile is temporarily unavailable.</p>:<>
+      <p className="break-all font-semibold">@{profile.username}</p>
+      <details open={Boolean(result)}><summary className="cursor-pointer underline">Change username</summary>
+        <form action={saveUsername} className="mt-3 grid max-w-md gap-2">
+          <UsernameField/>
+          <button>Save username</button>
+          {result&&<p role="status">{result==='saved'?'Username saved.':result==='taken'?'That username is already taken. Try another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
+        </form>
+      </details>
+      <BioForm initial={personal?.bio??''}/>
+      <Link href={'/sellers/'+userId} className="inline-block underline">View public storefront</Link>
+      <p>{profile.has_payment_method?'Card saved for live bidding and checkout.':'Browsing and watching are free. Add a card when you want to bid live or check out.'}</p>
+    </>}
+    <ProfileActions mode="settings"/>
     {reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
-  </div>
-  <ProfileActions verified={seller.seller_verified}/>
-  {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory}/>}
-  {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
-    {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
-    <ul>{unpaid?.map(item=><li key={item.id} className="py-3">
-      {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
-    </li>)}</ul>
-  </div>}
-  <Purchases orders={orders} unavailable={Boolean(error)} delivery={delivery}/>
   </section>;
+}
+
+async function SellerTools({userId}:{userId:string}){
+  const [seller,client]=await Promise.all([syncSeller(),db()]);
+  const inventory=await loadInventory(client,userId);
+  return <>
+    {seller.seller_verified&&<section className="panel space-y-3">
+      <h2>Seller Tools</h2>
+      <p role="status">Seller Verified / Stripe Onboarded</p>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/sell" className="button">Seller Dashboard</Link>
+        <Link href={'/sellers/'+userId} className="button">View public storefront</Link>
+      </div>
+      <ProfileActions mode="seller" verified/>
+    </section>}
+    {!seller.seller_verified&&<ProfileActions mode="seller"/>}
+    {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory}/>}
+  </>;
 }

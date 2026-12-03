@@ -49,7 +49,7 @@ export const POST=endpoint(async request=>{
       const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id,seller_verified:false}).eq('id',profile.id);
       if (error) throw error;
     }
-    const link=await billing.accountLinks.create({account:id,type:'account_onboarding',refresh_url:origin()+'/profile',return_url:origin()+'/api/stripe/onboard'});
+    const link=await billing.accountLinks.create({account:id,type:'account_onboarding',refresh_url:origin()+'/profile?view=seller',return_url:origin()+'/api/stripe/onboard'});
     return {url:link.url};
   }
   let customer=profile.stripe_customer_id;
@@ -60,12 +60,12 @@ export const POST=endpoint(async request=>{
   }
   const returnPath=returnRoomId?'/live/'+returnRoomId:'/profile';
   const session=await billing.checkout.sessions.create({customer,mode:'setup',currency:'usd',allowed_payment_method_types:['card'],
-    success_url:origin()+returnPath+'?card=complete',cancel_url:origin()+returnPath});
+    success_url:origin()+returnPath+(returnRoomId?'?card=complete':'?view=settings&card=complete'),cancel_url:origin()+returnPath+(returnRoomId?'':'?view=settings')});
   return {url:session.url};
 });
 
 export async function GET() {
   if (!(await viewer())) return Response.redirect(origin()+'/login',303);
   await syncSeller();
-  return Response.redirect(origin()+'/profile',303);
+  return Response.redirect(origin()+'/profile?view=seller',303);
 }

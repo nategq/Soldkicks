@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import {useSavedItems} from '@/app/profile/saved-store';
 import {useRouter} from 'next/navigation';
 import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
 
@@ -16,8 +17,10 @@ export function useClock(){
   return now;
 }
 
-export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false,hideLiveCountdown=false}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean;hideLiveCountdown?:boolean}){
+export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false,hideLiveCountdown=false,saveHref}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean;hideLiveCountdown?:boolean;saveHref?:string}){
   const router=useRouter();
+  const {saved,toggle}=useSavedItems(saveHref?userId:null);
+  const isSaved=saved.some(entry=>entry.id===item.id);
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
   const seconds=item.ends_at && now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
@@ -65,6 +68,13 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       {seconds!==null&&(!hideLiveCountdown||!live||seconds===0)&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?(live&&item.high_bidder_id?'Winner awarded':'Auction closed'):seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
       {item.status==='sold'&&<p>Sold</p>}
       <div className="flex flex-wrap gap-2">
+        {userId&&userId!==item.seller_id&&saveHref&&<button type="button" aria-pressed={isSaved}
+          onClick={()=>{
+            if(!toggle({id:item.id,href:saveHref,title:item.brand+' '+item.model_name,priceCents:item.price_cents,photoUrl:item.photo_urls[0]}))
+              setNote('This browser could not update Saved Items.');
+          }}>
+          {isSaved?'Saved':'Save'}
+        </button>}
         {canBid&&<button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" onClick={()=>act('bids')}>{item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>}
         {canBuy&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out')&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}

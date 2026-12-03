@@ -37,7 +37,7 @@ export default function Feed({initial,enabled,view,options}:{initial:Listing[];e
     </nav>}
     {failed&&<p role="status">Inventory could not refresh. Retrying automatically.</p>}
     {!items.length?<p className="panel muted">No sneakers match this view.</p>:<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {items.slice(0,marketPageSize).map(item=><ListingCard key={item.id} item={item} userId={userId} now={now}/>)}
+      {items.slice(0,marketPageSize).map(item=><ListingCard key={item.id} item={item} userId={userId} now={now} saveHref={base+'?listing='+encodeURIComponent(item.id)}/>)}
     </div>}
     {!selected&&(page>1||items.length>marketPageSize)&&<nav aria-label="Marketplace pages" className="flex flex-wrap gap-3">
       {page>1&&<Link className="button" href={link(page-1)}>Previous page</Link>}

@@ -11,15 +11,16 @@ import StorefrontBrand from './StorefrontBrand';
 import StorefrontVisit from './StorefrontVisit';
 import StorefrontEditor from './StorefrontEditor';
 import {storefrontLogo,type StorefrontSettings} from '@/lib/storefront';
-import StorefrontSellerActions,{RemoveStorefrontListing} from './StorefrontSellerActions';
+import {RemoveStorefrontListing} from './StorefrontSellerActions';
+import SellerDrawer from '@/components/SellerDrawer';
 
 export default async function SellerStorefront({params,searchParams}:{
   params:Promise<{id:string}>;
-  searchParams:Promise<{listing?:string;page?:string}>;
+  searchParams:Promise<{listing?:string;page?:string;view?:string}>;
 }){
   const {id}=await params;
   if(!configured()||!z.uuid().safeParse(id).success) notFound();
-  const {listing:selected,page:pageParam}=await searchParams;
+  const {listing:selected,page:pageParam,view}=await searchParams;
   const client=await db();
   const shopProfile=async()=>{
     const profile=await client.from('marketplace_profiles')
@@ -44,6 +45,16 @@ export default async function SellerStorefront({params,searchParams}:{
   const banner=shop.store_banner_path?client.storage.from('sneaker-photos').getPublicUrl(shop.store_banner_path).data.publicUrl:null;
   const now=new Date().toISOString();
   const ownsStore=user?.id===id;
+  if(view==='settings'&&ownsStore){
+    const profile=await client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>();
+    return <section className="space-y-5">
+      <div className="flex items-center gap-3"><SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/><h1>Storefront Settings</h1></div>
+      {profile.data?.seller_verified&&seller.customizable
+        ?<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop}/>
+        :<p className="panel">{!seller.customizable||profile.error?'Storefront settings are temporarily unavailable.':<Link href="/profile?view=seller" className="underline">Complete seller verification to customize your storefront.</Link>}</p>}
+      <Link href={'/sellers/'+id} className="underline">View public storefront</Link>
+    </section>;
+  }
   const page=Math.min(1000000,Math.max(1,Number.parseInt(pageParam??'',10)||1));
   const pageSize=24;
   const inventory=()=>client.from('sneaker_listings').select(listingFields)
@@ -52,10 +63,9 @@ export default async function SellerStorefront({params,searchParams}:{
   const validId=z.uuid().safeParse(selected);
   const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
   if(validId.success) browse.neq('id',validId.data);
-  const [results,featured,ownerProfile]=await Promise.all([
+  const [results,featured]=await Promise.all([
     browse.range((page-1)*pageSize,page*pageSize),
     validId.success?inventory().eq('id',validId.data).or(visible+(user?',high_bidder_id.eq.'+user.id:'')).maybeSingle():null,
-    ownsStore?client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>():null,
   ]);
   if(results.error||featured?.error) throw results.error||featured?.error;
   const items=results.data as unknown as Listing[];
@@ -69,6 +79,7 @@ export default async function SellerStorefront({params,searchParams}:{
   };
   const reviews=summary.data?.review_count??0;
   return <div className="space-y-6">
+    {ownsStore&&<SellerDrawer sellerId={id} active=""/>}
     {!ownsStore&&<StorefrontVisit sellerId={id}/>}
     <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <StorefrontBrand shop={shop} username={shop.username} banner={banner}>
@@ -78,8 +89,6 @@ export default async function SellerStorefront({params,searchParams}:{
       </StorefrontBrand>
       <StorefrontLive key={id} sellerId={id} initial={room}/>
     </div>
-    {ownsStore&&<StorefrontSellerActions sellerId={id} verified={ownerProfile?.data?.seller_verified===true} live={Boolean(room)}/>}
-    {ownsStore&&seller.customizable&&ownerProfile?.data?.seller_verified&&<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop}/>}
     {highlighted&&<section className="mx-auto max-w-2xl space-y-3" aria-label="Featured sneaker">
       <FeaturedSneaker item={highlighted} userId={user?.id??null}/>
       {ownsStore&&<RemoveStorefrontListing key={highlighted.id} id={highlighted.id} name={highlighted.brand+' '+highlighted.model_name} returnTo={'/sellers/'+id}/>}
