@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
+  calendarYear,featuredReleaseHref,homeDrops,officialBrandRelease,
+} from '../src/lib/dropwatch-calendar.ts';
+
+test('six supported brands resolve to their own calendar paths',()=>{
+  assert.deepEqual(calendarBrands.map(b=>b.slug),['jordan','nike','reebok','adidas','new-balance','asics']);
+  assert.equal(calendarBrandForName('  NEW BALANCE ')?.slug,'new-balance');
+  assert.equal(calendarBrandBySlug('unsupported'),undefined);
+  assert.equal(featuredReleaseHref({brand:'Jordan',id:'selected',release_date:'2027-01-07'}),'/releases/jordan?featured=selected&year=2027');
+  assert.equal(featuredReleaseHref({brand:'Other',id:'selected',release_date:null}),'/releases/selected');
+});
+
+test('Eastern year and half-open month and year boundaries',()=>{
+  assert.equal(calendarYear(new Date('2027-01-01T02:00:00Z')),2026);
+  assert.deepEqual(calendarFilters({year:'2027',month:'02',page:'2'},2026),{year:2027,month:2,page:2});
+  assert.deepEqual(calendarFilters({year:'2027x',month:['2'],page:'-1'},2026),{year:2026,month:0,page:1});
+  assert.deepEqual(calendarDateRange(2026,12),{start:'2026-12-01',end:'2027-01-01'});
+  assert.deepEqual(calendarDateRange(2026,0),{start:'2026-01-01',end:'2027-01-01'});
+});
+
+test('Official links cannot accidentally point to an editorial or lookalike host',()=>{
+  const forLink=source_url=>officialBrandRelease({brand:'Jordan',source_url});
+  assert.deepEqual(forLink('https://www.nike.com/launch/t/sneaker'),{url:'https://www.nike.com/launch/t/sneaker',exact:true});
+  assert.deepEqual(forLink('https://nike.com.example/launch/t/sneaker'),{url:'https://www.nike.com/launch/',exact:false});
+  assert.equal(forLink('https://www.nike.com@bad.example/launch').exact,false);
+});
+
+test('Homepage puts the earliest launch day first and Jordan leads its day',()=>{
+  const drop=(id,brand,release_date,release_at=null,featured=false)=>({id,brand,release_date,release_at,featured});
+  const found=homeDrops([
+    drop('later','Jordan','2026-12-08',null,true),
+    drop('nike','Nike','2026-12-04','2026-12-04T15:00:00Z'),
+    drop('jordan','Jordan','2026-12-04','2026-12-04T17:00:00Z'),
+    drop('earliest','ASICS','2026-12-03'),
+    drop('tbd','Jordan',null),
+  ]);
+  assert.deepEqual(found.map(d=>d.id),['earliest','jordan','nike','later','tbd']);
+});

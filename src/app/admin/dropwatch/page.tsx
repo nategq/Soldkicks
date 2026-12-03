@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {requireAdministrator} from '@/lib/administrator';
 import {admin} from '@/lib/server';
+import RssPhotoReview from './RssPhotoReview';
 
 type Release={
   id:string;brand:string;model_name:string;style_code_sku:string|null;colorway:string|null;
@@ -91,7 +92,7 @@ function ReleaseForm({release}:{release:Release|null}) {
   </form>;
 }
 
-export default async function AdminDropwatch({searchParams}:{searchParams:Promise<{result?:string;edit?:string;page?:string;social_status?:string}>}) {
+export default async function AdminDropwatch({searchParams}:{searchParams:Promise<{result?:string;edit?:string;page?:string;social_status?:string;rss_photo?:string}>}) {
   await requireAdministrator();
   const params=await searchParams;
   const page=Math.max(1,Math.min(1000,Number.parseInt(params.page??'1',10)||1));
@@ -137,6 +138,7 @@ export default async function AdminDropwatch({searchParams}:{searchParams:Promis
         <p className="muted text-sm">Automated updates accept only the administrator-reviewed release file in the SoldKicks repository. Do not copy photos without permission.</p>
       </section>
     </div>
+    {release&&<RssPhotoReview id={release.id} status={params.rss_photo}/>}
     <SocialSettings enabled={socialEnabled} host={socialState?.webhook_host??null} unavailable={Boolean(socialSettings.error)} open={Boolean(socialNotice)}/>
   </main>;
 }

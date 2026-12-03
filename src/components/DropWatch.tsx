@@ -1,20 +1,19 @@
-import Image from 'next/image';
+import DropWatchProductImage from './DropWatchProductImage';
 import Link from 'next/link';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listPublicDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
+import {featuredReleaseHref,homeDrops,officialBrandRelease} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 
 export function ReleasePhoto({drop}:{drop:DisplayDrop}){
   return <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-[#081c31]">
-    {drop.imageUrl
-      ? <Image unoptimized width={640} height={480} src={drop.imageUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
-          className="h-full w-full object-contain"/>
-      : <div className="space-y-2 p-6 text-center">
+    <DropWatchProductImage width={640} height={480} src={drop.imageUrl??drop.rssPhotoUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
+      className="h-full w-full object-contain" fallback={<div className="space-y-2 p-6 text-center">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="mx-auto size-10 text-[#ffac63]">
             <path strokeLinecap="round" strokeLinejoin="round" d="m2.5 15.5 1.8-3 4 1 2.7-6 3 1.5 3 4.5 4 1.3.5 3.2H2.5zm9.8-5.2-2 .7m3.3 1.3-2.1.7M3 16.3h18"/>
           </svg>
           <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">DropWatch</p>
-        </div>}
+        </div>}/>
   </div>;
 }
 
@@ -37,14 +36,12 @@ export function ReleaseTiming({drop}:{drop:PublicDrop}){
 
 function CompactReleaseCard({drop}:{drop:DisplayDrop}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
-  return <Link href={'/releases/'+drop.id} className="grid h-full min-w-0 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426] sm:grid-cols-[4.75rem_minmax(0,1fr)] lg:grid-cols-[5.5rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+  return <Link href={featuredReleaseHref(drop)} className="grid h-full min-w-0 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426] sm:grid-cols-[4.75rem_minmax(0,1fr)] lg:grid-cols-[5.5rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
     <div className="relative flex min-h-20 items-center justify-center overflow-hidden bg-[#081c31]">
-      {drop.imageUrl
-        ? <Image unoptimized width={256} height={160} src={drop.imageUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
-            className="absolute inset-0 h-full w-full object-contain" sizes="(min-width: 1280px) 150px, (min-width: 640px) 90px, 48px"/>
-        : <span className="text-blue-200"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <DropWatchProductImage width={256} height={160} src={drop.imageUrl??drop.rssPhotoUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
+        className="absolute inset-0 h-full w-full object-contain" sizes="(min-width: 1280px) 150px, (min-width: 640px) 90px, 48px" fallback={<span className="text-blue-200"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <rect x="4" y="4" width="16" height="16" rx="3"/><path d="m4 16 5-5 3 3 2-2 6 6"/>
-        </svg><span className="sr-only">Product photo not available</span></span>}
+        </svg><span className="sr-only">Product photo not available</span></span>}/>
     </div>
     <div className="min-w-0 space-y-1 px-2 py-2 sm:p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold leading-tight">
@@ -62,12 +59,14 @@ function CompactReleaseCard({drop}:{drop:DisplayDrop}){
   </Link>;
 }
 
-export function ReleaseGrid({drops,compact=false}:{drops:DisplayDrop[];compact?:boolean}){
+export function ReleaseGrid({drops,compact=false,showOfficialLinks=false}:{drops:DisplayDrop[];compact?:boolean;showOfficialLinks?:boolean}){
   if(compact)return <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3">
     {drops.map(drop=><li key={drop.id} className="min-w-0"><CompactReleaseCard drop={drop}/></li>)}
   </ul>;
   return <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    {drops.map(drop=><li key={drop.id} className="min-w-0">
+    {drops.map(drop=>{
+      const official=showOfficialLinks?officialBrandRelease(drop):null;
+      return <li key={drop.id} className={'min-w-0'+(official?' flex flex-col gap-2':'')}>
       <Link href={'/releases/'+drop.id} className="block h-full overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
         <ReleasePhoto drop={drop}/>
         <div className="space-y-3 p-3 sm:p-4">
@@ -81,33 +80,16 @@ export function ReleaseGrid({drops,compact=false}:{drops:DisplayDrop[];compact?:
           <p className="text-xs text-zinc-300 wrap-break-word">{[drop.style_code_sku,drop.retail_price_cents!==null?dollars(drop.retail_price_cents)+' US retail':null].filter(Boolean).join(' · ')}</p>
         </div>
       </Link>
-    </li>)}
+      {official&&<a href={official.url} target="_blank" rel="noopener noreferrer"
+        className="button w-fit text-sm">{official.exact?'Official Brand Release Page':'Official Brand Release Calendar'} <span className="ml-1" aria-hidden="true">↗</span></a>}
+    </li>})}
   </ul>;
 }
 
-function homeDrops(candidates:DisplayDrop[]){
-  // Honor manual priority first, then give brands a turn before repeating one.
-  const selected=candidates.filter(drop=>drop.featured).slice(0,6);
-  const brands=new Set(selected.map(drop=>drop.brand.trim().toLowerCase()));
-  const remaining=candidates.filter(drop=>!drop.featured);
-  for(const drop of remaining){
-    if(selected.length===6)break;
-    const brand=drop.brand.trim().toLowerCase();
-    if(!brands.has(brand)){
-      selected.push(drop);
-      brands.add(brand);
-    }
-  }
-  for(const drop of remaining){
-    if(selected.length===6)break;
-    if(!selected.some(existing=>existing.id===drop.id))selected.push(drop);
-  }
-  return selected;
-}
-
 export default async function DropWatch(){
-  const {drops:candidates,error}=await listPublicDrops({featuredFirst:true,limit:24});
-  const drops=homeDrops(candidates);
+  const [calendar,jordan]=await Promise.all([listPublicDrops({limit:6}),listPublicDrops({brandKey:'jordan',limit:6})]);
+  const drops=homeDrops(Array.from(new Map([...calendar.drops,...jordan.drops].map(drop=>[drop.id,drop])).values()));
+  const error=calendar.error||jordan.error;
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
