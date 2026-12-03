@@ -1,0 +1,35 @@
+[
+  {
+    "brand": "Nike",
+    "model_name": "Air Max 95 Big Bubble",
+    "colorway": "Sport Green and Safety Orange",
+    "style_code_sku": "IR1944-102",
+    "retail_price_cents": 19000,
+    "release_date": "2026-12-04",
+    "release_at": "2026-12-04T15:00:00Z",
+    "source_url": "https://www.nike.com/launch/t/air-max-95-big-bubble-sport-green-and-safety-orange",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Kobe 3 Low Protro",
+    "colorway": "Jalen Brunson",
+    "style_code_sku": "JA7845-800",
+    "retail_price_cents": 20000,
+    "release_date": "2026-12-11",
+    "release_at": "2026-12-11T15:00:00Z",
+    "source_url": "https://www.nike.com/launch/t/kobe-3-low-protro-jalen-brunson",
+    "revision": 1
+  },
+  {
+    "brand": "Jordan",
+    "model_name": "Air Jordan 11 Retro OG “Space Jam”",
+    "colorway": "Black and Varsity Royal",
+    "style_code_sku": "CT8012-900",
+    "retail_price_cents": 23500,
+    "release_date": "2026-12-12",
+    "release_at": "2026-12-12T15:00:00Z",
+    "source_url": "https://www.nike.com/launch/t/air-jordan-11-retro-og-space-jam-black-and-varsity-royal",
+    "revision": 1
+  }
+]

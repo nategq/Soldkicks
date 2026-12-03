@@ -7,7 +7,7 @@ export type SneakerDetails = {
   description: string | null;
 };
 
-export type SmartScanResult = SneakerDetails & {source: 'catalog' | 'gemini' | 'label'; embedding?: number[]; referencePhotoUrl?: string};
+export type SmartScanResult = SneakerDetails & {source: 'catalog' | 'gemini' | 'label'; embedding?: number[]; referencePhotoUrl?: string; releaseId?: string};
 
 export const scanImageTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const maxScanImageBytes = 2 * 1024 * 1024;

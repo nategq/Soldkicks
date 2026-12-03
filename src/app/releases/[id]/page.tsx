@@ -1,0 +1,89 @@
+import type {Metadata} from 'next';
+import Link from 'next/link';
+import {notFound} from 'next/navigation';
+import {cache} from 'react';
+import DropWatchFollow from '@/components/DropWatchFollow';
+import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
+import {findPublicDrop,releaseSource} from '@/lib/dropwatch-public';
+import {getDropWatchMatches} from '@/lib/dropwatch-matches';
+import {dollars} from '@/lib/market';
+import {configured,db} from '@/lib/server';
+
+const readDrop=cache(async (id:string)=>{
+  if(!configured())return null;
+  return findPublicDrop(await db(),id);
+});
+
+export async function generateMetadata({params}:PageProps<'/releases/[id]'>):Promise<Metadata>{
+  const {id}=await params;
+  const drop=await readDrop(id);
+  if(!drop)return {};
+  return {
+    title:[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')+' Release',
+    description:'See the U.S. launch date, retail price, and matching marketplace listings on SoldKicks DropWatch.',
+    alternates:{canonical:'/releases/'+drop.id},
+    ...(drop.imageUrl?{openGraph:{images:[drop.imageUrl]}}:{}),
+  };
+}
+
+export default async function ReleaseDetail({params}:PageProps<'/releases/[id]'>){
+  const {id}=await params;
+  const drop=await readDrop(id);
+  if(!drop)notFound();
+  const source=releaseSource(drop.source_url);
+  const matches=await getDropWatchMatches(await db(),drop.brand,drop.style_code_sku).catch(error=>{
+    console.error('DropWatch listing lookup failed',error);
+    return null;
+  });
+  return <article className="space-y-6">
+    <nav aria-label="DropWatch navigation" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+      <Link href="/releases" className="underline underline-offset-4">← Release calendar</Link>
+      <Link href="/releases/alerts" className="underline underline-offset-4">My Drop Alerts</Link>
+    </nav>
+    <header className="grid overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] md:grid-cols-2">
+      <ReleasePhoto drop={drop}/>
+      <div className="flex min-w-0 flex-col justify-center gap-4 p-5 sm:p-8">
+        <div className="flex flex-wrap items-center gap-2">
+          <ReleaseBadge drop={drop}/>
+          {drop.featured&&<span className="text-xs font-bold uppercase text-[#ffac63]">Featured</span>}
+        </div>
+        <div>
+          <p className="mb-1 text-sm font-bold uppercase tracking-wider text-[#ffac63]">{drop.brand}</p>
+          <h1 className="text-3xl leading-tight wrap-break-word sm:text-5xl">{drop.model_name}</h1>
+          {drop.colorway&&<p className="mt-2 font-semibold text-blue-100 wrap-break-word">{drop.colorway}</p>}
+        </div>
+        <div>
+          <ReleaseTiming drop={drop}/>
+          {drop.release_changed_at&&<p className="mt-1 text-xs text-zinc-300">Launch date or time updated {new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'America/New_York'}).format(new Date(drop.release_changed_at))}.</p>}
+          {drop.status==='rumored'&&<p className="mt-1 text-xs text-zinc-300">This date is not official and may change.</p>}
+        </div>
+        <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+          {drop.style_code_sku&&<div><dt className="text-zinc-300">Style code / SKU</dt><dd className="font-bold">{drop.style_code_sku}</dd></div>}
+          <div><dt className="text-zinc-300">U.S. retail price</dt><dd className="font-bold">{drop.retail_price_cents!==null?dollars(drop.retail_price_cents):'Not announced'}</dd></div>
+        </dl>
+        {source&&<a href={source} target="_blank" rel="noopener noreferrer" className="w-fit text-sm text-blue-100 underline underline-offset-4">{drop.status==='confirmed'?'Official release source':'Release source'} ↗</a>}
+      </div>
+    </header>
+    <section aria-labelledby="drop-alerts" className="panel space-y-3">
+      <h2 id="drop-alerts">Get drop alerts</h2>
+      <p className="text-sm text-zinc-300">Follow this sneaker or brand for reminders and launch date changes.</p>
+      <div className="flex flex-wrap items-start gap-3">
+        <DropWatchFollow kind="release" target={drop.id} name={drop.model_name}/>
+        <DropWatchFollow kind="brand" target={drop.brand}/>
+      </div>
+    </section>
+    <section aria-labelledby="shop-release" className="panel space-y-4">
+      <h2 id="shop-release">Shop on SoldKicks</h2>
+      {matches?.catalogMatch&&<p className="text-sm text-blue-200">Matched to the SmartScan™ catalog by style code.</p>}
+      {!matches?<p className="text-sm text-zinc-300">Marketplace matches are temporarily unavailable.</p>
+        :matches.listings.length===0?<p className="text-sm text-zinc-300">No active marketplace listings match this style code yet.</p>
+        :<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{matches.listings.map(listing=>
+          <li key={listing.id} className="min-w-0 rounded-xl border border-[#006BB6] bg-[#0b233b] p-4">
+            <p className="font-bold">{listing.size_system??'US'} {listing.us_size} · {dollars(listing.price_cents)}</p>
+            <p className="mb-2 text-xs text-blue-200">{listing.listing_type==='timed_auction'?'Timed auction':'Buy now'}</p>
+            <Link href={'/marketplace?listing='+listing.id} className="button">Open listing <span aria-hidden="true" className="ml-2">↗</span></Link>
+          </li>)}</ul>}
+      <Link className="text-sm text-blue-100 underline underline-offset-4" href="/marketplace">Browse the marketplace</Link>
+    </section>
+  </article>;
+}

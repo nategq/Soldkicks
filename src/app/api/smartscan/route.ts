@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {findDropWatchRelease} from '@/lib/dropwatch-matches';
 import {account,admin,endpoint,RequestError} from '@/lib/server';
 import {maxScanImageBytes,scanImageTypes,styleCodePattern,type SmartScanResult,type SneakerDetails} from '@/lib/smartscan';
 
@@ -125,22 +126,31 @@ export const POST=endpoint(async request=>{
   const payload=input.parse(JSON.parse(raw));
   if(payload.image&&!validImage(payload.image)) throw new RequestError('Choose a valid JPG, PNG, or WebP image.');
   const client=admin();
+  async function matched(result:SmartScanResult){
+    try {
+      const releaseId=await findDropWatchRelease(client,result.brand,result.styleCode);
+      return {result:releaseId?{...result,releaseId}:result};
+    }catch{
+      // Release lookup is optional and must not block scanning.
+      return {result};
+    }
+  }
   if(payload.code){
     const {data,error}=await client.from('sneaker_catalog_barcode').select('sneaker_catalog(*)')
       .eq('barcode',payload.code).maybeSingle();
     const row=catalogRow(data?.sneaker_catalog??null,error);
-    if(row?.review_status==='approved') return {result:catalogDetails(row)};
+    if(row?.review_status==='approved') return matched(catalogDetails(row));
   }
   const labelCodes=payload.label?labelStyleCodes(payload.label):[];
   const codes=[...(payload.code&&styleCodePattern.test(payload.code)?[payload.code]:[]),...labelCodes];
   for(const code of new Set(codes)){
     const row=await lookupStyle(client,code);
-    if(row) return {result:catalogDetails(row)};
+    if(row) return matched(catalogDetails(row));
   }
   if(payload.image){
     try{
       const row=await visualMatch(client,payload.image,payload.embedding);
-      if(row)return {result:catalogDetails(row)};
+      if(row)return matched(catalogDetails(row));
     }catch{console.warn('SmartScan visual lookup unavailable');}
   }
   const key=process.env.GEMINI_API_KEY;
@@ -149,14 +159,14 @@ export const POST=endpoint(async request=>{
       const result=await recognize(payload,key);
       if(result?.styleCode&&!codes.some(code=>code.toUpperCase()===result.styleCode!.toUpperCase())){
         const row=await lookupStyle(client,result.styleCode);
-        if(row) return {result:catalogDetails(row)};
+        if(row) return matched(catalogDetails(row));
       }
-      if(result&&(result.brand||result.model||result.styleCode)) return {result:{...result,source:'gemini'}};
+      if(result&&(result.brand||result.model||result.styleCode)) return matched({...result,source:'gemini'});
     }catch(error){
       console.error('SmartScan recognition failed',error instanceof Error?error.message:'Unknown error');
       if(labelCodes.length!==1) throw new RequestError(error instanceof Error&&/^(Gemini (returned|model discovery) HTTP \d+|No supported recognition model available)$/.test(error.message)?error.message:'AI recognition failed or timed out. Try again.',503);
     }
   }
-  if(labelCodes.length===1) return {result:{...details.parse({styleCode:labelCodes[0]}),source:'label'}};
+  if(labelCodes.length===1) return matched({...details.parse({styleCode:labelCodes[0]}),source:'label'});
   return {result:null,message:!key&&payload.image?'AI recognition is unavailable. Enter the sneaker details manually.':'No sneaker match found. Try another scan or enter the details manually.'};
 });

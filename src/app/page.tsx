@@ -1,6 +1,7 @@
 import type {Metadata} from 'next';
 import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
+import DropWatch from '@/components/DropWatch';
 import Link from 'next/link';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
@@ -41,6 +42,7 @@ export default async function Home(){
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official/>
     <HomeSneakers initial={listings} enabled={enabled}/>
+    <Suspense fallback={null}><DropWatch/></Suspense>
     <Suspense fallback={null}><DropNews/></Suspense>
   </div>;
 }

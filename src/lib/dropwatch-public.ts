@@ -1,0 +1,68 @@
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {configured,db} from '@/lib/server';
+
+export type PublicDrop={
+  id:string; brand:string; model_name:string; colorway:string|null; style_code_sku:string;
+  release_date:string|null; release_at:string|null; status:'confirmed'|'rumored';
+  image_path:string|null; retail_price_cents:number|null; source_url:string|null;
+  featured:boolean; release_changed_at:string|null;
+};
+export type DisplayDrop=PublicDrop&{imageUrl:string|null};
+const columns='id,brand,model_name,colorway,style_code_sku,release_date,release_at,status,image_path,retail_price_cents,source_url,featured,release_changed_at';
+const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+const dateOnlyFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',dateStyle:'long'});
+const timedFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+
+export function formatLaunch(drop:Pick<PublicDrop,'release_at'|'release_date'|'status'>){
+  if(drop.release_at&&drop.status==='confirmed')return timedFormat.format(new Date(drop.release_at));
+  return drop.release_date?dateOnlyFormat.format(new Date(drop.release_date)):'Date to be announced';
+}
+
+export function releaseSource(value:string|null){
+  if(!value)return null;
+  try {
+    const url=new URL(value);
+    return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;
+  } catch {return null;}
+}
+
+function asDisplayDrop(client:SupabaseClient,drop:PublicDrop):DisplayDrop{
+  // The private uploader assigns these relative paths. Never fetch external images here.
+  const segments=drop.image_path?.split('/');
+  const safePath=Boolean(segments?.length&&segments.every(part=>/^[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(part)));
+  const imageUrl=drop.image_path&&safePath?client.storage.from('dropwatch-images').getPublicUrl(drop.image_path).data.publicUrl:null;
+  return {...drop,imageUrl};
+}
+
+export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48}={}){
+  if(!configured())return {drops:[],error:false,more:false};
+  try {
+    const client=await db();
+    const now=new Date();
+    const parts=dateFormat.formatToParts(now);
+    const date=['year','month','day'].map(unit=>parts.find(part=>part.type===unit)?.value).join('-');
+    const iso=now.toISOString();
+    const dates=past
+      ? 'release_at.lte.'+iso+',and(release_at.is.null,release_date.lt.'+date+')'
+      : 'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
+    const query=client.from('releases').select(columns).eq('published',true).or(dates);
+    if(featuredFirst)query.order('featured',{ascending:false});
+    const {data,error}=await query.order('release_date',{ascending:!past,nullsFirst:false})
+      .order('release_at',{ascending:!past,nullsFirst:false}).order('id')
+      .range(offset,offset+limit).abortSignal(AbortSignal.timeout(3000));
+    if(error)throw error;
+    const rows=(data??[]) as PublicDrop[];
+    return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)),error:false,more:rows.length>limit};
+  }catch(error){
+    console.error('DropWatch calendar lookup failed',error);
+    return {drops:[],error:true,more:false};
+  }
+}
+
+export async function findPublicDrop(client:SupabaseClient,id:string){
+  if(!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id))return null;
+  const {data,error}=await client.from('releases').select(columns).eq('id',id).eq('published',true)
+    .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+  if(error)throw error;
+  return data?asDisplayDrop(client,data as PublicDrop):null;
+}
