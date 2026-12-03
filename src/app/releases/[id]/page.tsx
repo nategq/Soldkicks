@@ -66,10 +66,11 @@ export default async function ReleaseDetail({params}:PageProps<'/releases/[id]'>
     </header>
     <section aria-labelledby="drop-alerts" className="panel space-y-3">
       <h2 id="drop-alerts">Get drop alerts</h2>
-      <p className="text-sm text-zinc-300">Follow this sneaker or brand for reminders and launch date changes.</p>
+      <p className="text-sm text-zinc-300">Follow this sneaker, this brand, or SoldKicks for reminders across all brands.</p>
       <div className="flex flex-wrap items-start gap-3">
         <DropWatchFollow kind="release" target={drop.id} name={drop.model_name}/>
         <DropWatchFollow kind="brand" target={drop.brand}/>
+        <DropWatchFollow kind="site" target="soldkicks"/>
       </div>
     </section>
     <section aria-labelledby="shop-release" className="panel space-y-4">
