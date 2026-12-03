@@ -13,9 +13,10 @@ do $$
 declare test_id uuid;
 declare payload jsonb := '[{"brand":"Jordan","style_code_sku":"KDB-001","model_name":"KicksDB fixture","release_date":"2026-08-10","retail_price_cents":18000,"source_url":"https://www.goat.com/sneakers/kdb-fixture","image_url":"https://image.goat.com/1000/attachments/product_template_pictures/images/example.png"}]'::jsonb;
 begin
-  if public.dropwatch_import_kicksdb(payload || payload)<>1 or public.dropwatch_import_kicksdb(payload)<>0 then
+  if public.dropwatch_import_kicksdb(payload || payload)<>1 then
     raise exception 'KicksDB import does not deduplicate';
   end if;
+  if public.dropwatch_import_kicksdb(payload)<>0 then raise exception 'KicksDB replay changed a row'; end if;
   select id into strict test_id from public.releases
   where style_key='KDB-001' and status='rumored' and kicksdb_managed and published and calendar_archive
     and kicksdb_image_url is not null and retail_price_cents=18000;

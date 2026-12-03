@@ -61,9 +61,16 @@ begin
     new.rss_auto_publisher := null;
     new.kicksdb_managed := false;
   end if;
+  if old.kicksdb_managed and old.status='rumored' and new.status='confirmed' then
+    new.kicksdb_managed := false;
+    new.calendar_archive := coalesce(new.release_date < (now() at time zone 'America/New_York')::date, false);
+  end if;
   return new;
 end;
 $$;
+drop trigger if exists dropwatch_clear_reidentified_photo on public.releases;
+create trigger dropwatch_clear_reidentified_photo before update of style_code_sku, brand, status on public.releases
+for each row execute function public.dropwatch_clear_reidentified_photo();
 
 create or replace function public.dropwatch_auto_rss_photos(ids uuid[], permitted text[]) returns integer
 language sql security invoker set search_path = '' as $$

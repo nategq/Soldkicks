@@ -15,7 +15,7 @@ export async function syncKicksDb(client:ReturnType<typeof admin>,now=new Date()
   const year=Number(today.slice(0,4));
   const upcomingEnd=new Date(Date.parse(today)+UPCOMING_DAYS*86400000).toISOString().slice(0,10);
   const {data:claim,error:claimError}=await client.from('dropwatch_kicksdb_progress').update({run_date:today})
-    .eq('key','run').or('run_date.is.null,run_date.lt.'+today).select('key').maybeSingle().abortSignal(AbortSignal.timeout(4000));
+    .eq('key','run').or('run_date.is.null,run_date.lt.'+today).select('key').abortSignal(AbortSignal.timeout(4000)).maybeSingle();
   if(claimError)throw claimError;
   if(!claim)return {status:'already-ran'};
   const {data,error}=await client.from('dropwatch_kicksdb_progress').select('key,year,month,page').neq('key','run')
