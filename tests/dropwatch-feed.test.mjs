@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import Parser from 'rss-parser';
 import {escapeXml,formatDropWatchRelease,jsonFeed,rssFeed} from '../src/lib/dropwatch-feed-format.ts';
 
 const id='384f62b2-d9d2-4354-bbfc-dad713456074';
@@ -40,4 +41,13 @@ test('unconfirmed launches cannot acquire a fake confirmed countdown',()=>{
   assert.equal(release.releaseAt,null);
   assert.equal(release.releaseDate,'2026-12-12');
   assert.match(release.caption,/Unconfirmed release/);
+});
+
+test('a standard RSS reader picks up the canonical links and harmless description',async()=>{
+  const reader=new Parser();
+  const feed=await reader.parseString(rssFeed([formatDropWatchRelease(row,storage)],1,false));
+  assert.equal(feed.items[0].link,'https://soldkicks.com/releases/'+id);
+  assert.equal(feed.items[0].title,'Brand & co. <Kicks>');
+  assert.match(feed.items[0].content,/&lt;Kicks&gt;/);
+  assert.doesNotMatch(feed.items[0].content,/<Kicks>/);
 });
