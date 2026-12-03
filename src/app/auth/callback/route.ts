@@ -18,7 +18,7 @@ export async function GET(request:Request) {
   const {data,error}=await auth.exchangeCodeForSession(code);
   if(error||!data.session) return redirect('/login?error=callback');
   // The PKCE verifier created by Supabase's recovery call supplies the flow type.
-  if(data.redirectType!=='recovery') return redirect('/profile');
+  if(!('redirectType' in data)||data.redirectType!=='recovery') return redirect('/profile');
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
   const {data:verified}=await auth.getClaims(data.session.access_token);
   const {sub,session_id:sessionId}=verified?.claims??{};
