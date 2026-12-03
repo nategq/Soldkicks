@@ -1,15 +1,28 @@
 'use client';
-import {useState,type FormEvent} from 'react';
+import {useEffect,useState,type FormEvent} from 'react';
 import {signInWithReporting} from '@/lib/password-signin';
 import {browserDb} from '@/lib/browser';
+import {recoveryNotice,recoveryRetrySeconds} from '@/lib/password-recovery-request.mjs';
 
 export default function LoginForm({hasLinkError,startRecovery=false,resetDone=false}:{hasLinkError:boolean;startRecovery?:boolean;resetDone?:boolean}){
   const [mode,setMode]=useState<'login'|'signup'|'magic'|'recovery'>(startRecovery?'recovery':'login');
   const [note,setNote]=useState(hasLinkError?'This link expired or could not be verified. Request a new one and open it in the same browser.':resetDone?'Password updated. Log in with your new password.':'');
   const [busy,setBusy]=useState(false);
+  const [retryAt,setRetryAt]=useState(0);
+  const [retrySeconds,setRetrySeconds]=useState(0);
+  useEffect(()=>{
+    if(!retryAt)return;
+    const timer=window.setInterval(()=>{
+      const remaining=Math.max(0,Math.ceil((retryAt-Date.now())/1000));
+      setRetrySeconds(remaining);
+      if(!remaining)window.clearInterval(timer);
+    },250);
+    return ()=>window.clearInterval(timer);
+  },[retryAt]);
+
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if (busy) return;
+    if (busy||(mode==='recovery'&&Date.now()<retryAt)) return;
     setNote('');
     const form=new FormData(event.currentTarget);
     const email=String(form.get('email')??'').trim();
@@ -20,8 +33,8 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
     try {
       const auth=browserDb().auth;
       if(mode==='recovery'){
-        await auth.resetPasswordForEmail(email,{redirectTo:emailRedirectTo});
-        setNote('If this email is registered, we’ll send a reset link. Check your spam folder and open the link in this same browser.');
+        const {error}=await auth.resetPasswordForEmail(email,{redirectTo:emailRedirectTo});
+        setNote(recoveryNotice(error));
       } else if (mode==='login') {
         await signInWithReporting(email,password);
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
@@ -36,9 +49,15 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
         else setNote('Check your email and open the sign-in link in this browser.');
       }
     } catch(error){
-      setNote(mode==='recovery'?'Could not request a link right now. Please try again.':(error as Error).message);
+      setNote(mode==='recovery'?recoveryNotice(error instanceof Error?error:undefined):(error as Error).message);
     }
-    finally {setBusy(false);}
+    finally {
+      if(mode==='recovery'){
+        setRetryAt(Date.now()+recoveryRetrySeconds*1000);
+        setRetrySeconds(recoveryRetrySeconds);
+      }
+      setBusy(false);
+    }
   }
   return <section className="panel mx-auto max-w-md space-y-5">
     <p className="text-sm">Buyer &amp; seller sign-in</p><h1 className="!text-3xl">{mode==='login'?'Log in to SoldKicks':mode==='signup'?'Create your SoldKicks account':mode==='recovery'?'Reset your password':'Get a sign-in link'}</h1>
@@ -51,7 +70,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
       {mode!=='magic'&&mode!=='recovery'&&<label>Password<input name="password" type="password" minLength={8} autoComplete={mode==='signup'?'new-password':'current-password'} required/></label>}
       {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <a className="underline" href="/terms" target="_blank" rel="noopener">Terms of Service</a> and acknowledge the <a className="underline" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>}
-      <button className="primary" disabled={busy}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?'Send reset link':mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
+      <button className="primary" disabled={busy||(mode==='recovery'&&retrySeconds>0)}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?(retrySeconds>0?`Try again in ${retrySeconds}s`:retryAt?'Send another reset link':'Send reset link'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>
     {mode==='recovery'?<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('login');setNote('');}}>Back to log in</button>
       :mode==='login'&&<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('recovery');setNote('');}}>Forgot password?</button>}
