@@ -1,5 +1,5 @@
 export const recoveryRetrySeconds = 60;
-export const recoveryPrivacyNotice = 'If that email is registered and a reset link can be delivered, it should arrive shortly. Open the newest link in this same browser. If nothing arrives, verify your signup email, check spam, and try again.';
+export const recoveryPrivacyNotice = 'This screen can’t confirm that a reset email was sent. If that email is registered, look for a reset link. Open the newest link in this same browser. If nothing arrives, verify your signup email, check spam, and try again.';
 
 /** @param {{name?: string, status?: number, code?: string} | null | undefined} error */
 export function recoveryNotice(error) {
