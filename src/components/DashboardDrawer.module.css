@@ -1,0 +1,54 @@
+.toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid #f58426;
+  border-radius: .75rem;
+  background: #00477b;
+  color: white;
+}
+.toggle:hover { background: #005a99; }
+.drawer {
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(86vw, 22rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-right: 2px solid #f58426;
+  background: #006bb6;
+  color: white;
+  padding: 0;
+}
+.drawer::backdrop { background: rgb(3 20 35 / 65%); }
+.content {
+  min-height: 100%;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.link {
+  display: block;
+  margin-block: .35rem;
+  padding: .75rem;
+  border-radius: .65rem;
+  color: inherit;
+}
+.link:hover { background: #004b82; }
+.link[aria-current="page"] { background: #f58426; color: #081421; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] { animation: slide-in 160ms ease-out; }
+  @keyframes slide-in {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+}

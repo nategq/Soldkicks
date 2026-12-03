@@ -1,4 +1,8 @@
 import Link from 'next/link';
+import SellerDrawer from '@/components/SellerDrawer';
+import PostedSneakers from '@/app/profile/PostedSneakers';
+import {loadInventory} from '@/lib/studio-inventory';
+import PayoutButton from './PayoutButton';
 import {redirect} from 'next/navigation';
 import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import OrderAddress, {hasShippingAddress} from '@/components/OrderAddress';
@@ -17,37 +21,43 @@ const feedback: Record<string, string> = {
   unavailable: 'The order could not be marked as shipped. Refresh your orders and try again.',
 };
 
-export default async function SellerDashboard({searchParams}: {searchParams: Promise<{shipping?: string}>}) {
+export default async function SellerDashboard({searchParams}: {searchParams: Promise<{shipping?: string;view?:string}>}) {
   const user = await viewer();
   if (!user) redirect('/login');
 
   const client = await db();
-  const [{data: orders, error}, addresses, {shipping}, stats] = await Promise.all([
+  const {shipping,view}=await searchParams;
+  if(view==='listings'&&!shipping){
+    const listings=await loadInventory(client,user.id);
+    return <section className="space-y-5">
+      <div className="flex items-center gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
+      <LivePaymentRecovery/>
+      <PostedSneakers listings={listings}/>
+    </section>;
+  }
+  const [{data: orders, error}, addresses, stats, sellerProfile] = await Promise.all([
     client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,shipping_carrier,tracking_number,shipped_at')
       .eq('seller_id', user.id).eq('is_official',false).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
     client.rpc('seller_order_addresses'),
-    searchParams,
     client.rpc('my_storefront_stats').maybeSingle<{visiting_sessions:number;paid_sales:number}>(),
+    client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
   ]);
   const addressByOrder = new Map<string, Parameters<typeof OrderAddress>[0]['shipping']>(
     (addresses.data ?? []).map((row: {order_id: string; shipping: Parameters<typeof OrderAddress>[0]['shipping']}) => [row.order_id, row.shipping]),
   );
 
   return <section className="space-y-5">
-    <h1>Seller Dashboard</h1>
-    <nav aria-label="Seller navigation" className="flex flex-wrap gap-2">
-      <Link href={'/sellers/'+user.id} className="button">My Storefront</Link>
-      <Link href="/sell/post" className="button">Post Sneakers</Link>
-      <Link href="/sell/studio" className="button">Seller Studio</Link>
-      <Link href="/profile" className="button">Profile &amp; Payouts</Link>
-    </nav>
+    <div className="flex items-center gap-3"><SellerDrawer sellerId={user.id} active="/sell"/><h1>Orders &amp; Payouts</h1></div>
     {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">
       <div className="panel"><h2>Store visitors</h2><p className="text-2xl font-semibold">{stats.data.visiting_sessions}</p><p className="muted text-sm">Unique browsing sessions in the last 30 days</p></div>
       <div className="panel"><h2>Paid sales</h2><p className="text-2xl font-semibold">{stats.data.paid_sales}</p><p className="muted text-sm">All-time orders after recorded full refunds · live payments</p></div>
     </section>}
     <LivePaymentRecovery/>
     <section id="orders-shipping" className="panel space-y-3">
-      <h2>My Orders &amp; Shipping</h2>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h2>My Orders &amp; Shipping</h2>
+        {sellerProfile.data?.seller_verified?<PayoutButton/>:<Link href="/profile?view=seller" className="underline">Set up seller payouts</Link>}
+      </div>
       {shipping && Object.hasOwn(feedback, shipping) && <p role="status">{feedback[shipping]}</p>}
       {(error || addresses.error) && <p role="alert">Some order information is temporarily unavailable.</p>}
       {!error && !orders?.length && <p className="muted">No paid orders yet.</p>}

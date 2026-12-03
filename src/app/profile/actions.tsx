@@ -4,7 +4,7 @@ import {useState} from 'react';
 import {send} from '@/lib/market';
 import {browserDb} from '@/lib/browser';
 
-export default function ProfileActions({verified}:{verified:boolean}){
+export default function ProfileActions({mode,verified=false}:{mode:'seller'|'settings';verified?:boolean}){
   const {session}=useBroadcast();
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
@@ -21,14 +21,17 @@ export default function ProfileActions({verified}:{verified:boolean}){
     } catch(error){setNote((error as Error).message);}
     finally {setBusy(false);}
   }
-  return <div className="space-y-3">{!verified&&<section className="panel space-y-2" aria-labelledby="become-a-seller">
+  return <div className="space-y-3">{mode==='seller'&&!verified&&<section className="panel space-y-2" aria-labelledby="become-a-seller">
     <h2 id="become-a-seller">Become a Seller</h2>
     <p className="muted">Ready to list sneakers or host a live auction? Get set up securely with Stripe.</p>
     <button type="button" disabled={busy} className="primary" onClick={()=>act('seller')}>Become a Seller</button>
   </section>}
   <div className="flex flex-wrap gap-2">
-    <button type="button" disabled={busy} onClick={()=>act('card')}>Save a card for live bidding or checkout</button>
-    {verified&&<button type="button" disabled={busy} onClick={()=>act('payouts')}>Manage Payouts</button>}
+    {mode==='settings'&&<>
+      <button type="button" disabled={busy} onClick={()=>act('card')}>Save a card for live bidding or checkout</button>
+      <button type="button" disabled={busy} onClick={()=>act('logout')}>Sign out</button>
+    </>}
+    {mode==='seller'&&verified&&<button type="button" disabled={busy} onClick={()=>act('payouts')}>Manage Payouts</button>}
   </div>{note&&<p role="status">{note}</p>}</div>;
 }
 
