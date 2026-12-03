@@ -2,6 +2,8 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {cache} from 'react';
+import {BrandReleaseCalendar} from '@/components/DropWatchCalendar';
+import {calendarBrandBySlug,calendarBrandForName} from '@/lib/dropwatch-calendar';
 import DropWatchFollow from '@/components/DropWatchFollow';
 import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
 import {findPublicDrop,releaseSource} from '@/lib/dropwatch-public';
@@ -16,6 +18,12 @@ const readDrop=cache(async (id:string)=>{
 
 export async function generateMetadata({params}:PageProps<'/releases/[id]'>):Promise<Metadata>{
   const {id}=await params;
+  const brand=calendarBrandBySlug(id);
+  if(brand)return {
+    title:brand.label+' Release Calendar | SoldKicks DropWatch',
+    description:'Explore '+brand.label+' sneaker launches by month and year, including U.S. dates and retail prices.',
+    alternates:{canonical:'/releases/'+brand.slug},
+  };
   const drop=await readDrop(id);
   if(!drop)return {};
   return {
@@ -26,11 +34,14 @@ export async function generateMetadata({params}:PageProps<'/releases/[id]'>):Pro
   };
 }
 
-export default async function ReleaseDetail({params}:PageProps<'/releases/[id]'>){
+export default async function ReleaseDetail({params,searchParams}:PageProps<'/releases/[id]'>){
   const {id}=await params;
+  const brand=calendarBrandBySlug(id);
+  if(brand)return <BrandReleaseCalendar brand={brand} params={await searchParams}/>;
   const drop=await readDrop(id);
   if(!drop)notFound();
   const source=releaseSource(drop.source_url);
+  const releaseBrand=calendarBrandForName(drop.brand);
   const matches=await getDropWatchMatches(await db(),drop.brand,drop.style_code_sku).catch(error=>{
     console.error('DropWatch listing lookup failed',error);
     return null;
@@ -38,6 +49,7 @@ export default async function ReleaseDetail({params}:PageProps<'/releases/[id]'>
   return <article className="space-y-6">
     <nav aria-label="DropWatch navigation" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
       <Link href="/releases" className="underline underline-offset-4">← Release calendar</Link>
+      {releaseBrand&&<Link href={'/releases/'+releaseBrand.slug} className="underline underline-offset-4">{releaseBrand.label} calendar</Link>}
       <Link href="/releases/alerts" className="underline underline-offset-4">My Drop Alerts</Link>
     </nav>
     <header className="grid overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] md:grid-cols-2">

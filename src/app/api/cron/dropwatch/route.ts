@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { admin } from '@/lib/server';
+import { syncSneakerDb } from '@/lib/dropwatch-sneakerdb-sync';
+import { discoverDropwatchPhotos } from '@/lib/dropwatch-photo-sync';
 import approvedReleases from '@/data/dropwatch-approved.json';
 
 import {dispatchDropwatchSocial} from '@/lib/dropwatch-social';
@@ -21,9 +23,16 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
-    const { data, error } = await admin().rpc('dropwatch_import_approved', { payload: approvedReleases });
+    const client = admin();
+    const { data, error } = await client.rpc('dropwatch_import_approved', { payload: approvedReleases });
     if (error) throw error;
-    return Response.json({ updated: data });
+    let sneakerDb:Awaited<ReturnType<typeof syncSneakerDb>>={status:'unavailable'};
+    try { sneakerDb=await syncSneakerDb(client); }
+    catch { console.error('DropWatch Sneaker Database sync unavailable'); }
+    let photoCandidates:number|null=null;
+    try { photoCandidates=await discoverDropwatchPhotos(client); }
+    catch { console.error('DropWatch RSS photo discovery unavailable'); }
+    return Response.json({ updated: data, sneakerDb, photoCandidates });
   } catch {
     console.error('DropWatch approved release sync failed');
     return Response.json({ error: 'Release sync failed' }, { status: 500 });

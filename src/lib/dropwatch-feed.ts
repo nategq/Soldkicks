@@ -14,7 +14,7 @@ export async function dropWatchFeed(request:Request,format:'json'|'xml'){
     const offset=(page-1)*dropWatchFeedPageSize;
     const {data,error}=await client.from('releases')
       .select('id,brand,model_name,colorway,style_code_sku,release_date,release_at,status,retail_price_cents,image_path,featured,updated_at')
-      .eq('published',true).order('updated_at',{ascending:false}).order('id')
+      .eq('published',true).eq('calendar_archive',false).order('updated_at',{ascending:false}).order('id')
       .range(offset,offset+dropWatchFeedPageSize).abortSignal(AbortSignal.timeout(5000));
     if(error)throw error;
     const rows=(data??[]) as FeedRelease[];
