@@ -72,10 +72,7 @@ export default async function DropNews() {
     return [selected];
   });
   return <section aria-labelledby="drop-news" className="border-t border-zinc-800 pt-8">
-    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id="drop-news" className="scroll-mt-40 md:scroll-mt-24">Sneaker drop news</h2>
-      <div className="flex flex-wrap gap-3">{sources.map(source => <a key={source.origin} className="text-sm text-zinc-300 underline underline-offset-4" href={source.origin}>{source.label}</a>)}</div>
-    </div>
+    <h2 id="drop-news" className="mb-4 scroll-mt-40 md:scroll-mt-24">Sneaker drop news</h2>
     {stories.length ? <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {stories.map(([href, story]) => <li key={href}>
         <a href={href} className="block h-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 transition hover:border-red-500 focus-visible:outline-red-500">
@@ -90,6 +87,6 @@ export default async function DropNews() {
           </div>
         </a>
       </li>)}
-    </ul> : <p className="muted">Headlines are temporarily unavailable. Visit the publishers above for the latest drops.</p>}
+    </ul> : <p className="muted">Headlines are temporarily unavailable. Check back soon.</p>}
   </section>;
 }
