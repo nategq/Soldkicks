@@ -53,3 +53,7 @@ jobs:
           apply supabase/migrations/20261203220000_dropwatch_releases.sql
           apply supabase/migrations/20261203220100_dropwatch_follows.sql
           apply tests/dropwatch-alerts.sql
+          apply supabase/migrations/20261203230000_dropwatch_all_follows.sql
+          apply tests/dropwatch-all-follows.sql
+          apply supabase/migrations/20261203230100_dropwatch_social.sql
+          apply tests/dropwatch-social.sql
