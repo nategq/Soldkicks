@@ -31,7 +31,8 @@ export default async function Home(){
   return <div className="space-y-9">
     <section className="market-hero">
       <h1>Find your <em>next pair.</em></h1>
-      <p>Buy. Sell. Bid. Go Live. Discover sneakers, build your audience, chat with buyers and showcase your inventory through fixed-price listings and live auctions.</p><p>Free early-access registration and no monthly membership fee. Eligible sellers can earn from completed sales once payments launch. Transaction fees and future paid features may apply.</p><Link href="/faq" className="underline">Explore benefits and fees</Link>
+      <p>Buy, sell, and bid on sneakers in real-time live rooms, peer-to-peer storefronts, and SoldKicks Official Drops.</p>
+      <Link href="/faq" className="underline">How It Works / FAQ</Link>
       <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
     </section>
     
