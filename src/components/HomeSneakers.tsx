@@ -14,11 +14,9 @@ export default function HomeSneakers({initial,official=false,enabled}:{initial:H
   const load=useCallback((signal:AbortSignal)=>homeSneakers(browserDb(),official,visibleCount,signal),[official,visibleCount]);
   const {value:items,failed}=useRealtimeRefresh(initial,enabled,load);
   if(official && !items.length) return null;
+  const canLoadMore=items.length>visibleCount&&(official||visibleCount<homeIndependentLimit);
   return <section id={official?'official-drops':'sneaker-feed'} className="space-y-4">
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <h2>{official?'SoldKicks Official Drops':'Fresh on the Marketplace'}</h2>
-      {!official&&<Link href="/marketplace" className="text-emerald-400 text-sm">Full marketplace →</Link>}
-    </div>
+    <h2>{official?'SoldKicks Official Drops':'Fresh on the Marketplace'}</h2>
     {failed&&<p role="status">Inventory could not refresh. Retrying automatically.</p>}
     {!items.length?<p className="panel muted">No sneakers match this view.</p>:<div className="grid grid-cols-3 gap-2 sm:gap-4">
       {items.slice(0,visibleCount).map(item=><Link
@@ -32,8 +30,11 @@ export default function HomeSneakers({initial,official=false,enabled}:{initial:H
         <p className="font-black tabular-nums">{dollars(item.price_cents)}</p>
       </Link>)}
     </div>}
-    {items.length>visibleCount&&(official||visibleCount<homeIndependentLimit)&&<button
-      onClick={()=>setCount(current=>official?current+homePageSize:Math.min(current+homePageSize,homeIndependentLimit))}
-    >{official?'Load More Drops':'Load More Sneakers'}</button>}
+    {(canLoadMore||!official)&&<div className="flex flex-wrap items-center gap-4">
+      {canLoadMore&&<button
+        onClick={()=>setCount(current=>official?current+homePageSize:Math.min(current+homePageSize,homeIndependentLimit))}
+      >{official?'Load More Drops':'Load More Sneakers'}</button>}
+      {!official&&<Link href="/marketplace" className="text-emerald-400 text-sm">View Full Marketplace →</Link>}
+    </div>}
   </section>;
 }
