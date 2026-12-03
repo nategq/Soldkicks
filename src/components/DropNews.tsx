@@ -1,15 +1,36 @@
-import Image from 'next/image';
+import NewsPhoto from './NewsPhoto';
 import Parser from 'rss-parser';
 
 const publisher = 'https://sneakernews.com';
 const parser = new Parser();
 
+function safePhoto(value: string) {
+  try {
+    const url = new URL(value.replace(/&amp;/g, '&'), publisher);
+    if (url.origin === publisher && !url.username && !url.password && url.pathname.startsWith('/wp-content/uploads/')) return url.href;
+  } catch { /* Ignore malformed URLs. */ }
+}
 function articlePhoto(html: string) {
-  for (const match of html.matchAll(/<img\b[^>]*?\ssrc=["']([^"']+)["']/gi)) {
-    if (!URL.canParse(match[1])) continue;
-    const url = new URL(match[1]);
-    if (url.origin === publisher && url.pathname.startsWith('/wp-content/uploads/')) return url.href;
+  for (const tag of html.matchAll(/<img\b[^>]*>/gi)) {
+    for (const attr of ['data-src', 'data-lazy-src', 'src']) {
+      const value = tag[0].match(new RegExp('\\s' + attr + '=["\']([^"\']+)["\']', 'i'))?.[1];
+      const photo = value && safePhoto(value);
+      if (photo) return photo;
+    }
   }
+}
+async function pagePhoto(href: string) {
+  try {
+    const response = await fetch(href, {next: {revalidate: 3600}, redirect: 'error', signal: AbortSignal.timeout(3500)});
+    if (!response.ok) return;
+    const html = await response.text();
+    for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
+      if (!/\s(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["']/i.test(tag[0])) continue;
+      const value = tag[0].match(/\scontent=["']([^"']+)["']/i)?.[1];
+      const photo = value && safePhoto(value);
+      if (photo) return photo;
+    }
+  } catch { /* Keep cards available if the publisher is unavailable. */ }
 }
 
 async function getHeadlines() {
@@ -27,10 +48,10 @@ async function getHeadlines() {
     const url = new URL(item.link);
     if (url.origin !== publisher || url.username || url.password) continue;
     const timestamp = Date.parse(item.pubDate ?? '');
-    stories.set(url.href, {title, image: articlePhoto(item['content:encoded'] ?? item.content ?? ''), date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined});
+    stories.set(url.href, {title, image: (item.enclosure?.url && safePhoto(item.enclosure.url)) || articlePhoto(item['content:encoded'] ?? '') || articlePhoto(item.content ?? ''), date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined});
     if (stories.size === 3) break;
   }
-  return Array.from(stories);
+  return Promise.all(Array.from(stories, async ([href, story]) => [href, {...story, image: story.image || await pagePhoto(href)}] as const));
 }
 
 export default async function DropNews() {
@@ -43,7 +64,7 @@ export default async function DropNews() {
     {stories.length ? <ul className="grid gap-3 md:grid-cols-3">
       {stories.map(([href, story]) => <li key={href}>
         <a href={href} className="block h-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 transition hover:border-red-500 focus-visible:outline-red-500">
-          {story.image && <Image unoptimized src={story.image} alt="" loading="lazy" decoding="async" width={1200} height={840} className="aspect-[10/7] w-full bg-zinc-100 object-contain" />}
+          <NewsPhoto src={story.image} />
           <div className="p-5">
           <span className="text-xs font-semibold uppercase tracking-wider text-red-400">Sneaker News</span>
           <h3 className="my-3 text-xl font-bold leading-tight">{story.title}</h3>
