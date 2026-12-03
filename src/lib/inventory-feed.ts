@@ -1,0 +1,47 @@
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {listingFields,type Listing} from './market';
+
+export const homePageSize=20;
+export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'>;
+
+export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
+  const requests=Array.from({length:Math.ceil((count+1)/200)},(_,index)=>{
+    const query=client.rpc('home_sneakers',{
+      p_official:official,p_limit:Math.min(200,count+1-index*200),p_offset:index*200,
+    });
+    return signal?query.abortSignal(signal):query;
+  });
+  const results=await Promise.all(requests);
+  const failure=results.find(result=>result.error);
+  if(failure?.error) throw failure.error;
+  const seen=new Set<string>();
+  return results.flatMap(result=>result.data as HomeSneaker[]).filter(item=>{
+    const key=official?item.id:item.seller_id;
+    if(seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export const marketPageSize=24;
+export type MarketParams={listing?:string;page?:string;q?:string;type?:string};
+export type MarketQuery={selected:string|null;page:number;search:string;type:'all'|'buy_now'|'timed_auction';userId:string|null};
+
+export async function marketplaceItems(client:SupabaseClient, options:MarketQuery, signal?:AbortSignal) {
+  const {page,search,type,selected,userId}=options;
+  const query=client.from('sneaker_listings').select(listingFields).eq('status','active');
+  if(type==='all') query.in('listing_type',['buy_now','timed_auction']);
+  else query.eq('listing_type',type);
+  if(selected) query.eq('id',selected);
+  const now=new Date().toISOString();
+  query.or('ends_at.is.null,ends_at.gt.'+now+(userId?',high_bidder_id.eq.'+userId:''));
+  for(const word of search.split(/\s+/).filter(Boolean)){
+    const pattern='"%'+word.replace(/[\\",()%_*]/g,'')+'%"';
+    query.or(['brand','model_name','style_code_sku','condition'].map(field=>field+'.ilike.'+pattern).join(','));
+  }
+  const from=(page-1)*marketPageSize;
+  query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+marketPageSize);
+  const {data,error}=await (signal?query.abortSignal(signal):query);
+  if(error) throw error;
+  return data as unknown as Listing[];
+}

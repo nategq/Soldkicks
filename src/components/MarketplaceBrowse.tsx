@@ -1,0 +1,19 @@
+import {z} from 'zod';
+import Feed from './Feed';
+import {configured,db,viewer} from '@/lib/server';
+import {marketplaceItems,type MarketParams,type MarketQuery} from '@/lib/inventory-feed';
+
+export default async function MarketplaceBrowse({params,view}:{params:MarketParams;view:'shop'|'auctions'}){
+  const enabled=configured();
+  const user=await viewer();
+  const selected=z.uuid().safeParse(params.listing);
+  const query:MarketQuery={
+    selected:selected.success?selected.data:null,
+    page:selected.success?1:Math.min(1000000,Math.max(1,Number.parseInt(params.page??'',10)||1)),
+    search:typeof params.q==='string'?params.q.trim().slice(0,100):'',
+    type:view==='auctions'||params.type==='timed_auction'?'timed_auction':params.type==='buy_now'?'buy_now':'all',
+    userId:user?.id??null,
+  };
+  const items=enabled?await marketplaceItems(await db(),query):[];
+  return <Feed key={JSON.stringify(query)} initial={items} enabled={enabled} view={view} options={query}/>;
+}

@@ -4,38 +4,29 @@ import DropNews from '@/components/DropNews';
 import Link from 'next/link';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedRoom} from '@/lib/live-feed';
-import Feed from '@/components/Feed';
-import {configured,db,viewer} from '@/lib/server';
-import {listingFields,type Listing} from '@/lib/market';
+import HomeSneakers from '@/components/HomeSneakers';
+import {configured,db} from '@/lib/server';
+import {homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 
 export const metadata: Metadata = {alternates:{canonical:'https://soldkicks.com/'},openGraph:{url:'https://soldkicks.com/',siteName:'SoldKicks',type:'website',title:'SoldKicks | Sneaker Marketplace',description:'Buy, sell, bid and discover live sneaker auctions.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]}};
 
 export default async function Home(){
   const enabled=configured();
-  const user=await viewer();
-  let listings:Listing[]=[];
+  let listings:HomeSneaker[]=[];
+  let official:HomeSneaker[]=[];
   let rooms:LiveFeedRoom[]=[];
   let error=false;
   if(enabled){
     const client=await db();
-    const [items,live]=await Promise.all([
-      (async()=>{
-        const unique=new Map<string,Listing>();
-        for(let offset=0;;offset+=100){
-          const {data,error}=await client.from('sneaker_listings').select(listingFields).eq('status','active').eq('listing_type','buy_now').order('created_at',{ascending:false}).order('id').range(offset,offset+99);
-          if(error)return {data:Array.from(unique.values()),error};
-          for(const item of data as unknown as Listing[]){
-            if(!unique.has(item.seller_id))unique.set(item.seller_id,item);
-          }
-          if(data.length<100)break;
-        }
-        return {data:Array.from(unique.values()),error:null};
-      })(),
-      loadLiveFeed(client,true).catch(()=>null),
+    const [items,drops,live]=await Promise.allSettled([
+      homeSneakers(client,false,homePageSize),
+      homeSneakers(client,true,homePageSize),
+      loadLiveFeed(client,true),
     ]);
-    listings=(items.data??[]) as unknown as Listing[];
-    rooms=live??[];
-    error=!!(items.error||!live);
+    if(items.status==='fulfilled') listings=items.value;
+    if(drops.status==='fulfilled') official=drops.value;
+    if(live.status==='fulfilled') rooms=live.value;
+    error=[items,drops,live].some(result=>result.status==='rejected');
   }
   return <div className="space-y-9">
     <section className="market-hero">
@@ -47,7 +38,8 @@ export default async function Home(){
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
-    <Feed initial={listings} userId={user?.id??null} enabled={enabled}/>
+    <HomeSneakers initial={official} enabled={enabled} official/>
+    <HomeSneakers initial={listings} enabled={enabled}/>
     <Suspense fallback={null}><DropNews/></Suspense>
   </div>;
 }

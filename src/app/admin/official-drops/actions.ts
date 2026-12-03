@@ -1,0 +1,109 @@
+'use server';
+
+import {redirect} from 'next/navigation';
+import {z} from 'zod';
+import {requireAdministrator} from '@/lib/administrator';
+import {notifyOrder} from '@/lib/email';
+import {listingDetails} from '@/lib/listing-input';
+import {listingPhotoCount} from '@/lib/listing-photos';
+import {sizeRanges} from '@/lib/market';
+import {shippingCarriers} from '@/lib/orders';
+import {admin} from '@/lib/server';
+
+const base='/admin/official-drops';
+const uuid=z.uuid();
+const cents=z.number().int().min(0).max(1000000);
+const officialListing=listingDetails.omit({listing_type:true}).extend({
+  model_name:z.string().trim().min(1).max(100),
+  style_code_sku:z.string().trim().regex(/^(?:[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63})?$/),
+  us_size:z.number().multipleOf(.5),
+  condition:listingDetails.shape.condition.refine(value=>value!=='Not specified'),
+});
+
+function field(form:FormData,name:string) {
+  return String(form.get(name)??'');
+}
+function money(form:FormData,name:string) {
+  const amount=z.string().regex(/^\d{1,5}(?:\.\d{1,2})?$/).parse(field(form,name));
+  return cents.parse(Math.round(Number(amount)*100));
+}
+
+export async function saveInventory(listingId:string|null,form:FormData) {
+  const user=await requireAdministrator();
+  const designation=form.get('designation')==='on';
+  try{
+    const id=listingId===null?null:uuid.parse(listingId);
+    const item=officialListing.parse({
+      brand:field(form,'brand'),model_name:field(form,'model_name'),style_code_sku:field(form,'style_code_sku'),
+      size_system:field(form,'size_system'),us_size:Number(field(form,'us_size')),main_color:field(form,'main_color')||null,
+      condition:field(form,'condition'),box_status:field(form,'box_status'),description:field(form,'description'),
+      price_cents:money(form,'price'),
+    });
+    const range=sizeRanges[item.size_system];
+    if(item.us_size<range.min || item.us_size>range.max || form.get('authentic')!=='on') throw new Error('Invalid listing');
+    const client=admin();
+    const bucket=client.storage.from('sneaker-photos');
+    const paths=z.array(z.string().regex(/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/)).max(listingPhotoCount.max)
+      .parse(JSON.parse(field(form,'photo_paths')||'[]'));
+    let photos:string[];
+    if(paths.length){
+      if(new Set(paths).size!==paths.length || paths.some(path=>!path.startsWith(user.id+'/'))) throw new Error('Invalid photos');
+      const files=await Promise.all(paths.map(path=>bucket.exists(path)));
+      if(files.some(file=>file.error||!file.data)) throw new Error('Missing photo');
+      photos=paths.map(path=>bucket.getPublicUrl(path).data.publicUrl);
+    }else{
+      if(!id) throw new Error('Photos are required');
+      const result=await client.from('sneaker_listings').select('photo_urls').eq('id',id).single();
+      if(result.error) throw result.error;
+      photos=result.data.photo_urls;
+    }
+    const {error}=await client.rpc('save_official_inventory',{
+      p_admin:user.id,p_listing:id,p_item:{...item,photo_urls:photos},
+      p_supplier:uuid.nullable().parse(field(form,'supplier')||null),
+      p_reference:z.string().trim().min(1).max(1000).parse(field(form,'reference')),
+      p_wholesale:money(form,'wholesale'),p_shipping:money(form,'shipping'),p_fulfillment:money(form,'fulfillment'),
+      p_units:z.coerce.number().int().min(id?-10000:0).max(10000).parse(field(form,'units')),
+      p_enabled:form.get('enabled')==='on',
+    });
+    if(error) throw error;
+  }catch(error){
+    console.error('Official listing could not be saved',error instanceof Error?error.name:'database');
+    redirect(base+'?result=inventory-error');
+  }
+  redirect(base+'?result=saved'+(designation?'&view=inventory':''));
+}
+
+export async function saveSupplier(supplierId:string|null,form:FormData) {
+  await requireAdministrator();
+  try{
+    const {error}=await admin().rpc('set_official_supplier',{
+      p_supplier:uuid.nullable().parse(supplierId),
+      p_name:z.string().trim().min(1).max(160).parse(field(form,'name')),
+      p_contact:z.string().trim().max(1000).parse(field(form,'contact')),
+      p_approved:form.get('approved')==='on',p_active:form.get('active')==='on',
+    });
+    if(error) throw error;
+  }catch{
+    redirect(base+'?result=supplier-error&view=suppliers');
+  }
+  redirect(base+'?result=saved&view=suppliers');
+}
+
+export async function fulfillOrder(orderId:string,mode:'live'|'test',form:FormData) {
+  await requireAdministrator();
+  const target=base+'?view=orders&mode='+mode;
+  try{
+    const id=uuid.parse(orderId);
+    const ship=form.get('intent')==='ship';
+    const {error}=await admin().rpc('fulfill_official_order',{
+      p_order:id,p_supplier:uuid.nullable().parse(field(form,'supplier')||null),
+      p_carrier:ship?z.enum(shippingCarriers).parse(field(form,'carrier')):null,
+      p_tracking:ship?z.string().trim().min(6).max(40).parse(field(form,'tracking')).toUpperCase():null,
+    });
+    if(error) throw error;
+    if(ship) await notifyOrder(id,'shipping');
+  }catch{
+    redirect(target+'&result=fulfillment-error');
+  }
+  redirect(target+'&result=saved');
+}

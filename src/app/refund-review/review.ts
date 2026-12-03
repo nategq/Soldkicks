@@ -4,6 +4,7 @@ import {redirect,notFound} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
 import {admin,db,stripe,viewer} from '@/lib/server';
+import {refundPaymentData} from '@/lib/checkout-routing';
 import {recordRefund} from '@/lib/order-refund';
 
 export async function review(orderId:string,form:FormData) {
@@ -28,7 +29,7 @@ export async function review(orderId:string,form:FormData) {
       const record=await client.from('refund_cases').select('refund_id,status').eq('order_id',id)
         .in('status',['Processing','Needs attention']).single();
       if (record.error) throw record.error;
-      const order=await client.from('orders').select('stripe_session_id,amount_cents').eq('id',id).in('status',paidOrderStatuses).single();
+      const order=await client.from('orders').select('stripe_session_id,amount_cents,is_official').eq('id',id).in('status',paidOrderStatuses).single();
       if (order.error) throw order.error;
       const billing=stripe();
       if (record.data.refund_id) {
@@ -42,7 +43,7 @@ export async function review(orderId:string,form:FormData) {
         if (!prior && refunds.data.length) throw new Error('Existing Stripe refund requires reconciliation');
         const refund=prior??await billing.refunds.create({
           payment_intent:session.payment_intent,amount:order.data.amount_cents,
-          reverse_transfer:true,refund_application_fee:true,metadata:{order_id:id},
+          ...refundPaymentData(order.data.is_official),metadata:{order_id:id},
         },{idempotencyKey:'soldkicks-full-refund-'+id});
         await recordRefund(id,refund);
       }

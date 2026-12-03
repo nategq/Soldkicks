@@ -23,7 +23,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   const client = await db();
   const [{data: orders, error}, addresses, {shipping}] = await Promise.all([
     client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,shipping_carrier,tracking_number,shipped_at')
-      .eq('seller_id', user.id).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
+      .eq('seller_id', user.id).eq('is_official',false).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
     client.rpc('seller_order_addresses'),
     searchParams,
   ]);

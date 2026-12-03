@@ -8,7 +8,7 @@ import FeaturedSneaker from './FeaturedSneaker';
 
 export default async function SellerStorefront({params,searchParams}:{
   params:Promise<{id:string}>;
-  searchParams:Promise<{listing?:string}>;
+  searchParams:Promise<{listing?:string;page?:string}>;
 }){
   const {id}=await params;
   if(!configured()||!z.uuid().safeParse(id).success) notFound();
@@ -22,26 +22,30 @@ export default async function SellerStorefront({params,searchParams}:{
   if(seller.error||summary.error) throw seller.error||summary.error;
   if(!seller.data) notFound();
 
-  const items:Listing[]=[];
   const now=new Date().toISOString();
-  const pageSize=100;
-  for(let offset=0;;offset+=pageSize){
-    const {data,error}=await client.from('sneaker_listings').select(listingFields)
-      .eq('seller_id',id).eq('status','active').in('listing_type',['buy_now','timed_auction']).or('ends_at.is.null,ends_at.gt.'+now)
-      .order('created_at',{ascending:false}).order('id').range(offset,offset+pageSize-1);
-    if(error) throw error;
-    items.push(...(data as unknown as Listing[]));
-    if(data.length<pageSize) break;
-  }
-  let highlighted=items.find(item=>item.id===selected);
-  if(!highlighted&&user&&selected&&z.uuid().safeParse(selected).success){
-    const {data,error}=await client.from('sneaker_listings').select(listingFields)
-      .eq('seller_id',id).eq('id',selected).eq('status','active').in('listing_type',['buy_now','timed_auction']).eq('high_bidder_id',user.id)
-      .lte('ends_at',now).maybeSingle();
-    if(error) throw error;
-    highlighted=(data as unknown as Listing|null)??undefined;
-  }
-  const others=items.filter(item=>item.id!==highlighted?.id);
+  const {page:pageParam}=await searchParams;
+  const page=Math.min(1000000,Math.max(1,Number.parseInt(pageParam??'',10)||1));
+  const pageSize=24;
+  const inventory=()=>client.from('sneaker_listings').select(listingFields)
+    .eq('seller_id',id).eq('is_official',false).eq('status','active').in('listing_type',['buy_now','timed_auction']);
+  const visible='ends_at.is.null,ends_at.gt.'+now;
+  const validId=z.uuid().safeParse(selected);
+  const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
+  if(validId.success) browse.neq('id',validId.data);
+  const [results,featured]=await Promise.all([
+    browse.range((page-1)*pageSize,page*pageSize),
+    validId.success?inventory().eq('id',validId.data).or(visible+(user?',high_bidder_id.eq.'+user.id:'')).maybeSingle():null,
+  ]);
+  if(results.error||featured?.error) throw results.error||featured?.error;
+  const items=results.data as unknown as Listing[];
+  const highlighted=featured?.data as unknown as Listing|undefined;
+  const others=items.slice(0,pageSize);
+  const pageLink=(next:number)=>{
+    const query=new URLSearchParams();
+    if(validId.success) query.set('listing',validId.data);
+    if(next>1) query.set('page',String(next));
+    return '/sellers/'+id+(query.size?'?'+query:'');
+  };
   const reviews=summary.data?.review_count??0;
   return <main className="space-y-6">
     <header className="panel space-y-2 overflow-hidden">
@@ -66,13 +70,17 @@ export default async function SellerStorefront({params,searchParams}:{
         {others.map(item=><li key={item.id}>
           <Link href={'?listing='+encodeURIComponent(item.id)} className="block space-y-1 rounded-xl bg-zinc-950/90 p-2 ring-1 ring-[#006BB6]/40">
             {item.photo_urls[0]&&<Image unoptimized width={320} height={320} src={item.photo_urls[0]}
-              alt={item.brand+' '+item.model_name} className="aspect-square w-full rounded-xl object-cover"/>}
+              alt={item.brand+' '+item.model_name} className="aspect-square w-full rounded-xl object-contain"/>}
             <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p>
             <p>{listingSize(item)}</p>
             <p className="font-bold text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
           </Link>
         </li>)}
       </ul>
+      {(page>1||items.length>pageSize)&&<nav aria-label="Storefront pages" className="flex flex-wrap gap-3">
+        {page>1&&<Link className="button" href={pageLink(page-1)}>Previous page</Link>}
+        {items.length>pageSize&&<Link className="button" href={pageLink(page+1)}>Next page</Link>}
+      </nav>}
     </section>
   </main>;
 }
