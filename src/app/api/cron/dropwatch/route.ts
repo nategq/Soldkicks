@@ -2,6 +2,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { admin } from '@/lib/server';
 import approvedReleases from '@/data/dropwatch-approved.json';
 
+import {dispatchDropwatchSocial} from '@/lib/dropwatch-social';
+
+export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -24,5 +27,7 @@ export async function GET(request: Request) {
   } catch {
     console.error('DropWatch approved release sync failed');
     return Response.json({ error: 'Release sync failed' }, { status: 500 });
+  } finally {
+    await dispatchDropwatchSocial(4);
   }
 }
