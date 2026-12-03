@@ -1,5 +1,4 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
-import {supportForwardMailbox} from '@/lib/support-mailbox';
 
 export const runtime = 'nodejs';
 
@@ -47,7 +46,7 @@ export async function POST(request:Request){
     if(sender==='support@soldkicks.com')return Response.json({ignored:true});
     const subject=String(mail.subject??'(no subject)').replace(/[\r\n]/g,' ').slice(0,500);
     const text='Original sender: '+String(mail.from??'')+'\nOriginal recipient: support@soldkicks.com\n\n'+(mail.text||'HTML-only message: view original in Resend Receiving.')+(event.data.attachments?.length?'\n\nAttachments available in Resend Receiving.':'');
-    const sent=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'soldkicks/support/'+id},body:JSON.stringify({from,to:[supportForwardMailbox],subject:'Fwd: '+subject,text,...( /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(sender)?{reply_to:sender}:{})}),signal:AbortSignal.timeout(10000)});
+    const sent=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'soldkicks/support/'+id},body:JSON.stringify({from,to:['soldkicksofficial@gmail.com'],subject:'Fwd: '+subject,text,...( /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(sender)?{reply_to:sender}:{})}),signal:AbortSignal.timeout(10000)});
     if(!sent.ok){console.error('Support email forwarding failed',sent.status);return new Response('Retry',{status:502});}
     console.info('Support email forwarded');
     return Response.json({forwarded:true});
