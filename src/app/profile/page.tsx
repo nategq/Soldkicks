@@ -1,3 +1,4 @@
+import {loadDropWatchAlerts} from '@/lib/dropwatch-alerts';
 import Purchases from './Purchases';
 import SavedItems from './SavedItems';
 import UsernameField from './UsernameField';
@@ -24,14 +25,17 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
-  const {data:role}=await (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>();
+  const [{data:role},{alerts}]=await Promise.all([
+    (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
+    loadDropWatchAlerts(),
+  ]);
   const current=views.find(item=>item.key===params.view)??(params.username||params.bio?views[2]:views[0]);
 
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="muted text-sm">SoldKicks account</p><h1>Buyer Dashboard</h1></div>
       <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
-        ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
+        ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
     </div>
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
