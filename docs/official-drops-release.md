@@ -51,6 +51,12 @@ Keep saved storefront settings and analytics if you roll back the application. T
 
 Storefront visitors count distinct recorded browsing sessions over the last 30 days. Owner visits, opted-out browsers and visits through Vercel previews are excluded. Repeated visits within the same browser session count once. Paid sales show live-mode orders, excluding orders with a completed full refund recorded by SoldKicks.
 
+## Independent homepage feed
+
+The [homepage migration](../supabase/migrations/20261203191920_homepage_round_robin.sql) adds a read-only query for the independent fixed-price feed. It displays one newest pair per seller first, then returns later pairs in the same seller order until 50 cards or the available inventory runs out. The homepage reveals 20 cards at a time up to that limit. Official Drops, the live feed, and the full marketplace use their existing queries.
+
+Production recorded the additive migration as `20261203191920`. The previous app can continue using its existing homepage query during a rollout or rollback. Run [the round-robin SQL fixture](../tests/homepage-round-robin.sql) against disposable data.
+
 ## Repeatable checks
 
 ```sh

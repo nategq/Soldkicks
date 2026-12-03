@@ -2,12 +2,19 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {listingFields,type Listing} from './market';
 
 export const homePageSize=20;
+export const homeIndependentLimit=50;
 export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'>;
 
 export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
+  if(!official){
+    const query=client.rpc('home_independent_sneakers',{p_limit:Math.min(homeIndependentLimit,count+1)});
+    const {data,error}=await (signal?query.abortSignal(signal):query);
+    if(error) throw error;
+    return data as HomeSneaker[];
+  }
   const requests=Array.from({length:Math.ceil((count+1)/200)},(_,index)=>{
     const query=client.rpc('home_sneakers',{
-      p_official:official,p_limit:Math.min(200,count+1-index*200),p_offset:index*200,
+      p_official:true,p_limit:Math.min(200,count+1-index*200),p_offset:index*200,
     });
     return signal?query.abortSignal(signal):query;
   });
@@ -16,7 +23,7 @@ export async function homeSneakers(client:SupabaseClient,official:boolean,count:
   if(failure?.error) throw failure.error;
   const seen=new Set<string>();
   return results.flatMap(result=>result.data as HomeSneaker[]).filter(item=>{
-    const key=official?item.id:item.seller_id;
+    const key=item.id;
     if(seen.has(key)) return false;
     seen.add(key);
     return true;
