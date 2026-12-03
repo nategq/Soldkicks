@@ -31,10 +31,13 @@ export const POST=endpoint(async request=>{
   if (error) throw error;
   if(room?.status==='ended' && payload.action==='end') return {id:room.id};
   if (!room || room.status==='ended') throw new RequestError('Room is closed',409);
+  if(payload.action==='start_flash' && payload.promo && typeof room.auction_promo!=='string'){
+    throw new RequestError('Auction promos are not enabled yet. Clear the promo to start.',503);
+  }
   if (payload.action==='start_flash'||payload.action==='end_flash') {
     const args={p_room:room.id,p_seller:seller.id,p_listing:payload.listingId};
     const result=payload.action==='start_flash'
-      ?await (payload.promo===undefined
+      ?await (payload.promo===undefined||typeof room.auction_promo!=='string'
         ?client.rpc('start_flash_bid',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents})
         :client.rpc('start_flash_bid_with_promo',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents,p_promo:payload.promo}))
       :await client.rpc('end_flash_bid',args);

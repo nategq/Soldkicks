@@ -67,11 +67,11 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
       {!activeSession&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!activeSession||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
     </div>
-    <label>Live Auction Promo Message <span className="muted">(optional)</span>
+    {typeof room.auction_promo==='string'&&<label>Live Auction Promo Message <span className="muted">(optional)</span>
       <input value={promo} onChange={event=>setPromo(Array.from(event.target.value).slice(0,40).join(''))}
         placeholder="🔥 Live Auction — Bid Now!" aria-describedby="live-promo-help"/>
       <small id="live-promo-help" className="muted">Up to 40 characters. Emojis welcome. Shown when you start the next auction.</small>
-    </label>
+    </label>}
     {activeSession&&<BroadcastCamera session={activeSession} onVideo={attachVideo}/>}
     <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}

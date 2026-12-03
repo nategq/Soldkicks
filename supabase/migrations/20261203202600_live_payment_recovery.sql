@@ -9,7 +9,7 @@ alter table public.live_streams add column auction_promo text not null default '
   check (char_length(auction_promo)<=40 and auction_promo !~ '[[:cntrl:]]');
 
 create function public.start_flash_bid_with_promo(p_room uuid,p_seller uuid,p_listing uuid,p_seconds integer,p_price_cents integer,p_promo text)
-returns void language plpgsql security invoker set search_path='' as $
+returns void language plpgsql security invoker set search_path='' as $$
 declare promo text:=btrim(coalesce(p_promo,''));
 begin
   if char_length(promo)>40 or promo ~ '[[:cntrl:]]' then
@@ -17,7 +17,7 @@ begin
   end if;
   perform public.start_flash_bid(p_room,p_seller,p_listing,p_seconds,p_price_cents);
   update public.live_streams set auction_promo=promo where id=p_room and seller_id=p_seller;
-end $;
+end $$;
 revoke execute on function public.start_flash_bid_with_promo(uuid,uuid,uuid,integer,integer,text) from public,anon,authenticated;
 grant execute on function public.start_flash_bid_with_promo(uuid,uuid,uuid,integer,integer,text) to service_role;
 
