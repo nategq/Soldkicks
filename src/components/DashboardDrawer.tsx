@@ -37,8 +37,11 @@ export default function DashboardDrawer({items,active,label}:{items:DrawerItem[]
         </div>
         <nav aria-label={label}>
           <ul>{items.map(({label:entry,href})=><li key={href}>
-            <Link href={href} aria-current={active===href?'page':undefined}
-              onClick={close} className={styles.link}>{entry}</Link>
+            {href.startsWith('https://')||href.startsWith('mailto:')
+              ?<a href={href} target={href.startsWith('https://')?'_blank':undefined} rel={href.startsWith('https://')?'noopener noreferrer':undefined}
+                onClick={close} className={styles.link}>{entry}</a>
+              :<Link href={href} aria-current={active===href?'page':undefined}
+                onClick={close} className={styles.link}>{entry}</Link>}
           </li>)}</ul>
         </nav>
       </div>

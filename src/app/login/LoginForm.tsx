@@ -1,5 +1,6 @@
 'use client';
 import {useState,type FormEvent} from 'react';
+import {signInWithReporting} from '@/lib/password-signin';
 import {browserDb} from '@/lib/browser';
 
 export default function LoginForm({hasLinkError,startRecovery=false,resetDone=false}:{hasLinkError:boolean;startRecovery?:boolean;resetDone?:boolean}){
@@ -22,8 +23,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
         await auth.resetPasswordForEmail(email,{redirectTo:emailRedirectTo});
         setNote('If this email is registered, we’ll send a reset link. Check your spam folder and open the link in this same browser.');
       } else if (mode==='login') {
-        const {error}=await auth.signInWithPassword({email,password});
-        if (error) throw error;
+        await signInWithReporting(email,password);
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
         window.location.assign('/profile');
       } else {

@@ -1,6 +1,7 @@
 'use server';
 
 import {redirect} from 'next/navigation';
+import {recordCompletedPasswordReset} from '@/lib/account-support-events';
 import {validNewPassword} from '@/lib/recovery-token';
 import {clearRecovery,verifiedRecovery} from './security';
 
@@ -13,8 +14,9 @@ export async function updatePassword(_previous:Result,form:FormData):Promise<Res
   if(typeof password!=='string'||typeof confirmation!=='string'||!validNewPassword(password,confirmation)){
     return {message:'Use a matching password of at least 8 characters and no more than 72 bytes.'};
   }
-  const {error}=await auth.updateUser({password});
+  const {error,data}=await auth.updateUser({password});
   if(error) return {message:'Could not use that password. Try a new, stronger password, or request a new reset link.'};
+  if(data.user) await recordCompletedPasswordReset(data.user.id);
   await clearRecovery();
   // Invalidate the recovery session and old refresh tokens when the provider allows it.
   const signOut=await auth.signOut({scope:'global'});

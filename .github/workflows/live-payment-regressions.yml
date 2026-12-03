@@ -34,7 +34,7 @@ jobs:
           node-version: '24'
       - name: Verify checkout commission routing
         run: node --test tests/checkout-routing.test.mjs
-      - name: Verify decline, relist and existing auction payment rules
+      - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}
         run: |
@@ -48,3 +48,5 @@ jobs:
           apply supabase/migrations/20261203202600_live_payment_recovery.sql
           apply tests/auction-payment-boundary.sql
           apply tests/live-payment-recovery.sql
+          apply supabase/migrations/20261203213500_account_access_events.sql
+          apply tests/account-access-events.sql
