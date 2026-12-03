@@ -34,6 +34,15 @@ commit;
 
 3. Roll back the Vercel application to the last known good deployment only after accounting for outstanding official payments and how future refunds on those orders will be reconciled. For an application-only revert while official orders still need servicing, retain the current checkout/webhook/refund backend and roll back the affected UI separately. Keep the additive database migration so historical order ownership, fees, costs and fulfillment data remain available.
 
+## Hosted launch checks
+
+Use an isolated test database and the SoldKicks Stripe sandbox for test purchases. Official checkout stays disabled wherever test and production data share the same database.
+
+- As a verified test seller, open the storefront, post and remove a sneaker, and open Seller Studio. Keep the storefront open in a separate signed-out buyer session. Start a test broadcast and confirm the inline picture starts automatically and muted. Turn on sound, end the broadcast, and confirm the panel returns to Offline while the inventory remains visible.
+- Complete an independent purchase with Stripe's sandbox test card. Verify the destination account receives the transfer and the application fee equals 7% of the listing price. Approve a full refund in the test order's refund workflow. Verify Stripe reverses the transfer, returns the application fee, and the order records the refund.
+- Complete an official purchase with the same Stripe sandbox. Confirm the charge has no transfer or application fee, the order records the captured amount and processing fee, and available stock falls by one. Approve a full refund and check that the official order report reflects the refund, with the cost snapshots preserved.
+- Resend the paid and refunded webhook events for each order. Confirm each order stays settled once, then expire an unpaid official Checkout Session and confirm it restores one unit. Check the sandbox webhook endpoint points to the isolated environment before sending any events.
+
 ## Repeatable checks
 
 ```sh
