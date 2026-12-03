@@ -81,7 +81,8 @@ export function escapeXml(value:string){
     const n=char.codePointAt(0)!;
     if(n===9||n===10||n===13||(n>=32&&n<=55295)||(n>=57344&&n<=65533)||(n>=65536&&n<=1114111))safe+=char;
   }
-  return safe.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]??char));
+  const entities:Record<string,string>={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'};
+  return safe.replace(/[&<>"']/g,char=>entities[char]??char);
 }
 
 export function rssFeed(items:FeedItem[],page:number,more:boolean){
