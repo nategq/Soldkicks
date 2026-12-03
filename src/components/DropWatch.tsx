@@ -38,10 +38,10 @@ export function ReleaseTiming({drop}:{drop:PublicDrop}){
 function CompactReleaseCard({drop}:{drop:DisplayDrop}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
   return <Link href={'/releases/'+drop.id} className="grid h-full min-w-0 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426] sm:grid-cols-[4.75rem_minmax(0,1fr)] lg:grid-cols-[5.5rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-    <div className="flex min-h-20 items-center justify-center overflow-hidden bg-[#081c31]">
+    <div className="relative flex min-h-20 items-center justify-center overflow-hidden bg-[#081c31]">
       {drop.imageUrl
         ? <Image unoptimized width={256} height={160} src={drop.imageUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
-            className="h-full w-full object-contain" sizes="(min-width: 1280px) 150px, (min-width: 640px) 90px, 48px"/>
+            className="absolute inset-0 h-full w-full object-contain" sizes="(min-width: 1280px) 150px, (min-width: 640px) 90px, 48px"/>
         : <span className="text-blue-200"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <rect x="4" y="4" width="16" height="16" rx="3"/><path d="m4 16 5-5 3 3 2-2 6 6"/>
         </svg><span className="sr-only">Product photo not available</span></span>}
