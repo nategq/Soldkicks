@@ -1,5 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import {isDropwatchRssPhotoUrl} from '@/lib/dropwatch-rss-photos';
+import {isKicksDbImageUrl} from '@/lib/dropwatch-kicksdb-client';
+import {kicksDbPhotosLicensed,licensedRssPublishers} from '@/lib/dropwatch-photo-rights';
 import {readDropPhoto} from '@/lib/dropwatch-photo-response';
 
 export const runtime='nodejs';
@@ -14,11 +16,24 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
   if(!url||!key)return notAvailable();
   try{
     const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-    const {data,error}=await client.from('releases').select('image_url').eq('id',id).eq('published',true)
+    const getFields=(fields:string)=>client.from('releases').select(fields).eq('id',id).eq('published',true)
       .abortSignal(AbortSignal.timeout(3000)).maybeSingle();
-    const source=data?.image_url;
-    if(error||typeof source!=='string'||!isDropwatchRssPhotoUrl(source))return notAvailable();
-    const photo=await readDropPhoto(source);
+    const primary=await getFields('image_url,kicksdb_image_url,rss_auto_image_url,rss_auto_publisher');
+    const result=primary.error?.code==='42703'||primary.error?.code==='PGRST204'?await getFields('image_url'):primary;
+    if(result.error||!result.data)return notAvailable();
+    const row=result.data as unknown as {image_url?:string;kicksdb_image_url?:string;rss_auto_image_url?:string;rss_auto_publisher?:string};
+    const sources=[
+      row.kicksdb_image_url&&kicksDbPhotosLicensed()&&isKicksDbImageUrl(row.kicksdb_image_url)?row.kicksdb_image_url:null,
+      row.image_url&&isDropwatchRssPhotoUrl(row.image_url)?row.image_url:null,
+      row.rss_auto_image_url&&row.rss_auto_publisher&&licensedRssPublishers().includes(row.rss_auto_publisher)
+        &&isDropwatchRssPhotoUrl(row.rss_auto_image_url)?row.rss_auto_image_url:null,
+    ];
+    let photo:null|Awaited<ReturnType<typeof readDropPhoto>>=null;
+    for(const source of new Set(sources)){
+      if(!source)continue;
+      photo=await readDropPhoto(source).catch(()=>null);
+      if(photo)break;
+    }
     if(!photo)return notAvailable();
     return new Response(photo.data,{headers:{
       'Content-Type':photo.mime,'Content-Length':String(photo.data.byteLength),'X-Content-Type-Options':'nosniff',

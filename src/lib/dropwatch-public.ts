@@ -1,15 +1,16 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {configured,db} from '@/lib/server';
+import {kicksDbPhotosLicensed,licensedRssPublishers} from './dropwatch-photo-rights';
 import {calendarDateRange,type CalendarBrand} from './dropwatch-calendar';
 
 export type PublicDrop={
   id:string; brand:string; model_name:string; colorway:string|null; style_code_sku:string;
   release_date:string|null; release_at:string|null; status:'confirmed'|'rumored';
-  image_path:string|null; image_url?:string|null; retail_price_cents:number|null; source_url:string|null;
+  image_path:string|null; image_url?:string|null; kicksdb_image_url?:string|null; rss_auto_image_url?:string|null; rss_auto_publisher?:string|null; retail_price_cents:number|null; source_url:string|null;
   featured:boolean; release_changed_at:string|null;
 };
 export type DisplayDrop=PublicDrop&{imageUrl:string|null; rssPhotoUrl:string|null};
-const photoColumn='image_url';
+const photoColumns='image_url,kicksdb_image_url,rss_auto_image_url,rss_auto_publisher';
 const columns='id,brand,model_name,colorway,style_code_sku,release_date,release_at,status,image_path,retail_price_cents,source_url,featured,release_changed_at';
 const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 const dateOnlyFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',dateStyle:'long'});
@@ -33,14 +34,19 @@ function asDisplayDrop(client:SupabaseClient,drop:PublicDrop):DisplayDrop{
   const segments=drop.image_path?.split('/');
   const safePath=Boolean(segments?.length&&segments.every(part=>/^[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(part)));
   const imageUrl=drop.image_path&&safePath?client.storage.from('dropwatch-images').getPublicUrl(drop.image_path).data.publicUrl:null;
-  const rssPhotoUrl=drop.image_url?'/api/dropwatch/photo/'+drop.id:null;
+  const hasExternalPhoto=Boolean(drop.image_url||(drop.kicksdb_image_url&&kicksDbPhotosLicensed())||
+    (drop.rss_auto_image_url&&drop.rss_auto_publisher&&licensedRssPublishers().includes(drop.rss_auto_publisher)));
+  const rssPhotoUrl=hasExternalPhoto?'/api/dropwatch/photo/'+drop.id:null;
   return {...drop,imageUrl,rssPhotoUrl};
 }
 
 async function withOptionalPhoto<T extends {error:{code?:string}|null}>(query:(fields:string)=>PromiseLike<T>){
-  const result=await query(columns+','+photoColumn);
+  const result=await query(columns+','+photoColumns);
   // Allow existing rows to render on previews before the additive migration.
-  return result.error?.code==='42703'||result.error?.code==='PGRST204'?await query(columns):result;
+  const missing=(r:T)=>r.error?.code==='42703'||r.error?.code==='PGRST204';
+  if(!missing(result))return result;
+  const previous=await query(columns+',image_url');
+  return missing(previous)?await query(columns):previous;
 }
 
 export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey=''}={}){

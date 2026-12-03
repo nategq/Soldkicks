@@ -132,10 +132,12 @@ async function boundedResponseText(response: Response) {
   }
 }
 
-export async function getDropwatchRssPhotoCandidates(styleCodes: readonly string[]) {
+export async function getDropwatchRssPhotoCandidates(styleCodes: readonly string[], preferredPublishers: readonly string[] = []) {
   const results = new Map<string, DropwatchRssPhotoCandidate>();
   if (!styleCodes.length) return results;
-  const feeds = await Promise.all(sources.map(async source => {
+  const preference=new Set(preferredPublishers);
+  const ordered=[...sources].sort((a,b)=>Number(preference.has(b.publisher))-Number(preference.has(a.publisher)));
+  const feeds = await Promise.all(ordered.map(async source => {
     try {
       const response = await fetch(source.feed, {
         redirect: 'error',

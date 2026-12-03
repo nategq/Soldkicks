@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { admin } from '@/lib/server';
+import { syncKicksDb } from '@/lib/dropwatch-kicksdb-sync';
 import { discoverDropwatchPhotos } from '@/lib/dropwatch-photo-sync';
 import approvedReleases from '@/data/dropwatch-approved.json';
 
@@ -25,10 +26,13 @@ export async function GET(request: Request) {
     const client = admin();
     const { data, error } = await client.rpc('dropwatch_import_approved', { payload: approvedReleases });
     if (error) throw error;
+    let kicksDb:Awaited<ReturnType<typeof syncKicksDb>>={status:'unavailable'};
+    try { kicksDb=await syncKicksDb(client); }
+    catch { console.error('DropWatch KicksDB sync unavailable'); }
     let photoCandidates:number|null=null;
     try { photoCandidates=await discoverDropwatchPhotos(client); }
     catch { console.error('DropWatch RSS photo discovery unavailable'); }
-    return Response.json({ updated: data, photoCandidates });
+    return Response.json({ updated: data, kicksDb, photoCandidates });
   } catch {
     console.error('DropWatch approved release sync failed');
     return Response.json({ error: 'Release sync failed' }, { status: 500 });

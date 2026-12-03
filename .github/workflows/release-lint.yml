@@ -24,3 +24,4 @@ jobs:
       - run: node --test tests/password-recovery-request.test.mjs
       - run: node --test tests/dropwatch-calendar.test.mjs
       - run: node --test tests/dropwatch-rss-photos.test.mjs tests/dropwatch-photo-response.test.mjs
+      - run: node --test tests/dropwatch-kicksdb-client.test.mjs tests/dropwatch-photo-rights.test.mjs

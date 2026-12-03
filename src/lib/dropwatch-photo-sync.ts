@@ -1,5 +1,6 @@
 import {admin} from '@/lib/server';
 import {getDropwatchRssPhotoCandidates} from './dropwatch-rss-photos';
+import {licensedRssPublishers} from './dropwatch-photo-rights';
 
 export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
   const year=Number(new Intl.DateTimeFormat('en-US',{year:'numeric',timeZone:'America/New_York'}).format(new Date()));
@@ -17,7 +18,8 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
     group.push(row);
     groups.set(row.style_key,group);
   }
-  const matches=await getDropwatchRssPhotoCandidates([...groups.keys()]);
+  const permitted=licensedRssPublishers();
+  const matches=await getDropwatchRssPhotoCandidates([...groups.keys()],permitted);
   const now=new Date().toISOString();
   const candidates=rows.flatMap(row=>{
     const match=matches.get(row.style_key);
@@ -30,5 +32,11 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
   const {error:writeError}=await client.from('dropwatch_rss_photo_candidates')
     .upsert(candidates,{onConflict:'release_id'}).abortSignal(AbortSignal.timeout(5000));
   if(writeError)throw writeError;
+  if(permitted.length){
+    const {error:permissionError}=await client.rpc('dropwatch_auto_rss_photos',{
+      ids:candidates.map(candidate=>candidate.release_id),permitted,
+    }).abortSignal(AbortSignal.timeout(5000));
+    if(permissionError)throw permissionError;
+  }
   return candidates.length;
 }

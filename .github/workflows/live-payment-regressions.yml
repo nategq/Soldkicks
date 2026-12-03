@@ -59,3 +59,5 @@ jobs:
           apply tests/dropwatch-social.sql
           apply supabase/migrations/20261204000000_dropwatch_brand_calendar_photos.sql
           apply tests/dropwatch-calendar-photos.sql
+          apply supabase/migrations/20261204001000_dropwatch_kicksdb.sql
+          apply tests/dropwatch-kicksdb.sql

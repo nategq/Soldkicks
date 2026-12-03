@@ -80,11 +80,15 @@ export async function POST(request:Request) {
       if(error) throw error;
       previous=data.image_path;
     }
-    const update=id?releases.update(change).eq('id',id):null;
-    const mutation=update&&image_path!==undefined
-      ? previous ? update.eq('image_path',previous) : update.is('image_path',null)
-      : update??releases.insert(change);
-    const {data,error}=await mutation.select('id').single();
+    const save=(lockCatalog:boolean)=>{
+      const update=id?releases.update(lockCatalog?{...change,kicksdb_managed:false}:change).eq('id',id):null;
+      const mutation=update&&image_path!==undefined
+        ? previous ? update.eq('image_path',previous) : update.is('image_path',null)
+        : update??releases.insert(change);
+      return mutation.select('id').single();
+    };
+    const first=await save(true);
+    const {data,error}=first.error?.code==='42703'||first.error?.code==='PGRST204'?await save(false):first;
     if(error||!data){
       if(newlyUploaded){
         await removeNewReleasePhoto(newlyUploaded);
