@@ -1,5 +1,6 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
+import {BrandPills} from '@/components/DropWatchCalendar';
 import {ReleaseGrid} from '@/components/DropWatch';
 import {listPublicDrops} from '@/lib/dropwatch-public';
 
@@ -23,6 +24,7 @@ export default async function Releases({searchParams}:PageProps<'/releases'>){
       <p className="max-w-xl text-sm text-blue-50 sm:text-base">Track U.S. sneaker releases. Confirmed dates are based on official announcements; rumored dates may change.</p>
       <Link href="/releases/alerts" className="button">My Drop Alerts</Link>
     </header>
+    <BrandPills/>
     <nav aria-label="Release calendar views" className="flex flex-wrap gap-2">
       <Link href="/releases" className={'button'+(!past?' primary':'')} aria-current={!past?'page':undefined}>Upcoming drops</Link>
       <Link href="/releases?view=past" className={'button'+(past?' primary':'')} aria-current={past?'page':undefined}>Past dates</Link>

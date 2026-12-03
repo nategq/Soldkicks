@@ -1,5 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {configured,db} from '@/lib/server';
+import {calendarDateRange,type CalendarBrand} from './dropwatch-calendar';
 
 export type PublicDrop={
   id:string; brand:string; model_name:string; colorway:string|null; style_code_sku:string;
@@ -34,7 +35,7 @@ function asDisplayDrop(client:SupabaseClient,drop:PublicDrop):DisplayDrop{
   return {...drop,imageUrl};
 }
 
-export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48}={}){
+export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey=''}={}){
   if(!configured())return {drops:[],error:false,more:false};
   try {
     const client=await db();
@@ -46,6 +47,7 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
       ? 'release_at.lte.'+iso+',and(release_at.is.null,release_date.lt.'+date+')'
       : 'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
     const query=client.from('releases').select(columns).eq('published',true).or(dates);
+    if(brandKey)query.eq('brand_key',brandKey);
     if(featuredFirst)query.order('featured',{ascending:false});
     const {data,error}=await query.order('release_date',{ascending:!past,nullsFirst:false})
       .order('release_at',{ascending:!past,nullsFirst:false}).order('id')
@@ -65,4 +67,23 @@ export async function findPublicDrop(client:SupabaseClient,id:string){
     .abortSignal(AbortSignal.timeout(4000)).maybeSingle();
   if(error)throw error;
   return data?asDisplayDrop(client,data as PublicDrop):null;
+}
+
+export async function listBrandCalendar(brand:CalendarBrand,year:number,month:number,offset:number,limit:number,excludeId?:string){
+  if(!configured())return {drops:[],error:false,more:false};
+  try {
+    const client=await db();
+    const {start,end}=calendarDateRange(year,month);
+    const query=client.from('releases').select(columns).eq('published',true)
+      .eq('brand_key',brand.key).gte('release_date',start).lt('release_date',end);
+    if(excludeId)query.neq('id',excludeId);
+    const {data,error}=await query.order('release_date').order('release_at',{nullsFirst:false}).order('id')
+      .range(offset,offset+limit).abortSignal(AbortSignal.timeout(4000));
+    if(error)throw error;
+    const rows=(data??[]) as PublicDrop[];
+    return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)),error:false,more:rows.length>limit};
+  }catch(error){
+    console.error('DropWatch brand calendar lookup failed',error);
+    return {drops:[],error:true,more:false};
+  }
 }
