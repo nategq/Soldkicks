@@ -35,8 +35,9 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
   const [previews,setPreviews]=useState<string[]>([]);
   useEffect(()=>{
     const urls=files.map(file=>URL.createObjectURL(file));
-    setPreviews(urls);
-    return ()=>urls.forEach(url=>URL.revokeObjectURL(url));
+    // Object URLs are browser resources; publish them after the effect completes.
+    const timer=window.setTimeout(()=>setPreviews(urls),0);
+    return ()=>{window.clearTimeout(timer);urls.forEach(url=>URL.revokeObjectURL(url));};
   },[files]);
   const [brand,setBrand]=useState('');
   const [mainColor,setMainColor]=useState('');
