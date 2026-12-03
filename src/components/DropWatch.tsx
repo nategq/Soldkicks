@@ -37,20 +37,22 @@ export function ReleaseTiming({drop}:{drop:PublicDrop}){
 
 function CompactReleaseCard({drop}:{drop:DisplayDrop}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
-  return <Link href={'/releases/'+drop.id} className="grid h-full min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-    <div className="flex h-20 items-center justify-center overflow-hidden bg-[#081c31] sm:h-24 xl:h-full xl:min-h-24">
+  return <Link href={'/releases/'+drop.id} className="grid h-full min-w-0 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426] sm:grid-cols-[4.75rem_minmax(0,1fr)] lg:grid-cols-[5.5rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+    <div className="flex min-h-20 items-center justify-center overflow-hidden bg-[#081c31]">
       {drop.imageUrl
         ? <Image unoptimized width={256} height={160} src={drop.imageUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
-            className="h-full w-full object-contain" sizes="(min-width: 1280px) 150px, (min-width: 768px) 28vw, 44vw"/>
-        : <span className="px-2 text-center text-[11px] font-semibold uppercase tracking-wide text-blue-200">Photo not available</span>}
+            className="h-full w-full object-contain" sizes="(min-width: 1280px) 150px, (min-width: 640px) 90px, 48px"/>
+        : <span className="text-blue-200"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="3"/><path d="m4 16 5-5 3 3 2-2 6 6"/>
+        </svg><span className="sr-only">Product photo not available</span></span>}
     </div>
-    <div className="min-w-0 space-y-1.5 p-2.5 sm:p-3">
+    <div className="min-w-0 space-y-1 px-2 py-2 sm:p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold leading-tight">
         <span className="uppercase tracking-wide text-blue-100">{drop.brand}</span>
         <span className={drop.status==='confirmed'?'text-blue-200':'text-[#ffac63]'}>{drop.status==='confirmed'?'Confirmed':'Unconfirmed'}</span>
       </div>
       <h3 className="line-clamp-2 text-sm font-extrabold leading-snug wrap-break-word">{drop.model_name}</h3>
-      {drop.colorway&&<p className="truncate text-xs text-zinc-300">{drop.colorway}</p>}
+      {drop.colorway&&<p className="hidden truncate text-xs text-zinc-300 sm:block">{drop.colorway}</p>}
       <div className="flex flex-wrap justify-between gap-x-2 text-xs text-blue-100">
         <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
         {price&&<span>{price}</span>}
