@@ -31,6 +31,6 @@ export const loadDropWatchFollows=cache(async()=>{
 export const loadDropWatchAlerts=cache(async()=>{
   const user=await dropWatchViewer();
   if(!user||user.is_anonymous)return {alerts:[] as DropWatchAlert[],unavailable:false};
-  const {data,error}=await (await db()).rpc('my_dropwatch_alerts').returns<DropWatchAlert[]>();
-  return {alerts:data??[],unavailable:Boolean(error)};
+  const {data,error}=await (await db()).rpc('my_dropwatch_alerts');
+  return {alerts:Array.isArray(data)?data as DropWatchAlert[]:[],unavailable:Boolean(error)};
 });
