@@ -31,5 +31,93 @@
     "release_at": "2026-12-12T15:00:00Z",
     "source_url": "https://www.nike.com/launch/t/air-jordan-11-retro-og-space-jam-black-and-varsity-royal",
     "revision": 1
+  },
+  {
+    "brand": "New Balance",
+    "model_name": "Maxey V1",
+    "colorway": "Sea Salt with Light Chrome Blue",
+    "style_code_sku": "UMAX2QT",
+    "retail_price_cents": 12999,
+    "release_date": "2026-12-04",
+    "release_at": "2026-12-04T05:00:00Z",
+    "source_url": "https://www.newbalance.com/pd/maxey-v1/UMAX2QT-2E-08.html",
+    "revision": 1
+  },
+  {
+    "brand": "ASICS",
+    "model_name": "Sneaker Politics x GEL-CUMULUS 16",
+    "colorway": "Cream/Mist",
+    "style_code_sku": "1203B346-100",
+    "retail_price_cents": 18000,
+    "release_date": "2026-12-04",
+    "release_at": "2026-12-04T16:00:00Z",
+    "source_url": "https://www.asics.com/us/en-us/sneaker-politics-x-gel-cumulus-16/p/ANA_1203B346-100.html",
+    "revision": 1
+  },
+  {
+    "brand": "ASICS",
+    "model_name": "Sneaker Politics x GEL-KAYANO 12.1",
+    "colorway": "Phantom/Acai",
+    "style_code_sku": "1203B348-020",
+    "retail_price_cents": 19000,
+    "release_date": "2026-12-04",
+    "release_at": "2026-12-04T16:00:00Z",
+    "source_url": "https://www.asics.com/us/en-us/sneaker-politics-x-gel-kayano-12.1/p/ANA_1203B348-020.html",
+    "revision": 1
+  },
+  {
+    "brand": "ASICS",
+    "model_name": "Ji Choi x HYPERSYNC",
+    "colorway": "Pink/Light Pink",
+    "style_code_sku": "1203B166-700",
+    "retail_price_cents": 14000,
+    "release_date": "2026-12-04",
+    "release_at": "2026-12-04T16:00:00Z",
+    "source_url": "https://www.asics.com/us/en-us/ji-choi-x-hypersync/p/ANA_1203B166-700.html",
+    "revision": 1
+  },
+  {
+    "brand": "adidas",
+    "model_name": "Anthony Edwards 3 Marvel Doctor Doom",
+    "colorway": "Silver",
+    "style_code_sku": "HP4158",
+    "retail_price_cents": 15000,
+    "release_date": "2026-12-04",
+    "release_at": null,
+    "source_url": "https://www.adidas.com/us/anthony-edwards-3-marvel-doctor-doom/HP4158.html",
+    "revision": 1
+  },
+  {
+    "brand": "New Balance",
+    "model_name": "District Vision x NB SuperComp Rebel",
+    "colorway": "Grey Matter with Slate Grey",
+    "style_code_sku": "MREBX2NN",
+    "retail_price_cents": 19999,
+    "release_date": "2026-12-08",
+    "release_at": "2026-12-08T05:00:00Z",
+    "source_url": "https://www.newbalance.com/pd/district-vision-x-nb-supercomp-rebel/MREBXV1_RU-FTW-860884.html",
+    "revision": 1
+  },
+  {
+    "brand": "New Balance",
+    "model_name": "Kawhi V",
+    "colorway": "Oxford Blue with Linen",
+    "style_code_sku": "UKLS1MN",
+    "retail_price_cents": 15999,
+    "release_date": "2026-12-11",
+    "release_at": "2026-12-11T05:00:00Z",
+    "source_url": "https://www.newbalance.com/pd/kawhi-v/UKLS1MN-D-04.html",
+    "revision": 1
+  },
+  {
+    "brand": "New Balance",
+    "model_name": "1890A",
+    "colorway": "Black",
+    "style_code_sku": "U189043B",
+    "retail_price_cents": 19999,
+    "release_date": "2026-12-10",
+    "release_at": "2026-12-10T15:00:00Z",
+    "source_url": "https://www.newbalance.com/pd/1890a/U1890AV1_LI-FTW-825969.html",
+    "revision": 1
   }
 ]
