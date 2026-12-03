@@ -29,3 +29,11 @@ export async function loadLiveFeed(client:SupabaseClient,spotlight:boolean,signa
   } while(cursor);
   return rooms;
 }
+
+export async function loadSellerLiveRoom(client:SupabaseClient,sellerId:string,signal?:AbortSignal){
+  const query=client.from('live_streams').select('id,title').eq('seller_id',sellerId).eq('status','live');
+  if(signal) query.abortSignal(signal);
+  const {data,error}=await query.maybeSingle();
+  if(error) throw error;
+  return data;
+}

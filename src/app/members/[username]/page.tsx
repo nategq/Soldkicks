@@ -14,7 +14,7 @@ export default async function Member({params,searchParams}:{params:Promise<{user
     .eq('seller_id',member.data.id).order('created_at',{ascending:false}).range(start,start+20);
   if(error) throw error;
   return <article className="mx-auto max-w-2xl space-y-5"><Link href="/members">← Members</Link>
-    <h1 className="break-all">@{username}</h1><h2>Buyer reviews</h2>
+    <h1 className="break-all">@{username}</h1><Link href={'/sellers/'+member.data.id} className="button">View storefront</Link><h2>Buyer reviews</h2>
     {!data.length&&<p>No reviews on this page.</p>}
     {data.slice(0,20).map((review,i)=><section className="panel space-y-2" key={i}>
       <strong>{review.rating} / 5</strong> · {review.test_purchase?'Beta test purchase':'Verified purchase'}

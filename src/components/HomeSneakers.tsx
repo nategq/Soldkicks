@@ -6,12 +6,12 @@ import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 import {dollars,listingSize} from '@/lib/market';
-import useListingRefresh from './useListingRefresh';
+import useRealtimeRefresh from './useRealtimeRefresh';
 
 export default function HomeSneakers({initial,official=false,enabled}:{initial:HomeSneaker[];official?:boolean;enabled:boolean}){
   const [count,setCount]=useState(homePageSize);
   const load=useCallback((signal:AbortSignal)=>homeSneakers(browserDb(),official,count,signal),[official,count]);
-  const {value:items,failed}=useListingRefresh(initial,enabled,load);
+  const {value:items,failed}=useRealtimeRefresh(initial,enabled,load);
   if(official && !items.length) return null;
   return <section id={official?'official-drops':'sneaker-feed'} className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-4">

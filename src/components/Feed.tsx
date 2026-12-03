@@ -6,12 +6,12 @@ import {browserDb} from '@/lib/browser';
 import {marketPageSize,marketplaceItems,type MarketQuery} from '@/lib/inventory-feed';
 import type {Listing} from '@/lib/market';
 import ListingCard,{useClock} from './ListingCard';
-import useListingRefresh from './useListingRefresh';
+import useRealtimeRefresh from './useRealtimeRefresh';
 
 export default function Feed({initial,enabled,view,options}:{initial:Listing[];enabled:boolean;view:'shop'|'auctions';options:MarketQuery}){
   const now=useClock();
   const load=useCallback((signal:AbortSignal)=>marketplaceItems(browserDb(),options,signal),[options]);
-  const {value:items,failed}=useListingRefresh(initial,enabled,load);
+  const {value:items,failed}=useRealtimeRefresh(initial,enabled,load);
   const {selected,search,type,page,userId}=options;
   const base=view==='shop'?'/marketplace':'/auctions';
   const link=(next:number,nextType=type)=>{

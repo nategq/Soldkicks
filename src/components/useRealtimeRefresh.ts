@@ -3,7 +3,7 @@
 import {useEffect,useState} from 'react';
 import {browserDb} from '@/lib/browser';
 
-export default function useListingRefresh<T>(initial:T,enabled:boolean,load:(signal:AbortSignal)=>Promise<T>) {
+export default function useRealtimeRefresh<T>(initial:T,enabled:boolean,load:(signal:AbortSignal)=>Promise<T>,table:'sneaker_listings'|'live_streams'='sneaker_listings',filter?:string) {
   const [value,setValue]=useState(initial);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
@@ -30,12 +30,12 @@ export default function useListingRefresh<T>(initial:T,enabled:boolean,load:(sig
       }
       running=false;
     }
-    const channel=db.channel('listing-feed-'+crypto.randomUUID())
-      .on('postgres_changes',{event:'*',schema:'public',table:'sneaker_listings'},refresh)
+    const channel=db.channel(table+'-'+crypto.randomUUID())
+      .on('postgres_changes',{event:'*',schema:'public',table,filter},refresh)
       .subscribe(status=>{if(status==='SUBSCRIBED') void refresh();});
     void refresh();
     const timer=setInterval(refresh,15000);
     return ()=>{controller.abort();clearInterval(timer);void db.removeChannel(channel);};
-  },[enabled,load]);
+  },[enabled,load,table,filter]);
   return {value,failed};
 }
