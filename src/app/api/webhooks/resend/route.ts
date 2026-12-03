@@ -21,7 +21,7 @@ function address(value:string){return (value.match(/<([^<>]+)>$/)?.[1]??value).t
 export async function POST(request:Request){
   const secret=process.env.RESEND_WEBHOOK_SECRET;
   const key=process.env.RESEND_API_KEY;
-  const readKey=process.env.RESEND_RECEIVING_API_KEY||key;
+  const readKey=process.env.RESEND_RECEIVING_API_KEY?.trim();
   const from=process.env.RESEND_FROM_EMAIL;
   if(!secret||!key||!readKey||!from)return new Response('Not configured',{status:503});
   const body=await request.text();
@@ -33,7 +33,12 @@ export async function POST(request:Request){
     if(typeof id!=='string'||! /^[a-f0-9-]{36}$/i.test(id))return new Response('Invalid email id',{status:400});
     if(!Array.isArray(event.data.to)||!event.data.to.some((v:unknown)=>typeof v==='string'&&address(v)==='support@soldkicks.com'))return Response.json({ignored:true});
     const response=await fetch('https://api.resend.com/emails/receiving/'+id,{headers:{Authorization:'Bearer '+readKey},signal:AbortSignal.timeout(10000)});
-    if(!response.ok){console.error('Support email retrieval failed',response.status);return new Response('Retry',{status:502});}
+    if(!response.ok){
+      const error=await response.json().catch(()=>null);
+      const name=typeof error?.name==='string'&&/^[a-z_]{1,80}$/.test(error.name)?error.name:'unknown';
+      console.error('Support email retrieval failed',response.status,name);
+      return new Response('Retry',{status:502});
+    }
     const mail=await response.json();
     const sender=typeof mail.from==='string'?address(mail.from):'';
     if(sender==='support@soldkicks.com')return Response.json({ignored:true});
