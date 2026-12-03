@@ -31,7 +31,7 @@ export default async function Home(){
   return <div className="space-y-9">
     <section className="market-hero">
       <h1>Find your <em>next pair.</em></h1>
-      <p>Buy and sell sneakers peer-to-peer, bid in live rooms, and discover SoldKicks Official Drops.</p>
+      <p>Buy, sell, and bid on sneakers in real-time live rooms, peer-to-peer storefronts, and SoldKicks Official Drops.</p>
       <Link href="/faq" className="underline">How It Works / FAQ</Link>
       <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
     </section>
