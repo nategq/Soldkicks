@@ -81,7 +81,7 @@ export async function POST(request:Request) {
       previous=data.image_path;
     }
     const save=(lockCatalog:boolean)=>{
-      const update=id?releases.update(lockCatalog?{...change,kicksdb_managed:false}:change).eq('id',id):null;
+      const update=id?releases.update(lockCatalog?{...change,sneakerdb_managed:false}:change).eq('id',id):null;
       const mutation=update&&image_path!==undefined
         ? previous ? update.eq('image_path',previous) : update.is('image_path',null)
         : update??releases.insert(change);

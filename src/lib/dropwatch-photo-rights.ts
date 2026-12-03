@@ -3,6 +3,6 @@ export function licensedRssPublishers(value=process.env.DROPWATCH_LICENSED_RSS_P
   const licensed=new Set((value??'').split(',').map(name=>name.trim()));
   return publishers.filter(name=>licensed.has(name));
 }
-export function kicksDbPhotosLicensed(value=process.env.DROPWATCH_KICKSDB_IMAGE_RIGHTS){
+export function rapidApiPhotosLicensed(value=process.env.DROPWATCH_RAPIDAPI_IMAGE_RIGHTS){
   return value==='verified';
 }
