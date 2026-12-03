@@ -1,8 +1,10 @@
-import {NextResponse} from 'next/server';
+import {after,NextResponse} from 'next/server';
 import {z} from 'zod';
 import {requireAdministrator} from '@/lib/administrator';
 import {admin,validRequestOrigin} from '@/lib/server';
 import {uploadReleasePhoto,removeNewReleasePhoto} from '@/app/admin/dropwatch/photos';
+
+import {dispatchDropwatchSocial} from '@/lib/dropwatch-social';
 
 const base='/admin/dropwatch';
 const maxBody=2*1024*1024+32*1024;
@@ -96,6 +98,7 @@ export async function POST(request:Request) {
       try{await removeNewReleasePhoto(previous);}catch{console.error('Could not remove old DropWatch photo');}
     }
     target.searchParams.set('edit',data.id);
+    after(dispatchDropwatchSocial);
     return result('saved');
   }catch{
     if(newlyUploaded) await removeNewReleasePhoto(newlyUploaded);
