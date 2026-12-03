@@ -75,7 +75,8 @@ export function useSavedItems(userId:string|null){
     toggle(entry:SavedListing){
       const current=read(key);
       if(current.some(item=>item.id===entry.id)) return update(current.filter(item=>item.id!==entry.id));
-      const normalized=isSavedListing(entry)?entry:{...entry,photoUrl:undefined};
+      const photoUrl=entry.photoUrl;
+      const normalized={...entry,photoUrl:photoUrl&&(photoUrl.startsWith('https://')||safeRelative(photoUrl))?photoUrl:undefined};
       return isSavedListing(normalized)&&update([normalized,...current]);
     },
     remove(id:string){return update(read(key).filter(item=>item.id!==id));},
