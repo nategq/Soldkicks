@@ -46,6 +46,18 @@ Orders and bids are USD only. Checkout and seller onboarding are US only.
    Update the app origin, Supabase redirect list, and Stripe webhook destinations
    to match the domain when DNS is ready.
 
+## Password recovery
+
+Buyers and sellers use **Forgot password?** on the shared login screen. Supabase
+sends the reset email using the project’s configured mail provider. Keep the
+**Reset password** template’s default `{{ .ConfirmationURL }}` link for the
+existing PKCE callback, and keep `<your-origin>/auth/callback` on the redirect
+allowlist. Users must open the link in the browser that requested it.
+In a dedicated test inbox, confirm receipt, set a new password, verify the
+old password fails and the new one works, then try the original link again.
+The user must never be asked for a card, bank details, or Stripe onboarding
+to reset their password.
+
 ## Test-mode acceptance run
 
 Use separate seller and buyer accounts. Complete test Express onboarding and
