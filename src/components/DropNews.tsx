@@ -4,7 +4,7 @@ import Parser from 'rss-parser';
 const sources = [
   {origin: 'https://sneakernews.com', label: 'Sneaker News'},
   {origin: 'https://www.nicekicks.com', label: 'Nice Kicks'},
-  {origin: 'https://hypebeast.com', label: 'Hypebeast', feed: 'https://hypebeast.com/footwear/feed'},
+  {origin: 'https://justfreshkicks.com', label: 'Just Fresh Kicks', feed: 'https://justfreshkicks.com/feed/'},
   {origin: 'https://sneakerbardetroit.com', label: 'Sneaker Bar Detroit'},
 ];
 const sameHost = (url: URL, origin: string) => url.protocol === 'https:' && url.hostname.replace(/^www\./, '') === new URL(origin).hostname.replace(/^www\./, '');
