@@ -1,7 +1,7 @@
 import {cache} from 'react';
 import {db,viewer} from '@/lib/server';
 
-export type FollowKind='release'|'brand';
+export type FollowKind='release'|'brand'|'site';
 export type DropWatchAlert={
   id:string;brand:string;model_name:string;release_at:string|null;release_date:string;
   status:string;changed:boolean;due:boolean;
@@ -12,6 +12,7 @@ type Follow={
 
 export function followTarget(kind:FollowKind,target:string){
   const value=target.trim().toLowerCase();
+  if(kind==='site')return value==='soldkicks'?value:null;
   if(kind==='release')return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)?value:null;
   return value.length>0&&value.length<=100&&!Array.from(value).some(char=>char.charCodeAt(0)<32||char.charCodeAt(0)===127)?value:null;
 }

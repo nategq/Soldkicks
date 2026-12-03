@@ -8,9 +8,9 @@ export type DropWatchFollowState={following:boolean;message:string;failed:boolea
 
 export async function setDropWatchFollow(kind:FollowKind,rawTarget:string,previous:DropWatchFollowState,form:FormData):Promise<DropWatchFollowState>{
   const failed=(message:string):DropWatchFollowState=>({following:previous.following===true,message,failed:true});
-  if((kind!=='release'&&kind!=='brand')||typeof rawTarget!=='string')return failed('Invalid drop or brand.');
+  if((kind!=='release'&&kind!=='brand'&&kind!=='site')||typeof rawTarget!=='string')return failed('Invalid follow target.');
   const target=followTarget(kind,rawTarget);
-  if(!target)return failed('Invalid drop or brand.');
+  if(!target)return failed('Invalid follow target.');
   const intent=form.get('intent');
   if(intent!=='follow'&&intent!=='unfollow')return failed('Invalid alert action.');
   const user=await viewer();

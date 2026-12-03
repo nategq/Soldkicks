@@ -23,6 +23,41 @@ const notices:Record<string,string>={
   'save-error':'The release could not be saved. Try again.',
 };
 
+const socialNotices:Record<string,{text:string;ok:boolean}>={
+  saved:{text:'Social webhook saved. New published or featured drops can now be sent to your workflow.',ok:true},
+  disabled:{text:'Social webhook disabled.',ok:true},
+  queued:{text:'Drop queued for your social workflow. Delivery does not confirm that the platforms published it.',ok:true},
+  unconfigured:{text:'Save and enable a social webhook before sending a drop.',ok:false},
+  invalid_url:{text:'Use a production HTTPS webhook URL from hosted n8n or Make.',ok:false},
+  invalid_release:{text:'Only published releases can be sent to your social workflow.',ok:false},
+  error:{text:'The social request could not be completed. Try again.',ok:false},
+};
+
+function SocialSettings({enabled,host,unavailable,open}:{enabled:boolean;host:string|null;unavailable:boolean;open:boolean}){
+  return <details id="dropwatch-social" className="panel space-y-3" open={open}>
+    <summary className="cursor-pointer font-semibold">Social auto-post</summary>
+    <p className="muted text-sm">Connect a hosted n8n or Make workflow to send published and newly featured drops to your Instagram, Facebook Page, and X accounts. SoldKicks sends the release and caption to the workflow; it does not sign in or post directly.</p>
+    <p className="text-sm">{unavailable?'Social webhook status is temporarily unavailable.':enabled&&host?'Enabled · '+host:'Not enabled'}</p>
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <Link href="/api/dropwatch/feed.xml">Public RSS feed</Link>
+      <Link href="/api/dropwatch/feed.json">Public JSON feed</Link>
+    </div>
+    <form action="/api/admin/dropwatch/social" method="post" className="grid gap-3">
+      <input type="hidden" name="action" value="save"/>
+      <label>Social Auto-Post Webhook URL
+        <input name="webhook_url" type="url" required maxLength={2048} autoComplete="off"
+          placeholder={enabled?'Paste a new production webhook URL':'https://'} aria-describedby="dropwatch-social-hint"/>
+      </label>
+      <p id="dropwatch-social-hint" className="muted text-sm">Use the production, not test, URL from your workflow. The saved URL is kept private. Payloads include a product photo only when one has been uploaded with permission.</p>
+      <div><button type="submit" className="primary" disabled={unavailable}>{enabled?'Replace webhook':'Save webhook'}</button></div>
+    </form>
+    {enabled&&<form action="/api/admin/dropwatch/social" method="post">
+      <input type="hidden" name="action" value="disable"/>
+      <button type="submit">Disable webhook</button>
+    </form>}
+  </details>;
+}
+
 function ReleaseForm({release}:{release:Release|null}) {
   return <form action="/api/admin/dropwatch" method="post" encType="multipart/form-data" className="panel grid gap-4">
     <h2>{release?'Edit release':'Add release'}</h2>
@@ -56,24 +91,29 @@ function ReleaseForm({release}:{release:Release|null}) {
   </form>;
 }
 
-export default async function AdminDropwatch({searchParams}:{searchParams:Promise<{result?:string;edit?:string;page?:string}>}) {
+export default async function AdminDropwatch({searchParams}:{searchParams:Promise<{result?:string;edit?:string;page?:string;social_status?:string}>}) {
   await requireAdministrator();
   const params=await searchParams;
   const page=Math.max(1,Math.min(1000,Number.parseInt(params.page??'1',10)||1));
   const pageSize=24;
   const validId=params.edit&&/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(params.edit)?params.edit:null;
   const client=admin();
-  const [list,current]=await Promise.all([
+  const [list,current,socialSettings]=await Promise.all([
     client.from('releases').select(columns).order('release_date',{ascending:false}).order('id').range((page-1)*pageSize,page*pageSize),
     validId?client.from('releases').select(columns).eq('id',validId).maybeSingle():null,
+    client.from('dropwatch_social_settings').select('webhook_host,enabled').eq('id',true).maybeSingle(),
   ]);
+  const socialState=socialSettings.data as {webhook_host:string|null;enabled:boolean}|null;
+  const socialEnabled=Boolean(socialState?.enabled&&socialState.webhook_host);
+  const socialNotice=params.social_status&&Object.hasOwn(socialNotices,params.social_status)?socialNotices[params.social_status]:null;
   const rows=(list.data??[]) as Release[];
   const release=current?.data as Release|null|undefined;
   const notice=params.result&&Object.hasOwn(notices,params.result)?notices[params.result]:null;
   return <main className="mx-auto max-w-5xl space-y-5">
-    <div className="flex flex-wrap items-center gap-3"><Link href="/admin">← Admin</Link><Link href="/releases">View public calendar</Link></div>
+    <div className="flex flex-wrap items-center gap-3"><Link href="/admin">← Admin</Link><Link href="/releases">View public calendar</Link><a href="#dropwatch-social">Social auto-post</a></div>
     <div><h1>DropWatch™ Management</h1><p className="muted">Manage upcoming sneaker drops. Unpublished releases stay private.</p></div>
     {notice&&<p role={params.result==='saved'?'status':'alert'}>{notice}</p>}
+    {socialNotice&&<p role={socialNotice.ok?'status':'alert'}>{socialNotice.text}</p>}
     {(list.error||current?.error)&&<p role="alert">Some release details are temporarily unavailable.</p>}
     {validId&&!release&&!current?.error&&<p role="alert">That release could not be found.</p>}
     <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
@@ -84,6 +124,12 @@ export default async function AdminDropwatch({searchParams}:{searchParams:Promis
         <ul className="divide-y divide-zinc-700">{rows.slice(0,pageSize).map(row=><li key={row.id} className="py-2">
           <Link href={base+'?edit='+row.id+'&page='+page}>{row.brand} {row.model_name}</Link>
           <p className="muted text-sm">{row.style_code_sku||'No SKU'} · {row.release_date} · {row.published?'Published':'Draft'}{row.featured?' · Featured':''}</p>
+          {row.published&&<form action="/api/admin/dropwatch/social" method="post" className="mt-2">
+            <input type="hidden" name="action" value="send"/>
+            <input type="hidden" name="release_id" value={row.id}/>
+            <button type="submit" className="text-sm" disabled={!socialEnabled}
+              title={socialEnabled?undefined:'Enable the social webhook first'}>Send to Socials</button>
+          </form>}
         </li>)}</ul>
         <nav aria-label="Admin release pages" className="flex flex-wrap gap-4">{page>1&&<Link href={base+'?page='+(page-1)}>Previous</Link>}
           {rows.length>pageSize&&<Link href={base+'?page='+(page+1)}>Next</Link>}
@@ -91,5 +137,6 @@ export default async function AdminDropwatch({searchParams}:{searchParams:Promis
         <p className="muted text-sm">Automated updates accept only the administrator-reviewed release file in the SoldKicks repository. Do not copy photos without permission.</p>
       </section>
     </div>
+    <SocialSettings enabled={socialEnabled} host={socialState?.webhook_host??null} unavailable={Boolean(socialSettings.error)} open={Boolean(socialNotice)}/>
   </main>;
 }

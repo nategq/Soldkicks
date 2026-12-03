@@ -22,7 +22,7 @@ export default async function DropWatchAlertsPage(){
   return <section className="mx-auto max-w-3xl space-y-5">
     <div className="space-y-2"><Link href="/releases" className="underline">Full Release Calendar</Link>
       <h1>My Drop Alerts</h1>
-      <p className="muted">Follow sneakers or brands for in-app reminders within 24 hours of a confirmed launch time, and for recent schedule changes. These alerts appear here, not by text or email.</p>
+      <p className="muted">Follow a sneaker, a brand, or SoldKicks for all brands. Get in-app reminders within 24 hours of a confirmed launch time, and for recent schedule changes. These alerts appear here, not by text or email.</p>
     </div>
     <section className="panel space-y-3" aria-labelledby="release-alerts">
       <h2 id="release-alerts">Release alerts</h2>
@@ -37,13 +37,13 @@ export default async function DropWatchAlertsPage(){
       <h2 id="release-follows">Following</h2>
       {followsUnavailable?<p role="alert">Your follows are temporarily unavailable.</p>:follows.length?
         <ul className="divide-y divide-white/15">{follows.map(follow=>{
-          const name=follow.kind==='brand'?follow.target:follow.release?follow.release.brand+' '+follow.release.model_name:'Unavailable release';
+          const name=follow.kind==='site'?'SoldKicks (all brands)':follow.kind==='brand'?follow.target:follow.release?follow.release.brand+' '+follow.release.model_name:'Unavailable release';
           return <li key={follow.kind+follow.target} className="flex flex-wrap items-center justify-between gap-3 py-3">
             {follow.kind==='release'&&follow.release?<Link href={'/releases/'+follow.target} className="underline">{name}</Link>
               :<span className={follow.kind==='brand'?'capitalize':undefined}>{name}{follow.kind==='brand'?' (brand)':''}</span>}
             <DropWatchFollowForm kind={follow.kind} target={follow.target} name={name} following/>
           </li>;
-        })}</ul>:<p>You’re not following anything yet. Find a sneaker or brand in the <Link href="/releases" className="underline">release calendar</Link>.</p>}
+        })}</ul>:<p>You’re not following anything yet. Choose a sneaker, brand, or SoldKicks on a drop page in the <Link href="/releases" className="underline">release calendar</Link>.</p>}
     </section>
   </section>;
 }
