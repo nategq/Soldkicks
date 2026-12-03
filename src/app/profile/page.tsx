@@ -4,6 +4,7 @@ import UsernameField from './UsernameField';
 import BioForm from './BioForm';
 import PostedSneakers from './PostedSneakers';
 import DashboardDrawer from '@/components/DashboardDrawer';
+import {accountEmailLinks} from '@/lib/account-email-links';
 import {loadInventory} from '@/lib/studio-inventory';
 import {saveUsername} from './username';
 import Link from 'next/link';
@@ -29,8 +30,8 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="muted text-sm">SoldKicks account</p><h1>Buyer Dashboard</h1></div>
-      <DashboardDrawer items={views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
-        ?{label:'Seller Dashboard',href:'/sell'}:{label,href})} active={current.href} label="Buyer Dashboard"/>
+      <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
+        ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
     </div>
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
