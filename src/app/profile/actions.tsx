@@ -21,10 +21,15 @@ export default function ProfileActions({verified}:{verified:boolean}){
     } catch(error){setNote((error as Error).message);}
     finally {setBusy(false);}
   }
-  return <div className="space-y-2"><div className="flex flex-wrap gap-2">
-    <button disabled={busy} className="primary" onClick={()=>act('card')}>Save a card</button>
-    <button disabled={busy} onClick={()=>act(verified?'payouts':'seller')}>{verified?'Manage Payouts':'Stripe seller onboarding'}</button>
-  </div><p role="status">{note}</p></div>;
+  return <div className="space-y-3">{!verified&&<section className="panel space-y-2" aria-labelledby="become-a-seller">
+    <h2 id="become-a-seller">Become a Seller</h2>
+    <p className="muted">Ready to list sneakers or host a live auction? Get set up securely with Stripe.</p>
+    <button type="button" disabled={busy} className="primary" onClick={()=>act('seller')}>Become a Seller</button>
+  </section>}
+  <div className="flex flex-wrap gap-2">
+    <button type="button" disabled={busy} onClick={()=>act('card')}>Save a card for live bidding</button>
+    {verified&&<button type="button" disabled={busy} onClick={()=>act('payouts')}>Manage Payouts</button>}
+  </div>{note&&<p role="status">{note}</p>}</div>;
 }
 
 export function OrderPayment({listingId,label}:{listingId:string;label:string}){

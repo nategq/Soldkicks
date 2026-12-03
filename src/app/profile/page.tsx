@@ -43,11 +43,13 @@ export default async function Profile({searchParams}:{searchParams:Promise<{user
     <BioForm initial={seller.bio??''}/>
     <Link href={'/sellers/'+user.id} className="inline-block underline">View public storefront</Link>
     <p>{profile.has_payment_method?'Card saved for live bidding.':'Save a card if you plan to bid live.'}</p>
-    <p role="status">{seller.seller_verified?'Seller Verified / Stripe Onboarded':'Seller verification required to post sneakers or go live.'}</p></>}
-    <Link href="/sell" className="button">Seller Dashboard</Link>
-    <ProfileActions verified={seller.seller_verified}/>{reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
+    {seller.seller_verified&&<p role="status">Seller Verified / Stripe Onboarded</p>}</>}
+    {(seller.seller_verified||seller.stripe_account_id||inventory.length>0)&&<Link href="/sell" className="button">Seller Dashboard</Link>}
+    <Link href="#purchases" className="button">My Purchases</Link>
+    {reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </div>
-  <PostedSneakers listings={inventory}/>
+  <ProfileActions verified={seller.seller_verified}/>
+  {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory}/>}
   {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
     {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
     <ul>{unpaid?.map(item=><li key={item.id} className="py-3">
