@@ -4,7 +4,7 @@ import Parser from 'rss-parser';
 const sources = [
   {origin: 'https://sneakernews.com', label: 'Sneaker News'},
   {origin: 'https://www.nicekicks.com', label: 'Nice Kicks'},
-  {origin: 'https://www.kicksonfire.com', label: 'KicksOnFire'},
+  {origin: 'https://hypebeast.com', label: 'Hypebeast', feed: 'https://hypebeast.com/footwear/feed'},
   {origin: 'https://sneakerbardetroit.com', label: 'Sneaker Bar Detroit'},
 ];
 const sameHost = (url: URL, origin: string) => url.protocol === 'https:' && url.hostname.replace(/^www\./, '') === new URL(origin).hostname.replace(/^www\./, '');
@@ -13,7 +13,7 @@ const parser = new Parser();
 function safePhoto(value: string, origin: string) {
   try {
     const url = new URL(value.replace(/&amp;/g, '&'), origin);
-    if (sameHost(url, origin) && !url.username && !url.password && url.pathname.startsWith('/wp-content/uploads/')) return url.href;
+    if ((sameHost(url, origin) || (origin === 'https://hypebeast.com' && url.hostname === 'image-cdn.hypb.st' && url.protocol === 'https:') || (origin.includes('nicekicks.com') && url.hostname.endsWith('.nicekicks.com') && url.protocol === 'https:')) && !url.username && !url.password && (/\.(?:jpe?g|png|webp|avif)$/i.test(url.pathname) || url.pathname.startsWith('/wp-content/uploads/'))) return url.href;
   } catch { /* Ignore malformed URLs. */ }
 }
 function articlePhoto(html: string, origin: string) {
@@ -39,8 +39,8 @@ async function pagePhoto(href: string, origin: string) {
   } catch { /* Keep cards available if the publisher is unavailable. */ }
 }
 
-async function getHeadlines(origin: string, label: string, limit: number) {
-  const response = await fetch(origin + '/feed/', {
+async function getHeadlines(origin: string, label: string, limit: number, feedUrl?: string) {
+  const response = await fetch(feedUrl ?? origin + '/feed/', {
     next: {revalidate: 3600},
     signal: AbortSignal.timeout(5000),
     headers: {Accept: 'application/rss+xml, application/xml'},
@@ -61,7 +61,7 @@ async function getHeadlines(origin: string, label: string, limit: number) {
 }
 
 export default async function DropNews() {
-  const feeds = await Promise.all(sources.map(source => getHeadlines(source.origin, source.label, 5).catch(() => [])));
+  const feeds = await Promise.all(sources.map(source => getHeadlines(source.origin, source.label, 5, source.feed).catch(() => [])));
   const normalized = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const seen = new Set<string>();
   const stories = feeds.flatMap(feed => {
