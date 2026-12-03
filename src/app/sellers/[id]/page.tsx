@@ -44,7 +44,10 @@ export default async function SellerStorefront({params,searchParams}:{
   const others=items.filter(item=>item.id!==highlighted?.id);
   const reviews=summary.data?.review_count??0;
   return <main className="space-y-6">
-    <header className="panel space-y-2">
+    <header className="panel space-y-2 overflow-hidden">
+      <div className="relative flex min-h-32 items-center justify-center overflow-hidden rounded-xl border-b-4 border-[#F58426] bg-[#006BB6] p-5">
+        <Image src="/sold-kicks-mark.webp" alt="SoldKicks" width={220} height={110} className="h-auto max-h-28 w-auto object-contain" priority/>
+      </div>
       <h1 className="wrap-break-word">@{seller.data.username}</h1>
       <Link href={'/members/'+encodeURIComponent(seller.data.username)} className="inline-block underline">
         {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
@@ -55,16 +58,18 @@ export default async function SellerStorefront({params,searchParams}:{
       <FeaturedSneaker item={highlighted} userId={user?.id??null}/>
     </section>}
     {selected&&!highlighted&&<p role="status">This sneaker is no longer available.</p>}
-    <section className="space-y-3">
+    <section className="relative isolate overflow-hidden rounded-xl border border-[#006BB6]/40 p-3 space-y-3 sm:p-5">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center opacity-10"><Image src="/sold-kicks-mark.webp" alt="" width={640} height={320} className="h-auto w-full max-w-xl object-contain"/></div>
       <h2>{highlighted?'More From This Seller':'Sneakers for Sale'}</h2>
       {others.length===0&&<p className="muted">No {highlighted?'other ':''}sneakers for sale right now.</p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {others.map(item=><li key={item.id}>
-          <Link href={'?listing='+encodeURIComponent(item.id)} className="block space-y-1">
+          <Link href={'?listing='+encodeURIComponent(item.id)} className="block space-y-1 rounded-xl bg-zinc-950/90 p-2 ring-1 ring-[#006BB6]/40">
             {item.photo_urls[0]&&<Image unoptimized width={320} height={320} src={item.photo_urls[0]}
               alt={item.brand+' '+item.model_name} className="aspect-square w-full rounded-xl object-cover"/>}
+            <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p>
             <p>{listingSize(item)}</p>
-            <p className="font-bold">{dollars(item.high_bid_cents??item.price_cents)}</p>
+            <p className="font-bold text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
           </Link>
         </li>)}
       </ul>
