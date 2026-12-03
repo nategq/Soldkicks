@@ -19,7 +19,8 @@ do $$ begin
 end $$;
 
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"5e914e01-3c82-4a04-9317-efba3a626140","role":"authenticated","is_anonymous":false}',true);
+select set_config('request.jwt.claim.sub','5e914e01-3c82-4a04-9317-efba3a626140',true),
+  set_config('request.jwt.claims','{"sub":"5e914e01-3c82-4a04-9317-efba3a626140","role":"authenticated","is_anonymous":false}',true);
 insert into public.dropwatch_follows(user_id,kind,target) values
   ('5e914e01-3c82-4a04-9317-efba3a626140','brand','dropwatch test brand'),
   ('5e914e01-3c82-4a04-9317-efba3a626140','release','5e914e01-3c82-4a04-9317-efba3a626142')
@@ -45,7 +46,8 @@ do $$ begin
   end;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"5e914e01-3c82-4a04-9317-efba3a626141","role":"authenticated","is_anonymous":false}',true);
+select set_config('request.jwt.claim.sub','5e914e01-3c82-4a04-9317-efba3a626141',true),
+  set_config('request.jwt.claims','{"sub":"5e914e01-3c82-4a04-9317-efba3a626141","role":"authenticated","is_anonymous":false}',true);
 do $$ begin
   if exists(select 1 from public.dropwatch_follows) then raise exception 'Cross-user read allowed'; end if;
   if exists(select 1 from public.my_dropwatch_alerts()) then raise exception 'Cross-user alert exposed'; end if;
@@ -59,7 +61,8 @@ update public.releases set release_at=now()+interval '3 days',
   release_date=((now()+interval '3 days') at time zone 'America/New_York')::date
 where id='5e914e01-3c82-4a04-9317-efba3a626142';
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"5e914e01-3c82-4a04-9317-efba3a626140","role":"authenticated","is_anonymous":false}',true);
+select set_config('request.jwt.claim.sub','5e914e01-3c82-4a04-9317-efba3a626140',true),
+  set_config('request.jwt.claims','{"sub":"5e914e01-3c82-4a04-9317-efba3a626140","role":"authenticated","is_anonymous":false}',true);
 do $$ begin
   if (select count(*) from public.dropwatch_follows)<>2 then raise exception 'Cross-user deletion allowed'; end if;
   if not exists(select 1 from public.my_dropwatch_alerts() where changed and not due) then raise exception 'Date change missing or stale countdown still flagged'; end if;
