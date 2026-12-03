@@ -55,6 +55,7 @@ function CompactReleaseCard({drop}:{drop:DisplayDrop}){
         <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
         {price&&<span>{price}</span>}
       </div>
+      {drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact/>}
     </div>
   </Link>;
 }
@@ -82,8 +83,29 @@ export function ReleaseGrid({drops,compact=false}:{drops:DisplayDrop[];compact?:
   </ul>;
 }
 
+function homeDrops(candidates:DisplayDrop[]){
+  // Honor manual priority first, then give brands a turn before repeating one.
+  const selected=candidates.filter(drop=>drop.featured).slice(0,6);
+  const brands=new Set(selected.map(drop=>drop.brand.trim().toLowerCase()));
+  const remaining=candidates.filter(drop=>!drop.featured);
+  for(const drop of remaining){
+    if(selected.length===6)break;
+    const brand=drop.brand.trim().toLowerCase();
+    if(!brands.has(brand)){
+      selected.push(drop);
+      brands.add(brand);
+    }
+  }
+  for(const drop of remaining){
+    if(selected.length===6)break;
+    if(!selected.some(existing=>existing.id===drop.id))selected.push(drop);
+  }
+  return selected;
+}
+
 export default async function DropWatch(){
-  const {drops,error}=await listPublicDrops({featuredFirst:true,limit:6});
+  const {drops:candidates,error}=await listPublicDrops({featuredFirst:true,limit:24});
+  const drops=homeDrops(candidates);
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
