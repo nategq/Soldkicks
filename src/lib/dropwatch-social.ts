@@ -79,11 +79,15 @@ async function deliver(job:SocialJob){
   if(error)console.warn('DropWatch could not update webhook delivery state');
 }
 
-export async function dispatchDropwatchSocial(){
+export async function dispatchDropwatchSocial(maxBatches=1){
   if(process.env.VERCEL_ENV!=='production'||!process.env.SUPABASE_SERVICE_ROLE_KEY)return;
   try{
-    const {data,error}=await admin().rpc('dropwatch_social_claim');
-    if(error)throw error;
-    if(Array.isArray(data))await Promise.allSettled((data as SocialJob[]).map(deliver));
+    for(let i=0;i<maxBatches;i++){
+      const {data,error}=await admin().rpc('dropwatch_social_claim');
+      if(error)throw error;
+      if(!Array.isArray(data)||!data.length)break;
+      await Promise.allSettled((data as SocialJob[]).map(deliver));
+      if(data.length<5)break;
+    }
   }catch{console.warn('DropWatch social queue is unavailable');}
 }
