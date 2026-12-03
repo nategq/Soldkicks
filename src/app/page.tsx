@@ -19,7 +19,18 @@ export default async function Home(){
   if(enabled){
     const client=await db();
     const [items,live]=await Promise.all([
-      client.from('sneaker_listings').select(listingFields).eq('status','active').in('listing_type',['buy_now','timed_auction']).order('created_at',{ascending:false}).limit(100),
+      (async()=>{
+        const unique=new Map<string,Listing>();
+        for(let offset=0;;offset+=100){
+          const {data,error}=await client.from('sneaker_listings').select(listingFields).eq('status','active').eq('listing_type','buy_now').order('created_at',{ascending:false}).order('id').range(offset,offset+99);
+          if(error)return {data:Array.from(unique.values()),error};
+          for(const item of data as unknown as Listing[]){
+            if(!unique.has(item.seller_id))unique.set(item.seller_id,item);
+          }
+          if(data.length<100)break;
+        }
+        return {data:Array.from(unique.values()),error:null};
+      })(),
       loadLiveFeed(client,true).catch(()=>null),
     ]);
     listings=(items.data??[]) as unknown as Listing[];
