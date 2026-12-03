@@ -16,7 +16,7 @@ export function useClock(){
   return now;
 }
 
-export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean}){
+export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false,hideLiveCountdown=false}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean;hideLiveCountdown?:boolean}){
   const router=useRouter();
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
@@ -39,6 +39,13 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
     } catch(error){setNote((error as Error).message);}
     finally {setBusy(false);}
   }
+  async function saveBidCard(){
+    setBusy(true);
+    try{
+      const data=await send('stripe/onboard',{action:'card',returnRoomId:roomId});
+      window.location.assign(data.url);
+    }catch(error){setNote((error as Error).message);setBusy(false);}
+  }
   return <article className={compact?'rounded-xl bg-zinc-950/85 p-4 backdrop-blur-md':'panel p-0 overflow-hidden'}>
     {compact&&item.photo_urls[0]&&<Image unoptimized width={80} height={80} src={item.photo_urls[0]} alt={item.brand+' '+item.model_name} className="mb-2 size-20 rounded-lg object-cover"/>}
     {!compact&&<div className="grid grid-cols-4 gap-px bg-zinc-800">
@@ -54,13 +61,13 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       <p className="muted text-sm">Sold by {item.is_official?'SoldKicks Official':item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
       {item.retail_price_cents!=null&&<p className="muted text-xs">Suggested retail: {dollars(item.retail_price_cents)}</p>}
-      {openFlash&&<p className="text-sm text-emerald-400">Open · No Timer</p>}
-      {seconds!==null&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?(live&&item.high_bidder_id?'Winner awarded':'Auction closed'):seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
+      {openFlash&&!hideLiveCountdown&&<p className="text-sm text-emerald-400">Open · No Timer</p>}
+      {seconds!==null&&(!hideLiveCountdown||!live||seconds===0)&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?(live&&item.high_bidder_id?'Winner awarded':'Auction closed'):seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
       {item.status==='sold'&&<p>Sold</p>}
       <div className="flex flex-wrap gap-2">
         {canBid&&<button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" onClick={()=>act('bids')}>{item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>}
         {canBuy&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
-        {note&&<p role="status" className="w-full text-sm">{note} {note.includes('card')&&<Link className="underline" href="/profile">Open profile</Link>}</p>}
+        {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out')&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}
       </div>
     </div>
   </article>;

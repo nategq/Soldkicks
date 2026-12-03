@@ -3,7 +3,7 @@ import {account,admin,endpoint,origin,stripe,viewer,RequestError,syncSeller} fro
 
 export const POST=endpoint(async request=>{
   const profile=await account();
-  const {action}=z.object({action:z.enum(['seller','card','payouts'])}).parse(await request.json());
+  const {action,returnRoomId}=z.object({action:z.enum(['seller','card','payouts']),returnRoomId:z.uuid().optional()}).parse(await request.json());
   const billing=stripe();
   const client=admin();
   if (action==='payouts') {
@@ -58,8 +58,9 @@ export const POST=endpoint(async request=>{
     const {error}=await client.from('marketplace_profiles').update({stripe_customer_id:customer}).eq('id',profile.id);
     if (error) throw error;
   }
+  const returnPath=returnRoomId?'/live/'+returnRoomId:'/profile';
   const session=await billing.checkout.sessions.create({customer,mode:'setup',currency:'usd',allowed_payment_method_types:['card'],
-    success_url:origin()+'/profile?card=complete',cancel_url:origin()+'/profile'});
+    success_url:origin()+returnPath+'?card=complete',cancel_url:origin()+returnPath});
   return {url:session.url};
 });
 

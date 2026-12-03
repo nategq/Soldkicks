@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {BroadcastCamera,useBroadcast} from '@/components/BroadcastContext';
 import Image from 'next/image';
 import {useClock} from '@/components/ListingCard';
+import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import LiveChat from '@/components/LiveChat';
 import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
@@ -19,6 +20,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
   const [note,setNote]=useState('');
   const [selection,setSelection]=useState('');
   const [duration,setDuration]=useState('30');
+  const [promo,setPromo]=useState(room.auction_promo??'');
   const now=useClock();
   const candidates=inventory.filter(item=>canPin(item)&&item.id!==room.pinned_listing_id);
   const listing=candidates.find(item=>item.id===selection);
@@ -38,7 +40,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
         const result=await send('rooms',{action,roomId:room.id,
           ...(action==='start_flash'?{
             listingId:listing?.id,seconds:duration==='open'?null:Number(duration),
-            priceCents:Math.round(Number(form?.get('price'))*100),
+            priceCents:Math.round(Number(form?.get('price'))*100),promo,
           }:{}),
           ...(action==='end_flash'?{listingId:pinned?.id}:{}),
         });
@@ -56,7 +58,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     finally{setBusy(false);}
   }
   async function pinScan(listingId:string,priceCents:number,seconds:number|null){
-    await send('rooms',{action:'start_flash',roomId:room.id,listingId,seconds,priceCents});
+    await send('rooms',{action:'start_flash',roomId:room.id,listingId,seconds,priceCents,promo});
     await onRefresh();
   }
 
@@ -65,10 +67,16 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
       {!activeSession&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!activeSession||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
     </div>
+    {typeof room.auction_promo==='string'&&<label>Live Auction Promo Message <span className="muted">(optional)</span>
+      <input value={promo} onChange={event=>setPromo(Array.from(event.target.value).slice(0,40).join(''))}
+        placeholder="🔥 Live Auction — Bid Now!" aria-describedby="live-promo-help"/>
+      <small id="live-promo-help" className="muted">Up to 40 characters. Emojis welcome. Shown when you start the next auction.</small>
+    </label>}
     {activeSession&&<BroadcastCamera session={activeSession} onVideo={attachVideo}/>}
     <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<>
+      <LivePaymentRecovery roomId={room.id} onRestart={()=>void onRefresh()}/>
       {pinned&&<section className="space-y-2">
         <h3 className="font-bold">{pinned.brand} {pinned.model_name}</h3>
         <p>{pinned.status==='sold'?'Sold':flashOpen?(remaining===null?'Open · No Timer':remaining+' seconds remaining')

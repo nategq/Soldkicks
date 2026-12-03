@@ -1,10 +1,13 @@
 import {z} from 'zod';
+import {buyerCard} from '@/lib/buyer-card';
 import {checkoutPaymentData} from '@/lib/checkout-routing';
 import {account,admin,endpoint,origin,RequestError,stripe} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const buyer=await account();
   const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
+  const customer=await buyerCard(buyer);
+  if(!customer) throw new RequestError('Add a verified card to check out',409);
   const billing=stripe();
   const client=admin();
   const livemode=process.env.STRIPE_MODE==='live';
@@ -23,10 +26,12 @@ export const POST=endpoint(async request=>{
   }
   const session=purchase.stripe_session_id ? await billing.checkout.sessions.retrieve(purchase.stripe_session_id) :
     await billing.checkout.sessions.create({
-      mode:'payment', allowed_payment_method_types:['card'],
+      mode:'payment', customer, allowed_payment_method_types:['card'],
       line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:purchase.amount_cents,product_data:{name:title}}}],
       shipping_address_collection:{allowed_countries:['US']},
-      payment_intent_data:checkoutPaymentData(purchase),
+      payment_intent_data:purchase.is_official?checkoutPaymentData(purchase):{
+        ...checkoutPaymentData(purchase),metadata:{soldkicks_order_id:purchase.id},
+      },
       metadata:{order_id:purchase.id}, expires_at:Math.floor(Date.parse(purchase.checkout_expires_at)/1000),
       success_url:origin()+'/profile?checkout=complete',cancel_url:origin()+'/profile?checkout=cancelled',
     },{idempotencyKey:'order-'+purchase.id});

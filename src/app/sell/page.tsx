@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
+import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import OrderAddress, {hasShippingAddress} from '@/components/OrderAddress';
 import OrderSneaker from '@/components/OrderSneaker';
 import OrderTracking from '@/components/OrderTracking';
@@ -44,6 +45,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
       <div className="panel"><h2>Store visitors</h2><p className="text-2xl font-semibold">{stats.data.visiting_sessions}</p><p className="muted text-sm">Unique browsing sessions in the last 30 days</p></div>
       <div className="panel"><h2>Paid sales</h2><p className="text-2xl font-semibold">{stats.data.paid_sales}</p><p className="muted text-sm">All-time orders after recorded full refunds · live payments</p></div>
     </section>}
+    <LivePaymentRecovery/>
     <section id="orders-shipping" className="panel space-y-3">
       <h2>My Orders &amp; Shipping</h2>
       {shipping && Object.hasOwn(feedback, shipping) && <p role="status">{feedback[shipping]}</p>}

@@ -1,0 +1,50 @@
+name: Live payment regressions
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-payment-regressions.yml'
+      - 'supabase/**'
+      - 'tests/**'
+      - 'src/lib/checkout-routing.ts'
+      - 'src/lib/buyer-card.ts'
+      - 'src/app/api/checkout/**'
+      - 'src/app/api/live-payment-recovery/**'
+      - 'src/app/api/webhooks/stripe/**'
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify checkout commission routing
+        run: node --test tests/checkout-routing.test.mjs
+      - name: Verify decline, relist and existing auction payment rules
+        env:
+          CI_POSTGRES: ${{ job.services.postgres.id }}
+        run: |
+          apply() { docker exec -i "$CI_POSTGRES" psql -U postgres -v ON_ERROR_STOP=1 < "$1"; }
+          apply tests/postgres-supabase-fixture.sql
+          apply supabase/schema.sql
+          apply supabase/admin-analytics.sql
+          apply supabase/migrations/20261201213147_order_fulfillment.sql
+          apply supabase/migrations/20261203181836_official_drops.sql
+          apply supabase/migrations/20261203195756_live_bid_saved_card_only.sql
+          apply supabase/migrations/20261203202600_live_payment_recovery.sql
+          apply tests/auction-payment-boundary.sql
+          apply tests/live-payment-recovery.sql

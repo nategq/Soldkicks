@@ -56,6 +56,26 @@ export async function POST(request:Request) {
         }
       }
     }
+    if (event.type==='payment_intent.payment_failed') {
+      const intent=event.data.object;
+      const orderId=intent.metadata.soldkicks_order_id;
+      if (orderId && intent.status==='requires_payment_method' && intent.last_payment_error) {
+        const order=await client.from('orders').select('stripe_session_id').eq('id',orderId).maybeSingle();
+        if(order.error) throw order.error;
+        if(order.data?.stripe_session_id){
+          const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id,{expand:['payment_intent']});
+          const current=session.payment_intent;
+          if(session.mode==='payment' && session.livemode===event.livemode && session.payment_status==='unpaid' &&
+             session.metadata?.order_id===orderId && typeof current==='object' && current?.id===intent.id &&
+             current.status==='requires_payment_method' && current.last_payment_error){
+            const {error}=await client.rpc('record_live_payment_decline',{
+              p_order:orderId,p_session:session.id,p_livemode:event.livemode,
+            });
+            if(error) throw error;
+          }
+        }
+      }
+    }
     if (event.type==='checkout.session.expired' && event.data.object.mode==='payment' && event.data.object.metadata?.order_id) {
       const session=event.data.object;
       const {error}=await client.from('orders').update({status:'expired'}).eq('id',session.metadata?.order_id).eq('status','pending')
