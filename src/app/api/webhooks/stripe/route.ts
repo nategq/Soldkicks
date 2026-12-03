@@ -1,5 +1,6 @@
 import {notifyOrder} from '@/lib/email';
 import {recordRefund} from '@/lib/order-refund';
+import {officialPayment,syncOfficialPayment} from '@/lib/official-payment';
 import type Stripe from 'stripe';
 import {admin,stripe,sellerReady} from '@/lib/server';
 
@@ -22,25 +23,43 @@ export async function POST(request:Request) {
   } catch { return new Response('Invalid signature',{status:400}); }
   const client=admin();
   try {
-    if (event.type==='checkout.session.completed') {
+    if (event.type==='checkout.session.completed' || event.type==='checkout.session.async_payment_succeeded') {
       const session=event.data.object;
       if (session.mode==='payment' && session.payment_status==='paid' && session.metadata?.order_id) {
         const legacy=session as typeof session & {shipping_details?: Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
         const shipping=session.collected_information?.shipping_details ?? legacy.shipping_details ?? null;
         if (session.currency!=='usd') throw new Error('Unexpected order currency');
-        const {error}=await client.rpc('complete_order_checkout',{
+        const order=await client.from('orders').select('is_official,payment_livemode').eq('id',session.metadata.order_id).single();
+        if(order.error) throw order.error;
+        if(order.data.payment_livemode!==null && order.data.payment_livemode!==event.livemode) throw new Error('Order payment mode mismatch');
+        const fields={
           p_order:session.metadata.order_id,p_session:session.id,p_amount:session.amount_total,
-          p_shipping:shipping,
-          p_buyer_name:session.customer_details?.name ?? shipping?.name ?? null,
+          p_shipping:shipping,p_buyer_name:session.customer_details?.name ?? shipping?.name ?? null,
           p_email:session.customer_details?.email ?? session.customer_email ?? null,
-        });
-        if (error) throw error;
-        await notifyOrder(session.metadata.order_id, 'purchase');
+        };
+        if(order.data.is_official){
+          if(typeof session.payment_intent!=='string') throw new Error('Missing official payment intent');
+          const payment=await officialPayment(billing,session.payment_intent);
+          if(!payment || payment.orderId!==session.metadata.order_id || payment.intent.livemode!==session.livemode ||
+             payment.intent.status!=='succeeded' || payment.intent.amount_received!==session.amount_total) {
+            throw new Error('Official payment mismatch');
+          }
+          const completed=await client.rpc('complete_official_checkout',{
+            ...fields,p_intent:payment.intent.id,p_livemode:event.livemode,p_processing_fee:payment.fee,p_refunded:payment.refunded,
+          });
+          if(completed.error) throw completed.error;
+          if(completed.data) await notifyOrder(fields.p_order,'purchase');
+        }else{
+          const {error}=await client.rpc('complete_order_checkout',fields);
+          if(error) throw error;
+          await notifyOrder(fields.p_order,'purchase');
+        }
       }
     }
     if (event.type==='checkout.session.expired' && event.data.object.mode==='payment' && event.data.object.metadata?.order_id) {
       const session=event.data.object;
-      const {error}=await client.from('orders').update({status:'expired'}).eq('id',session.metadata?.order_id).eq('status','pending');
+      const {error}=await client.from('orders').update({status:'expired'}).eq('id',session.metadata?.order_id).eq('status','pending')
+        .or('stripe_session_id.is.null,stripe_session_id.eq.'+session.id);
       if (error) throw error;
     }
     if (event.type==='setup_intent.succeeded' || event.type==='payment_method.attached' || event.type==='payment_method.detached') {
@@ -61,6 +80,15 @@ export async function POST(request:Request) {
         const linked=await client.from('refund_cases').select('order_id').eq('order_id',id).eq('refund_id',refund.id).maybeSingle();
         if (linked.error) throw linked.error;
         if (linked.data) await recordRefund(id,refund);
+      }
+    }
+    if (event.type==='charge.refunded' || event.type==='charge.updated' || event.type==='refund.updated' ||
+        event.type==='refund.created' || event.type==='refund.failed' || event.type==='payment_intent.succeeded') {
+      const object=event.data.object;
+      const intent='payment_intent' in object?object.payment_intent:object.id;
+      if(typeof intent==='string' && (event.type!=='payment_intent.succeeded' || event.data.object.metadata?.official_order_id)){
+        const payment=await officialPayment(billing,intent);
+        if(payment) await syncOfficialPayment(payment);
       }
     }
     if (event.type==='account.updated') {

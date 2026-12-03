@@ -18,7 +18,7 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:StudioOptions}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void}){
   const router=useRouter();
   const [showForm,setShowForm]=useState(!studio);
   const [detected,setDetected]=useState<SmartScanResult|null>(null);
@@ -149,7 +149,8 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
         await studio.pin(id,cents('price'),duration==='open'?null:Number(duration));
         setPinned(true);
         setNote('Sneaker pinned and flash bid started.');
-      }else router.push(mode==='live_auction'?'/sell/studio':'/#sneaker-feed');
+      }else if(onMarketplacePosted) onMarketplacePosted(id);
+      else router.push(mode==='live_auction'?'/sell/studio':'/#sneaker-feed');
     }catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
@@ -201,7 +202,7 @@ export default function ListingForm({sellerId,studio}:{sellerId:string;studio?:S
     <label>Style code / SKU (optional)<input name="sku" value={sku} onChange={e=>setSku(e.target.value)} maxLength={64}/></label>
     <label>Condition<select name="condition" value={condition} onChange={e=>setCondition(e.target.value)} required><option value="">Select condition</option>{conditions.filter(value=>value!=='Not specified').map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
     <label>Box status (optional)<select name="box">{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
-    {!studio&&<fieldset className="grid gap-2 sm:col-span-2">
+    {!studio&&!onMarketplacePosted&&<fieldset className="grid gap-2 sm:col-span-2">
       <legend className="font-bold">List On</legend>
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="List On">
         <button type="button" aria-pressed={destination==='marketplace'} className={'!rounded-full '+(destination==='marketplace'?'primary':'')} onClick={()=>setDestination('marketplace')}>Marketplace</button>

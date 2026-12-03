@@ -51,7 +51,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       <h3 className="text-xl font-black">{item.model_name}</h3>
       <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],boxLabels[item.box_status]].filter(Boolean).join(' · ')}</p>
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
-      <p className="muted text-sm">Sold by {item.seller?<Link className="underline" href={'/members/'+encodeURIComponent(item.seller.username)}>@{item.seller.username}</Link>:'seller'}</p>
+      <p className="muted text-sm">Sold by {item.is_official?'SoldKicks Official':item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
       {item.retail_price_cents!=null&&<p className="muted text-xs">Suggested retail: {dollars(item.retail_price_cents)}</p>}
       {openFlash&&<p className="text-sm text-emerald-400">Open · No Timer</p>}

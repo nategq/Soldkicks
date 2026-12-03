@@ -5,6 +5,7 @@ import {colors,sizeRanges} from '@/lib/market';
 import {listingDetails} from '@/lib/listing-input';
 
 const input=listingDetails.extend({
+  is_official:z.never().optional(),
   price_cents:listingDetails.shape.price_cents.optional(),
   model_name:z.string().trim().max(100).optional(),
   style_code_sku:z.string().trim().regex(/^(?:[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63})?$/).default(''),
@@ -58,7 +59,7 @@ export const POST=endpoint(async request=>{
 });
 
 const listingId=z.object({id:z.uuid()});
-const change=listingDetails.extend(listingId.shape);
+const change=listingDetails.extend({...listingId.shape,is_official:z.never().optional()});
 
 function mutationResult(data:{id:string}|null,error:{code:string;message:string}|null){
   if(error?.code==='P0001') throw new RequestError(error.message,409);

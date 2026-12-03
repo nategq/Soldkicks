@@ -25,8 +25,8 @@ export function Video({children,spectator=false}:{spectator?:boolean;children:(c
   return <StreamVideo client={client}>{children(client)}</StreamVideo>;
 }
 
-export function Player({roomId,spectator=false}:{roomId:string;spectator?:boolean}){
+export function Player({roomId,spectator=false,muted}:{roomId:string;spectator?:boolean;muted?:boolean}){
   const [error,setError]=useState('');
-  return <Video spectator={spectator}>{()=> <><LivestreamPlayer callType="livestream" callId={roomId} joinBehavior="live" onError={()=>setError('Live video is unavailable. Reload to reconnect.')}/>
+  return <Video spectator={spectator}>{()=> <><LivestreamPlayer callType="livestream" callId={roomId} joinBehavior="live" layoutProps={muted===undefined?undefined:{muted,showMuteButton:false,showLiveBadge:false}} onError={()=>setError('Live video is unavailable. Reload to reconnect.')}/>
     {error&&<p role="alert">{error}</p>}</>}</Video>;
 }
