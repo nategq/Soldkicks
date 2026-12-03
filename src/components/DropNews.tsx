@@ -1,14 +1,19 @@
 import NewsPhoto from './NewsPhoto';
 import Parser from 'rss-parser';
 
-const publisher = 'https://sneakernews.com';
-const secondary = 'https://sneakerbardetroit.com';
+const sources = [
+  {origin: 'https://sneakernews.com', label: 'Sneaker News'},
+  {origin: 'https://www.nicekicks.com', label: 'Nice Kicks'},
+  {origin: 'https://www.kicksonfire.com', label: 'KicksOnFire'},
+  {origin: 'https://sneakerbardetroit.com', label: 'Sneaker Bar Detroit'},
+];
+const sameHost = (url: URL, origin: string) => url.protocol === 'https:' && url.hostname.replace(/^www\./, '') === new URL(origin).hostname.replace(/^www\./, '');
 const parser = new Parser();
 
 function safePhoto(value: string, origin: string) {
   try {
     const url = new URL(value.replace(/&amp;/g, '&'), origin);
-    if (url.origin === origin && !url.username && !url.password && url.pathname.startsWith('/wp-content/uploads/')) return url.href;
+    if (sameHost(url, origin) && !url.username && !url.password && url.pathname.startsWith('/wp-content/uploads/')) return url.href;
   } catch { /* Ignore malformed URLs. */ }
 }
 function articlePhoto(html: string, origin: string) {
@@ -47,7 +52,7 @@ async function getHeadlines(origin: string, label: string, limit: number) {
     const title = item.title?.trim();
     if (!title || !item.link || !URL.canParse(item.link)) continue;
     const url = new URL(item.link);
-    if (url.origin !== origin || url.username || url.password) continue;
+    if (!sameHost(url, origin) || url.username || url.password) continue;
     const timestamp = Date.parse(item.pubDate ?? '');
     stories.set(url.href, {title, source: label, image: (item.enclosure?.url && safePhoto(item.enclosure.url, origin)) || articlePhoto(item['content:encoded'] ?? '', origin) || articlePhoto(item.content ?? '', origin), date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined});
     if (stories.size === limit) break;
@@ -56,22 +61,22 @@ async function getHeadlines(origin: string, label: string, limit: number) {
 }
 
 export default async function DropNews() {
-  const [primary, other] = await Promise.all([
-    getHeadlines(publisher, 'Sneaker News', 2).catch(() => []),
-    getHeadlines(secondary, 'Sneaker Bar Detroit', 6).catch(() => []),
-  ]);
+  const feeds = await Promise.all(sources.map(source => getHeadlines(source.origin, source.label, 5).catch(() => [])));
   const normalized = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const seen = new Set(primary.map(([, story]) => normalized(story.title)));
-  const candidates = other.filter(([, story]) => !seen.has(normalized(story.title)));
-  const third = candidates.find(([, story]) => story.image) ?? candidates[0];
-  const stories = third ? [...primary, third] : primary;
+  const seen = new Set<string>();
+  const stories = feeds.flatMap(feed => {
+    const candidates = feed.filter(([, story]) => !seen.has(normalized(story.title)));
+    const selected = candidates.find(([, story]) => story.image) ?? candidates[0];
+    if (!selected) return [];
+    seen.add(normalized(selected[1].title));
+    return [selected];
+  });
   return <section aria-labelledby="drop-news" className="border-t border-zinc-800 pt-8">
     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
       <h2 id="drop-news" className="scroll-mt-40 md:scroll-mt-24">Sneaker drop news</h2>
-      <a className="text-sm text-zinc-300 underline underline-offset-4" href={publisher}>More from Sneaker News</a>
-      <a className="text-sm text-zinc-300 underline underline-offset-4" href={secondary}>More from Sneaker Bar Detroit</a>
+      <div className="flex flex-wrap gap-3">{sources.map(source => <a key={source.origin} className="text-sm text-zinc-300 underline underline-offset-4" href={source.origin}>{source.label}</a>)}</div>
     </div>
-    {stories.length ? <ul className="grid gap-3 md:grid-cols-3">
+    {stories.length ? <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {stories.map(([href, story]) => <li key={href}>
         <a href={href} className="block h-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 transition hover:border-red-500 focus-visible:outline-red-500">
           <NewsPhoto src={story.image} />
@@ -85,6 +90,6 @@ export default async function DropNews() {
           </div>
         </a>
       </li>)}
-    </ul> : <p className="muted">Headlines are temporarily unavailable. Visit Sneaker News for the latest drops.</p>}
+    </ul> : <p className="muted">Headlines are temporarily unavailable. Visit the publishers above for the latest drops.</p>}
   </section>;
 }
