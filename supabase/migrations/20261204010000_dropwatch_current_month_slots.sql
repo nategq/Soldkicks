@@ -3,18 +3,18 @@ begin;
 -- Rank the current New York calendar month before applying review state or brand
 -- presentation order. This is the same pool used by the homepage and lookups.
 create function public.dropwatch_current_month_slots()
-returns table(target_id uuid,position integer)
+returns table(target_id uuid,slot_number integer)
 language sql stable security invoker set search_path='' as $$
   with bounds as (
     select (now() at time zone 'America/New_York')::date as today,
       (date_trunc('month',now() at time zone 'America/New_York')+interval '1 month')::date as next_month
   ), ranked as (
-    select r.id,row_number() over(order by r.release_date,r.release_at nulls last,r.id)::integer as position
+    select r.id,row_number() over(order by r.release_date,r.release_at nulls last,r.id)::integer as slot_number
     from public.releases r cross join bounds
     where r.published and r.release_date>=bounds.today and r.release_date<bounds.next_month
       and (r.release_at is null or r.release_at>now())
   )
-  select id,position from ranked where position<=30 order by position;
+  select id,slot_number from ranked where slot_number<=30 order by slot_number;
 $$;
 revoke all on function public.dropwatch_current_month_slots() from public,anon,authenticated;
 grant execute on function public.dropwatch_current_month_slots() to service_role;
@@ -42,7 +42,7 @@ begin
     and r.image_path is null and r.stockx_image_url is null
     and c.product->>'stockx_photo_candidate_url' is null
     and (a.attempted_at is null or a.attempted_at<now()-interval '7 days')
-  order by slots.position
+  order by slots.slot_number
   limit 1;
   if target_id is null then return; end if;
   select coalesce(max(sequence_number),0)+1 into next_sequence from public.dropwatch_stockx_requests;
@@ -64,7 +64,7 @@ language sql security invoker set search_path='' as $$
   with changed as (
     update public.releases r set stockx_image_url=c.product->>'stockx_photo_candidate_url'
     from public.dropwatch_current_month_slots() s,public.dropwatch_stockx_catalog c
-    where s.position<=15 and r.id=s.target_id and r.published
+    where s.slot_number<=15 and r.id=s.target_id and r.published
       and r.image_path is null and r.stockx_image_url is null and r.image_url is null
       and c.brand_key=r.brand_key and c.style_key=regexp_replace(r.style_key,'[^A-Z0-9]','','g')
       and length(c.product->>'stockx_photo_candidate_url')<=2048

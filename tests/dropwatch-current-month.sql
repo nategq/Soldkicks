@@ -15,8 +15,8 @@ begin
     exists(select 1 from public.dropwatch_current_month_slots() s where s.target_id=target) then
     raise exception 'Current month filtering or 30 slot count failed';
   end if;
-  select target_id into first_slot from public.dropwatch_current_month_slots() where position=15;
-  select target_id into last_slot from public.dropwatch_current_month_slots() where position=16;
+  select target_id into first_slot from public.dropwatch_current_month_slots() where slot_number=15;
+  select target_id into last_slot from public.dropwatch_current_month_slots() where slot_number=16;
   insert into public.dropwatch_stockx_catalog(brand_key,style_key,model_key,product)
     select r.brand_key,regexp_replace(r.style_key,'[^A-Z0-9]','','g'),r.model_name,
       jsonb_build_object('stockx_photo_candidate_url',photo)

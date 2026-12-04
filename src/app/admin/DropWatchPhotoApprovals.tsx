@@ -13,7 +13,7 @@ export default async function DropWatchPhotoApprovals({result,count}:{result?:st
     client.rpc('dropwatch_dashboard_photo_queue').abortSignal(AbortSignal.timeout(4000)),
     client.rpc('dropwatch_current_month_slots').abortSignal(AbortSignal.timeout(4000)),
   ]);
-  const position=new Map(((slots??[]) as {target_id:string;position:number}[]).map(row=>[row.target_id,row.position]));
+  const position=new Map(((slots??[]) as {target_id:string;slot_number:number}[]).map(row=>[row.target_id,row.slot_number]));
   const licensed=stockXPhotosLicensed();
   const queue=((data??[]) as Candidate[]).filter(row=>row.kind==='stockx'
     ?isStockXImageUrl(row.photo_url):row.kind==='rss'&&isDropwatchRssPhotoUrl(row.photo_url));
