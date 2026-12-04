@@ -35,7 +35,7 @@ const services={
     state.liveModes.push(live);
     return {checkout:{sessions:{create:async (payload,options)=>{
       state.sessions.push({payload,options});
-      return {id:'cs_live_fixture',livemode:true,url:'https://checkout.stripe.test/official',status:'open',metadata:payload.metadata};
+      return {id:'cs_live_fixture',livemode:true,url:'https://checkout.stripe.test/official',status:'open',metadata:payload.metadata,currency:'usd',amount_total:payload.line_items[0].quantity*payload.line_items[0].price_data.unit_amount};
     }}}};
   },
 };
@@ -99,4 +99,26 @@ test('sold-out or supplier-ineligible reservations do not create a Stripe checko
   state.reserveError={code:'P0001',message:'Official Drops unavailable'};
   assert.equal((await checkout()).status,409);
   assert.equal(state.sessions.length,0);
+});
+
+test('quantity checkout reserves selected size atomically and uses server-priced Stripe line items',async()=>{
+  fixture();
+  Object.assign(state.order,{quantity:3,unit_price_cents:12300,amount_cents:36900});
+  assert.equal((await checkout({quantity:3})).status,200);
+  assert.deepEqual(state.reservations,[{name:'reserve_official_live_checkout',args:{p_listing:itemId,p_user:'buyer-fixture',p_quantity:3}}]);
+  assert.equal(state.sessions[0].payload.line_items[0].quantity,3);
+  assert.equal(state.sessions[0].payload.line_items[0].price_data.unit_amount,12300);
+});
+test('mismatched reservation math, sold-out size and non-Official quantity never open Stripe',async()=>{
+  fixture();
+  Object.assign(state.order,{quantity:2,unit_price_cents:10000,amount_cents:10000});
+  assert.equal((await checkout({quantity:2})).status,500);
+  assert.equal(state.sessions.length,0);
+  fixture();
+  state.reserveError={code:'P0001',message:'Not enough stock in this size'};
+  assert.equal((await checkout({quantity:3})).status,409);
+  assert.equal(state.sessions.length,0);
+  fixture({is_official:false});
+  assert.equal((await checkout({quantity:2})).status,409);
+  assert.equal(state.reservations.length,0);
 });

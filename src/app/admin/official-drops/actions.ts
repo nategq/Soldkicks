@@ -7,6 +7,7 @@ import {notifyOrder} from '@/lib/email';
 import {listingDetails} from '@/lib/listing-input';
 import {dropshipInput} from '@/lib/dropship-input';
 import {listingPhotoCount} from '@/lib/listing-photos';
+import {readAdditionalListingVariants,validateListingVariants} from '@/lib/listing-variant-input';
 import {sizeRanges} from '@/lib/market';
 import {shippingCarriers} from '@/lib/orders';
 import {admin} from '@/lib/server';
@@ -75,14 +76,34 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       p_units:z.coerce.number().int().min(id?-10000:0).max(10000).parse(field(form,'units')),
       p_enabled:form.get('enabled')==='on',
     };
-    const {error}=metadata
-      ?await client.rpc('soldkicks_create_official_dropship',{p_admin:user.id,p_item:{...item,photo_urls:photos},
-        p_supplier:metadata,p_details:{approved_supplier:options.p_supplier,reference:options.p_reference,shipping:options.p_shipping,
-          fulfillment:options.p_fulfillment,units:options.p_units,enabled:options.p_enabled}})
-      :await client.rpc('save_official_inventory',{p_admin:user.id,p_listing:id,p_item:{...item,photo_urls:photos},
-        ...options,p_wholesale:money(form,'wholesale')});
-    if(error) throw error;
+    const additional=readAdditionalListingVariants(form,{system:item.size_system,footwear:item.footwear_sizing});
+    const p_item={...item,photo_urls:photos};
+    const p_wholesale=metadata?0:money(form,'wholesale');
+    const variantsEnabled=process.env.LISTING_VARIANTS_ENABLED==='true';
+    const groupedSingleSize=variantsEnabled&&!id&&!useDropship&&!options.p_supplier&&options.p_units>1;
+    if(additional.length||groupedSingleSize){
+      if(!variantsEnabled)throw new Error('variants-unavailable');
+      if(id||useDropship||options.p_supplier)throw new Error('Additional sizes require a new in-hand listing with SoldKicks fulfillment.');
+      const p_variants=validateListingVariants([
+        {us_size:item.us_size,size_system:item.size_system,footwear_sizing:item.footwear_sizing,price_cents:item.price_cents,available_units:options.p_units},
+        ...additional,
+      ],{mustHaveStock:options.p_enabled});
+      const {error}=await client.rpc('save_official_inventory_variants',{
+        p_admin:user.id,p_item,p_variants,p_wholesale,p_reference:options.p_reference,
+        p_shipping:options.p_shipping,p_fulfillment:options.p_fulfillment,p_enabled:options.p_enabled,
+      });
+      if(error?.code==='PGRST202'||error?.code==='42883')throw new Error('variants-unavailable');
+      if(error) throw error;
+    }else{
+      const {error}=metadata
+        ?await client.rpc('soldkicks_create_official_dropship',{p_admin:user.id,p_item,
+          p_supplier:metadata,p_details:{approved_supplier:options.p_supplier,reference:options.p_reference,shipping:options.p_shipping,
+            fulfillment:options.p_fulfillment,units:options.p_units,enabled:options.p_enabled}})
+        :await client.rpc('save_official_inventory',{p_admin:user.id,p_listing:id,p_item,...options,p_wholesale});
+      if(error) throw error;
+    }
   }catch(error){
+    if(error instanceof Error&&error.message==='variants-unavailable')redirect(base+'?result=variants-unavailable');
     console.error('Official listing could not be saved',error instanceof Error?error.name:'database');
     redirect(base+'?result=inventory-error');
   }

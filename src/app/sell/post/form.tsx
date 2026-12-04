@@ -6,6 +6,8 @@ import {useRouter} from 'next/navigation';
 import {DropshipFields,DropshipMargin} from '@/components/DropshipFields';
 import FootwearSizingField from '@/components/FootwearSizingField';
 import PhotoLibrary from '@/components/PhotoLibrary';
+import ListingVariantRows from '@/components/ListingVariantRows';
+import {readAdditionalListingVariants,validateListingVariants,type ListingVariantInput} from '@/lib/listing-variant-input';
 import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
@@ -23,7 +25,7 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false}:{sellerId:string;variantsEnabled?:boolean;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails}){
   const suggestedBrand=initialMatch?.brand
     ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
     :'';
@@ -140,6 +142,16 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       setNote('The minimum shipping time cannot exceed the maximum.');
       return;
     }
+    let variants:ListingVariantInput[]|undefined;
+    if(mode==='buy_now'&&!supplierListing&&variantsEnabled){
+      try{
+        const additional=readAdditionalListingVariants(form,{system:sizeSystem,footwear:text('footwear_sizing')});
+        const units=Number(text('available_units')||'1');
+        if(additional.length||units!==1)variants=validateListingVariants([
+          {us_size:Number(text('size')),size_system:sizeSystem,footwear_sizing:text('footwear_sizing'),price_cents:cents('price'),available_units:units},...additional,
+        ],{mustHaveStock:true});
+      }catch(error){setNote((error as Error).message);return;}
+    }
     setBusy(true);
     setNote('');
     try{
@@ -161,6 +173,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
+          ...(variants?{variants}:{}),
           ...(supplierListing?{dropship:{
             supplier_name:text('supplier_name').trim(),
             supplier_url:text('supplier_url').trim()||undefined,
@@ -270,6 +283,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         onChange={event=>setDropship(event.currentTarget.checked)}/> Dropship Item</label>
       {dropship&&<><DropshipFields supplierCost={supplierCost} onCost={setSupplierCost}/>
         <DropshipMargin price={salePrice} cost={supplierCost}/></>}
+      {!dropship&&variantsEnabled&&<>
+        <label>Quantity for selected size<input name="available_units" type="number" min={0} max={10000} required defaultValue={1}/></label>
+        <ListingVariantRows/>
+      </>}
     </div>}
     <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full resize-y !min-h-0" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={2}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>

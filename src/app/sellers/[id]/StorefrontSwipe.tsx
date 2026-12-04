@@ -9,7 +9,7 @@ import {formatStorefrontCountdown,storefrontAuctionSeconds} from './storefront-t
 import {nearestSwipeItem,resolveSwipeItem} from './swipe-navigation';
 
 export type SwipeListing=Pick<Listing,'id'|'brand'|'model_name'|'photo_urls'|'listing_type'|'ends_at'|
-  'us_size'|'size_system'|'product_category'|'apparel_size'|'footwear_sizing'|'price_cents'|'high_bid_cents'> & Partial<Pick<Listing,'condition'|'style_code_sku'>>;
+  'listing_group_id'|'us_size'|'size_system'|'product_category'|'apparel_size'|'footwear_sizing'|'price_cents'|'high_bid_cents'> & Partial<Pick<Listing,'condition'|'style_code_sku'>>;
 
 export function StorefrontListingStatus({item,now}:{item:SwipeListing;now:number}){
   const timed=item.listing_type==='timed_auction';
@@ -95,8 +95,8 @@ export default function StorefrontSwipe({items,baseHref,now,initialId,onClose,pr
           className="h-[clamp(8rem,34dvh,21rem)] w-full rounded-xl bg-zinc-950 object-contain"/>}
         {item.style_code_sku&&<p className="text-xs font-semibold tracking-wide text-sky-200">{item.style_code_sku}</p>}
         <h3 className="wrap-break-word text-lg font-bold">{item.brand} {item.model_name}</h3>
-        <p className="text-sm text-zinc-300">{[listingSize(item),item.condition&&conditionLabels[item.condition]].filter(Boolean).join(' · ')}</p>
-        <p className="text-xl font-bold text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
+        <p className="text-sm text-zinc-300">{[item.listing_group_id?'Select size':listingSize(item),item.condition&&conditionLabels[item.condition]].filter(Boolean).join(' · ')}</p>
+        <p className="text-xl font-bold text-[#F58426]">{item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
         <StorefrontListingStatus item={item} now={now}/>
         <Link className="button mt-1 min-h-11 self-start" href={sellerCatalogHref(baseHref,item.id,1,'featured')} onClick={dismiss}>Open listing</Link>
       </article>)}

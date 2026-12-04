@@ -4,13 +4,22 @@ import {useCallback} from 'react';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {marketPageSize,marketplaceItems,type MarketQuery} from '@/lib/inventory-feed';
+import type {BuyableVariant} from '@/lib/buyer-listing-variants';
 import type {Listing} from '@/lib/market';
 import ListingCard,{useClock} from './ListingCard';
 import useRealtimeRefresh from './useRealtimeRefresh';
 
 export default function Feed({initial,enabled,view,options}:{initial:Listing[];enabled:boolean;view:'shop'|'auctions';options:MarketQuery}){
   const now=useClock();
-  const load=useCallback((signal:AbortSignal)=>marketplaceItems(browserDb(),options,signal),[options]);
+  const load=useCallback(async (signal:AbortSignal)=>{
+    const client=browserDb();
+    const items=await marketplaceItems(client,options,signal);
+    if(view!=='shop'||!options.selected||items.length)return items;
+    const response=await fetch('/api/listings/variants?listing='+encodeURIComponent(options.selected),{signal,cache:'no-store'});
+    if(!response.ok)return items;
+    const {options:siblings}=await response.json() as {options:BuyableVariant[]};
+    return siblings[0]?marketplaceItems(client,{...options,selected:siblings[0].listing_id},signal):items;
+  },[options,view]);
   const {value:items,failed}=useRealtimeRefresh(initial,enabled,load);
   const {selected,search,type,page,userId}=options;
   const base=view==='shop'?'/marketplace':'/auctions';

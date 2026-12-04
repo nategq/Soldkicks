@@ -37,6 +37,7 @@ const hooks=registerHooks({resolve(spec,ctx,next){
   if(spec==='@/lib/server')return next(serverFixture,ctx);
   if(spec.startsWith('@/lib/'))return next(new URL(spec.slice(6)+'.ts',libRoot).href,ctx);
   if(spec==='./market'&&ctx.parentURL?.startsWith(libRoot.href))return next(new URL('market.ts',libRoot).href,ctx);
+  if(spec==='./footwear-sizing'&&ctx.parentURL?.startsWith(libRoot.href))return next(new URL('footwear-sizing.ts',libRoot).href,ctx);
   return next(spec,ctx);
 }});
 let POST,PATCH;

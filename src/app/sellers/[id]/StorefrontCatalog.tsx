@@ -109,8 +109,8 @@ export default function StorefrontCatalog({items,featured,selected,ownsStore,cur
             <div className="min-w-0 space-y-1 self-center p-2.5 sm:p-3">
               {item.style_code_sku&&<p className="text-xs font-semibold tracking-wide text-sky-200">{item.style_code_sku}</p>}
               <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p>
-              <p className="text-sm text-zinc-300">{[listingSize(item),item.condition&&conditionLabels[item.condition]].filter(Boolean).join(' · ')}</p>
-              <p className="font-bold text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
+              <p className="text-sm text-zinc-300">{[item.listing_group_id?'Select size':listingSize(item),item.condition&&conditionLabels[item.condition]].filter(Boolean).join(' · ')}</p>
+              <p className="font-bold text-[#F58426]">{item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
               <StorefrontListingStatus item={item} now={now}/>
             </div>
           </Link>

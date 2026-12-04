@@ -60,12 +60,12 @@ export default function ProfileActions({
   </div>{note&&<p role="status">{note}</p>}</div>;
 }
 
-export function OrderPayment({listingId,label}:{listingId:string;label:string}){
+export function OrderPayment({listingId,label,quantity}:{listingId:string;label:string;quantity?:number}){
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
   async function pay(){
     setBusy(true);
-    try{window.location.assign((await send('checkout',{listingId})).url);}
+    try{window.location.assign((await send('checkout',{listingId,quantity})).url);}
     catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
