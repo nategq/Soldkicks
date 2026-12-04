@@ -44,7 +44,7 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
       return <div className="space-y-5">
         <Link href="/marketplace" className="inline-flex min-h-11 items-center underline">Browse all listings</Link>
         <StorefrontCatalog official items={cards} featured={item} selected={Boolean(item)} ownsStore={false} currentHref="/marketplace" banner={null}
-          userId={user?.id??null} renderedAt={Date.now()} inventoryFailed={!official||Boolean(official.error)}
+          userId={user?.id??null} renderedAt={Date.parse(new Date().toISOString())} inventoryFailed={!official||Boolean(official.error)}
           previousHref={page>1?href(page-1):null} nextHref={catalog.length>sellerCatalogPageSize?href(page+1):null}/>
       </div>;
     }
