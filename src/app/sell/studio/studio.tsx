@@ -33,6 +33,14 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
   const fixedFundedTimer=flashOpen&&pinned?.live_auto_payment&&Boolean(pinned.ends_at);
   const paymentItem=pinned&&!flashOpen&&pinned.live_auto_payment&&pinned.high_bid_cents!==null?pinned:null;
 
+  const closedWithoutWinner=pinned?.live_auto_payment&&pinned.high_bid_cents===null&&remaining===0?pinned.id:null;
+  useEffect(()=>{
+    if(!closedWithoutWinner||room.status!=='live')return;
+    // Close observes the same server deadline as winner settlement. The worker
+    // is the independent fallback if no live room is open or the request fails.
+    void send('live-auction-auto',{listingId:closedWithoutWinner}).catch(()=>null);
+  },[closedWithoutWinner,room.status]);
+
   async function act(action:'camera'|'start'|'end'|'start_flash'|'end_flash',form?:FormData){
     setBusy(true);
     setNote('');

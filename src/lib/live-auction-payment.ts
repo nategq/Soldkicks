@@ -79,19 +79,24 @@ type Hold={id:string;amount_cents:number;fee_cents:number;destination:string};
 type Release={id:string;stripe_intent_id:string};
 
 async function releaseHold(hold:Release,billing=stripe()){
-  const intent=await billing.paymentIntents.retrieve(hold.stripe_intent_id,{},fastStripe);
-  if(intent.livemode!==stripeLiveMode()||intent.metadata.soldkicks_live_hold!==hold.id||intent.capture_method!=='manual')
-    throw new Error('Unexpected bid authorization');
-  if(intent.status==='succeeded'){
-    // Stripe has already captured the order; this only removes stale cleanup work.
-    if(!intent.metadata.soldkicks_auto_order_id)throw new Error('Unexpected captured bid authorization');
-  }else if(intent.status!=='canceled'){
-    const stopped=await billing.paymentIntents.cancel(intent.id,{},
+  // The service-only ledger binds this ID before confirmation. Start with
+  // cancellation rather than adding a Stripe lookup before the release.
+  let intent:Stripe.PaymentIntent;
+  try{
+    intent=await billing.paymentIntents.cancel(hold.stripe_intent_id,{},
       {...fastStripe,idempotencyKey:'live-bid-hold-cancel-'+hold.id});
-    if(stopped.status!=='canceled')throw new Error('Authorization still open');
+  }catch(error){
+    if(!(error instanceof Stripe.errors.StripeInvalidRequestError))throw error;
+    // An independent cancel or a previously settled order may win the race.
+    intent=await billing.paymentIntents.retrieve(hold.stripe_intent_id,{},fastStripe);
   }
+  if(intent.id!==hold.stripe_intent_id||intent.livemode!==stripeLiveMode()||
+    intent.metadata.soldkicks_live_hold!==hold.id||intent.capture_method!=='manual')
+    throw new Error('Unexpected bid authorization');
+  if(intent.status!=='canceled'&&!(intent.status==='succeeded'&&intent.metadata.soldkicks_auto_order_id))
+    throw new Error('Authorization still open');
   const saved=await admin().from('live_bid_holds').update({released_at:new Date().toISOString()})
-    .eq('id',hold.id).eq('stripe_intent_id',intent.id);
+    .eq('id',hold.id).eq('stripe_intent_id',intent.id).is('released_at',null);
   if(saved.error)throw saved.error;
 }
 
@@ -99,8 +104,24 @@ export async function releaseUnusedLiveBidHolds(listingId?:string){
   const query=admin().rpc('list_releasable_live_bid_holds',{p_mode:stripeLiveMode(),p_listing:listingId??null});
   const {data,error}=await query;
   if(error)throw error;
-  const result=await Promise.allSettled((data as Release[]).map(hold=>releaseHold(hold)));
+  const result=await Promise.allSettled((data as Release[]).map(async hold=>{
+    const claim=await admin().rpc('claim_releasable_live_bid_hold',{p_hold:hold.id,p_mode:stripeLiveMode()});
+    if(claim.error)throw claim.error;
+    if(claim.data===true)await releaseHold(hold);
+  }));
   return {checked:result.length,retries:result.filter(item=>item.status==='rejected').length};
+}
+
+// Start on the same server request that observes an outbid or close. A failed
+// attempt leaves the hold open in the ledger for the independent retry worker.
+export async function releaseNow(listingId:string){
+  if(!auctionPayEnabled())return;
+  try{
+    const result=await releaseUnusedLiveBidHolds(listingId);
+    if(result.retries)console.warn('Live auction hold release will retry',{retries:result.retries});
+  }catch{
+    console.warn('Live auction hold release will be reconciled by the worker');
+  }
 }
 
 export async function placeFundedLiveBid(
@@ -125,6 +146,8 @@ export async function placeFundedLiveBid(
       application_fee_amount:hold.fee_cents,transfer_data:{destination:hold.destination},
       metadata:{soldkicks_live_hold:hold.id},
     },{...fastStripe,idempotencyKey:'live-bid-hold-create-'+hold.id});
+    if(initial.livemode!==card.p_mode||initial.capture_method!=='manual'||initial.amount!==hold.amount_cents||
+      initial.metadata.soldkicks_live_hold!==hold.id)throw new Error('Unexpected bid authorization');
     const bound=await client.from('live_bid_holds').update({stripe_intent_id:initial.id})
       .eq('id',hold.id).is('released_at',null).is('stripe_intent_id',null).select('id').maybeSingle();
     if(bound.error)throw bound.error;
@@ -157,6 +180,7 @@ export async function placeFundedLiveBid(
       throw new RequestError(placed.error.message,409);
     }
     if(placed.error)throw placed.error;
+    await releaseNow(listingId);
     return placed.data;
   }catch(error){
     // A lost response can hide an accepted bid. Only cancel on a known rejection;

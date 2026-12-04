@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {admin,endpoint,RequestError,viewer} from '@/lib/server';
-import {processLiveWinner,stripeLiveMode} from '@/lib/live-auction-payment';
+import {processLiveWinner,releaseNow,stripeLiveMode} from '@/lib/live-auction-payment';
 
 async function participant(listingId:string,userId:string){
   const result=await admin().from('sneaker_listings').select('seller_id,high_bidder_id,live_auto_payment')
@@ -28,5 +28,6 @@ export const POST=endpoint(async request=>{
   if(!user)throw new RequestError('Log in to continue',401);
   const {listingId}=z.object({listingId:z.uuid()}).strict().parse(await request.json());
   if(!await participant(listingId,user.id))throw new RequestError('Auction unavailable',404);
-  return {state:await processLiveWinner(listingId)};
+  const [state]=await Promise.all([processLiveWinner(listingId),releaseNow(listingId)]);
+  return {state};
 });
