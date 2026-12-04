@@ -2,6 +2,8 @@ import Link from 'next/link';
 import SellerDrawer from '@/components/SellerDrawer';
 import DashboardMailLink from '@/components/DashboardMailLink';
 import PostedSneakers from '@/app/profile/PostedSneakers';
+import StorefrontDropInbox from './StorefrontDropInbox';
+import {readStorefrontDropInbox} from '@/lib/storefront-drop-worker';
 import {loadInventory} from '@/lib/studio-inventory';
 import PayoutButton from './PayoutButton';
 import {redirect} from 'next/navigation';
@@ -31,12 +33,13 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   const client = await db();
   const {shipping,view}=await searchParams;
   if(view==='listings'&&!shipping){
-    const listings=await loadInventory(client,user.id);
+    const [listings,dropNotices]=await Promise.all([loadInventory(client,user.id),readStorefrontDropInbox().catch(()=>[])]);
     return <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
         <DashboardMailLink/>
       </div>
+      <StorefrontDropInbox initial={dropNotices}/>
       <LivePaymentRecovery/>
       <PostedSneakers listings={listings}/>
     </section>;
