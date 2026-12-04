@@ -140,14 +140,45 @@ export function nextEasternCalendarDay(now:number){
   return upper;
 }
 
-export function selectMonthlyHomepageDrops<T extends {id:string;release_date:string|null;release_at:string|null;imageUrl:string|null;rssPhotoUrl:string|null}>(drops:readonly T[],now:Date=new Date()){
+type HomepageDrop = {id:string;release_date:string|null;release_at:string|null;imageUrl:string|null;rssPhotoUrl:string|null;
+  brand?:string;model_name?:string;colorway?:string|null;retail_price_cents?:number|null};
+
+function oneHomepageCardPerRelease<T extends HomepageDrop>(drops:readonly T[]):T[]{
+  // Men’s/women’s SKUs can share a single launch. Only collapse on the
+  // homepage, when brand, exact colorway, date/time and price all agree.
+  const suffix=/\s*\((?:men['’]s|women['’]s|unisex)\)\s*$/i;
+  const groups=new Map<string,{row:T;sourceModel:string;ranks:number[];index:number}[]>();
+  const normalize=(v:string)=>v.trim().replace(/\s+/g,' ').toLowerCase();
+  const result=[...drops];
+  const discard=new Set<number>();
+  for(const [index,row] of drops.entries()){
+    if(!row.brand||!row.model_name||!row.colorway||row.retail_price_cents==null||!row.release_date)continue;
+    const sourceModel=normalize(row.model_name);
+    const model=normalize(row.model_name.replace(suffix,''));
+    if(!model)continue;
+    const key=JSON.stringify([normalize(row.brand),model,normalize(row.colorway),row.release_date,row.release_at,row.retail_price_cents]);
+    const siblings=groups.get(key)??[];
+    siblings.push({row,sourceModel,index,ranks:[Number(Boolean(row.imageUrl||row.rssPhotoUrl)),Number(sourceModel===model)]});
+    groups.set(key,siblings);
+  }
+  for(const siblings of groups.values()){
+    if(siblings.length<2||new Set(siblings.map(item=>item.sourceModel)).size<2)continue;
+    const first=siblings[0].index;
+    const preferred=[...siblings].sort((a,b)=>b.ranks[0]-a.ranks[0]||b.ranks[1]-a.ranks[1]||a.index-b.index)[0];
+    result[first]=preferred.row;
+    siblings.slice(1).forEach(item=>discard.add(item.index));
+  }
+  return result.filter((_,index)=>!discard.has(index));
+}
+
+export function selectMonthlyHomepageDrops<T extends HomepageDrop>(drops:readonly T[],now:Date=new Date()){
   const today=easternCalendarDay(now);
   const currentMonth=today.slice(0,7);
   const launchMs=(value:string|null)=>value===null?Infinity:Date.parse(value);
   const upcoming=drops.filter(drop=>drop.release_date!==null&&drop.release_date.slice(0,7)===currentMonth&&
     (drop.release_at===null?drop.release_date>=today:launchMs(drop.release_at)>now.getTime()));
-  const ranked=upcoming.sort((a,b)=>(a.release_date??'').localeCompare(b.release_date??'')||
-    launchMs(a.release_at)-launchMs(b.release_at)||a.id.localeCompare(b.id)).slice(0,30);
+  const ranked=oneHomepageCardPerRelease(upcoming.sort((a,b)=>(a.release_date??'').localeCompare(b.release_date??'')||
+    launchMs(a.release_at)-launchMs(b.release_at)||a.id.localeCompare(b.id))).slice(0,30);
   const visible=ranked.filter((drop,index)=>index<25||Boolean(drop.imageUrl||drop.rssPhotoUrl));
   return {visible,awaitingApproval:ranked.length-visible.length};
 }
