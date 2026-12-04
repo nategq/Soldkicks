@@ -35,6 +35,17 @@ export default async function Home(){
       <p>Buy, sell, and bid on sneakers in real-time live rooms, peer-to-peer storefronts, and SoldKicks Official Drops.</p>
       <Link href="/faq" className="underline">How It Works / FAQ</Link>
       <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
+      <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
+        <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
+          See what you can do on SoldKicks
+        </summary>
+        <ul className="mb-0 mt-2 list-disc space-y-1.5 pl-5 marker:text-[#F58426]">
+          <li><strong>Marketplace &amp; live rooms:</strong> Shop listings, watch auctions, or sell your own pairs.</li>
+          <li><strong>SmartScan™:</strong> Scan a sneaker or its box to get suggested listing details.</li>
+          <li><strong>DropWatch™:</strong> Browse upcoming releases and follow drops for email reminders.</li>
+          <li><strong>SoldKicks Mail:</strong> Claim an @soldkicks.com address and manage mail in your dashboard.</li>
+        </ul>
+      </details>
     </section>
     
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
