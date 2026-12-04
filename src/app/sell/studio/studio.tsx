@@ -1,4 +1,5 @@
 'use client';
+import HomeLink from '@/components/HomeLink';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import Link from 'next/link';
 import {BroadcastCamera,useBroadcast} from '@/components/BroadcastContext';
@@ -174,7 +175,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
     finally{setBusy(false);}
   }
   return <section className="mx-auto max-w-3xl space-y-4"><h1>Seller Studio</h1>
-    <nav aria-label="Studio navigation" className="flex flex-wrap gap-2"><Link className="button" href="/">← Home</Link><Link className="button" href="/sell">Seller Dashboard</Link>{room?.status==='live'&&<Link className="button" href={'/live/'+room.id}>Open Viewer Room</Link>}</nav>
+    <nav aria-label="Studio navigation" className="flex flex-wrap gap-2"><HomeLink className="button">← Home</HomeLink><Link className="button" href="/sell">Seller Dashboard</Link>{room?.status==='live'&&<Link className="button" href={'/live/'+room.id}>Open Viewer Room</Link>}</nav>
     <section className="panel space-y-4">
       <h2>How to go live</h2>
       <ol className="list-decimal space-y-2 pl-5">

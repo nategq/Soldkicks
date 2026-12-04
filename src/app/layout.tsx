@@ -12,6 +12,7 @@ import {CheckoutAvailabilityProvider} from '@/components/CheckoutAvailability';
 import {storefrontSettlementEnabled} from '@/lib/storefront-preview-policy';
 import {checkoutRoute} from '@/lib/official-checkout-policy';
 import SiteBack from '@/components/SiteBack';
+import HomeLink from '@/components/HomeLink';
 import SiteInfoPanels from '@/components/SiteInfoPanels';
 
 export const metadata:Metadata={verification:{google:'-mDLIIQwhv46fxBLFwietT-lyTT--pGXf-yTMkE0KuY'},title:{default:'SoldKicks | Sneaker Marketplace',template:'%s | SoldKicks'},metadataBase:new URL('https://soldkicks.com'),applicationName:'SoldKicks',description:'Shop and sell sneakers, watch live auctions, and track upcoming sneaker releases with DropWatch™ on SoldKicks.',openGraph:{type:'website',siteName:'SoldKicks',title:'SoldKicks | Buy, Sell & Bid on Sneakers',description:'Explore sneaker listings, auctions and live seller rooms on SoldKicks.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]},twitter:{card:'summary',title:'SoldKicks | Sneaker Marketplace',description:'Explore sneaker listings, auctions and live seller rooms.',images:['https://soldkicks.com/sold-kicks-mark.webp?v=2']},manifest:'/manifest.json',appleWebApp:{capable:true,title:'SoldKicks'},icons:{icon:{url:'/sold-kicks-mark.webp?v=2',type:'image/webp'},apple:{url:'/app-icons/soldkicks-apple-180.png',type:'image/png',sizes:'180x180'}}};
@@ -37,9 +38,9 @@ export default async function Layout({children}:{children:React.ReactNode}) {
     <SiteBack/>
     <header className="site-header z-20 border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0">
       <nav aria-label="Main navigation" className="shell main-navigation">
-        <Link href="/" className="nav-brand !col-span-1"><Image unoptimized src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home" /></Link>
+        <HomeLink className="nav-brand !col-span-1"><Image unoptimized src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home" /></HomeLink>
         <div className="col-span-2 flex min-w-0 flex-col items-end gap-2 md:col-auto"><Link href="/faq" aria-haspopup="dialog" className="inline-flex items-center justify-end gap-1.5 text-right text-xs font-semibold underline underline-offset-2 sm:text-sm"><span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-[#F58426] text-[#F58426]">?</span>How It Works / FAQ</Link><div className="flex flex-wrap items-center justify-end gap-1.5"><Link href="/get-app" data-install-app aria-haspopup="dialog" className="inline-flex min-h-9 shrink-0 items-center rounded-md border border-[#006BB6] px-2.5 text-xs font-semibold hover:border-[#F58426]">Get App</Link>{!user&&<Link className="button primary" href="/login">Log In / Sign Up</Link>}</div></div>
-        <Link href="/">Home</Link><Link href="/live-rooms">Live Rooms</Link><Link href="/marketplace">Marketplace</Link>
+        <HomeLink>Home</HomeLink><Link href="/live-rooms">Live Rooms</Link><Link href="/marketplace">Marketplace</Link>
       </nav>
       <div className="seller-and-auction-rail mx-1 rounded-2xl border border-[#006BB6] bg-[linear-gradient(112deg,#081c31,#103e64_70%,#006BB6)] relative isolate overflow-hidden before:pointer-events-none before:absolute before:inset-y-0 before:right-0 before:w-[35%] before:-z-10 before:bg-[repeating-linear-gradient(120deg,transparent_0_13px,#f5842626_14px_16px)] before:[mask-image:linear-gradient(to_right,transparent,black)]">
       <nav aria-label="Seller and auction navigation" className="shell main-navigation">

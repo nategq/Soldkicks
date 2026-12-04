@@ -36,3 +36,4 @@ jobs:
       - run: node --test tests/direct-official-checkout-route.test.mjs
       - run: node --test tests/footwear-size-guide.test.mjs tests/listing-footwear-sizing.test.mjs
       - run: node --test tests/official-market-pricing.test.mjs tests/listing-variant-input.test.mjs tests/listing-variant-seller-route.test.mjs tests/buyer-listing-variants.test.mjs
+      - run: node --test tests/home-navigation.test.mjs
