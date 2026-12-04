@@ -4,7 +4,8 @@ import {recoveryNotice,recoveryPrivacyNotice,recoveryRetrySeconds} from '../src/
 
 test('does not reveal account existence or claim email delivery',()=>{
   assert.match(recoveryPrivacyNotice,/If that email is registered/);
-  assert.match(recoveryPrivacyNotice,/newest link in this same browser/);
+  assert.match(recoveryPrivacyNotice,/Open the newest link/);
+  assert.doesNotMatch(recoveryPrivacyNotice,/same browser/);
   for (const error of [null,undefined,{code:'user_not_found'},{status:429,code:'over_email_send_rate_limit'},
     {name:'AuthRetryableFetchError',status:503},{status:500,code:'unexpected_failure'}]){
     assert.equal(recoveryNotice(error),recoveryPrivacyNotice);
