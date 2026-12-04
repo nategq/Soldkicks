@@ -9,7 +9,7 @@ import {configured,db} from '@/lib/server';
 
 export default async function Browse({searchParams}:{searchParams:Promise<MarketplaceParams>}){
   const params=await searchParams;
-  if(z.uuid().safeParse(params.listing).success){
+  if(z.uuid().safeParse(params.listing).success||params.shop==='official'){
     return <div data-browse-page="marketplace"><MarketplaceBrowse params={params} view="shop"/></div>;
   }
   const options=parseMarketplaceParams(params);

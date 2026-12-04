@@ -8,6 +8,7 @@ import {useRouter} from 'next/navigation';
 import {useClock} from '@/components/ListingCard';
 import {dollars,listingSize,type Listing} from '@/lib/market';
 import {storefrontLogo} from '@/lib/storefront';
+import {featuredListingId,sellerCatalogHref,sellerCatalogId} from '@/lib/seller-catalog-navigation';
 import FeaturedSneaker from './FeaturedSneaker';
 import {RemoveStorefrontListing} from './StorefrontSellerActions';
 import {formatStorefrontCountdown,storefrontAuctionSeconds} from './storefront-timers';
@@ -18,8 +19,10 @@ type CatalogListing=Pick<Listing,'id'|'brand'|'model_name'|'photo_urls'|'listing
 export type StorefrontFeatured=Listing&{storefront_duration_seconds?:number|null};
 const refreshIntervalMs=15_000;
 
-export default function StorefrontCatalog({items,featured,selected,banner,ownsStore,currentHref,userId,renderedAt,previousHref,nextHref}:{
+export default function StorefrontCatalog({items,featured,selected,banner,ownsStore,currentHref,userId,renderedAt,previousHref,nextHref,official=false,inventoryFailed=false}:{
   items:CatalogListing[];
+  official?:boolean;
+  inventoryFailed?:boolean;
   featured?:StorefrontFeatured;
   selected:boolean;
   banner:string|null;
@@ -75,18 +78,22 @@ export default function StorefrontCatalog({items,featured,selected,banner,ownsSt
   },[router]);
 
   return <>
-    {highlighted&&<section className="mx-auto max-w-2xl space-y-3" aria-label="Featured listing">
+    {highlighted&&<section id={featuredListingId} className="mx-auto max-w-2xl scroll-mt-24 space-y-3" aria-label="Featured listing">
+      {(visible.length>0||previousHref||nextHref)&&<a href={'#'+sellerCatalogId} className="button min-h-11">
+        {official?'See more Official Drops':'See more from this seller'} <span aria-hidden="true">↓</span>
+      </a>}
       <FeaturedSneaker item={highlighted} userId={userId} now={now}/>
       {ownsStore&&highlighted.storefront_duration_seconds==null&&<RemoveStorefrontListing key={highlighted.id} id={highlighted.id} name={highlighted.brand+' '+highlighted.model_name} returnTo={currentHref}/>}
     </section>}
     {selected&&!highlighted&&<p role="status">This item is no longer available.</p>}
-    <section className="relative isolate overflow-hidden rounded-xl border border-[#006BB6]/40 p-3 space-y-3 sm:p-5">
+    <section id={sellerCatalogId} aria-labelledby="seller-catalog-title" className="relative isolate scroll-mt-24 overflow-hidden rounded-xl border border-[#006BB6]/40 p-3 space-y-3 sm:p-5">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center opacity-10"><Image src={banner??storefrontLogo} alt="" width={640} height={320} unoptimized className={banner?'size-full object-cover':'h-auto w-full max-w-xl object-contain'}/></div>
-      <h2>{highlighted?'More From This Seller':'Items for Sale'}</h2>
-      {visible.length===0&&<p className="muted">No {highlighted?'other ':''}items for sale right now.</p>}
+      <h2 id="seller-catalog-title">{official?(highlighted?'More SoldKicks Official Drops':'SoldKicks Official Drops'):highlighted?'More From This Seller':'Items for Sale'}</h2>
+      {inventoryFailed&&<p role="status" className="muted">The rest of this shop is temporarily unavailable. Try refreshing.</p>}
+      {!inventoryFailed&&visible.length===0&&<p className="muted">No {highlighted?'other ':''}items for sale right now.</p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {visible.map(item=><li key={item.id} className="min-w-0">
-          <Link href={'?listing='+encodeURIComponent(item.id)} className="block space-y-1 rounded-xl bg-zinc-950/90 p-2 ring-1 ring-[#006BB6]/40">
+          <Link href={sellerCatalogHref(currentHref,item.id,1,'featured')} className="block space-y-1 rounded-xl bg-zinc-950/90 p-2 ring-1 ring-[#006BB6]/40">
             {item.photo_urls[0]&&<Image unoptimized width={320} height={320} src={item.photo_urls[0]}
               alt={item.brand+' '+item.model_name} className="aspect-square w-full rounded-xl object-contain"/>}
             <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p>

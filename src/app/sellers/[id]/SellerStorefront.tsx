@@ -10,6 +10,7 @@ import StorefrontBrand from './StorefrontBrand';
 import StorefrontVisit from './StorefrontVisit';
 import StorefrontEditor from './StorefrontEditor';
 import {storefrontHref,storefrontLivePosition,type StorefrontSettings} from '@/lib/storefront';
+import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow} from '@/lib/seller-catalog-navigation';
 import SellerDrawer from '@/components/SellerDrawer';
 
 export type StorefrontSearch={listing?:string;page?:string;view?:string};
@@ -60,8 +61,8 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       <Link href={publicHref} className="underline">View public storefront</Link>
     </section>;
   }
-  const page=Math.min(1000000,Math.max(1,Number.parseInt(pageParam??'',10)||1));
-  const pageSize=24;
+  const page=sellerCatalogPage(pageParam);
+  const {start,end}=sellerCatalogWindow(page);
   const inventory=()=>client.from('sneaker_listings').select(listingFields)
     .eq('seller_id',id).eq('is_official',false).eq('status','active').in('listing_type',['buy_now','timed_auction'])
     .or('storefront_starts_at.is.null,storefront_starts_at.lte.'+now);
@@ -73,24 +74,19 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
   if(validId.success) browse.neq('id',validId.data);
   const [results,featured]=await Promise.all([
-    browse.range((page-1)*pageSize,page*pageSize),
+    browse.range(start,end),
     validId.success?inventory().eq('id',validId.data).or(visible+privateLegacyWinner).maybeSingle():null,
   ]);
   if(results.error||featured?.error) throw results.error||featured?.error;
   const items=results.data as unknown as StorefrontFeatured[];
   const highlighted=featured?.data as unknown as StorefrontFeatured|undefined;
-  const others=items.slice(0,pageSize).map(item=>({
+  const others=items.slice(0,sellerCatalogPageSize).map(item=>({
     id:item.id,brand:item.brand,model_name:item.model_name,photo_urls:item.photo_urls,
     listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
     product_category:item.product_category,footwear_sizing:item.footwear_sizing,apparel_size:item.apparel_size,price_cents:item.price_cents,
     high_bid_cents:item.high_bid_cents,managed:item.storefront_duration_seconds!=null,
   }));
-  const pageLink=(next:number)=>{
-    const query=new URLSearchParams();
-    if(validId.success) query.set('listing',validId.data);
-    if(next>1) query.set('page',String(next));
-    return currentHref+(query.size?'?'+query:'');
-  };
+  const pageLink=(next:number)=>sellerCatalogHref(currentHref,validId.success?validId.data:null,next,'catalog');
   const reviews=summary.data?.review_count??0;
   return <div data-browse-page="storefront" className="min-w-0 space-y-6">
     {ownsStore&&<div className="flex flex-wrap items-center gap-3">
@@ -112,6 +108,6 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     </div>
     <StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
       banner={banner} ownsStore={ownsStore} currentHref={currentHref} userId={user?.id??null} renderedAt={renderedAt}
-      previousHref={page>1?pageLink(page-1):null} nextHref={items.length>pageSize?pageLink(page+1):null}/>
+      previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/>
   </div>;
 }
