@@ -59,4 +59,21 @@ end
 $$;
 revoke all on function public.soldkicks_reserve_marketplace_notice(text) from public,anon,authenticated;
 grant execute on function public.soldkicks_reserve_marketplace_notice(text) to service_role;
+-- Pending order notices survive transient provider errors and temporary quota
+-- exhaustion. Payload and destinations are resolved from the protected order.
+create table public.soldkicks_order_notice_retry (
+  order_id uuid not null references public.orders(id) on delete cascade,
+  kind text not null check (kind in ('purchase','shipping')),
+  state text not null default 'pending' check (state in ('pending','complete')),
+  attempts integer not null default 0 check (attempts>=0),
+  created_at timestamptz not null default now(),
+  next_attempt_at timestamptz not null default now(),
+  completed_at timestamptz,
+  primary key (order_id,kind)
+);
+create index soldkicks_order_notice_retry_due_idx on public.soldkicks_order_notice_retry (next_attempt_at) where state='pending';
+alter table public.soldkicks_order_notice_retry enable row level security;
+revoke all on table public.soldkicks_order_notice_retry from public, anon, authenticated, service_role;
+grant select,insert on table public.soldkicks_order_notice_retry to service_role;
+grant update (state,attempts,next_attempt_at,completed_at) on table public.soldkicks_order_notice_retry to service_role;
 commit;
