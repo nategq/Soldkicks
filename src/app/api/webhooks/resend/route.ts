@@ -143,10 +143,10 @@ export async function POST(request:Request){
     const store=serviceStore();
     let mailboxes:Mailbox[]=[];
     let failed=false;
-    if(handles.length){
+    if(handles.length&&process.env.SOLDKICKS_MAIL_PAUSED!=='true'){
       if(store){
         try{
-          const params=new URLSearchParams({select:'user_id,handle,forward_enabled',handle:'in.('+handles.join(',')+')'});
+          const params=new URLSearchParams({select:'user_id,handle,forward_enabled',handle:'in.('+handles.join(',')+')',suspended_at:'is.null'});
           const found=await db(store,'/rest/v1/soldkicks_mailboxes?'+params);
           if(!found.ok)throw new Error('Could not find inbox');
           mailboxes=await found.json();
