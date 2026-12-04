@@ -50,6 +50,12 @@ all associated authorizations are terminal. The default draft does not send
 emails, forward addresses to suppliers, transfer money to sellers or trigger
 bank payouts.
 
+The opt-in auction branch runs a read-only connection check during its Vercel
+Preview build. It verifies that the Supabase API answers both public and
+service-role reads, and that Stripe reports the exact account ID in test mode.
+Neither check creates a payment, customer, order, or shipment. Production
+builds and unrelated Preview branches never run these requests.
+
 ## Verification before production
 
 1. Run the disposable PostgreSQL fixture and mocked route/provider tests.
