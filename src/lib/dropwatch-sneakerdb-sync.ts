@@ -6,6 +6,7 @@ import {fetchRapidApiPage,type RapidApiRelease} from './dropwatch-rapidapi-clien
 const ISO_DAY=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 const MAX_MONTH_PAGES=10;
 const UPCOMING_DAYS=50;
+const tg4Brands=calendarBrands.filter(brand=>brand.slug!=='gucci');
 type Progress={key:string;year:number;month:number;page:number};
 
 export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date()){
@@ -53,8 +54,8 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
       throw error;
     }
   };
-  for(let i=0;i<calendarBrands.length&&!stopUpstream;i+=2){
-    await Promise.all(calendarBrands.slice(i,i+2).map(async brand=>{
+  for(let i=0;i<tg4Brands.length&&!stopUpstream;i+=2){
+    await Promise.all(tg4Brands.slice(i,i+2).map(async brand=>{
       const old=cursors.get(brand.slug);
       const active:Progress=old&&old.year>=year&&old.year<=year+1
         ?old:{key:brand.slug,year,month:1,page:1};

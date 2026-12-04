@@ -5,6 +5,7 @@ export const calendarBrands=[
   {slug:'adidas',label:'Adidas',key:'adidas',host:'adidas.com',official:'https://www.adidas.com/us/release-dates'},
   {slug:'new-balance',label:'New Balance',key:'new balance',host:'newbalance.com',official:'https://www.newbalance.com/nb-launches/'},
   {slug:'asics',label:'ASICS',key:'asics',host:'asics.com',official:'https://www.asics.com/us/en-us/releases/'},
+  {slug:'gucci',label:'Gucci',key:'gucci',host:'gucci.com',official:'https://www.gucci.com/us/en/'},
 ] as const;
 export type CalendarBrand=typeof calendarBrands[number];
 
@@ -78,4 +79,29 @@ export function homeDrops<T extends {id:string;brand:string;release_date:string|
     }
   }
   return first;
+}
+
+export function groupUpcomingDrops<T extends {id:string;brand:string;release_date:string|null;release_at:string|null}>(drops:readonly T[]){
+  const compare=(a:T,b:T)=>(a.release_date??'9999-12-31').localeCompare(b.release_date??'9999-12-31')
+    || (a.release_at??'9999-12-31').localeCompare(b.release_at??'9999-12-31') || a.id.localeCompare(b.id);
+  const groups=calendarBrands.map(brand=>({brand,drops:[] as T[]}));
+  const byKey=new Map(groups.map(group=>[group.brand.key,group]));
+  const others=new Map<string,T[]>();
+  const seen=new Set<string>();
+  for(const drop of drops){
+    if(seen.has(drop.id))continue;
+    seen.add(drop.id);
+    const key=drop.brand.trim().toLowerCase();
+    const group=byKey.get(key as CalendarBrand['key']);
+    if(group)group.drops.push(drop);
+    else others.set(key,[...(others.get(key)??[]),drop]);
+  }
+  const configured=groups.map(({brand,drops})=>({slug:brand.slug,label:brand.slug==='gucci'?'Gucci / Designer':brand.label,drops:drops.sort(compare)}));
+  const extra=[...others.values()].map(drops=>({slug:'',label:drops[0].brand,drops:drops.sort(compare)}));
+  return [...configured,...extra].sort((a,b)=>{
+    const ad=a.drops[0],bd=b.drops[0];
+    if(!ad||!bd)return Number(Boolean(bd))-Number(Boolean(ad));
+    const date=(ad.release_date??'9999-12-31').localeCompare(bd.release_date??'9999-12-31');
+    return date||Number(b.slug==='jordan')-Number(a.slug==='jordan')||compare(ad,bd);
+  });
 }
