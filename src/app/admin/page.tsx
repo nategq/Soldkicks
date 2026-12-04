@@ -1,3 +1,4 @@
+import LegacyAdminAnchor from './LegacyAdminAnchor';
 import DropWatchPhotoApprovals from './DropWatchPhotoApprovals';
 import DropWatchAdminSync from './DropWatchAdminSync';
 import OrderAddress from '@/components/OrderAddress';
@@ -79,6 +80,7 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
  const fallback:Tab=params.photo_approvals||params.photo_count?'approvals':params.sync_result||params.sync?'releases':params.q||params.status?'marketplace':'overview';
  const selected=tabs.find(([id])=>id===params.tab)?.[0]??fallback;
  return <main className="mx-auto max-w-6xl space-y-4">
+   <LegacyAdminAnchor/>
    <header className="sticky top-0 z-30 bg-zinc-950 p-3 rounded-xl flex items-center justify-between gap-2"><Link href="/">← Back to Site</Link><strong>Admin</strong><details className="relative"><summary aria-label="Open navigation" className="cursor-pointer list-none [&::-webkit-details-marker]:hidden" style={{listStyle:'none',fontSize:26}}>☰</summary><nav className="absolute right-0 top-full w-64 max-w-[80vw] max-h-[65vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-4 grid gap-3">{[['/admin?tab=approvals#dropwatch-photo-approvals','DropWatch Photo Approvals'],['/admin?tab=overview','Overview & trading chart'],['/marketplace','Marketplace'],['/auctions','Auctions'],['/releases','Upcoming releases'],['/sell/post','+ Post Sneakers'],['/sell/studio','Go Live / Seller Studio'],['/live-rooms','Live Rooms'],['/profile','My Profile & Payouts'],['/faq','FAQ'],['/admin?tab=users#account-support','Support inbox & access alerts'],['/admin?tab=users#users','Users & sellers'],['/admin?tab=marketplace#transactions','Orders & revenue'],['/admin/official-drops','Official Drops'],['/admin/dropwatch','DropWatch™ Management'],['/','Public homepage']].map(([href,label])=><Link key={href} href={href}>{label}</Link>)}<SignOut switchAccount/><SignOut/></nav></details></header>
    <p className="text-sm text-zinc-400">Private dashboard · Stripe {process.env.STRIPE_MODE==='live'?'live':'test'}</p>
    <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto whitespace-nowrap pb-2">
