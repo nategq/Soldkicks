@@ -7,7 +7,7 @@ import {soldKicksMailForwarding,soldKicksMailLimits,soldKicksMailRules} from '@/
 type Settings={verified:boolean;mailbox:null|{address:string;forwardEnabled:boolean}};
 
 async function requestSettings(options:RequestInit={}):Promise<Settings>{
-  const result=await fetch('/api/mail',{cache:'no-store',credentials:'same-origin',...options});
+  const result=await fetch(options.method==='POST'?'/api/mail':'/api/mail?settings=1',{cache:'no-store',credentials:'same-origin',...options});
   const data=await result.json().catch(()=>null);
   if(!result.ok||!data)throw new Error(data?.error||'Email setup could not be loaded. Try again.');
   return data;
