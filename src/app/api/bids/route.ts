@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {buyerCard} from '@/lib/buyer-card';
 import {auctionPayEnabled,placeFundedLiveBid} from '@/lib/live-auction-payment';
-import {account,admin,endpoint,RequestError} from '@/lib/server';
+import {account,admin,endpoint,RequestError,requireListingTradeAccess} from '@/lib/server';
 import {storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {storefrontSettlementEnabled} from '@/lib/storefront-preview-policy';
 import {setupIntentFromStorefrontSession} from '@/lib/storefront-preview-setup';
@@ -13,8 +13,10 @@ export const POST=endpoint(async request=>{
     amountCents:z.number().int().min(500).max(1000000).optional(),roundStartedAt:z.string().max(64).optional(),
     setupSessionId:z.string().regex(/^cs_test_[A-Za-z0-9_]{1,200}$/).optional(),consent:z.literal(true).optional()}).parse(await request.json());
   const client=admin();
-  const listing=await client.from('sneaker_listings').select('listing_type,live_auto_payment,storefront_starts_at,storefront_duration_seconds,ends_at').eq('id',listingId).maybeSingle();
+  const listing=await client.from('sneaker_listings').select('listing_type,seller_id,moderated_at,live_auto_payment,storefront_starts_at,storefront_duration_seconds,ends_at').eq('id',listingId).maybeSingle();
   if(listing.error) throw listing.error;
+  if(!listing.data||listing.data.moderated_at)throw new RequestError('This listing is unavailable.',409);
+  await requireListingTradeAccess(listingId,buyer.id);
   if(listing.data?.storefront_duration_seconds!=null){
     if(roomId)throw new RequestError('Storefront bids are separate from Live Room auctions.',409);
     if(process.env.STRIPE_MODE!=='test')throw new RequestError('Storefront bidding is only available in Preview.',409);

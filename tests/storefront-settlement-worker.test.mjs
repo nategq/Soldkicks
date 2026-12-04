@@ -23,6 +23,7 @@ registerHooks({resolve(specifier,context,next){
 
 globalThis.__storefrontWorkerDb=()=>({
   rpc(name,args){
+    if(name==='marketplace_listing_allows_new_trade')return Promise.resolve({data:!fixture.hidden,error:null});
     if(name==='prepare_storefront_preview_settlement')return Promise.resolve({data:{...fixture.attempt},error:null});
     if(name==='claim_storefront_preview_settlement'){
       fixture.attempt.lease_token=args.p_lease;
@@ -149,4 +150,24 @@ test('live mode fails before touching the offline Stripe stub',async()=>{
   mode('live');fixture=seed(false);
   await assert.rejects(runStorefrontSettlement('listing'),error=>error.status===409);
   assert.deepEqual(fixture.events,[]);
+});
+
+test('a hidden listing does not initiate Stripe requests or reissue a hosted recovery URL',async()=>{
+  mode('test');fixture=seed(false);fixture.hidden=true;
+  assert.deepEqual(await runStorefrontSettlement('listing'),{checked:1,retries:0});
+  await assert.rejects(storefrontWinnerRecovery('winner','listing'),error=>error.status===409);
+  assert.deepEqual(fixture.events,[]);
+});
+
+test('an existing moderated test payment can post its already-verified receipt, without charge or recovery actions',async()=>{
+  mode('test');fixture=seed(true);
+  await runStorefrontSettlement('listing');
+  const originalEvents=[...fixture.events];
+  fixture.hidden=true;
+  Object.assign(fixture.session,{status:'complete',payment_status:'paid',payment_intent:{
+    ...fixture.intent,id:'pi_Hosted',status:'succeeded',amount_received:5500,metadata:fixture.session.metadata,
+  }});
+  assert.equal(await syncStorefrontCheckout(fixture.session.id),true);
+  assert.equal(fixture.attempt.state,'paid');
+  assert.deepEqual(fixture.events,originalEvents);
 });

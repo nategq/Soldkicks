@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
 import {dollars,listingSize} from '@/lib/market';
+import AdminRemoveListing from './AdminListingModeration';
 import type {LiveFeedRoom} from '@/lib/live-feed';
 
 const Player=dynamic(()=>import('./Video').then(video=>video.Player),{ssr:false});
@@ -57,6 +58,7 @@ export default function LiveSwipeFeed({rooms,more}:{rooms:LiveFeedRoom[];more:Re
         {room.host&&<p className="text-sm">@{room.host.username}</p>}
         {room.pinned&&<p className="text-sm">{room.pinned.brand} {room.pinned.model_name} · {listingSize(room.pinned)} · {dollars(room.pinned.high_bid_cents??room.pinned.price_cents)}</p>}
         <Link className="button pointer-events-auto" href={'/live/'+room.id} prefetch={false}>Join live room</Link>
+        {room.pinned&&<AdminRemoveListing listingId={room.pinned.id} compact/>}
       </div>
     </li>)}
     {more&&<li className="snap-end">{more}</li>}

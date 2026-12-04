@@ -9,6 +9,7 @@ import {
 } from '@/lib/marketplace-browse';
 import {dollars,listingSize} from '@/lib/market';
 import {storefrontHref} from '@/lib/storefront';
+import AdminRemoveListing from './AdminListingModeration';
 import useRealtimeRefresh from './useRealtimeRefresh';
 
 export default function MarketplaceGrid({initial,options,enabled,initialFailed=false}:{
@@ -77,6 +78,7 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
           {item.is_official?<p className="muted px-2.5 pb-2.5 text-xs">SoldKicks Official</p>:
             item.seller?<Link href={storefrontHref(item.seller.username)} prefetch={false} className="muted inline-block max-w-full wrap-break-word px-2.5 pb-2.5 text-xs underline">@{item.seller.username}</Link>:
             <p className="muted px-2.5 pb-2.5 text-xs">Seller</p>}
+          <AdminRemoveListing listingId={item.id} compact/>
         </article>
       </li>)}
     </ul>:!showError&&<p className="panel muted">No {label.toLowerCase()} match this view.</p>}

@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {liveBidShipping,startLiveCardSetup} from '@/lib/live-auction-payment';
 import {sellerOnboardingRoute,stripeCountry} from '@/lib/seller-country';
-import {account,admin,endpoint,origin,stripe,viewer,RequestError,syncSeller} from '@/lib/server';
+import {account,admin,endpoint,origin,stripe,viewer,RequestError,requireMarketplaceAccess,syncSeller} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const profile=await account();
@@ -10,6 +10,7 @@ export const POST=endpoint(async request=>{
     z.object({action:z.literal('storefront_card'),listingId:z.uuid()}).strict(),
     z.object({action:z.literal('live_card'),returnRoomId:z.uuid().optional(),consent:z.literal(true),shipping:liveBidShipping}).strict(),
   ]).parse(await request.json());
+  if(parsed.action!=='payouts')await requireMarketplaceAccess(profile.id);
   if(parsed.action==='live_card')return {url:await startLiveCardSetup(profile,parsed.shipping,parsed.returnRoomId)};
   const {action}=parsed;
   const returnRoomId='returnRoomId' in parsed?parsed.returnRoomId:undefined;
@@ -17,12 +18,13 @@ export const POST=endpoint(async request=>{
   let storefrontReturn:string|null=null;
   if(action==='storefront_card'){
     if(process.env.STRIPE_MODE!=='test')throw new RequestError('Test card setup is only available in Preview.',409);
-    const {data,error}=await client.from('sneaker_listings').select('seller_id,status,storefront_duration_seconds,storefront_starts_at,ends_at').eq('id',parsed.listingId).maybeSingle();
+    const {data,error}=await client.from('sneaker_listings').select('seller_id,status,moderated_at,storefront_duration_seconds,storefront_starts_at,ends_at').eq('id',parsed.listingId).maybeSingle();
     if(error)throw error;
     const now=Date.now();
-    if(!data||data.seller_id===profile.id||data.status!=='active'||data.storefront_duration_seconds==null||
+    if(!data||data.moderated_at||data.seller_id===profile.id||data.status!=='active'||data.storefront_duration_seconds==null||
       !data.storefront_starts_at||!data.ends_at||Date.parse(data.storefront_starts_at)>now||Date.parse(data.ends_at)<=now)
       throw new RequestError('This Preview auction is unavailable.',409);
+    await requireMarketplaceAccess(data.seller_id);
     storefrontReturn='/marketplace?listing='+encodeURIComponent(parsed.listingId);
   }
   const billing=stripe();
