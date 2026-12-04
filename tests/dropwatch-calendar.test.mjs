@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
-  calendarYear,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,upcomingGridState,
+  calendarYear,shiftCalendarMonth,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,upcomingGridState,
   easternCalendarDay,nextEasternCalendarDay,selectMonthlyHomepageDrops,
 } from '../src/lib/dropwatch-calendar.ts';
 
@@ -89,4 +89,11 @@ test('homepage uses the Eastern month, caps upcoming inventory globally and show
 test('Eastern renewal occurs at local midnight, including daylight saving changes',()=>{
   assert.equal(easternCalendarDay(new Date('2026-12-01T04:59:59Z')),'2026-11-30');
   assert.equal(nextEasternCalendarDay(Date.parse('2026-11-01T04:00:00Z')),Date.parse('2026-11-02T05:00:00Z'));
+});
+
+test('calendar month arrows cross year boundaries and respect limits',()=>{
+  assert.deepEqual(shiftCalendarMonth(2026,12,1),{year:2027,month:1});
+  assert.deepEqual(shiftCalendarMonth(2026,1,-1),{year:2025,month:12});
+  assert.equal(shiftCalendarMonth(2000,1,-1),null);
+  assert.equal(shiftCalendarMonth(2099,12,1),null);
 });

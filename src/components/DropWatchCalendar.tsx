@@ -1,16 +1,17 @@
 import Link from 'next/link';
+import DropWatchMonthSelect from './DropWatchMonthSelect';
 import {ReleaseGrid} from '@/components/DropWatch';
-import {calendarBrands,calendarFilters,calendarYear,maxCalendarYear,minCalendarYear,months,type CalendarBrand} from '@/lib/dropwatch-calendar';
+import {calendarBrands,calendarFilters,easternCalendarDay,maxCalendarYear,minCalendarYear,months,shiftCalendarMonth,type CalendarBrand} from '@/lib/dropwatch-calendar';
 import {findPublicDrop,listBrandCalendar,type DisplayDrop} from '@/lib/dropwatch-public';
 import {configured,db} from '@/lib/server';
 
-const pill='inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] ';
+const pill='inline-flex min-h-10 items-center shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] ';
 const activePill=pill+'border-[#F58426] bg-[#3b2516] text-[#ffac63]';
 const inactivePill=pill+'border-[#006BB6] bg-[#0b233b] text-blue-100 hover:border-[#F58426]';
 
-export function BrandPills({selected,year}:{selected?:CalendarBrand;year?:number}){
-  const yearQuery=year===undefined?'':'?year='+year;
-  return <nav aria-label="Release calendar brands" className="flex flex-wrap gap-2">
+export function BrandPills({selected,year,month}:{selected?:CalendarBrand;year?:number;month?:number}){
+  const yearQuery=year===undefined?'':'?year='+year+(month===undefined?'':'&month='+month);
+  return <nav aria-label="Release calendar brands" className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto whitespace-nowrap py-1 pl-1">
     <Link href="/releases" className={!selected?activePill:inactivePill} aria-current={!selected?'page':undefined}>All brands</Link>
     {calendarBrands.map(brand=><Link key={brand.slug} href={'/releases/'+brand.slug+yearQuery}
       className={selected?.slug===brand.slug?activePill:inactivePill} aria-current={selected?.slug===brand.slug?'page':undefined}>{brand.label}</Link>)}
@@ -32,17 +33,24 @@ async function featuredDrop(brand:CalendarBrand,featured:string|undefined,year:n
 }
 
 export async function BrandReleaseCalendar({brand,params}:{brand:CalendarBrand;params:Record<string,string|string[]|undefined>}){
-  const currentYear=calendarYear();
-  const {year,month,page}=calendarFilters(params,currentYear);
+  const today=easternCalendarDay(new Date());
+  const currentYear=Number(today.slice(0,4));
+  const currentMonth=Number(today.slice(5,7));
+  const selectedRelease=typeof params.featured==='string'?params.featured:undefined;
+  const selectedParams=params.month===undefined&&params.year===undefined&&!selectedRelease?{...params,month:String(currentMonth)}:params;
+  const {year,month,page}=calendarFilters(selectedParams,currentYear);
+  const pivot=month||(year===currentYear?currentMonth:1);
+  const previous=shiftCalendarMonth(year,pivot,-1);
+  const next=shiftCalendarMonth(year,pivot,1);
   const base='/releases/'+brand.slug;
   const href=(nextYear:number,nextMonth:number,nextPage=1,featured?:string)=>{
     const query=new URLSearchParams({year:String(nextYear)});
-    if(nextMonth)query.set('month',String(nextMonth));
+    query.set('month',String(nextMonth));
     if(nextPage>1)query.set('page',String(nextPage));
     if(featured)query.set('featured',featured);
     return base+'?'+query;
   };
-  const feature=await featuredDrop(brand,typeof params.featured==='string'?params.featured:undefined,year,month);
+  const feature=await featuredDrop(brand,selectedRelease,year,month);
   const limit=48;
   const {drops,error,more}=await listBrandCalendar(brand,year,month,(page-1)*limit,limit,feature?.id);
   const byMonth=new Map<number,DisplayDrop[]>();
@@ -58,24 +66,18 @@ export async function BrandReleaseCalendar({brand,params}:{brand:CalendarBrand;p
       <p className="max-w-xl text-sm text-blue-50 sm:text-base">Browse releases listed for the U.S. by month. Unconfirmed dates may change.</p>
       <Link href="/releases/alerts" className="button">My Drop Alerts</Link>
     </header>
-    <BrandPills selected={brand} year={year}/>
+    <BrandPills selected={brand} year={year} month={month}/>
+    <nav aria-label="Calendar month and year" className="flex items-center justify-center gap-2">
+      {previous?<Link href={href(previous.year,previous.month)} className={inactivePill} aria-label="Previous month">‹</Link>:
+        <span className={inactivePill+' opacity-50'} aria-hidden="true">‹</span>}
+      <DropWatchMonthSelect base={base} year={year} month={month} minYear={minCalendarYear} maxYear={maxCalendarYear} labels={months}/>
+      {next?<Link href={href(next.year,next.month)} className={inactivePill} aria-label="Next month">›</Link>:
+        <span className={inactivePill+' opacity-50'} aria-hidden="true">›</span>}
+    </nav>
     {feature&&<section aria-labelledby="selected-release-heading" className="space-y-3">
       <h2 id="selected-release-heading">Selected sneaker</h2>
       <ReleaseGrid drops={[feature]} showOfficialLinks/>
     </section>}
-    <section aria-label="Calendar filters" className="space-y-3">
-      <nav className="flex flex-wrap items-center gap-2" aria-label="Calendar year">
-        {year>minCalendarYear&&<Link className={inactivePill} href={href(year-1,month)} aria-label={'Browse releases in '+(year-1)}>← {year-1}</Link>}
-        <span className={activePill} aria-current="date">{year}</span>
-        {year<maxCalendarYear&&<Link className={inactivePill} href={href(year+1,month)} aria-label={'Browse releases in '+(year+1)}>{year+1} →</Link>}
-        {year!==currentYear&&<Link className={inactivePill} href={href(currentYear,0)}>Current year</Link>}
-      </nav>
-      <nav className="flex flex-wrap gap-2" aria-label="Calendar months">
-        <Link className={month===0?activePill:inactivePill} href={href(year,0)} aria-current={month===0?'page':undefined}>All months</Link>
-        {months.map((label,i)=><Link key={label} className={month===i+1?activePill:inactivePill} href={href(year,i+1)}
-          aria-current={month===i+1?'page':undefined}>{label}</Link>)}
-      </nav>
-    </section>
     {error?<p role="status" className="panel">The release calendar is temporarily unavailable.</p>
       :byMonth.size===0?<p className="panel">{page>1?'No more results on this page.':feature?'No other releases are listed for this period.':'No releases are listed for this period yet.'}</p>
       :Array.from(byMonth,([number,rows])=><section key={number} className="space-y-3" aria-labelledby={'brand-month-'+number}>

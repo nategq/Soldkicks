@@ -151,3 +151,9 @@ export function selectMonthlyHomepageDrops<T extends {id:string;release_date:str
   const visible=ranked.filter((drop,index)=>index<15||Boolean(drop.imageUrl||drop.rssPhotoUrl));
   return {visible,awaitingApproval:ranked.length-visible.length};
 }
+
+export function shiftCalendarMonth(year:number,month:number,delta:-1|1){
+  const offset=year*12+(month-1)+delta;
+  const nextYear=Math.floor(offset/12);
+  return nextYear<minCalendarYear||nextYear>maxCalendarYear?null:{year:nextYear,month:offset%12+1};
+}
