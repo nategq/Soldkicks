@@ -1,5 +1,6 @@
 import DropWatchProductImage from './DropWatchProductImage';
 import Link from 'next/link';
+import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listPublicDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
 import {easternCalendarDay,featuredReleaseHref,groupUpcomingDrops,officialBrandRelease,selectMonthlyHomepageDrops} from '@/lib/dropwatch-calendar';
@@ -7,8 +8,8 @@ import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 
-export function ReleasePhoto({drop}:{drop:DisplayDrop}){
-  return <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-[#081c31]">
+export function ReleasePhoto({drop,showcase=false}:{drop:DisplayDrop;showcase?:boolean}){
+  return <div className={'flex w-full items-center justify-center overflow-hidden bg-[#081c31] '+(showcase?'aspect-square sm:aspect-[5/4]':'aspect-[4/3]')}>
     <DropWatchProductImage width={640} height={480} src={drop.imageUrl??drop.rssPhotoUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
       className="h-full w-full object-contain" fallback={<div className="space-y-2 p-6 text-center">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="mx-auto size-10 text-[#ffac63]">
@@ -25,12 +26,15 @@ export function ReleaseBadge({drop}:{drop:Pick<PublicDrop,'status'>}){
     : <span className="w-fit rounded-full border border-orange-300/60 bg-[#3b2516] px-2.5 py-1 text-xs font-semibold text-orange-200">Rumored / Unconfirmed</span>;
 }
 
-export function ReleaseTiming({drop}:{drop:PublicDrop}){
+export function ReleaseTiming({drop,retail}:{drop:PublicDrop;retail?:ReactNode}){
   const eligible=drop.status==='confirmed'&&drop.release_at;
   const dateTime=eligible||drop.release_date;
   return <div className="space-y-0.5">
-    {dateTime?<time className="block text-sm text-blue-100" dateTime={dateTime}>{formatLaunch(drop)}</time>
-      :<p className="text-sm text-blue-100">{formatLaunch(drop)}</p>}
+    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+      {dateTime?<time className="block text-sm text-blue-100" dateTime={dateTime}>{formatLaunch(drop)}</time>
+        :<p className="text-sm text-blue-100">{formatLaunch(drop)}</p>}
+      {retail}
+    </div>
     {eligible?<DropWatchCountdown launch={eligible}/>:drop.status==='confirmed'&&drop.release_date?
       <p className="text-xs text-zinc-300">Launch time not announced</p>:null}
   </div>;
@@ -38,13 +42,8 @@ export function ReleaseTiming({drop}:{drop:PublicDrop}){
 
 function CompactReleaseCard({drop}:{drop:DisplayDrop}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
-  return <Link href={featuredReleaseHref(drop)} className="grid h-full min-w-0 grid-cols-[3rem_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426] sm:grid-cols-[4.75rem_minmax(0,1fr)] lg:grid-cols-[5.5rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-    <div className="relative flex min-h-20 items-center justify-center overflow-hidden bg-[#081c31]">
-      <DropWatchProductImage width={256} height={160} src={drop.imageUrl??drop.rssPhotoUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
-        className="absolute inset-0 h-full w-full object-contain" sizes="(min-width: 1280px) 150px, (min-width: 640px) 90px, 48px" fallback={<span className="text-blue-200"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <rect x="4" y="4" width="16" height="16" rx="3"/><path d="m4 16 5-5 3 3 2-2 6 6"/>
-        </svg><span className="sr-only">Product photo not available</span></span>}/>
-    </div>
+  return <Link href={featuredReleaseHref(drop)} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
+    <ReleasePhoto drop={drop} showcase/>
     <div className="min-w-0 space-y-1 px-2 py-2 sm:p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold leading-tight">
         <span className="uppercase tracking-wide text-blue-100">{drop.brand}</span>
@@ -70,7 +69,7 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
       const official=showOfficialLinks?officialBrandRelease(drop):null;
       return <li key={drop.id} className={'min-w-0'+(official?' flex flex-col gap-2':'')}>
       <Link href={'/releases/'+drop.id} className="block h-full overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
-        <ReleasePhoto drop={drop}/>
+        <ReleasePhoto drop={drop} showcase/>
         <div className="space-y-3 p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2"><ReleaseBadge drop={drop}/>{drop.featured&&<span className="text-xs font-semibold uppercase text-[#ffac63]">Featured</span>}</div>
           <div>
@@ -78,8 +77,8 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
             <h3 className="mt-1 text-lg font-extrabold leading-tight wrap-break-word">{drop.model_name}</h3>
             {drop.colorway&&<p className="mt-1 text-sm text-zinc-300 wrap-break-word">{drop.colorway}</p>}
           </div>
-          <ReleaseTiming drop={drop}/>
-          <p className="text-xs text-zinc-300 wrap-break-word">{[drop.style_code_sku,drop.retail_price_cents!==null?dollars(drop.retail_price_cents)+' US retail':null].filter(Boolean).join(' · ')}</p>
+          <ReleaseTiming drop={drop} retail={drop.retail_price_cents!==null?<span className="text-xs text-blue-100">{dollars(drop.retail_price_cents)} US retail</span>:null}/>
+          {drop.style_code_sku&&<p className="text-xs text-zinc-300 wrap-break-word">{drop.style_code_sku}</p>}
         </div>
       </Link>
       {official&&<a href={official.url} target="_blank" rel="noopener noreferrer"
