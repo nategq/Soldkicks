@@ -18,3 +18,18 @@ export type StorefrontSettings={
 };
 
 export const storefrontImageExtensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+
+export const storefrontLivePositions=['top-right','top-left','top-banner'] as const;
+export type StorefrontLivePosition=(typeof storefrontLivePositions)[number];
+export const storefrontLiveLabels:Record<StorefrontLivePosition,string>={
+  'top-right':'Top-right',
+  'top-left':'Top-left',
+  'top-banner':'Top banner',
+};
+
+export function storefrontLivePosition(value:unknown):StorefrontLivePosition{
+  return value==='top-left'||value==='top-banner'?value:'top-right';
+}
+
+// The @ prefix avoids collisions with app routes such as /marketplace and /live.
+export const storefrontHref=(username:string)=>'/@'+encodeURIComponent(username);

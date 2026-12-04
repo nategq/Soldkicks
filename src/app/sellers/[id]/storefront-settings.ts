@@ -3,7 +3,7 @@
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
 import {admin,viewer} from '@/lib/server';
-import {storefrontAccents,type StorefrontAccent} from '@/lib/storefront';
+import {storefrontAccents,storefrontLivePositions,type StorefrontAccent} from '@/lib/storefront';
 
 const settings=z.object({
   store_name:z.string().trim().max(60),
@@ -35,5 +35,21 @@ export async function saveStorefront(input:unknown){
   if(error||!data) return {error:'Your storefront could not be saved. Try again.'};
   revalidatePath('/sellers/'+user.id);
   revalidatePath('/profile');
+  return {error:null};
+}
+
+const livePosition=z.enum(storefrontLivePositions);
+
+export async function saveStorefrontLivePosition(input:unknown){
+  const position=livePosition.safeParse(input);
+  if(!position.success) return {error:'Choose a valid live video placement.'};
+  const user=await viewer();
+  if(!user) return {error:'Sign in to customize your storefront.'};
+  const {error,data}=await admin().from('marketplace_profiles')
+    .update({store_live_position:position.data}).eq('id',user.id).eq('seller_verified',true)
+    .select('username').maybeSingle();
+  if(error||!data) return {error:'Your storefront layout could not be saved.'};
+  revalidatePath('/sellers/'+user.id);
+  revalidatePath('/[handle]','page');
   return {error:null};
 }

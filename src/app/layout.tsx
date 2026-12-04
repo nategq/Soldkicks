@@ -32,7 +32,11 @@ export default async function Layout({children}:{children:React.ReactNode}) {
       <div className="mx-1 rounded-2xl border border-[#006BB6] bg-[linear-gradient(112deg,#081c31,#103e64_70%,#006BB6)] relative isolate overflow-hidden before:pointer-events-none before:absolute before:inset-y-0 before:right-0 before:w-[35%] before:-z-10 before:bg-[repeating-linear-gradient(120deg,transparent_0_13px,#f5842626_14px_16px)] before:[mask-image:linear-gradient(to_right,transparent,black)]">
       <nav aria-label="Seller and auction navigation" className="shell main-navigation">
         <Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>
-        <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary" href="/sell/studio">Go Live</Link>
+        <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary browse-direct-go-live" href="/sell/studio">Go Live</Link>
+        <details className="browse-seller-menu min-w-0 self-start">
+          <summary className="button cursor-pointer select-none">Seller menu <span aria-hidden="true">▾</span></summary>
+          <Link className="mt-1 block min-h-11 rounded-lg border border-[#006BB6] bg-zinc-950 px-3 py-2 text-base font-semibold hover:border-[#F58426]" href="/sell/studio">Go Live</Link>
+        </details>
         {user&&<Link href="/profile">Profile</Link>}
       </nav>
       {user&&<div className="shell flex flex-wrap items-center justify-end gap-2 py-2"><SignOut switchAccount/><SignOut/></div>}

@@ -4,7 +4,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
-import {liveFeedPageSize,loadLiveFeed,loadLiveFeedRoom,reloadLiveFeedRooms,type LiveFeedCursor,type LiveFeedPage,type LiveFeedRoom} from '@/lib/live-feed';
+import {liveDirectoryPageSize,liveFeedPageSize,marketplaceLivePreviewSize,loadLiveFeed,loadLiveFeedRoom,reloadLiveFeedRooms,type LiveFeedCursor,type LiveFeedPage,type LiveFeedRoom} from '@/lib/live-feed';
 import {dollars,listingSize} from '@/lib/market';
 import LiveSwipeFeed from './LiveSwipeFeed';
 
@@ -37,6 +37,17 @@ function LiveRoomCard({room,spotlight}:{room:LiveFeedRoom;spotlight:boolean}){
   </Link>;
 }
 
+function LiveHostCard({room}:{room:LiveFeedRoom}){
+  return <Link href={'/live/'+room.id} prefetch={false} className="flex h-full min-w-0 flex-col gap-2 rounded-xl border border-[#006BB6]/60 bg-zinc-950 p-3 hover:border-[#F58426]">
+    <div className="flex items-center gap-2">
+      {room.host&&<span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#006BB6] text-xs font-black">{room.host.username.slice(0,1).toUpperCase()}</span>}
+      <span className="rounded border border-[#F58426]/50 px-1.5 py-0.5 text-xs font-bold text-[#F58426]">● Live</span>
+    </div>
+    <h3 className="wrap-break-word text-sm font-bold leading-snug">{room.title}</h3>
+    {room.host&&<p className="muted wrap-break-word text-xs">@{room.host.username}</p>}
+  </Link>;
+}
+
 // PostgREST renders these timestamps in UTC; retain their fractional precision.
 function newestFirst(a:LiveFeedCursor,b:LiveFeedCursor){
   if(a.created_at!==b.created_at) return a.created_at>b.created_at?-1:1;
@@ -64,11 +75,16 @@ function LoadMore({load,busy,failed}:{load:()=>void;busy:boolean;failed:boolean}
   </button>;
 }
 
-export default function LiveFeed({initial,enabled,spotlight=false}:{initial:LiveFeedPage;enabled:boolean;spotlight?:boolean}){
+type LivePresentation='default'|'hosts-row'|'hosts-directory';
+export default function LiveFeed({initial,enabled,spotlight=false,presentation='default',directoryHref='/live-rooms',initialFailed=false}:{
+  initial:LiveFeedPage;enabled:boolean;spotlight?:boolean;presentation?:LivePresentation;directoryHref?:string;initialFailed?:boolean;
+}){
+  const pageSize=presentation==='hosts-row'?marketplaceLivePreviewSize:presentation==='hosts-directory'?liveDirectoryPageSize:liveFeedPageSize;
   const [rooms,setRooms]=useState(initial.rooms);
   const [hasMore,setHasMore]=useState(Boolean(initial.next));
   const [loading,setLoading]=useState(false);
   const [loadError,setLoadError]=useState(false);
+  const [refreshError,setRefreshError]=useState(initialFailed);
   const loadedRooms=useRef(initial.rooms);
   const requestMore=useRef<()=>void>(()=>{});
   const loadMore=useCallback(()=>requestMore.current(),[]);
@@ -91,19 +107,23 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
       if(refreshing||controller.signal.aborted) return;
       refreshing=true;
       try{
-        const page=await loadLiveFeed(client,null,controller.signal);
+        const page=await loadLiveFeed(client,null,controller.signal,pageSize);
         if(controller.signal.aborted) return;
         if(!expanded||!page.next){
           cursor=page.next;
           setHasMore(Boolean(cursor));
         }
+        if(presentation!=='default') setRefreshError(false);
         const boundary=page.next;
         setRooms(current=>{
           const older=expanded&&boundary?current.filter(room=>newestFirst(room,boundary)>0):[];
           return mergeRooms(older,page.rooms,ended);
         });
       }catch(error){
-        if(!controller.signal.aborted) console.error('Could not refresh live rooms',error);
+        if(!controller.signal.aborted){
+          if(presentation!=='default') setRefreshError(true);
+          console.error('Could not refresh live rooms',error);
+        }
       }finally{
         refreshing=false;
       }
@@ -111,10 +131,10 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
 
     async function refreshOlderRooms(){
       if(checkingOlder||!expanded||controller.signal.aborted) return;
-      const older=loadedRooms.current.slice(liveFeedPageSize);
+      const older=loadedRooms.current.slice(pageSize);
       if(!older.length) return;
       if(olderOffset>=older.length) olderOffset=0;
-      const ids=older.slice(olderOffset,olderOffset+liveFeedPageSize).map(room=>room.id);
+      const ids=older.slice(olderOffset,olderOffset+pageSize).map(room=>room.id);
       checkingOlder=true;
       try{
         const live=await reloadLiveFeedRooms(client,ids,controller.signal);
@@ -138,7 +158,7 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
       setLoading(true);
       setLoadError(false);
       try{
-        const page=await loadLiveFeed(client,after,controller.signal);
+        const page=await loadLiveFeed(client,after,controller.signal,pageSize);
         if(controller.signal.aborted||cursor!==after) return;
         cursor=page.next;
         setHasMore(Boolean(cursor));
@@ -159,7 +179,7 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
       },400);
     }
 
-    const channel=client.channel(spotlight?'live-spotlight':'live-directory')
+    const channel=client.channel(spotlight?'live-spotlight':presentation==='hosts-row'?'marketplace-live-hosts':'live-directory')
       .on('postgres_changes',{event:'*',schema:'public',table:'live_streams'},event=>{
         const change=event.eventType==='DELETE'?event.old:event.new;
         const id=typeof change.id==='string'?change.id:null;
@@ -188,7 +208,27 @@ export default function LiveFeed({initial,enabled,spotlight=false}:{initial:Live
       clearInterval(poll);
       void client.removeChannel(channel);
     };
-  },[enabled,initial.next,spotlight]);
+  },[enabled,initial.next,pageSize,presentation,spotlight]);
+
+  if(presentation!=='default'){
+    const row=presentation==='hosts-row';
+    return <section aria-label="Live hosts" className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2>{row?'Live Hosts':'Live Now'}</h2>
+        {row&&<Link href={directoryHref} className="button min-h-11">See More Live <span className="ml-1" aria-hidden="true">→</span></Link>}
+      </div>
+      {refreshError&&<p role="status">Live rooms could not refresh. Reconnecting…</p>}
+      {!rooms.length?(!refreshError&&<p className="panel muted">No live rooms right now.</p>):
+        <ul aria-label="Active live hosts" tabIndex={row?0:undefined} className={row
+          ?'grid auto-cols-[minmax(9.5rem,1fr)] grid-flow-col gap-3 overflow-x-auto px-1 pb-2 pt-1'
+          :'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4'}>
+          {(row?rooms.slice(0,pageSize):rooms).map(room=><li key={room.id} className="min-w-0"><LiveHostCard room={room}/></li>)}
+        </ul>}
+      {!row&&hasMore&&<button type="button" disabled={loading} onClick={loadMore} className="min-h-11">
+        {loading?'Loading live hosts…':loadError?'Retry loading live hosts':'See More Live'}
+      </button>}
+    </section>;
+  }
 
   const more=()=>hasMore?<LoadMore load={loadMore} busy={loading} failed={loadError}/>:null;
   return <section id={spotlight?'live-rooms':undefined} className={spotlight?'space-y-4':'mx-auto max-w-3xl space-y-5'}>

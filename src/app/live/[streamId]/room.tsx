@@ -3,7 +3,6 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import ListingCard,{useClock} from '@/components/ListingCard';
 import LiveAuctionPill from '@/components/LiveAuctionPill';
-import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import LiveChat from '@/components/LiveChat';
 import {useBroadcast} from '@/components/BroadcastContext';
 import {Player} from '@/components/Video';
@@ -47,24 +46,31 @@ export default function LiveRoom({initial,userId,ownsRoom}:{initial:Room;userId:
     const poll=setInterval(refresh,10000);
     return ()=>{disposed=true;clearInterval(poll);void client.removeChannel(channel);};
   },[initial.id]);
-  return <section className="space-y-5"><h1>{room.title}</h1>
-    {(ownsRoom||session)&&<Link className="button" href="/sell/studio">← Return to Studio</Link>}
-    <span className={room.status==='live'?'text-red-400 font-bold':'text-zinc-400 font-bold'}>{room.status==='live'?'● LIVE':room.status==='ended'?'ENDED':'PREPARING'}</span>
-    <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-      <div className="relative min-w-0 overflow-hidden rounded-2xl bg-zinc-900">
-        {room.status==='live'?<div className="relative min-h-64">
-          <Player roomId={room.id} spectator={ownsRoom||Boolean(session)}/>
+  return <section className="space-y-4" aria-label="Live room" data-browse-page="live-room">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <h1 className="min-w-0 wrap-break-word">{room.title}</h1>
+      <span role="status" className={'rounded-full px-2.5 py-1 text-xs font-bold '+(room.status==='live'?'bg-orange-950 text-orange-300':'bg-zinc-900 text-zinc-300')}>{room.status==='live'?'● LIVE':room.status==='ended'?'ENDED':'PREPARING'}</span>
+      {(ownsRoom||session)&&<Link className="button ml-auto" href="/sell/studio">← Return to Studio</Link>}
+    </header>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-3">
+        {room.status==='live'?<div role="region" aria-label="Live broadcast" className="str-video relative aspect-video min-h-36 overflow-hidden rounded-2xl border border-sky-950 bg-black [&_video]:object-contain! [&_[class$=early-viewers-count]]:hidden! [&>p[role=alert]]:absolute [&>p[role=alert]]:inset-x-2 [&>p[role=alert]]:bottom-2 [&>p[role=alert]]:rounded-lg [&>p[role=alert]]:bg-black/90 [&>p[role=alert]]:p-2">
+          <Player roomId={room.id} spectator/>
           {item?.listing_type==='live_auction'&&item.status==='active'&&
             <LiveAuctionPill endsAt={item.ends_at} now={now} promo={room.auction_promo}/>}
         </div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
-        {item&&<div className="p-3 md:absolute md:inset-x-3 md:bottom-3"><ListingCard key={item.id} item={item} roomId={room.id} liveOffer={room.status==='live'&&room.pinned_listing_id===item.id} userId={userId} now={now} compact hideLiveCountdown/></div>}
+        {item&&<section aria-labelledby="live-item-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
+          <h2 id="live-item-title" className="mb-2 text-base text-sky-300">Current live item</h2>
+          <ListingCard key={item.id} item={item} roomId={room.id} liveOffer={room.status==='live'&&room.pinned_listing_id===item.id} userId={userId} now={now} compact hideLiveCountdown/>
+          <details key={'bids-'+item.id} className="mt-2 px-1 text-sm">
+            <summary className="w-fit cursor-pointer py-2 text-sky-300">Bid activity</summary>
+            <ul className="max-h-40 space-y-1 overflow-auto" aria-live="polite">{bids.map(bid=><li key={bid.id}>@{bid.bidder?.username||'bidder'} · {dollars(bid.amount_cents)}</li>)}</ul>
+            {bids.length===0&&<p className="muted">No bids yet.</p>}
+          </details>
+        </section>}
       </div>
-      <aside className="panel min-w-0 space-y-3">
-        {ownsRoom&&<LivePaymentRecovery roomId={room.id}/>}
+      <aside aria-label="Live chat" className="panel min-w-0">
         <LiveChat room={room} userId={userId}/>
-        <h2>Bid activity</h2>
-        <ul className="space-y-1" aria-live="polite">{bids.map(bid=><li key={bid.id}>@{bid.bidder?.username||'bidder'} · {dollars(bid.amount_cents)}</li>)}</ul>
-        {bids.length===0&&<p className="muted">No bids yet.</p>}
       </aside>
     </div>
   </section>;
