@@ -7,6 +7,7 @@ create table public.dropwatch_email_subscriptions (
   requester_key text not null,
   created_at timestamptz not null default now(),
   confirmation_requested_at timestamptz not null default now(),
+  confirmation_sent_at timestamptz,
   confirmed_at timestamptz,
   removed_at timestamptz,
   unique(release_id,email)

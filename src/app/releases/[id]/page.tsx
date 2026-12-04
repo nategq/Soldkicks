@@ -44,8 +44,9 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
   if(!drop)notFound();
   const source=releaseSource(drop.source_url);
   const releaseBrand=calendarBrandForName(drop.brand);
-  const mayFollow=drop.release_at?Date.parse(drop.release_at)>Date.now():
-    !drop.release_date||drop.release_date>=easternCalendarDay(new Date());
+  const now=new Date();
+  const mayFollow=drop.release_at?Date.parse(drop.release_at)>now.getTime():
+    !drop.release_date||drop.release_date>=easternCalendarDay(now);
   const year=drop.release_date?.slice(0,4)??String(calendarYear());
   const brandCalendar=releaseBrand?'/releases/'+releaseBrand.slug+'?year='+year:null;
   const matches=await getDropWatchMatches(await db(),drop.brand,drop.style_code_sku).catch(error=>{

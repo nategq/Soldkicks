@@ -26,7 +26,11 @@ export async function POST(request:Request){
         text:'Confirm that you want up to two email alerts for this sneaker release on SoldKicks:\n\n'+emailLink('confirm',id)+'\n\nThis link expires in 24 hours. Ignore this message if you did not request it.',
         idempotency:'dropwatch-confirm-'+id+'-'+Math.floor(Date.now()/43200000),
       });
-      if(!sent)console.error('DropWatch confirmation email not accepted');
+      if(sent){
+        const {error:receiptError}=await client.from('dropwatch_email_subscriptions').update({confirmation_sent_at:new Date().toISOString()}).eq('id',id)
+          .abortSignal(AbortSignal.timeout(2000));
+        if(receiptError)console.error('DropWatch confirmation receipt not saved');
+      }else console.error('DropWatch confirmation email not accepted');
     }
     return Response.json({ok:true},{headers:{'Cache-Control':'no-store'}});
   }catch{return Response.json({error:'Invalid request'},{status:400});}
