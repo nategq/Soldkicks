@@ -1,0 +1,64 @@
+.dialog {
+  position: fixed;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  margin: 0 auto;
+  width: min(100%, 60rem);
+  max-width: 100%;
+  max-height: 100vh;
+  max-height: 100dvh;
+  padding: 0;
+  color: inherit;
+  background: #09090b;
+  border: 1px solid #103e64;
+  border-block-start: 0;
+  border-radius: 0 0 1.25rem 1.25rem;
+  overflow: hidden;
+  box-shadow: 0 18px 60px #0009;
+}
+
+.dialog[open] { animation: roll-down 230ms cubic-bezier(.2,.65,.35,1) both; }
+.dialog[open][data-closing] { animation: roll-up 205ms ease-in both; }
+.dialog::backdrop { background: #000a; animation: backdrop-in 230ms ease-out both; }
+.dialog[data-closing]::backdrop { animation: backdrop-out 205ms ease-in both; }
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2px);
+  max-height: calc(100dvh - 2px);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .375rem 1rem;
+  flex: none;
+  padding: calc(.5rem + var(--site-safe-top)) max(1rem, env(safe-area-inset-right, 0px)) .5rem max(1rem, env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid #006BB6;
+  background: #081c31;
+}
+
+.bar h2 { font-size: 1rem; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: .375rem; }
+.actions button { min-height: 44px; gap: .375rem; }
+.actions span { color: #F58426; }
+
+.content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 1.25rem max(1rem, env(safe-area-inset-right, 0px)) calc(1.25rem + env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+}
+
+@keyframes roll-down { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+@keyframes roll-up { from { transform: translateY(0); } to { transform: translateY(-100%); } }
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open], .dialog[open][data-closing], .dialog::backdrop, .dialog[data-closing]::backdrop { animation: none; }
+}
