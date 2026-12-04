@@ -18,6 +18,7 @@ import {dollars} from '@/lib/market';
 import {redirect} from 'next/navigation';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import ProfileActions,{OrderPayment} from './actions';
+import BuyerDashboardSurface from './BuyerDashboardSurface';
 
 const views = [
   {key:'purchases',label:'My Purchases',href:'/profile?view=purchases'},
@@ -39,15 +40,26 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const restrictions=restrictionScopes.filter(scope=>(moderation as RestrictionState|null)?.[scope]?.active);
   const current=views.find(item=>item.key===params.view)??(params.username||params.bio?views[2]:views[0]);
 
-  return <section className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="muted text-sm">SoldKicks account</p><h1>Buyer Dashboard</h1></div>
+  return <BuyerDashboardSurface>
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p className="text-xs font-bold tracking-widest text-[#ffad69] uppercase">SoldKicks account</p>
+        <h1 id="buyer-dashboard-title" className="mt-1">Buyer Dashboard</h1>
+        <p className="muted mt-1 text-sm">Your purchases, saved sneakers, and account settings.</p>
+      </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
         <DashboardMailLink/>
         <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
           ?{label:'Seller Dashboard',href:'/sell'}:{label:key==='seller'&&!independentSellerOnboardingEnabled(process.env)?'Seller Onboarding (Coming Soon)':label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
       </div>
-    </div>
+    </header>
+    <nav aria-label="Buyer dashboard shortcuts" className="flex flex-wrap gap-2">
+      {views.slice(0,3).map(item=><Link key={item.key} href={item.href}
+        aria-current={current.key===item.key?'page':undefined}
+        className={'button min-h-11 '+(current.key===item.key?'border-[#529ad0] bg-[#142c46]':'')}>
+        {item.label}
+      </Link>)}
+    </nav>
     {restrictions.length>0&&<aside className="panel space-y-1 border-[#F58426] text-sm" aria-label="Active account restrictions">
       <p><strong>Active restrictions: </strong>{restrictions.map(scope=>scopeLabels[scope]).join(', ')}.</p>
       <Link href="/profile?view=notices" className="underline">Read your account notices</Link>
@@ -57,7 +69,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     {current.key==='settings'&&<AccountSettings userId={user.id} result={params.username}/>}
     {current.key==='seller'&&<SellerTools userId={user.id}/>}
     {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}
-  </section>;
+  </BuyerDashboardSurface>;
 }
 
 async function BuyerPurchases({userId,delivery}:{userId:string;delivery?:string}){

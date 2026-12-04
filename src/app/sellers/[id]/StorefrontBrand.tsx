@@ -1,25 +1,37 @@
 import Image from 'next/image';
-import type {ReactNode} from 'react';
-import {storefrontAccents,storefrontLogo,type StorefrontSettings} from '@/lib/storefront';
+import type {CSSProperties,ReactNode} from 'react';
+import {storefrontAccents,storefrontLogo,type StorefrontLivePosition,type StorefrontSettings} from '@/lib/storefront';
+import {sellerCatalogId} from '@/lib/seller-catalog-navigation';
+import styles from './StorefrontHome.module.css';
 
-export default function StorefrontBrand({shop,username,banner,preview=false,children}:{
-  shop:StorefrontSettings;username:string;banner:string|null;preview?:boolean;children?:ReactNode;
+export default function StorefrontBrand({shop,username,banner,preview=false,hideHandle=false,children}:{
+  shop:StorefrontSettings;username:string;banner:string|null;preview?:boolean;hideHandle?:boolean;children?:ReactNode;
 }){
   const Title=preview?'p':'h1';
-  const accent=storefrontAccents[shop.store_accent??'blue'];
-  return <header className="panel min-w-0 space-y-2 overflow-hidden">
-    <div className="relative flex min-h-32 items-center justify-center overflow-hidden rounded-xl border-b-4 border-[#F58426] p-5"
-      style={{backgroundColor:accent.background}}>
-      {banner
-        ?<Image src={banner} alt="" fill unoptimized sizes="(max-width: 767px) 100vw, 60vw" className="object-cover"/>
-        :<Image src={storefrontLogo} alt="SoldKicks" width={300} height={150} className="h-auto max-h-36 w-auto object-contain"/>}
-      {banner&&<Image src={storefrontLogo} alt="SoldKicks" width={95} height={48}
-        className="absolute bottom-2 left-2 h-auto rounded bg-zinc-950/85 p-1"/>}
+  const accent=storefrontAccents[shop.store_accent??'blue']??storefrontAccents.blue;
+  return <header className={styles.hero} style={{'--shop-accent':accent.background,'--shop-logo':`url('${storefrontLogo}')`} as CSSProperties}>
+    <div className={styles.art} aria-hidden="true">
+      {banner&&<Image src={banner} alt="" fill unoptimized sizes="100vw" className={styles.banner}/>}
     </div>
-    <Title className="wrap-break-word">{shop.store_name||'@'+username}</Title>
-    {shop.store_name&&<p className="muted wrap-break-word">@{username}</p>}
-    {shop.store_tagline&&<p className="wrap-break-word">{shop.store_tagline}</p>}
-    {children}
-    {shop.bio&&<p className="wrap-break-word whitespace-pre-wrap">{shop.bio}</p>}
+    <div className={styles.heroBody}>
+      <p className="mb-3 text-xs font-bold uppercase tracking-widest text-[#ffae6c]">Seller storefront</p>
+      <Title className={styles.title}>{shop.store_name||'@'+username}</Title>
+      {shop.store_name&&!hideHandle&&<p className="mt-2 break-words text-sm text-sky-200">@{username}</p>}
+      {shop.store_tagline&&<p className="mt-3 max-w-xl wrap-break-word text-zinc-100">{shop.store_tagline}</p>}
+      {shop.bio&&<p className="mt-2 max-w-xl wrap-break-word whitespace-pre-wrap text-zinc-200">{shop.bio}</p>}
+      {!preview&&<div className="mt-4 flex flex-wrap items-center gap-3">
+        <a className="button primary min-h-11" href={'#'+sellerCatalogId}>Shop sneakers</a>
+        {children}
+      </div>}
+    </div>
   </header>;
+}
+
+export function StorefrontHomeGrid({children,live,position='top-right'}:{
+  children:ReactNode;live?:ReactNode;position?:StorefrontLivePosition;
+}){
+  return <div className={styles.homeGrid} data-storefront-home="" data-position={position}>
+    <div className="min-w-0">{children}</div>
+    {live}
+  </div>;
 }
