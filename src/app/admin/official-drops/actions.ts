@@ -35,9 +35,12 @@ export async function saveInventory(listingId:string|null,form:FormData) {
   const designation=form.get('designation')==='on';
   try{
     const id=listingId===null?null:uuid.parse(listingId);
+    const sizing=field(form,'footwear_sizing');
+    if(!id&&!sizing) throw new Error('Choose men’s or women’s sizing.');
     const item=officialListing.parse({
       brand:field(form,'brand'),model_name:field(form,'model_name'),style_code_sku:field(form,'style_code_sku'),
       size_system:field(form,'size_system'),us_size:Number(field(form,'us_size')),main_color:field(form,'main_color')||null,
+      ...(sizing?{footwear_sizing:sizing}:{}),
       condition:field(form,'condition'),box_status:field(form,'box_status'),description:field(form,'description'),
       price_cents:money(form,'price'),
     });
@@ -73,7 +76,7 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       p_units:z.coerce.number().int().min(id?-10000:0).max(10000).parse(field(form,'units')),
       p_enabled:form.get('enabled')==='on',
     };
-    const additional=readAdditionalListingVariants(form);
+    const additional=readAdditionalListingVariants(form,{system:item.size_system,footwear:item.footwear_sizing});
     const p_item={...item,photo_urls:photos};
     const p_wholesale=metadata?0:money(form,'wholesale');
     const variantsEnabled=process.env.LISTING_VARIANTS_ENABLED==='true';
@@ -82,9 +85,9 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       if(!variantsEnabled)throw new Error('variants-unavailable');
       if(id||useDropship||options.p_supplier)throw new Error('Additional sizes require a new in-hand listing with SoldKicks fulfillment.');
       const p_variants=validateListingVariants([
-        {us_size:item.us_size,price_cents:item.price_cents,available_units:options.p_units},
+        {us_size:item.us_size,size_system:item.size_system,footwear_sizing:item.footwear_sizing,price_cents:item.price_cents,available_units:options.p_units},
         ...additional,
-      ],item.size_system,{mustHaveStock:options.p_enabled});
+      ],{mustHaveStock:options.p_enabled});
       const {error}=await client.rpc('save_official_inventory_variants',{
         p_admin:user.id,p_item,p_variants,p_wholesale,p_reference:options.p_reference,
         p_shipping:options.p_shipping,p_fulfillment:options.p_fulfillment,p_enabled:options.p_enabled,

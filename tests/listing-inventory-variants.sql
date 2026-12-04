@@ -28,11 +28,11 @@ declare
   official_child uuid; child_size_10 uuid; group_id uuid; independent_child uuid; hidden_child uuid; unpublished_child uuid;
   purchase public.orders; later_order public.orders; result jsonb;
   item jsonb:='{"brand":"Jordan","model_name":"Grouped fixture","style_code_sku":"GROUP-FIXTURE","size_system":"US","condition":"Deadstock","box_status":"OG All","photo_urls":["/fixture.webp"]}';
-  rows jsonb:='[{"us_size":8,"price_cents":8000,"available_units":0},{"us_size":9,"price_cents":9000,"available_units":3},{"us_size":10,"price_cents":12000,"available_units":4}]';
+  rows jsonb:='[{"footwear_sizing":"mens","size_system":"US","us_size":8,"price_cents":8000,"available_units":0},{"footwear_sizing":"mens","size_system":"US","us_size":9,"price_cents":9000,"available_units":3},{"footwear_sizing":"mens","size_system":"US","us_size":10,"price_cents":12000,"available_units":4}]';
   shipping jsonb:='{"address":{"line1":"Fixture","country":"US"}}';
 begin
   begin
-    perform public.save_official_inventory_variants(owner_id,item,rows||jsonb_build_object('us_size',9,'price_cents',500,'available_units',10),100,100,100,'fixture',true);
+    perform public.save_official_inventory_variants(owner_id,item,rows||jsonb_build_object('footwear_sizing','mens','size_system','US','us_size',9,'price_cents',500,'available_units',10),100,100,100,'fixture',true);
     raise check_violation using message='Duplicate sizes were accepted';
   exception when raise_exception then null;
   end;
@@ -47,9 +47,9 @@ begin
   assert (select o.available_units from public.get_listing_variant_options(official_child) o where o.us_size=10)=4;
   result:=public.home_sneakers(true,50);
   assert (select count(*) from jsonb_array_elements(result) as r where (r->>'listing_group_id')::uuid=group_id)=1;
-  assert exists(select 1 from jsonb_array_elements(result) as r where (r->>'id')::uuid=official_child and (r->>'price_cents')::integer=9000),'cheapest stocked size should represent group';
+  assert exists(select 1 from jsonb_array_elements(result) as r where (r->>'id')::uuid=official_child and (r->>'price_cents')::integer=9000 and r->>'footwear_sizing'='mens'),'cheapest stocked size should represent group';
   result:=public.marketplace_rotated_items('sneakers','buy_now','GROUP-FIXTURE',10,0);
-  assert jsonb_array_length(result)=1 and (result->0->>'id')::uuid=official_child;
+  assert jsonb_array_length(result)=1 and (result->0->>'id')::uuid=official_child and result->0->>'footwear_sizing'='mens';
   begin
     perform public.reserve_official_live_checkout(buyer_a,official_child);
     raise check_violation using message='Legacy checkout bypassed variant size/quantity reservation';
@@ -72,7 +72,7 @@ begin
   end;
   purchase:=public.reserve_official_live_checkout(buyer_a,official_child,2);
   assert purchase.quantity=2 and purchase.unit_price_cents=9000 and purchase.amount_cents=18000
-    and purchase.payment_livemode and purchase.is_official and purchase.stripe_account_id='' and purchase.fee_cents=0;
+    and purchase.sneaker_footwear_sizing='mens' and purchase.payment_livemode and purchase.is_official and purchase.stripe_account_id='' and purchase.fee_cents=0;
   assert (select wholesale_cents from public.official_order_details where order_id=purchase.id)=4800;
   assert (select shipping_cents from public.official_order_details where order_id=purchase.id)=2800;
   assert (select fulfillment_cents from public.official_order_details where order_id=purchase.id)=200;
@@ -155,6 +155,68 @@ begin
     raise check_violation using message='Independent inventory bypassed Stripe Connect gating';
   exception when raise_exception then null;
   end;
+end $$;
+
+-- Mixed size scales and equal numeric Men’s/Women’s slots must coexist, remain
+-- separately priced/stocked, and stay immutable through pending-order retries.
+do $$
+declare
+  owner_id uuid:=md5('variant-owner')::uuid;
+  seller_id uuid:=md5('variant-seller')::uuid;
+  buyer_id uuid:=md5('variant-buyer-a')::uuid;
+  public_ref uuid; women_ref uuid; men_ref uuid; eu_ref uuid; seller_ref uuid;
+  purchase public.orders;
+  item jsonb:='{"brand":"Jordan","model_name":"Mixed sizing fixture","style_code_sku":"MIXED-FIX","size_system":"US","footwear_sizing":"mens","condition":"Deadstock","box_status":"OG All","photo_urls":["/fixture.webp"]}';
+  rows jsonb:='[
+    {"us_size":9,"footwear_sizing":"mens","size_system":"US","price_cents":9000,"available_units":1},
+    {"us_size":9,"footwear_sizing":"womens","size_system":"US","price_cents":10000,"available_units":2},
+    {"us_size":42,"footwear_sizing":"womens","size_system":"EU","price_cents":11000,"available_units":3}
+  ]';
+begin
+  begin
+    perform public.save_official_inventory_variants(owner_id,item,
+      '[{"size_system":"US","us_size":9,"price_cents":10000,"available_units":2}]',100,100,100,'fixture',true);
+    raise check_violation using message='A grouped row cannot silently inherit a sizing label';
+  exception when raise_exception then null;
+  end;
+  public_ref:=public.save_official_inventory_variants(owner_id,item,rows,3000,1000,200,'fixture',true);
+  select o.listing_id into women_ref from public.get_listing_variant_options(public_ref) o
+    where o.footwear_sizing='womens' and o.size_system='US' and o.us_size=9;
+  select o.listing_id into men_ref from public.get_listing_variant_options(women_ref) o
+    where o.footwear_sizing='mens' and o.size_system='US' and o.us_size=9;
+  select o.listing_id into eu_ref from public.get_listing_variant_options(women_ref) o
+    where o.footwear_sizing='womens' and o.size_system='EU' and o.us_size=42;
+  assert women_ref is not null and men_ref is not null and eu_ref is not null;
+  assert public_ref=men_ref and women_ref<>men_ref;
+  assert public.home_sneakers(true,50) @> '[{"model_name":"Mixed sizing fixture","price_cents":9000,"footwear_sizing":"mens","size_system":"US","us_size":9}]';
+  begin
+    update public.sneaker_listings set footwear_sizing='mens' where id=women_ref;
+    raise check_violation using message='A grouped size label changed';
+  exception when raise_exception then null;
+  end;
+  purchase:=public.reserve_official_live_checkout(buyer_id,women_ref,2);
+  assert purchase.quantity=2 and purchase.amount_cents=20000 and purchase.unit_price_cents=10000
+    and purchase.sneaker_footwear_sizing='womens' and purchase.sneaker_size=9 and purchase.sneaker_size_system='US';
+  assert (public.reserve_official_live_checkout(buyer_id,women_ref,2)).id=purchase.id;
+  assert (select available_units from public.official_inventory where listing_id=women_ref)=0;
+  assert (select available_units from public.official_inventory where listing_id=men_ref)=1;
+  assert (select available_units from public.official_inventory where listing_id=eu_ref)=3;
+  assert not exists(select 1 from public.get_listing_variant_options(public_ref) o where o.listing_id=women_ref);
+  begin
+    update public.orders set sneaker_size=42,sneaker_size_system='EU' where id=purchase.id;
+    raise check_violation using message='A booked size and size system changed';
+  exception when raise_exception then null;
+  end;
+  begin
+    update public.orders set sneaker_footwear_sizing='mens' where id=purchase.id;
+    raise check_violation using message='A booked sizing label changed';
+  exception when raise_exception then null;
+  end;
+  update public.orders set status='expired' where id=purchase.id;
+  assert (select available_units from public.official_inventory where listing_id=women_ref)=2;
+  seller_ref:=public.create_seller_inventory_variants(seller_id,item,rows);
+  assert (select count(*) from public.get_listing_variant_options(seller_ref))=3;
+  assert (select count(*) from public.get_listing_variant_options(seller_ref) o where o.footwear_sizing='womens')=2;
 end $$;
 
 reset role;

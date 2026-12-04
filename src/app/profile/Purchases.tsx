@@ -1,3 +1,4 @@
+import type {FootwearSizing} from '@/lib/footwear-sizing';
 import Link from 'next/link';
 import OrderSneaker from '@/components/OrderSneaker';
 import OrderTracking from '@/components/OrderTracking';
@@ -17,6 +18,7 @@ type Purchase = {
   sneaker_title: string | null;
   sneaker_size: number | null;
   sneaker_size_system: string | null;
+  sneaker_footwear_sizing?: FootwearSizing | null;
   sneaker_photo: string | null;
   listing_apparel_size?: string | null;
   shipping_carrier: string | null;

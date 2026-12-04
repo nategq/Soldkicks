@@ -6,6 +6,8 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,send,sizeSystems} from '@/lib/market';
 import type {ManagedListing} from '@/lib/studio-inventory';
+import FootwearSizingField from '@/components/FootwearSizingField';
+import {footwearSizingLabels} from '@/lib/footwear-sizing';
 import {useClock} from '@/components/ListingCard';
 import StorefrontSellerSettlement from './StorefrontSellerSettlement';
 import StorefrontBidSettings,{type EndStorefrontBidResult} from './StorefrontBidSettings';
@@ -78,6 +80,7 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
       await send('listings',{
         id:item.id,brand:text('brand'),main_color:text('main_color')||null,
         size_system:text('size_system'),us_size:Number(text('size')),
+        ...(form.has('footwear_sizing')&&text('footwear_sizing')?{footwear_sizing:text('footwear_sizing')}:{}),
         condition:text('condition'),box_status:text('box_status'),
         price_cents:Math.round(Number(text('price'))*100),listing_type:text('listing_type'),
         description:text('description'),
@@ -152,6 +155,9 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
         <label>Main Color<select name="main_color" defaultValue={item.main_color??''}>
           <option value="">Not specified</option>{colors.map(color=><option key={color}>{color}</option>)}
         </select></label>
+        {item.product_category!=='streetwear'&&(hasStock
+          ?<label>Footwear sizing<input name="footwear_sizing" type="hidden" value={item.footwear_sizing??''}/><span className="block">{item.footwear_sizing?footwearSizingLabels[item.footwear_sizing]:'Unspecified'}</span></label>
+          :<FootwearSizingField value={item.footwear_sizing} brand={item.brand} required={Boolean(item.footwear_sizing)}/>)}
         {hasStock?<label>Sizing system<input name="size_system" value={item.size_system??'US'} readOnly/></label>
           :<label>Sizing system<select name="size_system" defaultValue={item.size_system??'US'}>
             {sizeSystems.map(system=><option key={system}>{system}</option>)}

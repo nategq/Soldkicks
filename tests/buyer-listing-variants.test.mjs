@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {buyableVariants,selectedVariant,availableQuantity} from '../src/lib/buyer-listing-variants.ts';
 
 const id=(tail)=>'3a14d20c-3392-40de-bf67-0000000000'+tail;
-const item=(overrides={})=>({listing_id:id('01'),listing_group_id:id('09'),us_size:10,size_system:'US',price_cents:12300,available_units:4,...overrides});
+const item=(overrides={})=>({listing_id:id('01'),listing_group_id:id('09'),us_size:10,size_system:'US',footwear_sizing:'mens',price_cents:12300,available_units:4,...overrides});
 
 test('hide out-of-stock and mismatched sizes, sort and retain each size price',()=>{
   const options=buyableVariants([
@@ -31,4 +31,14 @@ test('quantity is constrained, with no fractional or invalid checkout quantity',
   for(const q of [NaN,Infinity,3.14,0,-12])assert.equal(availableQuantity(q,item()),1);
   assert.equal(availableQuantity(3,null),1);
   assert.equal(availableQuantity(4,item({price_cents:600000})),1);
+});
+
+test('keeps the same number in both footwear ladders and does not convert EU sizes',()=>{
+  const men=item();
+  const women=item({listing_id:id('02'),footwear_sizing:'womens',price_cents:15000});
+  const european=item({listing_id:id('03'),footwear_sizing:'womens',size_system:'EU',us_size:42.5});
+  const legacy=item({listing_id:id('04'),footwear_sizing:null,us_size:9});
+  const options=buyableVariants([women,european,men,legacy],id('09'));
+  assert.deepEqual(options,[men,european,women]);
+  assert.equal(selectedVariant(options,women.listing_id,men.listing_id),women);
 });

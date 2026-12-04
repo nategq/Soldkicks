@@ -8,7 +8,8 @@ import DropWatchEmailFollow from '@/components/DropWatchEmailFollow';
 import ReleaseWhereToBuy from '@/components/ReleaseWhereToBuy';
 import DropWatchFollow from '@/components/DropWatchFollow';
 import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
-import {findPublicDrop,releaseSource} from '@/lib/dropwatch-public';
+import ShoeSizeGuide from '@/components/ShoeSizeGuide';
+import {findPublicDrop,findPublicReleaseSizing,releaseSource} from '@/lib/dropwatch-public';
 import {getDropWatchMatches} from '@/lib/dropwatch-matches';
 import {dollars} from '@/lib/market';
 import {configured,db} from '@/lib/server';
@@ -49,10 +50,11 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
     !drop.release_date||drop.release_date>=easternCalendarDay(now);
   const year=drop.release_date?.slice(0,4)??String(calendarYear());
   const brandCalendar=releaseBrand?'/releases/'+releaseBrand.slug+'?year='+year:null;
-  const matches=await getDropWatchMatches(await db(),drop.brand,drop.style_code_sku).catch(error=>{
-    console.error('DropWatch listing lookup failed',error);
-    return null;
-  });
+  const client=await db();
+  const [matches,releaseSizing]=await Promise.all([
+    getDropWatchMatches(client,drop.brand,drop.style_code_sku).catch(()=>null),
+    findPublicReleaseSizing(client,drop).catch(()=>null),
+  ]);
   return <article className="space-y-6">
     <nav aria-label="DropWatch navigation" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
       <Link href="/releases" className="underline underline-offset-4">← Release calendar</Link>
@@ -83,6 +85,15 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
         {source&&<a href={source} target="_blank" rel="noopener noreferrer" className="w-fit text-sm text-blue-100 underline underline-offset-4">{drop.status==='confirmed'?'Official release source':'Release source'} ↗</a>}
       </div>
     </header>
+    {releaseSizing&&<section aria-label="Men’s and Women’s versions" className="space-y-2">
+      <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[#006BB6]/50 p-1">
+        {([['Men’s',releaseSizing.mens],['Women’s',releaseSizing.womens]] as const).map(([label,version])=>
+          <Link key={version.id} href={'/releases/'+version.id} aria-current={version.id===drop.id?'page':undefined}
+            className={'button min-h-10 '+(version.id===drop.id?'primary':'')}>{label}</Link>)}
+      </div>
+      <p className="muted text-xs">Choose a version to see its own style code and any matching listings.</p>
+    </section>}
+    <ShoeSizeGuide brand={drop.brand}/>
     <section aria-labelledby="shop-release" className="panel space-y-4">
       <h2 id="shop-release">SoldKicks Marketplace</h2>
       <div className="flex flex-wrap gap-3">

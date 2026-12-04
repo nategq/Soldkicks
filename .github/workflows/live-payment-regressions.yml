@@ -155,10 +155,16 @@ jobs:
           apply tests/independent-seller-platform-fee.sql
           apply tests/live-winner-autopay.sql
           apply tests/official-live-checkout.sql
-          apply supabase/migrations/20261204212000_listing_inventory_variants.sql
-          apply supabase/migrations/20261204212100_storefront_variant_group_cards.sql
+          apply supabase/migrations/20261204212500_footwear_sizing_labels.sql
+          apply tests/footwear-sizing.sql
+          apply tests/official-live-checkout.sql
+          apply tests/storefront-top-seller.sql
+          apply tests/marketplace-seller-rotation.sql
+          apply supabase/migrations/20261204213000_listing_inventory_variants.sql
+          apply supabase/migrations/20261204213100_storefront_variant_group_cards.sql
           apply tests/listing-inventory-variants.sql
           apply tests/seller-storefront-variant-groups.sql
+          apply tests/footwear-sizing.sql
           apply tests/official-live-checkout.sql
           apply tests/marketplace-seller-rotation.sql
           apply tests/storefront-top-seller.sql

@@ -8,7 +8,7 @@ export type BrowseTab='all'|'live'|'sneakers';
 export type BrowseCategory='sneakers'|'streetwear';
 export type MarketplaceParams=MarketParams & {tab?:string;category?:string};
 export type BrowseOptions={tab:BrowseTab;category:BrowseCategory;type:'all'|'buy_now'|'timed_auction';search:string;page:number};
-export type BrowseItem=Pick<Listing,'id'|'seller_id'|'listing_group_id'|'is_official'|'brand'|'model_name'|'photo_urls'|'price_cents'|'high_bid_cents'|'listing_type'|'us_size'|'size_system'|'product_category'|'apparel_size'|'seller'>;
+export type BrowseItem=Pick<Listing,'id'|'seller_id'|'listing_group_id'|'is_official'|'brand'|'model_name'|'photo_urls'|'price_cents'|'high_bid_cents'|'listing_type'|'us_size'|'size_system'|'product_category'|'apparel_size'|'footwear_sizing'|'seller'>;
 
 export function parseMarketplaceParams(params:MarketplaceParams):BrowseOptions{
   const search=typeof params.q==='string'?params.q.trim().slice(0,100):'';

@@ -140,14 +140,59 @@ export function nextEasternCalendarDay(now:number){
   return upper;
 }
 
-export function selectMonthlyHomepageDrops<T extends {id:string;release_date:string|null;release_at:string|null;imageUrl:string|null;rssPhotoUrl:string|null}>(drops:readonly T[],now:Date=new Date()){
+export type ReleaseSizeIdentity={brand?:string;model_name?:string;colorway?:string|null;style_code_sku?:string|null;
+  retail_price_cents?:number|null;release_date:string|null;release_at:string|null};
+type HomepageDrop=ReleaseSizeIdentity&{id:string;imageUrl:string|null;rssPhotoUrl:string|null};
+const suffix=/\s*\((men['’]s|women['’]s|unisex)\)\s*$/i;
+const normalize=(text:string)=>text.trim().replace(/\s+/g,' ').toLowerCase();
+export const releaseModelTitle=(name:string)=>name.replace(suffix,'').trim();
+
+function sizingKey(row:ReleaseSizeIdentity){
+  if(!row.brand||!row.model_name||!row.colorway||row.retail_price_cents==null||!row.release_date)return null;
+  const model=normalize(releaseModelTitle(row.model_name));
+  return model?JSON.stringify([normalize(row.brand),model,normalize(row.colorway),row.release_date,row.release_at,row.retail_price_cents]):null;
+}
+
+export function sharedReleaseSizing<T extends ReleaseSizeIdentity>(selected:ReleaseSizeIdentity,candidates:readonly T[]){
+  const key=sizingKey(selected);
+  if(!key)return null;
+  const group=candidates.filter(row=>sizingKey(row)===key);
+  const mark=(row:T)=>row.model_name?.match(suffix)?.[1]?.toLowerCase();
+  const womens=group.find(row=>mark(row)?.startsWith('women'));
+  const mens=group.find(row=>mark(row)?.startsWith('men'))??group.find(row=>!mark(row)
+    &&normalize(row.brand??'')==='new balance'&&/^M[A-Z0-9]/i.test(row.style_code_sku??''));
+  return womens&&mens&&womens.style_code_sku!==mens.style_code_sku?{mens,womens}:null;
+}
+
+function oneHomepageCardPerRelease<T extends HomepageDrop>(drops:readonly T[]):(T&{sharedSizing?:true})[]{
+  const groups=new Map<string,{row:T;sourceModel:string;photo:boolean;explicit:boolean;index:number}[]>();
+  const result:(T&{sharedSizing?:true})[]=[...drops];
+  const discard=new Set<number>();
+  for(const [index,row] of drops.entries()){
+    const key=sizingKey(row);
+    if(!key||!row.model_name)continue;
+    const group=groups.get(key)??[];
+    group.push({row,sourceModel:normalize(row.model_name),photo:Boolean(row.imageUrl||row.rssPhotoUrl),
+      explicit:suffix.test(row.model_name),index});
+    groups.set(key,group);
+  }
+  for(const group of groups.values()){
+    if(group.length<2||new Set(group.map(item=>item.sourceModel)).size<2)continue;
+    const preferred=[...group].sort((x,y)=>Number(y.photo)-Number(x.photo)||Number(x.explicit)-Number(y.explicit)||x.index-y.index)[0].row;
+    result[group[0].index]=sharedReleaseSizing(preferred,group.map(item=>item.row))?{...preferred,sharedSizing:true}:preferred;
+    group.slice(1).forEach(item=>discard.add(item.index));
+  }
+  return result.filter((_,index)=>!discard.has(index));
+}
+
+export function selectMonthlyHomepageDrops<T extends HomepageDrop>(drops:readonly T[],now:Date=new Date()){
   const today=easternCalendarDay(now);
   const currentMonth=today.slice(0,7);
   const launchMs=(value:string|null)=>value===null?Infinity:Date.parse(value);
   const upcoming=drops.filter(drop=>drop.release_date!==null&&drop.release_date.slice(0,7)===currentMonth&&
     (drop.release_at===null?drop.release_date>=today:launchMs(drop.release_at)>now.getTime()));
-  const ranked=upcoming.sort((a,b)=>(a.release_date??'').localeCompare(b.release_date??'')||
-    launchMs(a.release_at)-launchMs(b.release_at)||a.id.localeCompare(b.id)).slice(0,30);
+  const ranked=oneHomepageCardPerRelease(upcoming.sort((a,b)=>(a.release_date??'').localeCompare(b.release_date??'')||
+    launchMs(a.release_at)-launchMs(b.release_at)||a.id.localeCompare(b.id))).slice(0,30);
   const visible=ranked.filter((drop,index)=>index<25||Boolean(drop.imageUrl||drop.rssPhotoUrl));
   return {visible,awaitingApproval:ranked.length-visible.length};
 }

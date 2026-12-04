@@ -48,9 +48,10 @@ export const POST=endpoint(async request=>{
   if(variants){
     if(process.env.LISTING_VARIANTS_ENABLED!=='true')throw new RequestError('Size inventory is not enabled. No listing was saved.',503);
     if(listing.listing_type!=='buy_now'||dropship)throw new RequestError('Multiple sizes or quantities are for in-hand Buy Now listings only.');
-    if(variants[0].us_size!==listing.us_size||variants[0].price_cents!==listing.price_cents)
-      throw new RequestError('The first size and price must match the main listing.');
-    try{validateListingVariants(variants,listing.size_system,{mustHaveStock:true});}
+    if(variants[0].us_size!==listing.us_size||variants[0].size_system!==listing.size_system||
+      variants[0].footwear_sizing!==listing.footwear_sizing||variants[0].price_cents!==listing.price_cents)
+      throw new RequestError('The first size, footwear sizing and price must match the main listing.');
+    try{validateListingVariants(variants,{mustHaveStock:true});}
     catch(error){throw new RequestError((error as Error).message);}
   }
   const client=admin();

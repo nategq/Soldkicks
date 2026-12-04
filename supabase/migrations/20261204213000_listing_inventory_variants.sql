@@ -8,12 +8,13 @@ alter table public.sneaker_listings add column listing_group_id uuid,
   add constraint sneaker_listing_variant_shape check (
     (listing_group_id is null and variant_quantity is null) or
     (listing_group_id is not null and listing_type='buy_now' and product_category='sneakers'
+      and footwear_sizing is not null and footwear_sizing in ('mens','womens')
       and not is_dropship and stream_id is null and ends_at is null
       and ((is_official and variant_quantity is null)
         or (not is_official and variant_quantity is not null and variant_quantity between 0 and 10000))
     )
   );
-create unique index sneaker_variant_group_size on public.sneaker_listings(listing_group_id,size_system,us_size)
+create unique index sneaker_variant_group_size on public.sneaker_listings(listing_group_id,footwear_sizing,size_system,us_size)
   where listing_group_id is not null;
 
 alter table public.orders add column quantity integer not null default 1,
@@ -31,9 +32,9 @@ create function public.guard_sneaker_variant_identity() returns trigger
 language plpgsql security invoker set search_path='' as $$
 begin
   if tg_op='UPDATE' and old.listing_group_id is not null and
-     row(new.listing_group_id,new.seller_id,new.brand,new.model_name,new.style_code_sku,new.size_system,new.us_size,new.is_official)
+     row(new.listing_group_id,new.seller_id,new.brand,new.model_name,new.style_code_sku,new.footwear_sizing,new.size_system,new.us_size,new.is_official)
      is distinct from
-     row(old.listing_group_id,old.seller_id,old.brand,old.model_name,old.style_code_sku,old.size_system,old.us_size,old.is_official)
+     row(old.listing_group_id,old.seller_id,old.brand,old.model_name,old.style_code_sku,old.footwear_sizing,old.size_system,old.us_size,old.is_official)
   then raise exception 'A saved size cannot change its product or size identity'; end if;
   if current_user in ('anon','authenticated') and new.listing_group_id is not null then
     if tg_op='INSERT' or (tg_op='UPDATE' and
@@ -51,8 +52,9 @@ declare grouped boolean;
 begin
   if tg_op='UPDATE' then
     if row(new.quantity,new.unit_price_cents) is distinct from row(old.quantity,old.unit_price_cents)
-       or (old.unit_price_cents is not null and row(new.listing_id,new.amount_cents,new.seller_id,new.buyer_id)
-           is distinct from row(old.listing_id,old.amount_cents,old.seller_id,old.buyer_id))
+       or (old.unit_price_cents is not null and
+          row(new.listing_id,new.amount_cents,new.seller_id,new.buyer_id,new.sneaker_size,new.sneaker_size_system,new.sneaker_footwear_sizing)
+           is distinct from row(old.listing_id,old.amount_cents,old.seller_id,old.buyer_id,old.sneaker_size,old.sneaker_size_system,old.sneaker_footwear_sizing))
     then raise exception 'Order purchase quantity and unit price cannot change'; end if;
   else
     select l.listing_group_id is not null into grouped from public.sneaker_listings l where l.id=new.listing_id;
@@ -83,7 +85,7 @@ create trigger guard_official_inventory_capacity before insert or update of avai
 
 create function public.check_sneaker_inventory_variant_input(p_item jsonb,p_variants jsonb)
 returns void language plpgsql security invoker set search_path='' as $$
-declare v record; system text;
+declare v record;
 begin
   if p_item is null or jsonb_typeof(p_item) is distinct from 'object'
      or p_variants is null or jsonb_typeof(p_variants) is distinct from 'array' then
@@ -92,18 +94,20 @@ begin
   if jsonb_array_length(p_variants) not between 1 and 16 then
     raise exception 'Add between 1 and 16 unique size rows';
   end if;
-  system:=p_item->>'size_system';
-  if system is null or system not in ('US','EU') then raise exception 'Choose a US or EU size scale'; end if;
-  for v in select * from jsonb_to_recordset(p_variants) as x(us_size numeric,price_cents integer,available_units integer) loop
-    if v.us_size is null or mod(v.us_size,0.5)<>0
-       or (system='US' and v.us_size not between 4 and 16)
-       or (system='EU' and v.us_size not between 36 and 51)
+  for v in select * from jsonb_to_recordset(p_variants)
+    as x(footwear_sizing text,size_system text,us_size numeric,price_cents integer,available_units integer) loop
+    if v.footwear_sizing is null or v.footwear_sizing not in ('mens','womens')
+       or v.size_system is null or v.size_system not in ('US','EU')
+       or v.us_size is null or mod(v.us_size,0.5)<>0
+       or (v.size_system='US' and v.us_size not between 4 and 16)
+       or (v.size_system='EU' and v.us_size not between 36 and 51)
        or v.price_cents is null or v.price_cents not between 500 and 1000000
        or v.available_units is null or v.available_units not between 0 and 10000
-    then raise exception 'Each size needs a valid price and available quantity'; end if;
+    then raise exception 'Each size needs a valid sizing label, size scale, price, and available quantity'; end if;
   end loop;
-  if exists(select 1 from jsonb_to_recordset(p_variants) as x(us_size numeric)
-    group by x.us_size having count(*)>1) then raise exception 'Each size can only be entered once'; end if;
+  if exists(select 1 from jsonb_to_recordset(p_variants) as x(footwear_sizing text,size_system text,us_size numeric)
+    group by x.footwear_sizing,x.size_system,x.us_size having count(*)>1)
+  then raise exception 'Each sizing label, scale, and size combination can only be entered once'; end if;
 end $$;
 
 -- Access is service-only: the application validates signed-in identity and photo
@@ -115,8 +119,10 @@ create function public.save_official_inventory_variants(
 declare v record; group_id uuid:=gen_random_uuid(); child uuid; first_child uuid; first_stocked uuid;
 begin
   perform public.check_sneaker_inventory_variant_input(p_item,p_variants);
-  for v in select * from jsonb_to_recordset(p_variants) as x(us_size numeric,price_cents integer,available_units integer) loop
-    child:=public.save_official_inventory(p_admin,null,p_item||jsonb_build_object('us_size',v.us_size,'price_cents',v.price_cents),
+  for v in select * from jsonb_to_recordset(p_variants)
+    as x(footwear_sizing text,size_system text,us_size numeric,price_cents integer,available_units integer) loop
+    child:=public.save_official_inventory(p_admin,null,p_item||jsonb_build_object(
+      'footwear_sizing',v.footwear_sizing,'size_system',v.size_system,'us_size',v.us_size,'price_cents',v.price_cents),
       null,p_reference,p_wholesale,p_shipping,p_fulfillment,v.available_units,p_enabled);
     update public.sneaker_listings set listing_group_id=group_id where id=child;
     first_child:=coalesce(first_child,child);
@@ -133,11 +139,12 @@ begin
   if not exists(select 1 from public.marketplace_profiles p where p.id=p_seller and p.seller_verified for share)
     or public.marketplace_account_is_banned(p_seller) or public.marketplace_user_trade_restricted(p_seller)
     then raise exception 'Seller inventory cannot be posted by this account'; end if;
-  for v in select * from jsonb_to_recordset(p_variants) as x(us_size numeric,price_cents integer,available_units integer) loop
-    insert into public.sneaker_listings(seller_id,brand,model_name,style_code_sku,us_size,size_system,main_color,
+  for v in select * from jsonb_to_recordset(p_variants)
+    as x(footwear_sizing text,size_system text,us_size numeric,price_cents integer,available_units integer) loop
+    insert into public.sneaker_listings(seller_id,brand,model_name,style_code_sku,us_size,size_system,footwear_sizing,main_color,
       condition,box_status,description,price_cents,retail_price_cents,photo_urls,status,listing_type,listing_group_id,variant_quantity)
     values(p_seller,p_item->>'brand',p_item->>'model_name',coalesce(p_item->>'style_code_sku',''),
-      v.us_size,p_item->>'size_system',p_item->>'main_color',p_item->>'condition',p_item->>'box_status',
+      v.us_size,v.size_system,v.footwear_sizing,p_item->>'main_color',p_item->>'condition',p_item->>'box_status',
       p_item->>'description',v.price_cents,(p_item->>'retail_price_cents')::integer,
       array(select jsonb_array_elements_text(p_item->'photo_urls')),
       case when v.available_units>0 then 'active' else 'queued' end,'buy_now',group_id,v.available_units)
@@ -164,13 +171,13 @@ begin
 end $$;
 
 create function public.get_listing_variant_options(p_listing uuid)
-returns table(listing_id uuid,listing_group_id uuid,us_size numeric,size_system text,price_cents integer,available_units integer)
+returns table(listing_id uuid,listing_group_id uuid,us_size numeric,size_system text,footwear_sizing text,price_cents integer,available_units integer)
 language sql stable security invoker set search_path='' as $$
-  select l.id,l.listing_group_id,l.us_size,l.size_system,l.price_cents,
+  select l.id,l.listing_group_id,l.us_size,l.size_system,l.footwear_sizing,l.price_cents,
     case when l.is_official then inv.available_units else l.variant_quantity end
   from public.sneaker_listings ref
   join public.sneaker_listings l on l.listing_group_id=ref.listing_group_id and l.seller_id=ref.seller_id
-    and l.is_official=ref.is_official and l.size_system=ref.size_system
+    and l.is_official=ref.is_official
     and l.brand=ref.brand and l.model_name=ref.model_name and l.style_code_sku=ref.style_code_sku
   left join public.official_inventory origin_inv on origin_inv.listing_id=ref.id
   left join public.official_inventory inv on inv.listing_id=l.id
@@ -181,7 +188,7 @@ language sql stable security invoker set search_path='' as $$
     and l.status='active' and l.listing_type='buy_now' and public.marketplace_listing_allows_new_trade(l.id,null)
     and ((l.is_official and inv.enabled and inv.supplier_id is null and inv.available_units>0)
       or (not l.is_official and l.variant_quantity>0))
-  order by l.us_size,l.id
+  order by l.footwear_sizing,l.size_system,l.us_size,l.id
 $$;
 
 create or replace function public.reserve_market_checkout(p_user uuid, p_listing uuid, p_room uuid,
@@ -357,7 +364,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(
     jsonb_build_object('id', l.id, 'seller_id', l.seller_id, 'listing_group_id',l.listing_group_id,'brand', l.brand, 'model_name', l.model_name,
       'photo_urls', l.photo_urls, 'price_cents', l.price_cents, 'us_size', l.us_size, 'size_system', l.size_system,
-      'product_category', l.product_category, 'apparel_size', l.apparel_size,
+      'footwear_sizing',l.footwear_sizing,'product_category', l.product_category, 'apparel_size', l.apparel_size,
       'seller', jsonb_build_object('username', p.username))
     order by l.created_at desc, l.id desc), '[]'::jsonb)
   from (
@@ -446,7 +453,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   select coalesce(jsonb_agg(
     jsonb_build_object('id', l.id, 'seller_id', l.seller_id, 'listing_group_id', l.listing_group_id, 'brand', l.brand, 'model_name', l.model_name,
       'photo_urls', l.photo_urls, 'price_cents', l.price_cents, 'us_size', l.us_size, 'size_system', l.size_system,
-      'product_category', l.product_category, 'apparel_size', l.apparel_size,
+      'footwear_sizing',l.footwear_sizing,'product_category', l.product_category, 'apparel_size', l.apparel_size,
       'top_seller_bid', page.featured_timed, 'ends_at', l.ends_at, 'high_bid_cents', l.high_bid_cents,
       'seller', jsonb_build_object('username', p.username))
     order by page.round,page.seller_order),'[]'::jsonb)
@@ -495,7 +502,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     'id',l.id,'seller_id',l.seller_id,'is_official',l.is_official,'listing_group_id',l.listing_group_id,
     'brand',l.brand,'model_name',l.model_name,'photo_urls',l.photo_urls,
     'price_cents',l.price_cents,'high_bid_cents',l.high_bid_cents,'listing_type',l.listing_type,
-    'us_size',l.us_size,'size_system',l.size_system,'product_category',l.product_category,'apparel_size',l.apparel_size,
+    'us_size',l.us_size,'size_system',l.size_system,'footwear_sizing',l.footwear_sizing,'product_category',l.product_category,'apparel_size',l.apparel_size,
     'seller',case when p.id is null then null else jsonb_build_object('username',p.username) end
   ) order by page.seller_round,page.display_slot),'[]'::jsonb)
   from page join public.sneaker_listings l on l.id=page.id

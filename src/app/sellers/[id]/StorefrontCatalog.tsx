@@ -13,7 +13,7 @@ import {RemoveStorefrontListing} from './StorefrontSellerActions';
 import {formatStorefrontCountdown,storefrontAuctionSeconds} from './storefront-timers';
 
 type CatalogListing=Pick<Listing,'id'|'brand'|'model_name'|'photo_urls'|'listing_type'|'ends_at'|
-  'listing_group_id'|'us_size'|'size_system'|'product_category'|'apparel_size'|'price_cents'|'high_bid_cents'> & {managed:boolean};
+  'listing_group_id'|'us_size'|'size_system'|'product_category'|'apparel_size'|'footwear_sizing'|'price_cents'|'high_bid_cents'> & {managed:boolean};
 
 export type StorefrontFeatured=Listing&{storefront_duration_seconds?:number|null};
 const refreshIntervalMs=15_000;
