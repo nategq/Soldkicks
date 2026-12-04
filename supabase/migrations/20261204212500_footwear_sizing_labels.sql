@@ -26,15 +26,6 @@ revoke execute on function public.snapshot_order_footwear_sizing() from public,a
 create trigger order_footwear_sizing_snapshot before insert or update of sneaker_footwear_sizing
   on public.orders for each row execute function public.snapshot_order_footwear_sizing();
 
--- Only inventory already confirmed by the owner as men’s. No numeric sizes change.
-update public.sneaker_listings set footwear_sizing='mens'
- where is_official and size_system='US' and us_size=10.5 and footwear_sizing is null
- and (id,style_code_sku) in (
-   ('b6c3a7fc-81fe-4d48-aba0-64515d919af9'::uuid,'CT8529-108'),
-   ('37938bb4-c617-4263-9fce-d4d3a36b4075'::uuid,'KJ3051'),
-   ('2c46d06b-0c99-4342-9e04-8e4aa0de21a1'::uuid,'KI6822')
- );
-
 create or replace function public.save_official_inventory(p_admin uuid, p_listing uuid, p_item jsonb,
   p_supplier uuid, p_reference text, p_wholesale integer, p_shipping integer, p_fulfillment integer,
   p_units integer, p_enabled boolean)
