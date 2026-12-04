@@ -25,6 +25,11 @@ function canonicalBrand(value:unknown){
   return input==='air jordan'?'Jordan':stockXBrands.find(brand=>brand.toLowerCase()===input);
 }
 
+function validStockXStyle(value:string,brand?:string){
+  return /^[A-Z0-9][A-Z0-9 ._-]{2,63}$/i.test(value)&&
+    (/\d/.test(value)||(canonicalBrand(brand)==='New Balance'&&/^[A-Z]{5,12}$/i.test(value)));
+}
+
 function safeUrl(value:unknown){
   if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\\]/.test(value))return null;
   try{
@@ -65,7 +70,7 @@ export function normalizeStockXProduct(value:unknown,requestedBrand:string):Stoc
   if(!brand||brand!==requested)return null;
   const rawSku=[row.styleId,row.styleCode,row.sku].find(value=>typeof value==='string'&&value.trim());
   const sku=typeof rawSku==='string'?rawSku.trim().toUpperCase().replace(/ +/g,' '):'';
-  const style_code_sku=/^[A-Z0-9][A-Z0-9 ._/-]{2,63}$/.test(sku)&&/\d/.test(sku)
+  const style_code_sku=validStockXStyle(sku,brand)
     ?(['Jordan','Nike','ASICS'].includes(brand)?sku.replace(/^([A-Z0-9]+) (\d{3})$/,'$1-$2'):sku):null;
   const model_name=name;
   const official=safeUrl(row.url);
@@ -157,15 +162,15 @@ export async function fetchStockXPage({apiKey,brand,page=1}:{apiKey:string;brand
 }
 
 const skuKey=(value:string)=>value.toUpperCase().replace(/[^A-Z0-9]/g,'');
-export function stockXExactUrl(sku:string){
-  if(!/^[A-Z0-9][A-Z0-9 ._-]{2,63}$/i.test(sku)||!/\d/.test(sku))throw new Error('Invalid StockX style code');
+export function stockXExactUrl(sku:string,brand?:string){
+  if(!validStockXStyle(sku,brand))throw new Error('Invalid StockX style code');
   const url=new URL('https://'+host+'/stockx/product-by-style');
   url.searchParams.set('styleId',sku);
   return url;
 }
 export async function fetchStockXExact({apiKey,brand,sku}:{apiKey:string;brand:string;sku:string}){
   if(!apiKey||/[\s\u0000-\u001f\u007f]/.test(apiKey))throw new Error('StockX API key is not configured');
-  const response=await fetch(stockXExactUrl(sku),{
+  const response=await fetch(stockXExactUrl(sku,brand),{
     headers:{'X-RapidAPI-Host':host,'X-RapidAPI-Key':apiKey,Accept:'application/json'},
     redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000),
   });

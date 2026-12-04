@@ -73,3 +73,5 @@ jobs:
           apply tests/dropwatch-stockx-exact.sql
           apply supabase/migrations/20261204007000_dropwatch_batch_review.sql
           apply tests/dropwatch-stockx-review.sql
+          apply supabase/migrations/20261204008000_dropwatch_new_balance_letter_sku.sql
+          apply tests/dropwatch-letter-style.sql
