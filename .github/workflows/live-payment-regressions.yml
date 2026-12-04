@@ -76,6 +76,12 @@ jobs:
           apply tests/marketplace-preview-allocations.sql
           apply supabase/migrations/20261204185000_marketplace_preview_carrier_release.sql
           apply tests/marketplace-preview-carrier.sql
+          apply supabase/migrations/20261204190000_storefront_bid_controls.sql
+          apply tests/storefront-bid-controls.sql
+          apply supabase/migrations/20261204191000_storefront_scheduled_drop_delivery.sql
+          apply tests/storefront-scheduled-drop-delivery.sql
+          apply supabase/migrations/20261204192000_listing_bid_inquiries.sql
+          apply tests/listing-bid-inquiries.sql
           apply supabase/migrations/20261203213500_account_access_events.sql
           apply tests/account-access-events.sql
           apply supabase/migrations/20261203220000_dropwatch_releases.sql

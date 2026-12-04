@@ -59,7 +59,7 @@ export const POST=endpoint(async request=>{
     photo_urls:photos.map(path=>bucket.getPublicUrl(path).data.publicUrl),
     status:listing.listing_type==='live_auction'?'queued':'active',
     ends_at:bidWindow?.endsAt??null,
-    ...(bidWindow?{storefront_starts_at:bidWindow.startsAt,storefront_duration_seconds:duration}:{}),
+    ...(bidWindow?{storefront_starts_at:bidWindow.startsAt,storefront_duration_seconds:duration,storefront_drop_notify_requested:Boolean(publish_at)}:{}),
   };
   let data:{id:string};
   if(dropship){

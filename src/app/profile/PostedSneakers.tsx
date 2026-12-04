@@ -1,6 +1,6 @@
 'use client';
 
-import {useState,type FormEvent} from 'react';
+import {useRef,useState,type FormEvent} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -8,6 +8,7 @@ import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,se
 import type {ManagedListing} from '@/lib/studio-inventory';
 import {useClock} from '@/components/ListingCard';
 import StorefrontSellerSettlement from './StorefrontSellerSettlement';
+import StorefrontBidSettings,{type EndStorefrontBidResult} from './StorefrontBidSettings';
 
 const modes={buy_now:'Fixed price',timed_auction:'Timed auction',live_auction:'Queue for live'};
 
@@ -32,12 +33,25 @@ function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [deleted,setDeleted]=useState(false);
+  const [endedEarly,setEndedEarly]=useState(false);
+  const noteRef=useRef<HTMLParagraphElement>(null);
 
   const duration=item.storefront_duration_seconds;
   const managed=item.listing_type==='timed_auction'&&duration!=null;
   const closed=managed&&now!==null&&Boolean(item.ends_at&&Date.parse(item.ends_at)<=now);
   const scheduled=managed&&now!==null&&Boolean(item.storefront_starts_at&&Date.parse(item.storefront_starts_at)>now);
-  const label=scheduled?'Scheduled':closed?'Closed':managed?'Open for Bids':item.status;
+  const label=closed||endedEarly?'Closed':scheduled?'Scheduled':managed?'Open for Bids':item.status;
+  const showBidSettings=managed&&item.status==='active'&&now!==null&&!closed&&!endedEarly;
+
+  function ended(result:EndStorefrontBidResult){
+    setEndedEarly(true);
+    setNote(result.alreadyClosed?'This bid was already closed.':result.settlement==='no_bids'
+      ?'Bid ended with no bids.'
+      :result.settlement==='sandbox_queued'?'Bid ended. The winning test payment is queued in Stripe Sandbox.'
+      :'Bid ended. No real payment was collected.');
+    router.refresh();
+    requestAnimationFrame(()=>noteRef.current?.focus({preventScroll:true}));
+  }
 
   async function relist(){
     if(duration==null||!closed||relisted||busy)return;
@@ -101,6 +115,8 @@ function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;
         <button disabled={busy} onClick={remove}>Delete</button>
       </div>}
     </div>
+    {showBidSettings&&<StorefrontBidSettings listingId={item.id} canEnd={!scheduled} onEnded={ended}
+      initialMessagesEnabled={item.storefront_bid_messages_enabled??false}/>}
     {closed&&item.high_bid_cents!=null&&<StorefrontSellerSettlement listingId={item.id} highestBid={item.high_bid_cents} relisted={relisted} relisting={busy} onRelist={()=>void relist()}/>}
     {editing&&<form onSubmit={save}>
       <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -130,6 +146,6 @@ function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;
         <button className="primary sm:col-span-2">{busy?'Saving…':'Save changes'}</button>
       </fieldset>
     </form>}
-    {note&&<p role="status">{note}</p>}
+    {note&&<p ref={noteRef} tabIndex={-1} role="status">{note}</p>}
   </li>;
 }

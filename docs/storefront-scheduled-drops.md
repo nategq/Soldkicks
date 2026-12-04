@@ -1,0 +1,7 @@
+# Scheduled storefront drops
+
+The database clock decides when a scheduled listing becomes visible and when bidding opens. The deadline starts from the saved opening time, not when the seller signs in or the notification worker runs. The existing Top Seller rotation uses those same times. Storefront bids are separate from Live Room auctions and can only enter the existing Stripe Sandbox settlement workflow.
+
+Post Sneakers explicitly queues one private notification per scheduled listing. Future drop notifications become readable by the seller at opening. The seller sees the same message and direct listing link in My Listings, even if email delivery is delayed. On production, a signed due-only worker sends the notification to the account's verified email through the existing Resend sender and notice-idempotency ledger. It retries temporary errors and does not send a misleading “now live” email after bidding has closed. Early end shortens both deadlines in the same transaction.
+
+The worker is `GET /api/cron/storefront-drops`. Store the dedicated `STOREFRONT_DROPS_CRON_SECRET` in Vercel and in Supabase Vault. Sign `storefront-drops-v1:<epoch-second>` with HMAC-SHA256 using that secret; send the epoch and hex signature in `x-soldkicks-preview-time` and `x-soldkicks-preview-signature`. The signature expires after one minute. Do not put either the raw secret or a reusable bearer token in the cron definition or request queue. Schedule the due check separately from the Stripe Sandbox settlement job. Do not change live Stripe keys to use scheduled drops.
