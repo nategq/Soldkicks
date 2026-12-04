@@ -4,29 +4,34 @@ import {notifySellerReady} from '@/lib/seller-ready-email';
 import {enteredLiveSellerReady} from '@/lib/seller-ready-email-policy';
 import {recordRefund} from '@/lib/order-refund';
 import {officialPayment,syncOfficialPayment} from '@/lib/official-payment';
-import type Stripe from 'stripe';
+import Stripe from 'stripe';
+import {stripeWebhookSecrets} from '@/lib/stripe-environment';
 import {admin,stripe,sellerReady} from '@/lib/server';
 
 export async function POST(request:Request) {
-  const billing=stripe();
-  let event:Stripe.Event;
-  try {
-    const body=await request.text();
-    const signature=request.headers.get('stripe-signature') || '';
+  const body=await request.text();
+  const signature=request.headers.get('stripe-signature');
+  if(!signature) return new Response('Invalid signature',{status:400});
+  let event:Stripe.Event|undefined;
+  for(const {live,connect,secret} of stripeWebhookSecrets(process.env)){
+    if(!secret) continue;
     try {
-      event=billing.webhooks.constructEvent(body,signature,process.env.STRIPE_WEBHOOK_SECRET!);
-      if(event.account) throw new Error('Expected a platform event');
-    } catch {
-      event=billing.webhooks.constructEvent(body,signature,process.env.STRIPE_CONNECT_WEBHOOK_SECRET!);
-      if(!event.account || !(event.type==='account.updated' && event.account===event.data.object.id ||
-          event.type==='payout.paid' || event.type==='payout.failed')) {
+      const signed=Stripe.webhooks.constructEvent(body,signature,secret);
+      if(signed.livemode!==live || Boolean(signed.account)!==connect)
+        return new Response('Incorrect Stripe scope or mode',{status:400});
+      if(connect && !(signed.type==='account.updated' && signed.account===signed.data.object.id ||
+          !live && (signed.type==='payout.paid' || signed.type==='payout.failed')))
         return new Response('Incorrect Connect event',{status:400});
-      }
-    }
-    if (event.livemode!==(process.env.STRIPE_MODE==='live')) return new Response('Incorrect Stripe mode',{status:400});
-  } catch { return new Response('Invalid signature',{status:400}); }
-  const client=admin();
+      event=signed;
+      break;
+    } catch { /* Try the next configured endpoint secret. */ }
+  }
+  if(!event) return new Response('Invalid signature',{status:400});
+  if(event.livemode!==(process.env.STRIPE_MODE==='live'))
+    return new Response('Incorrect Stripe mode',{status:400});
   try {
+    const billing=stripe();
+    const client=admin();
     if (event.type==='checkout.session.completed' || event.type==='checkout.session.async_payment_succeeded') {
       const session=event.data.object;
       if (session.mode==='payment' && session.payment_status==='paid' && session.metadata?.order_id) {
