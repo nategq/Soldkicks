@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {requireAdministrator} from '@/lib/administrator';
 import {notifyOrder} from '@/lib/email';
 import {listingDetails} from '@/lib/listing-input';
+import {dropshipInput} from '@/lib/dropship-input';
 import {listingPhotoCount} from '@/lib/listing-photos';
 import {sizeRanges} from '@/lib/market';
 import {shippingCarriers} from '@/lib/orders';
@@ -57,14 +58,26 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       if(result.error) throw result.error;
       photos=result.data.photo_urls;
     }
-    const {error}=await client.rpc('save_official_inventory',{
-      p_admin:user.id,p_listing:id,p_item:{...item,photo_urls:photos},
+    const useDropship=form.get('dropship')==='on';
+    if(useDropship&&id)throw new Error('Supplier shipment can only be selected on a new listing.');
+    const metadata=useDropship?dropshipInput.parse({
+      supplier_name:field(form,'supplier_name'),supplier_url:field(form,'supplier_url'),supplier_sku:field(form,'supplier_sku'),
+      supplier_cost_cents:money(form,'supplier_cost'),shipping_min_days:Number(field(form,'shipping_min_days')),
+      shipping_max_days:Number(field(form,'shipping_max_days')),
+    }):null;
+    const options={
       p_supplier:uuid.nullable().parse(field(form,'supplier')||null),
       p_reference:z.string().trim().min(1).max(1000).parse(field(form,'reference')),
-      p_wholesale:money(form,'wholesale'),p_shipping:money(form,'shipping'),p_fulfillment:money(form,'fulfillment'),
+      p_shipping:money(form,'shipping'),p_fulfillment:money(form,'fulfillment'),
       p_units:z.coerce.number().int().min(id?-10000:0).max(10000).parse(field(form,'units')),
       p_enabled:form.get('enabled')==='on',
-    });
+    };
+    const {error}=metadata
+      ?await client.rpc('soldkicks_create_official_dropship',{p_admin:user.id,p_item:{...item,photo_urls:photos},
+        p_supplier:metadata,p_details:{approved_supplier:options.p_supplier,reference:options.p_reference,shipping:options.p_shipping,
+          fulfillment:options.p_fulfillment,units:options.p_units,enabled:options.p_enabled}})
+      :await client.rpc('save_official_inventory',{p_admin:user.id,p_listing:id,p_item:{...item,photo_urls:photos},
+        ...options,p_wholesale:money(form,'wholesale')});
     if(error) throw error;
   }catch(error){
     console.error('Official listing could not be saved',error instanceof Error?error.name:'database');
@@ -95,6 +108,10 @@ export async function fulfillOrder(orderId:string,mode:'live'|'test',form:FormDa
   try{
     const id=uuid.parse(orderId);
     const ship=form.get('intent')==='ship';
+    if(ship){
+      const order=await admin().from('orders').select('is_dropship').eq('id',id).maybeSingle();
+      if(order.error||order.data?.is_dropship)throw new Error('Use supplier fulfillment for this order.');
+    }
     const {error}=await admin().rpc('fulfill_official_order',{
       p_order:id,p_supplier:uuid.nullable().parse(field(form,'supplier')||null),
       p_carrier:ship?z.enum(shippingCarriers).parse(field(form,'carrier')):null,

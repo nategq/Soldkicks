@@ -17,17 +17,23 @@ export const POST=endpoint(async request=>{
   }).single();
   if (error?.code==='P0001') throw new RequestError(error.message,409);
   if (error || !order) throw error || new Error('Missing order');
-  const purchase=order as {id:string;is_official:boolean; amount_cents:number;fee_cents:number;stripe_account_id:string;checkout_expires_at:string;stripe_session_id:string|null;sneaker_title:string|null};
+  const purchase=order as {id:string;is_official:boolean;is_dropship?:boolean; amount_cents:number;fee_cents:number;stripe_account_id:string;checkout_expires_at:string;stripe_session_id:string|null;sneaker_title:string|null};
   let title=purchase.sneaker_title;
-  if(!title){
-    const {data:item,error:lookupError}=await client.from('sneaker_listings').select('brand,model_name').eq('id',listingId).single();
+  let shippingCopy:string|undefined;
+  if(!title||purchase.is_dropship){
+    const {data:item,error:lookupError}=await client.from('sneaker_listings')
+      .select('brand,model_name,shipping_min_days,shipping_max_days').eq('id',listingId).single();
     if(lookupError) throw lookupError;
-    title=item.brand+' '+item.model_name;
+    title??=item.brand+' '+item.model_name;
+    if(purchase.is_dropship&&item.shipping_min_days!=null&&item.shipping_max_days!=null){
+      const range=item.shipping_min_days===item.shipping_max_days?String(item.shipping_min_days):item.shipping_min_days+'–'+item.shipping_max_days;
+      shippingCopy='Ships from a supplier. Estimated to ship in '+range+' days.';
+    }
   }
   const session=purchase.stripe_session_id ? await billing.checkout.sessions.retrieve(purchase.stripe_session_id) :
     await billing.checkout.sessions.create({
       mode:'payment', customer, allowed_payment_method_types:['card'],
-      line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:purchase.amount_cents,product_data:{name:title}}}],
+      line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:purchase.amount_cents,product_data:{name:title,...(shippingCopy?{description:shippingCopy}:{})}}}],
       shipping_address_collection:{allowed_countries:['US']},
       payment_intent_data:purchase.is_official?checkoutPaymentData(purchase):{
         ...checkoutPaymentData(purchase),metadata:{soldkicks_order_id:purchase.id},

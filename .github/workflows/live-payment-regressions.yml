@@ -48,6 +48,8 @@ jobs:
           apply supabase/migrations/20261203202600_live_payment_recovery.sql
           apply tests/auction-payment-boundary.sql
           apply tests/live-payment-recovery.sql
+          apply supabase/migrations/20261204062000_dropship_fulfillment.sql
+          apply tests/dropship-fulfillment.sql
           apply supabase/migrations/20261203213500_account_access_events.sql
           apply tests/account-access-events.sql
           apply supabase/migrations/20261203220000_dropwatch_releases.sql

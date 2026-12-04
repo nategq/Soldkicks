@@ -3,9 +3,11 @@ import {account,admin,db,endpoint,RequestError,viewer} from '@/lib/server';
 import {listingPhotoCount} from '@/lib/listing-photos';
 import {colors,sizeRanges} from '@/lib/market';
 import {listingDetails} from '@/lib/listing-input';
+import {dropshipInput} from '@/lib/dropship-input';
 
 const input=listingDetails.extend({
   is_official:z.never().optional(),
+  dropship:dropshipInput.optional(),
   price_cents:listingDetails.shape.price_cents.optional(),
   model_name:z.string().trim().max(100).optional(),
   style_code_sku:z.string().trim().regex(/^(?:[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63})?$/).default(''),
@@ -25,7 +27,7 @@ export const POST=endpoint(async request=>{
   const user=await account();
   if (!user.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
   const payload=input.parse(await request.json());
-  const {photos,days,authenticity_attested,scan_memory,...listing}=payload;
+  const {photos,days,authenticity_attested,scan_memory,dropship,...listing}=payload;
   if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
   const {min,max}=sizeRanges[listing.size_system];
   if (listing.us_size<min || listing.us_size>max) throw new RequestError(`Choose a ${listing.size_system} size from ${min} to ${max}`);
@@ -34,19 +36,29 @@ export const POST=endpoint(async request=>{
   }
   if (listing.listing_type==='timed_auction' && !days) throw new RequestError('Choose an auction duration');
   if (listing.listing_type!=='live_auction' && listing.price_cents===undefined) throw new RequestError('Enter a price');
+  if(dropship&&listing.listing_type!=='buy_now') throw new RequestError('Supplier fulfillment is available for fixed-price listings only.');
   const client=admin();
   const bucket=client.storage.from('sneaker-photos');
   for (const path of photos) {
     const {data,error}=await bucket.exists(path);
     if (error || !data) throw new RequestError('A sneaker photo could not be verified');
   }
-  const {data,error}=await client.from('sneaker_listings').insert({...listing,retail_price_cents:scan_memory?.retailPrice?Math.round(scan_memory.retailPrice*100):null,price_cents:listing.price_cents??500,
+  const values={...listing,retail_price_cents:scan_memory?.retailPrice?Math.round(scan_memory.retailPrice*100):null,price_cents:listing.price_cents??500,
     buy_now_cents:listing.listing_type==='timed_auction'?listing.buy_now_cents:null,model_name:listing.model_name||'Sneaker',seller_id:user.id,
     photo_urls:photos.map(path=>bucket.getPublicUrl(path).data.publicUrl),
     status:listing.listing_type==='live_auction'?'queued':'active',
     ends_at:listing.listing_type==='timed_auction'?new Date(Date.now()+days!*86400000).toISOString():null,
-  }).select('id').single();
-  if (error) throw error;
+  };
+  let data:{id:string};
+  if(dropship){
+    const result=await client.rpc('soldkicks_create_dropship_listing',{p_seller:user.id,p_item:values,p_supplier:dropship});
+    if(result.error||typeof result.data!=='string')throw result.error??new Error('Supplier listing was not saved');
+    data={id:result.data};
+  }else{
+    const result=await client.from('sneaker_listings').insert(values).select('id').single();
+    if(result.error||!result.data)throw result.error??new Error('Listing was not saved');
+    data=result.data;
+  }
   if(scan_memory&&listing.style_code_sku&&listing.model_name){
     const {error:memoryError}=await client.from('sneaker_catalog').insert({
       brand:listing.brand,model:listing.model_name,style_code:listing.style_code_sku.toUpperCase(),
@@ -63,6 +75,7 @@ const change=listingDetails.extend({...listingId.shape,is_official:z.never().opt
 
 function mutationResult(data:{id:string}|null,error:{code:string;message:string}|null){
   if(error?.code==='P0001') throw new RequestError(error.message,409);
+  if(error?.code==='23514'&&error.message.includes('soldkicks_dropship_listing_shape'))throw new RequestError('A dropship listing must remain fixed-price.');
   if(error?.code==='23514') throw new RequestError('Choose US 4–16 or EU 36–51 in half sizes.');
   if(error) throw error;
   if(!data) throw new RequestError('Listing not found',404);

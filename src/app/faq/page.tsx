@@ -5,12 +5,22 @@ export const metadata = { title: 'Frequently asked questions' };
 
 const questions: { question: string; answer: React.ReactNode; id?: string }[] = [
   {
-    question: 'How do I buy sneakers?',
-    answer: <p>Browse the <Link className="underline" href="/marketplace">Marketplace</Link> for fixed-price pairs, or watch a <Link className="underline" href="/live-rooms">Live Room</Link> and bid. Browsing and watching are free. You’ll need a card to bid or check out when payments are available. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>,
+    question: 'How do I buy sneakers or bid?',
+    answer: <p>Browse the <Link className="underline" href="/marketplace">Marketplace</Link> for fixed-price pairs, or watch a <Link className="underline" href="/live-rooms">Live Room</Link> and bid. Browsing and watching are free. Add a verified card only when you’re ready to bid or check out. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>,
   },
   {
     question: 'How do I sell sneakers and get paid?',
-    answer: <p>Choose <strong>Become a Seller</strong> in your <Link className="underline" href="/profile">profile</Link> and finish Stripe Connect setup. Then you can <Link className="underline" href="/sell/post">post a pair</Link> or sell live. Stripe handles seller payouts when payments are available. SoldKicks takes a 7% marketplace fee on independent sales.</p>,
+    answer: <p>Choose <strong>Become a Seller</strong> in your <Link className="underline" href="/profile">profile</Link> and complete Stripe Connect. Stripe verifies seller eligibility and handles payouts. Once your account is enabled, you can <Link className="underline" href="/sell/post">post a pair</Link> or go live. The SoldKicks marketplace fee is 7% on independent seller sales. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for the steps.</p>,
+  },
+  {
+    id: 'account-access',
+    question: 'How do I sign up, use a Magic Link, or reset my password?',
+    answer: <p>Open <Link className="underline" href="/login">Log In / Sign Up</Link> and register with an email you already use, such as Gmail or iCloud. Open the newest SoldKicks verification email and confirm to get to your dashboard. Choose <strong>Magic Link</strong> to sign in without a password. If you forgot your password, choose <Link className="underline" href="/login?forgot=1">Forgot Password?</Link> below the password field, then follow the email to <strong>Create New Password</strong>. A SoldKicks Mail address is optional and never required for account access.</p>,
+  },
+  {
+    id: 'dropshipping',
+    question: 'How does supplier fulfillment (dropshipping) work?',
+    answer: <p>On eligible dropship listings, a supplier ships the pair on the seller’s behalf. Check the listing’s estimated shipping time before you buy. The seller remains responsible for authenticity, fulfillment, tracking, and order support. Pay only through SoldKicks checkout. After shipment, look for tracking in your order and by email.</p>,
   },
   {
     question: 'What is SmartScan™?',
@@ -24,7 +34,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     id: 'soldkicks-mail',
     question: 'SoldKicks Email, iPhone Setup & Usage Rules 📧',
     answer: <div className="space-y-3">
-      <p>Buyers and sellers can use an @soldkicks.com address after verifying their personal sign-in email. Open <Link className="underline" href="/profile/mail/setup">Email Setup</Link> in either dashboard to see or copy your assigned address. If you don’t have one, open <Link className="underline" href="/profile/mail">SoldKicks Mail</Link> to claim an available address. We suggest your profile username if it fits. Reserved names are blocked, and addresses aren’t reassigned.</p>
+      <p>Buyers and sellers can claim an optional @soldkicks.com address after verifying the email they used to sign up. Open <Link className="underline" href="/profile/mail/setup">Email Setup</Link> in either dashboard to see or copy your claimed address. If you don’t have one, open <Link className="underline" href="/profile/mail">SoldKicks Mail</Link> to claim an available address. We suggest your profile username if it fits. Reserved names are blocked, and addresses aren’t reassigned.</p>
       <p><strong>Get mail on your personal device.</strong> Turn on forwarding in Email Setup to receive copies at your verified Gmail, iCloud, Yahoo, or other sign-in address. Your personal mail app handles notifications. Reply from your SoldKicks inbox to send from @soldkicks.com. There’s no IMAP or SMTP setup.</p>
       <p><strong>Add the inbox to your iPhone.</strong> In Safari, open <Link className="underline" href="/profile/mail">soldkicks.com/profile/mail</Link>. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add. On other devices, bookmark the inbox.</p>
       <p><strong>Limits &amp; rules 5️⃣.</strong> {soldKicksMailLimits} {soldKicksMailForwarding} Receiving does not spend an app sending slot, but provider limits still apply. You’ll see a private notice when one send remains.</p>
@@ -41,8 +51,10 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
 export default function FAQ() {
   return (
     <article className="mx-auto max-w-2xl space-y-6">
-      <h1>SoldKicks FAQ</h1>
+      <h1>How SoldKicks Works</h1>
       <p>SoldKicks is an independent sneaker marketplace and release tracker. We’re rolling out new features as we grow. Have an idea that would make SoldKicks better? Email <a className="underline" href="mailto:feedback@soldkicks.com">feedback@soldkicks.com</a>.</p>
+      <p className="text-sm"><Link className="underline" href="/about">About SoldKicks</Link> · <Link className="underline" href="/seller-guide">Seller Guide</Link></p>
+      <h2>Frequently asked questions</h2>
       <div className="space-y-3">
         {questions.map(({ question, answer, id }) => (
           <details key={question} id={id} name="soldkicks-faq" className="panel border-[#103e64]! bg-[#081c31]! hover:border-[#006BB6]!">
