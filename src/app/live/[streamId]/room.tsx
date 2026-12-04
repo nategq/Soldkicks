@@ -8,10 +8,11 @@ import {useBroadcast} from '@/components/BroadcastContext';
 import {Player} from '@/components/Video';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingFields,type Listing,type Room} from '@/lib/market';
+import {storefrontHref} from '@/lib/storefront';
 
 type Bid={id:number;amount_cents:number;bidder:{username:string}|null};
 
-export default function LiveRoom({initial,userId,ownsRoom}:{initial:Room;userId:string|null;ownsRoom:boolean}){
+export default function LiveRoom({initial,hostHandle,userId,ownsRoom}:{initial:Room;hostHandle:string|null;userId:string|null;ownsRoom:boolean}){
   const [room,setRoom]=useState(initial);
   const [item,setItem]=useState<Listing|null>(null);
   const [bids,setBids]=useState<Bid[]>([]);
@@ -51,6 +52,11 @@ export default function LiveRoom({initial,userId,ownsRoom}:{initial:Room;userId:
       <h1 className="min-w-0 wrap-break-word">{room.title}</h1>
       <span role="status" className={'rounded-full px-2.5 py-1 text-xs font-bold '+(room.status==='live'?'bg-orange-950 text-orange-300':'bg-zinc-900 text-zinc-300')}>{room.status==='live'?'● LIVE':room.status==='ended'?'ENDED':'PREPARING'}</span>
       {(ownsRoom||session)&&<Link className="button ml-auto" href="/sell/studio">← Return to Studio</Link>}
+      {hostHandle&&<p className="basis-full text-sm">
+        <Link href={storefrontHref(hostHandle)} prefetch={false} className="inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-md border border-sky-800 bg-zinc-950 px-3 py-2 font-semibold text-sky-200 hover:border-orange-400">
+          Visit storefront <span className="min-w-0 wrap-break-word">@{hostHandle}</span>
+        </Link>
+      </p>}
     </header>
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-3">

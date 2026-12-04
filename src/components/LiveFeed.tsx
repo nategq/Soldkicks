@@ -79,6 +79,7 @@ type LivePresentation='default'|'hosts-row'|'hosts-directory';
 export default function LiveFeed({initial,enabled,spotlight=false,presentation='default',directoryHref='/live-rooms',initialFailed=false}:{
   initial:LiveFeedPage;enabled:boolean;spotlight?:boolean;presentation?:LivePresentation;directoryHref?:string;initialFailed?:boolean;
 }){
+  const projection=presentation==='default'?'room':'host';
   const pageSize=presentation==='hosts-row'?marketplaceLivePreviewSize:presentation==='hosts-directory'?liveDirectoryPageSize:liveFeedPageSize;
   const [rooms,setRooms]=useState(initial.rooms);
   const [hasMore,setHasMore]=useState(Boolean(initial.next));
@@ -107,7 +108,7 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
       if(refreshing||controller.signal.aborted) return;
       refreshing=true;
       try{
-        const page=await loadLiveFeed(client,null,controller.signal,pageSize);
+        const page=await loadLiveFeed(client,null,controller.signal,pageSize,projection);
         if(controller.signal.aborted) return;
         if(!expanded||!page.next){
           cursor=page.next;
@@ -137,7 +138,7 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
       const ids=older.slice(olderOffset,olderOffset+pageSize).map(room=>room.id);
       checkingOlder=true;
       try{
-        const live=await reloadLiveFeedRooms(client,ids,controller.signal);
+        const live=await reloadLiveFeedRooms(client,ids,controller.signal,projection);
         if(controller.signal.aborted) return;
         const active=new Set(live.map(room=>room.id));
         for(const id of ids) if(!active.has(id)) ended.add(id);
@@ -158,7 +159,7 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
       setLoading(true);
       setLoadError(false);
       try{
-        const page=await loadLiveFeed(client,after,controller.signal,pageSize);
+        const page=await loadLiveFeed(client,after,controller.signal,pageSize,projection);
         if(controller.signal.aborted||cursor!==after) return;
         cursor=page.next;
         setHasMore(Boolean(cursor));
@@ -188,15 +189,17 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
           setRooms(current=>current.filter(room=>room.id!==id));
         }else if(id&&change.status==='live'){
           // A host may start a room that was prepared before the newest page.
-          void loadLiveFeedRoom(client,id,controller.signal).then(room=>{
+          void loadLiveFeedRoom(client,id,controller.signal,projection).then(room=>{
             if(room&&!controller.signal.aborted) setRooms(current=>
               !cursor||newestFirst(room,cursor)<=0?mergeRooms(current,[room],ended):current);
           }).catch(()=>scheduleRefresh());
         }
         scheduleRefresh();
-      })
-      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'sneaker_listings',filter:'listing_type=eq.live_auction'},scheduleRefresh)
-      .subscribe(status=>{if(status==='SUBSCRIBED') void refresh();});
+      });
+    if(projection==='room'){
+      channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'sneaker_listings',filter:'listing_type=eq.live_auction'},scheduleRefresh);
+    }
+    channel.subscribe(status=>{if(status==='SUBSCRIBED') void refresh();});
     const poll=setInterval(()=>{
       void refresh();
       void refreshOlderRooms();
@@ -208,7 +211,7 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
       clearInterval(poll);
       void client.removeChannel(channel);
     };
-  },[enabled,initial.next,pageSize,presentation,spotlight]);
+  },[enabled,initial.next,pageSize,presentation,projection,spotlight]);
 
   if(presentation!=='default'){
     const row=presentation==='hosts-row';
