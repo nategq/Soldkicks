@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify checkout commission routing
-        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs tests/us-seller-pilot-readiness.test.mjs tests/public-smartscan.test.mjs
+        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs tests/us-seller-pilot-readiness.test.mjs tests/public-smartscan.test.mjs tests/17track-preview.test.mjs tests/17track-preview-quota.test.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}
@@ -147,3 +147,5 @@ jobs:
           apply tests/public-smartscan.sql
           apply supabase/migrations/20261204204000_public_smartscan_size_feedback.sql
           apply tests/public-smartscan-size.sql
+          apply supabase/migrations/20261204205000_17track_preview_free_quota.sql
+          apply tests/17track-preview-quota.sql
