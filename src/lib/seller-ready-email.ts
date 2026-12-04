@@ -37,9 +37,24 @@ export async function notifySellerReady(client: ReturnType<typeof admin>, seller
     body:JSON.stringify({
       from,
       to:[user.email],
-      subject:'You’re ready to sell on SoldKicks',
-      text:'Your Stripe Connect onboarding is complete, and your SoldKicks seller account is ready.\n\nList your first sneaker: https://soldkicks.com/sell/post\n\nNeed help? Email support@soldkicks.com.',
-      html:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#171717"><p style="color:#1749c6;font-weight:bold">SoldKicks</p><h1>You’re ready to sell</h1><p>Your Stripe Connect onboarding is complete, and your SoldKicks seller account is ready.</p><p><a style="color:#1749c6;font-weight:bold" href="https://soldkicks.com/sell/post">List your first sneaker</a></p><p>Need help? Email <a href="mailto:support@soldkicks.com">support@soldkicks.com</a>.</p></div>',
+      subject:'🚀 You’re ready to sell on SoldKicks!',
+      text:'Your Stripe Connect setup is complete. Your SoldKicks seller account is ready to take orders and receive payouts.\n\nOpen Seller Studio: https://soldkicks.com/sell/studio\nList your first pair: https://soldkicks.com/sell/post\n\nNeed help? Email support@soldkicks.com.',
+      html:`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background-color:#f4f6fa;color:#142036;font:16px/1.6 Arial,sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f6fa"><tr><td align="center" style="padding:18px 12px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:540px;border-top:6px solid #006bb6;border-radius:10px">
+<tr><td align="center" style="padding:22px 20px 12px;background-color:#ffffff"><img src="https://soldkicks.com/soldkicks-email-logo.png" width="190" height="96" alt="SoldKicks" style="display:block;width:190px;max-width:100%;height:auto;border:0;color:#006bb6;font:bold 22px Arial,sans-serif"></td></tr>
+<tr><td style="padding:8px 22px 26px">
+<p style="margin:0;color:#006bb6;font-size:14px;font-weight:bold">✅ STRIPE CONNECT COMPLETE</p>
+<h1 style="margin:8px 0 14px;color:#142036;font-size:28px;line-height:1.2">You’re ready to sell!</h1>
+<p style="margin:0 0 20px">Your Stripe Connect setup is complete. Your SoldKicks seller account is ready to take orders and receive payouts.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 12px"><tr><td bgcolor="#f58426" style="border-radius:8px"><a href="https://soldkicks.com/sell/studio" style="display:inline-block;padding:13px 18px;border-radius:8px;color:#142036;font-weight:bold;text-decoration:none">Open Seller Studio 🔥</a></td></tr></table><p style="margin:0"><a href="https://soldkicks.com/sell/post" style="color:#005a9c;font-weight:bold">List your first pair 👟</a></p>
+<div style="margin-top:22px;color:#43506a;font-size:14px"><p>Need help? <a href="mailto:support@soldkicks.com" style="color:#005a9c;font-weight:bold">Contact SoldKicks Support</a>.</p></div>
+</td></tr></table>
+</td></tr></table>
+</body></html>`,
     }),
     signal:AbortSignal.timeout(8000),
   });
