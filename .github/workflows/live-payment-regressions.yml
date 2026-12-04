@@ -65,3 +65,5 @@ jobs:
           apply tests/dropwatch-sneakerdb.sql
           apply supabase/migrations/20261204003000_dropwatch_stockx.sql
           apply tests/dropwatch-stockx.sql
+          apply supabase/migrations/20261204004000_dropwatch_stockx_identity.sql
+          apply tests/dropwatch-stockx-identity.sql

@@ -8,7 +8,7 @@ export const stockXBrands=['Jordan','Nike','adidas','Reebok','New Balance','ASIC
 type Brand=typeof stockXBrands[number];
 type JsonObject=Record<string,unknown>;
 export type StockXRelease={
-  brand:Brand; model_name:string; colorway:string|null; style_code_sku:string;
+  brand:Brand; model_name:string; colorway:string|null; style_code_sku:string|null; provider_key:string;
   release_date:string|null; retail_price_cents:number|null; source_url:string; image_url:string|null;
 };
 
@@ -56,27 +56,34 @@ export function normalizeStockXProduct(value:unknown,requestedBrand:string):Stoc
   const row=object(value);
   if(!row)return null;
   const productType=clean(row.productType??row.product_type??row.category,40).toLowerCase();
-  if(productType&&productType!=='sneakers'&&productType!=='shoes')return null;
-  const brand=canonicalBrand(row.brand);
-  if(!brand||brand!==canonicalBrand(requestedBrand))return null;
-  const rawSku=row.styleId??row.sku;
-  if(typeof rawSku!=='string'||rawSku.length>64)return null;
-  const sku=rawSku.trim().toUpperCase().replace(/ +/g,' ');
-  if(!/^[A-Z0-9][A-Z0-9 ._/-]{2,63}$/.test(sku)||!/\d/.test(sku))return null;
-  const style_code_sku=['Jordan','Nike','ASICS'].includes(brand)?sku.replace(/^([A-Z0-9]+) (\d{3})$/,'$1-$2'):sku;
-  const model_name=clean(row.title)||clean(row.name)||clean(row.model);
+  if(productType&&!['sneakers','sneaker','shoes','shoe'].includes(productType))return null;
+  const name=clean(row.title)||clean(row.name)||clean(row.model);
+  const explicitBrand=object(row.brand)?.name??row.brand??row.brandName;
+  const requested=canonicalBrand(requestedBrand);
+  const detected=stockXBrands.find(brand=>new RegExp('^(?:air )?'+brand+'(?:$|[ -])','i').test(name));
+  const brand=canonicalBrand(explicitBrand)??(!explicitBrand?detected:undefined);
+  if(!brand||brand!==requested)return null;
+  const rawSku=[row.styleId,row.styleCode,row.sku].find(value=>typeof value==='string'&&value.trim());
+  const sku=typeof rawSku==='string'?rawSku.trim().toUpperCase().replace(/ +/g,' '):'';
+  const style_code_sku=/^[A-Z0-9][A-Z0-9 ._/-]{2,63}$/.test(sku)&&/\d/.test(sku)
+    ?(['Jordan','Nike','ASICS'].includes(brand)?sku.replace(/^([A-Z0-9]+) (\d{3})$/,'$1-$2'):sku):null;
+  const model_name=name;
   const official=safeUrl(row.url);
   const path=official&&(official.hostname==='stockx.com'||official.hostname==='www.stockx.com')?official.pathname.slice(1):null;
   const slugPattern=/^[a-z0-9-]{1,240}$/;
-  const slug=typeof row.urlKey==='string'&&slugPattern.test(row.urlKey)?row.urlKey:path&&slugPattern.test(path)?path:null;
-  if(!model_name||!slug)return null;
+  const slug=[row.urlKey,row.slug,path?.replace(/\/$/,'')].find((value):value is string=>typeof value==='string'&&slugPattern.test(value));
+  const id=[row.productId,row.product_id,row.id].map(value=>typeof value==='number'&&Number.isSafeInteger(value)?String(value):value)
+    .find((value):value is string=>typeof value==='string'&&/^[a-z0-9_-]{3,128}$/i.test(value));
+  const provider_key=slug?'slug:'+slug:id?'id:'+id.toLowerCase():null;
+  if(!model_name||!provider_key)return null;
   const image=object(row.image);
-  const image_url=[row.image,image?.url,image?.original,image?.small,row.imageUrl].find((v):v is string=>
+  const media=object(row.media);
+  const image_url=[row.image,image?.url,image?.original,image?.small,row.imageUrl,row.image_url,media?.imageUrl,media?.image].find((v):v is string=>
     typeof v==='string'&&isStockXImageUrl(v))??null;
   return {
-    brand,model_name,colorway:clean(row.colorway)||null,style_code_sku,
-    release_date:releaseDay(row.releaseDate),retail_price_cents:explicitRetail(row),
-    source_url:'https://stockx.com/'+slug,image_url,
+    brand,model_name,colorway:clean(row.colorway)||null,style_code_sku,provider_key,
+    release_date:releaseDay(row.releaseDate??row.release_date),retail_price_cents:explicitRetail(row),
+    source_url:slug?'https://stockx.com/'+slug:'https://stockx.com/',image_url,
   };
 }
 
@@ -137,13 +144,14 @@ export async function fetchStockXPage({apiKey,brand,page=1}:{apiKey:string;brand
   for(const value of rows){
     const row=normalizeStockXProduct(value,brand);
     if(!row)continue;
-    const old=products.get(row.style_code_sku);
-    if(!old){products.set(row.style_code_sku,row);continue;}
+    const key=row.style_code_sku??'stockx:'+row.provider_key;
+    const old=products.get(key);
+    if(!old){products.set(key,row);continue;}
     const newer=(row.release_date??'')>(old.release_date??'')?row:old;
-    products.set(row.style_code_sku,{
+    products.set(key,{
       ...newer,image_url:newer.image_url??old.image_url??row.image_url,
       retail_price_cents:newer.retail_price_cents??old.retail_price_cents??row.retail_price_cents,
     });
   }
-  return {products:[...products.values()],remaining:quotaRemaining(response.headers),hasMore:rows.length===pageSize&&page<25};
+  return {products:[...products.values()],remaining:quotaRemaining(response.headers),received:rows.length,hasMore:rows.length===pageSize&&page<25};
 }
