@@ -3,8 +3,9 @@ import {paidOrderStatuses} from '@/lib/orders';
 import {redirect,notFound} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
-import {admin,db,stripe,viewer} from '@/lib/server';
+import {admin,db,stripeForMode,viewer} from '@/lib/server';
 import {refundPaymentData} from '@/lib/checkout-routing';
+import {orderStripeMode} from '@/lib/official-checkout-policy';
 import {recordRefund} from '@/lib/order-refund';
 
 export async function review(orderId:string,form:FormData) {
@@ -31,9 +32,13 @@ export async function review(orderId:string,form:FormData) {
       if (record.error) throw record.error;
       const order=await client.from('orders').select('stripe_session_id,stripe_payment_intent_id,payment_livemode,amount_cents,is_official').eq('id',id).in('status',paidOrderStatuses).single();
       if (order.error) throw order.error;
-      const billing=stripe();
+      const livemode=orderStripeMode(order.data);
+      const billing=stripeForMode(livemode);
       if (record.data.refund_id) {
-        await recordRefund(id,await billing.refunds.retrieve(record.data.refund_id));
+        const refund=await billing.refunds.retrieve(record.data.refund_id);
+        if(refund.amount!==order.data.amount_cents||refund.metadata?.order_id!==id)
+          throw new Error('Refund mismatch');
+        await recordRefund(id,refund);
       } else {
         let paymentIntent:string;
         if(order.data.stripe_payment_intent_id){
@@ -42,9 +47,16 @@ export async function review(orderId:string,form:FormData) {
             intent.livemode!==order.data.payment_livemode||intent.status!=='succeeded')throw new Error('Payment mismatch');
           paymentIntent=intent.id;
         }else{
+          if(!order.data.stripe_session_id)throw new Error('Missing Checkout session');
           const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id);
-          if(session.metadata?.order_id!==id||session.amount_total!==order.data.amount_cents||
+          if(session.livemode!==livemode||session.mode!=='payment'||session.currency!=='usd'||session.metadata?.order_id!==id||session.amount_total!==order.data.amount_cents||
             session.payment_status!=='paid'||typeof session.payment_intent!=='string')throw new Error('Payment mismatch');
+          if(order.data.is_official){
+            const intent=await billing.paymentIntents.retrieve(session.payment_intent);
+            if(intent.metadata?.official_order_id!==id||intent.transfer_data||intent.application_fee_amount||
+               intent.livemode!==livemode||intent.status!=='succeeded'||intent.amount_received!==order.data.amount_cents)
+              throw new Error('Official payment mismatch');
+          }
           paymentIntent=session.payment_intent;
         }
         const refunds=await billing.refunds.list({payment_intent:paymentIntent,limit:100});

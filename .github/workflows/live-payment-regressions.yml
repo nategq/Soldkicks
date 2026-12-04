@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify checkout commission routing
-        run: node --test tests/checkout-routing.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs
+        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}
@@ -53,6 +53,8 @@ jobs:
           apply tests/live-winner-autopay.sql
           apply supabase/migrations/20261204062000_dropship_fulfillment.sql
           apply tests/dropship-fulfillment.sql
+          apply supabase/migrations/20261204155500_official_live_checkout.sql
+          apply tests/official-live-checkout.sql
           apply supabase/migrations/20261203213500_account_access_events.sql
           apply tests/account-access-events.sql
           apply supabase/migrations/20261203220000_dropwatch_releases.sql

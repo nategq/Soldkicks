@@ -7,7 +7,7 @@ export const metadata = { title: 'Frequently asked questions' };
 const questions: { question: string; answer: React.ReactNode; id?: string }[] = [
   {
     question: 'How do I buy sneakers or bid?',
-    answer: <p>Browse the <Link className="underline" href="/marketplace">Marketplace</Link> for fixed-price pairs, or watch a <Link className="underline" href="/live-rooms">Live Room</Link> and bid. Browsing and watching are free. Add a verified card only when you’re ready to bid or check out. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>,
+    answer: <p>Browse the <Link className="underline" href="/marketplace">Marketplace</Link> for fixed-price pairs, or watch a <Link className="underline" href="/live-rooms">Live Room</Link> and bid. Browsing and watching are free. When available, SoldKicks Official Drops use Stripe’s secure checkout, with no saved card required. A listing marked Preview does not accept payment. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>,
   },
   {
     id: 'auction-holds',

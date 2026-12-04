@@ -2,13 +2,13 @@
 
 The feature branch started at `7d2c4447f830c6a063c88811ffa84b482c6b5285`. Its base and application rollback checkpoint is `faa1286f7872214a52352f9509bceb2d2a0bd577`. Keep the last known good production deployment available in Vercel.
 
-## Database and release order
+## Official-only live rollout
 
-1. Review the [exact migration SQL](../supabase/migrations/20261203181836_official_drops.sql). Run it against a disposable database that reflects the existing marketplace, order fulfillment and admin analytics schema. Run [the database regressions](../tests/official-drops.sql) there. The test inserts synthetic users and listings inside a transaction and rolls it back.
-2. Apply only this migration to the authorized production project after validation. The linked project has earlier migration versions that differ from this checkout. Apply the reviewed SQL as a single migration and record the resulting migration version. Production recorded version `20261203181836`. Avoid an unreviewed push of the entire migration directory.
-3. Keep `OFFICIAL_CHECKOUT_ENABLED` unset while deploying the new code. The running production application can continue using the migrated database with official inventory unpublished. Confirm the preview and production still show independent listings, existing auctions, and seller storefronts. Validate both checkout paths and refunds using Stripe sandbox credentials and isolated data.
-4. Before publishing a drop, confirm the administrator email is verified and matches `ADMIN_EMAIL`. The Stripe platform webhook must receive paid Checkout completion, Checkout expiry, successful asynchronous Checkout completion, refund events, and charge/payment updates for fee reconciliation. Keep the existing Connect webhook and `account.updated` configuration. Enable `OFFICIAL_CHECKOUT_ENABLED=true` only in the intended environment after testing that environment. This flag controls official inventory alone. Preserve the existing `STRIPE_MODE` and Stripe keys.
-5. Verify an official listing can be published, purchased and manually fulfilled. A supplier can be assigned only while approved and active. Share shipping information only through the administrator's approved manual process.
+- Keep `STRIPE_MODE=test`, live auction auto-payment off, and independent checkout in preview. Only `OFFICIAL_LIVE_CHECKOUT_ENABLED=true` in Vercel Production enables new live Official orders; the older `OFFICIAL_CHECKOUT_ENABLED` flag is sandbox-only.
+- Apply the additive [isolated reservation migration](../supabase/migrations/20261204155500_official_live_checkout.sql) before activating the build. The Stripe platform checkout webhook must accept Checkout completion and expiration, PaymentIntent success, charge updates/refunds, and refund creation/update/failure. Do not change the Connect or test webhook destinations.
+- The build runs a no-charge preflight against the verified SoldKicks merchant account. It creates and expires one unpaid hosted Checkout session without opening the link or entering payment details. That preflight confirms API access, not a real charge or refund.
+- In Admin → Official Drops, create inventory, use supplier shipment for dropship stock, and enable publication only for in-stock items SoldKicks sells in its own name. The buyer enters payment and US shipping in hosted Stripe Checkout. Existing sandbox card IDs are never reused on this path.
+- When disabling new sessions, unset the dedicated production flag and redeploy. Keep this webhook and refund routing active so previously issued sessions can settle or expire.
 
 ## Payment and reporting
 
@@ -20,7 +20,7 @@ The feature branch started at `7d2c4447f830c6a063c88811ffa84b482c6b5285`. Its ba
 
 ## Rollback
 
-1. Disable official checkout by removing `OFFICIAL_CHECKOUT_ENABLED` from the deployment environment and deploying the configuration. Existing sessions can still pay until they settle or expire. Keep the new webhook and refund handling until any outstanding official orders have been reconciled.
+1. Disable official checkout by removing `OFFICIAL_LIVE_CHECKOUT_ENABLED` from the deployment environment and deploying the configuration. Existing sessions can still pay until they settle or expire. Keep the new webhook and refund handling until any outstanding official orders have been reconciled.
 2. Unpublish all official inventory. The following SQL preserves listings, orders, costs and supplier records. Existing independent listings and orders are outside its scope.
 
 ```sql

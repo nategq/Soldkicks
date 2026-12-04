@@ -1,8 +1,9 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {useSavedItems} from '@/app/profile/saved-store';
+import {CheckoutAvailability} from '@/components/CheckoutAvailability';
 import {useRouter} from 'next/navigation';
 import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
 import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
@@ -21,6 +22,8 @@ export function useClock(){
 
 export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false,hideLiveCountdown=false,saveHref}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean;hideLiveCountdown?:boolean;saveHref?:string}){
   const router=useRouter();
+  const availability=useContext(CheckoutAvailability);
+  const checkoutEnabled=item.is_official?availability.official:availability.independent;
   const {saved,toggle}=useSavedItems(saveHref?userId:null);
   const isSaved=saved.some(entry=>entry.id===item.id);
   const [note,setNote]=useState('');
@@ -91,7 +94,8 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
         {canBid&&<div className="flex min-w-0 flex-col items-start gap-1"><button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" aria-describedby={item.live_auto_payment?'live-hold-'+item.id:undefined} onClick={()=>act('bids')}>{busy&&item.live_auto_payment?'Checking card…':item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>
           {item.live_auto_payment&&<p id={'live-hold-'+item.id} className="muted text-xs">{liveBidHoldNotice}</p>}
         </div>}
-        {canBuy&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
+        {canBuy&&!checkoutEnabled&&<span className="muted text-sm">Preview · checkout not available</span>}
+        {canBuy&&checkoutEnabled&&userId!==item.seller_id&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out')&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}
       </div>
     </div>

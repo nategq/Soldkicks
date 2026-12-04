@@ -3,6 +3,7 @@ import {notifyOrder} from '@/lib/email';
 import {notifySellerReady} from '@/lib/seller-ready-email';
 import {enteredLiveSellerReady} from '@/lib/seller-ready-email-policy';
 import {recordRefund} from '@/lib/order-refund';
+import {handleOfficialLiveWebhook} from '@/lib/official-live-webhook';
 import {officialPayment,syncOfficialPayment} from '@/lib/official-payment';
 import Stripe from 'stripe';
 import {stripeWebhookSecrets} from '@/lib/stripe-environment';
@@ -28,9 +29,13 @@ export async function POST(request:Request) {
     } catch { /* Try the next configured endpoint secret. */ }
   }
   if(!event) return new Response('Invalid signature',{status:400});
-  if(event.livemode!==(process.env.STRIPE_MODE==='live'))
-    return new Response('Incorrect Stripe mode',{status:400});
   try {
+    if(event.livemode!==(process.env.STRIPE_MODE==='live')){
+      if(!event.livemode||event.account)return new Response('Incorrect Stripe mode',{status:400});
+      // Continue reconciling previously issued Official sessions even if new checkout is paused.
+      await handleOfficialLiveWebhook(event);
+      return Response.json({received:true});
+    }
     const billing=stripe();
     const client=admin();
     if (event.type==='checkout.session.completed' || event.type==='checkout.session.async_payment_succeeded') {

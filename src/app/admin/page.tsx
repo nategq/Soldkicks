@@ -1,3 +1,4 @@
+import {orderStripeMode} from '@/lib/official-checkout-policy';
 import LegacyAdminAnchor from './LegacyAdminAnchor';
 import DropWatchPhotoApprovals from './DropWatchPhotoApprovals';
 import DropWatchAdminSync from './DropWatchAdminSync';
@@ -8,7 +9,7 @@ import SignOut from '@/components/SignOut';
 import AccountSupportPanel,{type AccountSupportEvent} from './AccountSupportPanel';
 import {routedSupportInbox} from '@/lib/support-mailbox';
 import Terminal from './Terminal';
-import {admin,viewer,stripe} from '@/lib/server';
+import {admin,viewer,stripeForMode} from '@/lib/server';
 import {redirect} from 'next/navigation';
 import Link from 'next/link';
 export const dynamic='force-dynamic';
@@ -57,7 +58,7 @@ async function MarketplaceOrders({params,adminId}:{params:Params;adminId:string}
  const client=admin();
  const [metrics,orders,profiles,items]=await Promise.all([
    client.rpc('admin_metrics'),
-   client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,created_at,shipping,is_dropship').order('created_at',{ascending:false}).limit(100),
+   client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,payment_livemode,created_at,shipping,is_dropship').order('created_at',{ascending:false}).limit(100),
    client.from('marketplace_profiles').select('id,username').limit(10000),
    client.from('sneaker_listings').select('id,model_name').limit(10000),
  ]);
@@ -69,7 +70,7 @@ async function MarketplaceOrders({params,adminId}:{params:Params;adminId:string}
  const query=params.q?.toLowerCase();
  const rows=orders.data.filter(o=>(!params.status||o.status===params.status)&&(!query||[o.id,names.get(o.buyer_id),names.get(o.seller_id),products.get(o.listing_id)].join(' ').toLowerCase().includes(query)));
  const supplierRecords=await loadSupplierOrders(adminId,true,rows.filter(o=>o.is_dropship).map(o=>o.id));
- const stripeStatuses=await Promise.all(rows.slice(0,25).map(async o=>{try{return o.stripe_session_id?(await stripe().checkout.sessions.retrieve(o.stripe_session_id)).payment_status:'Not created'}catch{return 'Unavailable'}}));
+ const stripeStatuses=await Promise.all(rows.slice(0,25).map(async o=>{try{return o.stripe_session_id?(await stripeForMode(orderStripeMode(o)).checkout.sessions.retrieve(o.stripe_session_id)).payment_status:'Not created'}catch{return 'Unavailable'}}));
  return <div className="space-y-3">
    <div className="panel flex flex-wrap gap-4"><Link href="/marketplace">View Marketplace</Link><Link href="/admin/official-drops">Official Drops Management</Link><Link href="/admin/catalog">SmartScan™ Catalog Management</Link></div>
    {shippingFeedback&&<p role="status">{shippingFeedback}</p>}
