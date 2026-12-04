@@ -1,0 +1,24 @@
+// Load the quantized vision-only model lazily, with one inference at a time.
+let clipLoader:Promise<{run:(file:File)=>Promise<number[]>}>|undefined;
+export async function clipEmbedding(file:File):Promise<number[]|undefined>{
+  try{
+    if(!clipLoader)clipLoader=(async()=>{
+      const {CLIPVisionModelWithProjection,AutoProcessor,RawImage,env}=await import('@huggingface/transformers');
+      env.allowLocalModels=false;
+      env.backends.onnx.wasm!.numThreads=1;
+      const model=await CLIPVisionModelWithProjection.from_pretrained('Xenova/clip-vit-base-patch32',{dtype:'q8',device:'wasm'});
+      const processor=await AutoProcessor.from_pretrained('Xenova/clip-vit-base-patch32');
+      return {run:async(file:File)=>{
+        const url=URL.createObjectURL(file);
+        try{
+          const image=await RawImage.fromURL(url);
+          const inputs=await processor(image);
+          const output=await model(inputs);
+          return Array.from(output.image_embeds.data as Float32Array);
+        }finally{URL.revokeObjectURL(url);}
+      }};
+    })();
+    const vector=await (await clipLoader).run(file);
+    return vector.length===512&&vector.every(Number.isFinite)?vector:undefined;
+  }catch{clipLoader=undefined;return undefined;}
+}

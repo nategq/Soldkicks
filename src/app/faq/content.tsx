@@ -58,8 +58,13 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     answer: <p>If you’re eligible to sell, open <Link className="underline" href="/sell/studio/dropship-suppliers">Seller Studio → Dropship Suppliers</Link>. Browse approved catalogs, upload a CSV, or connect a supported feed. Check the size, stock, photos, shipping estimate and margin, then choose <strong>Import &amp; publish</strong>. Your supplier ships the item, but you’re still responsible for authenticity, delivery and support. Independent seller checkout is in preview until live payouts are enabled. See the <Link className="underline" href="/seller-guide#supplier-hub">seller’s supplier setup guide</Link>.</p>,
   },
   {
-    question: 'What is SmartScan™?',
-    answer: <p>Start a listing and scan the shoe, its size tag, or the box. SmartScan can suggest details like the brand, model, or style code. Check and correct the suggestions before publishing; a scan does not authenticate a pair.</p>,
+    id: 'smartscan',
+    question: 'How do I identify a sneaker with SmartScan™?',
+    answer: <div className="space-y-2">
+      <p>Tap <Link className="underline" href="/scan">Scan Sneakers (Free)</Link> on the SoldKicks homepage. Use your camera, choose a photo, or search a model or SKU. No account is required, and photos stay on your device.</p>
+      <p>Compare your photo with the catalog reference when available. Tap <strong>✓ Approve Match</strong> if it’s right. Exact matches help rank trusted catalog results. If it’s wrong, open <strong>Edit Match</strong> to pick or enter a correction. You can also enter the size printed on the tag, but it’s always optional. Corrections and size tags go to admin review before they enter the trusted library.</p>
+      <p>SmartScan identifies sneakers. It doesn’t authenticate a pair, post an item, or start a bid. Use <strong>Post Sneakers</strong> for Buy Now or storefront bids, or <strong>Go Live</strong> in Seller Studio for live auctions.</p>
+    </div>,
   },
   {
     question: 'How do DropWatch™ alerts work?',

@@ -10,7 +10,7 @@ import {browserDb} from '@/lib/browser';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
 import SmartScan from '@/components/SmartScan';
-import type {SmartScanResult} from '@/lib/smartscan';
+import type {SmartScanResult,SneakerDetails} from '@/lib/smartscan';
 import AuctionTimingFields from './AuctionTimingFields';
 import {readAuctionTiming} from './auction-timing';
 
@@ -22,7 +22,10 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails}){
+  const suggestedBrand=initialMatch?.brand
+    ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
+    :'';
   const router=useRouter();
   const [showForm,setShowForm]=useState(!studio);
   const [detected,setDetected]=useState<SmartScanResult|null>(null);
@@ -30,9 +33,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
   const [savedId,setSavedId]=useState<string|null>(null);
   const [duration,setDuration]=useState('30');
   const [pinned,setPinned]=useState(false);
-  const [customBrand,setCustomBrand]=useState('');
-  const [model,setModel]=useState('');
-  const [sku,setSku]=useState('');
+  const [customBrand,setCustomBrand]=useState(suggestedBrand==='Other Sneaker'?initialMatch?.brand??'':'');
+  const [model,setModel]=useState(initialMatch?.model??'');
+  const [sku,setSku]=useState(initialMatch?.styleCode??'');
   const [description,setDescription]=useState('');
   const formRef=useRef<HTMLFormElement>(null);
   const [files,setFiles]=useState<File[]>([]);
@@ -43,7 +46,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
     const timer=window.setTimeout(()=>setPreviews(urls),0);
     return ()=>{window.clearTimeout(timer);urls.forEach(url=>URL.revokeObjectURL(url));};
   },[files]);
-  const [brand,setBrand]=useState('');
+  const [brand,setBrand]=useState(suggestedBrand);
   const [mainColor,setMainColor]=useState('');
   const [condition,setCondition]=useState('');
   const [referenceBusy,setReferenceBusy]=useState(false);
@@ -195,6 +198,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
   </section>;
 
   return <div className="space-y-4">
+    {initialMatch&&<p className="panel text-sm">Catalog details filled from your scan. Check the details and add your own listing photos, size, condition, and price.</p>}
     <SmartScan onMatch={applyScan} onManual={manualEntry} studio={Boolean(studio)} snapshot={studio?.snapshot}
       disabled={busy||Boolean(savedId)}/>
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
