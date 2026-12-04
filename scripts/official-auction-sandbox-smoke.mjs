@@ -112,9 +112,11 @@ if (args.length === 0 || (args.length === 1 && args[0] === '--dry-run')) {
     }
     pendingHolds.length = 0;
     console.log('PASS: full $10.00 synthetic Sandbox capture and replay verified. No app orders or payouts were created.');
-  } catch {
+  } catch (error) {
     // Raw SDK errors can contain client secrets, payment details, and IDs.
     console.error('STOPPED during ' + stage + '. Review the dedicated Sandbox dashboard before repeating; a network timeout can hide a remote result.');
+    const safeTag=value=>/^[A-Za-z_]{1,70}$/.test(value??'')?value:'none';
+    console.error('Sandbox smoke diagnostic: '+(Number(error?.statusCode)||'verification')+', '+safeTag(error?.code)+', '+safeTag(error?.param)+'.');
     process.exitCode = 1;
   } finally {
     for (const { scope, intentId } of pendingHolds) {

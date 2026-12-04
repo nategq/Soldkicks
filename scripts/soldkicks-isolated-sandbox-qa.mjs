@@ -4,8 +4,9 @@
 
 const env=process.env;
 const branch='soldkicks-official-auctions-sandbox-foundation';
-const run='qa20261204p1';
-const attempt='qa20261204p2';
+import {spawnSync} from 'node:child_process';
+const run='qa20261204p3';
+const attempt=run;
 const stripeAccount='acct_1UhOA1LgC2aFSiLC';
 const database='uorfkmptxsgwdkezacyc';
 if(env.SOLDKICKS_ISOLATED_QA_REQUEST===attempt&&env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF===branch){
@@ -42,7 +43,7 @@ if(env.SOLDKICKS_ISOLATED_QA_REQUEST===attempt&&env.VERCEL_ENV==='preview'&&env.
         let session;
         try{
           session=await stripe.checkout.sessions.create({
-            mode:'payment',payment_method_types:['card'],
+            mode:'payment',
             line_items:[{quantity:2,price_data:{currency:'usd',unit_amount:9000,product_data:{name:'Synthetic US size 9 fixture'}}}],
             success_url:'https://example.com/qa/success',cancel_url:'https://example.com/qa/cancel',
             metadata:{soldkicks_sandbox_qa:run},
@@ -63,7 +64,8 @@ if(env.SOLDKICKS_ISOLATED_QA_REQUEST===attempt&&env.VERCEL_ENV==='preview'&&env.
         let account;
         try{
           account=await stripe.accounts.create({
-            type:'express',country:'US',
+            country:'US',
+            controller:{stripe_dashboard:{type:'express'},fees:{payer:'application'},losses:{payments:'application'},requirement_collection:'stripe'},
             capabilities:{card_payments:{requested:true},transfers:{requested:true}},
             metadata:{soldkicks_sandbox_qa:run},
           },{idempotencyKey:'soldkicks_'+run+'_connect_us'});
@@ -95,16 +97,10 @@ if(env.SOLDKICKS_ISOLATED_QA_REQUEST===attempt&&env.VERCEL_ENV==='preview'&&env.
         console.error('FAIL '+name+' at '+stages[i]+' ('+(Number(e?.statusCode)||'verification')+', '+tag(e?.code)+', '+tag(e?.param)+'): '+category+'.');
       }
     }
-    try{
-      const first=await stripe.products.retrieve('prod_soldkicks_sandbox_'+run);
-      const list=await stripe.paymentIntents.list({limit:30,created:{gte:first.created}});
-      const auction=list.data.filter(i=>i.livemode===false&&i.amount===1000&&i.metadata?.soldkicks_flow==='official_auction_sandbox_v1');
-      if(auction.length===1){
-        const a=auction[0];
-        const status=['canceled','requires_capture','succeeded','requires_payment_method','processing'].includes(a.status)?a.status:'other';
-        console.log('Sandbox auction reconciliation: '+status+', received '+a.amount_received+' test cents. No capture was retried.');
-      }else console.log('Sandbox auction reconciliation: unique winning test intent not found; no capture was retried.');
-    }catch{console.log('Sandbox auction reconciliation could not read the prior attempt; no capture was retried.');}
+    const auction=spawnSync(process.execPath,['scripts/official-auction-sandbox-smoke.mjs','--run-dedicated-sandbox'],{
+      env:{...env,OFFICIAL_AUCTION_SANDBOX_SMOKE_CONFIRM:'synthetic-fixtures-only'},stdio:'inherit',timeout:115_000,
+    });
+    if(auction.status!==0)failed.push('Official auction provider smoke');
     if(failed.length)process.exitCode=1;
   }
 }

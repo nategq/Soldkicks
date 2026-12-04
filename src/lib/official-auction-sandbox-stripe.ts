@@ -175,7 +175,8 @@ export function officialAuctionSandboxStripe(
       if (existing.status === 'succeeded') return verifyCapture(existing, scope);
       verifyHold(existing, scope, now());
       const captured = await stripe.paymentIntents.capture(intentId, {
-        amount_to_capture: scope.amountCents, final_capture: true, ...expandCharge,
+        // Stripe defaults to a final capture. Do not request a multicapture option.
+        amount_to_capture: scope.amountCents, ...expandCharge,
       }, { idempotencyKey: keyFor(scope, 'capture') });
       verifyIntent(captured, scope, intentId);
       return verifyCapture(captured, scope);
