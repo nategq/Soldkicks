@@ -1,0 +1,66 @@
+import {scanImageTypes} from '@/lib/smartscan';
+
+export const maxLocalPhotoBytes=12*1024*1024;
+
+export function validLocalSneakerPhoto(file:File){
+  return file.size>0&&file.size<=maxLocalPhotoBytes&&scanImageTypes.some(type=>type===file.type);
+}
+
+// Reject links and contact/vCard QR payloads instead of submitting them as codes.
+export function catalogBarcode(value:string){
+  const code=value.trim();
+  return /^[A-Za-z0-9][A-Za-z0-9 ._-]{1,79}$/.test(code)?code:undefined;
+}
+
+export function snapshotCanvas(preview:HTMLVideoElement){
+  if(!preview.videoWidth||!preview.videoHeight||preview.readyState<2) throw new Error('Wait for the camera preview and try again.');
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(1,1024/Math.max(preview.videoWidth,preview.videoHeight));
+  canvas.width=Math.max(1,Math.round(preview.videoWidth*scale));
+  canvas.height=Math.max(1,Math.round(preview.videoHeight*scale));
+  const context=canvas.getContext('2d');
+  if(!context) throw new Error('This browser could not capture the camera frame.');
+  context.drawImage(preview,0,0,canvas.width,canvas.height);
+  return canvas;
+}
+
+export async function takeSneakerPhoto(canvas:HTMLCanvasElement){
+  const photo=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));
+  if(!photo)throw new Error('This browser could not save the camera frame.');
+  return new File([photo],'soldkicks-scan.jpg',{type:'image/jpeg'});
+}
+
+export async function readLocalBarcode(photo:File){
+  const url=URL.createObjectURL(photo);
+  try{
+    const {BrowserMultiFormatReader}=await import('@zxing/browser');
+    return catalogBarcode((await new BrowserMultiFormatReader().decodeFromImageUrl(url)).getText());
+  }catch{return undefined;}
+  finally{URL.revokeObjectURL(url);}
+}
+
+export function catalogStyleFromLabel(text:string){
+  const label=text.toUpperCase().replace(/[–—]/g,'-');
+  const named=label.match(/\b(?:STYLE(?:\s*(?:CODE|NO\.?))?|SKU|ART(?:ICLE)?\.?|MODEL)\s*[:#]?\s*([A-Z0-9][A-Z0-9._-]{2,29})/);
+  if(named&&/\d/.test(named[1])) return catalogBarcode(named[1]);
+  // Common compact product styles. Do not send the raw OCR text or phone/QR links.
+  const compact=label.match(/\b(?:[A-Z]{1,4}\d{4,7}(?:-\d{3})?|\d{6}-\d{3})\b/);
+  return compact?catalogBarcode(compact[0]):undefined;
+}
+
+export async function readLocalLabelStyle(photo:File,signal:AbortSignal){
+  try{
+    const {createWorker}=await import('tesseract.js');
+    if(signal.aborted)return undefined;
+    const worker=await createWorker('eng');
+    const stop=()=>{void worker.terminate().catch(()=>{});};
+    signal.addEventListener('abort',stop,{once:true});
+    try{
+      if(signal.aborted)return undefined;
+      return catalogStyleFromLabel((await worker.recognize(photo)).data.text);
+    }finally{
+      signal.removeEventListener('abort',stop);
+      await worker.terminate().catch(()=>{});
+    }
+  }catch{return undefined;}
+}
