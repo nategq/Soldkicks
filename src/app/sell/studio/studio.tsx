@@ -31,6 +31,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
   const remaining=pinned?.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(pinned.ends_at)-now)/1000)):null;
   const flashOpen=pinned?.status==='active'&&remaining!==0;
   const fixedFundedTimer=flashOpen&&pinned?.live_auto_payment&&Boolean(pinned.ends_at);
+  const paymentItem=pinned&&!flashOpen&&pinned.live_auto_payment&&pinned.high_bid_cents!==null?pinned:null;
 
   async function act(action:'camera'|'start'|'end'|'start_flash'|'end_flash',form?:FormData){
     setBusy(true);
@@ -75,16 +76,26 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
       <small id="live-promo-help" className="muted">Up to 40 characters. Emojis welcome. Shown when you start the next auction.</small>
     </label>}
     {activeSession&&<BroadcastCamera session={activeSession} onVideo={attachVideo}/>}
+    {room.status==='live'&&<section aria-labelledby="studio-payment-heading" className="space-y-2 rounded-xl border border-zinc-700 p-3">
+      <h2 id="studio-payment-heading" className="text-base font-bold">Auction Payments</h2>
+      {paymentItem&&<>
+        <p className="break-words text-sm font-semibold">
+          {paymentItem.brand} {paymentItem.model_name} · {dollars(paymentItem.high_bid_cents!)}
+        </p>
+        <LiveAuctionPayment key={paymentItem.id+'-'+paymentItem.ends_at} listingId={paymentItem.id}
+          seller onRestart={()=>void onRefresh()}/>
+      </>}
+      <LivePaymentRecovery roomId={room.id} exceptListingId={paymentItem?.id}
+        emptyMessage={paymentItem?undefined:'Payment status will appear here when an auction ends.'} onRestart={()=>void onRefresh()}/>
+    </section>}
     <button disabled={busy||fixedFundedTimer} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<>
-      <LivePaymentRecovery roomId={room.id} onRestart={()=>void onRefresh()}/>
       {pinned&&<section className="space-y-2">
         <h3 className="font-bold">{pinned.brand} {pinned.model_name}</h3>
         <p>{pinned.status==='sold'?'Sold':flashOpen?(remaining===null?'Open · No Timer':remaining+' seconds remaining')
-          :pinned.high_bid_cents!==null?'Winner awarded · Awaiting payment':'Flash bid ended'}
+          :pinned.high_bid_cents!==null?(pinned.live_auto_payment?'Auction closed':'Winner awarded · Awaiting payment'):'Flash bid ended'}
           {pinned.high_bid_cents!==null&&' · '+dollars(pinned.high_bid_cents)}</p>
-        {!flashOpen&&pinned.live_auto_payment&&pinned.high_bid_cents!==null&&<LiveAuctionPayment key={pinned.id+'-'+pinned.ends_at} listingId={pinned.id} seller onRestart={()=>void onRefresh()}/>}
         {fixedFundedTimer&&<p className="muted text-sm">The highest approved bid wins when the timer ends.</p>}
         {flashOpen&&!fixedFundedTimer&&<button className="primary" disabled={busy} onClick={()=>act('end_flash')}>End Bid &amp; Award Winner Now</button>}
         {!flashOpen&&pinned.status==='active'&&pinned.high_bid_cents===null&&

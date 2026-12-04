@@ -91,9 +91,15 @@ export default function LiveAuctionPayment({listingId,seller=false,onRestart}:{l
     finally{setBusy(false);}
   }
   const state=entry?.state;
-  return <section className="space-y-2 rounded-lg border border-zinc-700 p-3" aria-label="Winning bid payment">
-    <p role="status" className={state==='paid'?'text-emerald-400':'text-sm'}>{state?labels[state]:'Checking the winning bid payment…'}</p>
-    {seller&&entry?.orderId&&(state==='declined'||state==='needs_action')&&
+  const failed=state==='declined'||state==='needs_action';
+  const sellerLabel=state==='paid'?'Paid · Sold':state==='declined'?'Payment declined · Not sold':
+    state==='needs_action'?'Buyer approval required · Not sold':state==='restarted'?'Auction restarted':'Payment processing · Do not ship yet';
+  const tone=state==='paid'?'border-emerald-500/60 text-emerald-300':failed?'border-orange-500/70 text-orange-300':'border-zinc-700';
+  return <section className={'space-y-2 rounded-lg border p-3 '+tone} aria-label="Winning bid payment">
+    <p role="status" aria-atomic="true" className={seller?'text-sm font-semibold':'text-sm'}>
+      {seller?sellerLabel:state?labels[state]:'Checking the winning bid payment…'}
+    </p>
+    {seller&&entry?.orderId&&failed&&
       <button type="button" disabled={busy} onClick={()=>void restart()}>{busy?'Closing the unpaid attempt…':'Restart auction / relist'}</button>}
     {result&&<p role="status" className="text-sm">{result}</p>}
   </section>;
