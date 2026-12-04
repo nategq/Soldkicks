@@ -170,7 +170,7 @@ export default function MailPanel() {
 
   if(!state.mailbox)return <section className="panel space-y-3">
     <h2>Claim your SoldKicks email</h2>
-    <p>{state.suggestedHandle?'We’ve filled in your profile username. Use it or choose another available address.':'Choose an available handle. Some profile usernames can’t be used for mail.'} You can claim one address, and it can’t be changed here.</p>
+    <p>{state.suggestedHandle?'We’ve filled in your profile username. Use it or choose another available address.':<>Choose an available handle, or <Link className="underline" href="/profile?view=settings">set your profile username first</Link> if you want them to match.</>} You can claim one address, and it can’t be changed here.</p>
     <form onSubmit={claim} className="grid max-w-md gap-3">
       <label>Choose a handle
         <input autoCapitalize="none" autoComplete="off" spellCheck={false} minLength={3} maxLength={24}
