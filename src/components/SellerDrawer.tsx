@@ -9,6 +9,6 @@ export default async function SellerDrawer({sellerId,active}:{sellerId:string;ac
     {label:'Go Live Studio',href:'/sell/studio'},
     {label:'Orders & Payouts',href:'/sell'},
     {label:'Storefront Settings',href:'/sellers/'+sellerId+'?view=settings'},
-    ...(user?.id===sellerId?accountEmailLinks(user.email):[]),
+    ...(user?.id===sellerId?[{label:'SoldKicks Mail',href:'/profile/mail'},...accountEmailLinks(user.email)]:[]),
   ]}/>;
 }
