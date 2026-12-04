@@ -15,7 +15,7 @@ export async function GET(request:Request){
   try{
     const {data,error}=await admin().rpc('dropwatch_dashboard_photo_queue')
       .eq('target_id',id.data).eq('kind',kind.data).abortSignal(AbortSignal.timeout(3000)).maybeSingle();
-    const photoUrl=data?.photo_url;
+    const photoUrl=(data as {photo_url?:unknown}|null)?.photo_url;
     if(error||typeof photoUrl!=='string'||!(kind.data==='stockx'?isStockXImageUrl(photoUrl):isDropwatchRssPhotoUrl(photoUrl)))return notFound();
     const image=await readDropPhoto(photoUrl);
     if(!image)return notFound();
