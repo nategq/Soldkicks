@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
   calendarYear,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,upcomingGridState,
+  easternCalendarDay,nextEasternCalendarDay,selectMonthlyHomepageDrops,
 } from '../src/lib/dropwatch-calendar.ts';
 
 test('seven supported brands resolve to their own calendar paths',()=>{
@@ -68,4 +69,24 @@ test('timed cards leave the homepage at their exact launch boundary',()=>{
   assert.deepEqual(upcomingGridState(cards,99),{visible:cards,nextExpiry:100});
   assert.deepEqual(upcomingGridState(cards,100),{visible:[second,dateOnly],nextExpiry:150});
   assert.deepEqual(upcomingGridState(cards,150),{visible:[dateOnly],nextExpiry:null});
+});
+
+test('homepage uses the Eastern month, caps upcoming inventory globally and shows only approved later slots',()=>{
+  const drops=Array.from({length:31},(_,index)=>({
+    id:String(index+1).padStart(2,'0'),brand:index===12?'Jordan':'New Balance',release_date:'2026-12-01',release_at:null,
+    imageUrl:index===15?'/upload':null,rssPhotoUrl:index===29||index===30?'/approved-photo':null,
+  }));
+  const draft=[...drops].reverse();
+  draft.push({...drops[0],id:'future',release_date:'2027-01-01'}, {...drops[0],id:'unknown',release_date:null},
+    {...drops[0],id:'expired',release_at:'2026-12-01T04:00:00Z'});
+  const view=selectMonthlyHomepageDrops(draft,new Date('2026-12-01T05:00:00Z'));
+  assert.deepEqual(view.visible.map(drop=>drop.id),[...drops.slice(0,16).map(drop=>drop.id),'30']);
+  assert.equal(view.awaitingApproval,13);
+  assert.deepEqual(selectMonthlyHomepageDrops(draft,new Date('2027-01-01T04:59:59Z')).visible,[]);
+  assert.deepEqual(selectMonthlyHomepageDrops(draft,new Date('2027-01-01T05:00:00Z')).visible.map(drop=>drop.id),['future']);
+});
+
+test('Eastern renewal occurs at local midnight, including daylight saving changes',()=>{
+  assert.equal(easternCalendarDay(new Date('2026-12-01T04:59:59Z')),'2026-11-30');
+  assert.equal(nextEasternCalendarDay(Date.parse('2026-11-01T04:00:00Z')),Date.parse('2026-11-02T05:00:00Z'));
 });
