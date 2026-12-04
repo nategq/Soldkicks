@@ -1,7 +1,8 @@
 import LegacyAdminAnchor from './LegacyAdminAnchor';
 import DropWatchPhotoApprovals from './DropWatchPhotoApprovals';
 import DropWatchAdminSync from './DropWatchAdminSync';
-import OrderAddress from '@/components/OrderAddress';
+import OrderAddress,{hasShippingAddress} from '@/components/OrderAddress';
+import DropshipFulfillmentForm from '@/components/DropshipFulfillmentForm';
 import SignOut from '@/components/SignOut';
 import AccountSupportPanel,{type AccountSupportEvent} from './AccountSupportPanel';
 import {routedSupportInbox} from '@/lib/support-mailbox';
@@ -21,7 +22,7 @@ const tabs = [
  ['users','Users & Settings'],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-type Params = {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string};
+type Params = {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string;shipping?:string};
 
 async function Overview() {
  const metrics=await admin().rpc('admin_metrics');
@@ -55,7 +56,7 @@ async function MarketplaceOrders({params}:{params:Params}) {
  const client=admin();
  const [metrics,orders,profiles,items]=await Promise.all([
    client.rpc('admin_metrics'),
-   client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,created_at,shipping').order('created_at',{ascending:false}).limit(100),
+   client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,created_at,shipping,is_dropship').order('created_at',{ascending:false}).limit(100),
    client.from('marketplace_profiles').select('id,username').limit(10000),
    client.from('sneaker_listings').select('id,model_name').limit(10000),
  ]);
@@ -63,12 +64,15 @@ async function MarketplaceOrders({params}:{params:Params}) {
  const m=metrics.data;
  const names=new Map(profiles.data.map(p=>[p.id,p.username]));
  const products=new Map(items.data.map(p=>[p.id,p.model_name]));
+ const shippingFeedback=params.shipping==='saved'?'Supplier shipping was saved.':params.shipping==='invalid'?'Check the supplier order ID, carrier, and tracking number.':params.shipping==='unavailable'?'The order could not be marked as shipped. Refresh and try again.':null;
  const query=params.q?.toLowerCase();
  const rows=orders.data.filter(o=>(!params.status||o.status===params.status)&&(!query||[o.id,names.get(o.buyer_id),names.get(o.seller_id),products.get(o.listing_id)].join(' ').toLowerCase().includes(query)));
  const stripeStatuses=await Promise.all(rows.slice(0,25).map(async o=>{try{return o.stripe_session_id?(await stripe().checkout.sessions.retrieve(o.stripe_session_id)).payment_status:'Not created'}catch{return 'Unavailable'}}));
  return <div className="space-y-3">
    <div className="panel flex flex-wrap gap-4"><Link href="/marketplace">View Marketplace</Link><Link href="/admin/official-drops">Official Drops Management</Link><Link href="/admin/catalog">SmartScan™ Catalog Management</Link></div>
-   <details id="transactions" className="panel" open><summary>Transactions & fee log</summary><p>Recorded live platform fees: {money(m.fees)}</p><p>Test gross volume: {money(m.test_gross??0)} · test platform fees: {money(m.test_fees??0)}</p><section className="panel"><h2>Recent transactions</h2><form action="/admin#transactions" className="flex flex-wrap gap-2"><input type="hidden" name="tab" value="marketplace"/><input name="q" defaultValue={params.q} placeholder="Search buyer, seller, item or order"/><select name="status" defaultValue={params.status||''}><option value="">All statuses</option>{['awaiting_shipment','shipped','delivered','paid','pending','failed','expired','cancelled'].map(s=><option key={s}>{s}</option>)}</select><button>Filter</button></form><p>Latest 100 orders; Stripe payment status checked for first 25 matching orders.</p><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Buyer','Seller','Item','Amount','Order','Stripe','Shipping'].map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>{rows.map((o,i)=><tr key={o.id}><td>{names.get(o.buyer_id)||'Unknown'}</td><td>{names.get(o.seller_id)||'Unknown'}</td><td>{products.get(o.listing_id)||'Unknown'}</td><td>{money(o.amount_cents)}</td><td>{o.status}</td><td>{stripeStatuses[i]||'Not checked'}</td><td>{o.shipping&&<details><summary>View address</summary><OrderAddress shipping={o.shipping}/></details>}</td></tr>)}</tbody></table></div></section></details>
+   {shippingFeedback&&<p role="status">{shippingFeedback}</p>}
+   <details id="transactions" className="panel" open><summary>Transactions & fee log</summary><p>Recorded live platform fees: {money(m.fees)}</p><p>Test gross volume: {money(m.test_gross??0)} · test platform fees: {money(m.test_fees??0)}</p><section className="panel"><h2>Recent transactions</h2><form action="/admin#transactions" className="flex flex-wrap gap-2"><input type="hidden" name="tab" value="marketplace"/><input name="q" defaultValue={params.q} placeholder="Search buyer, seller, item or order"/><select name="status" defaultValue={params.status||''}><option value="">All statuses</option>{['awaiting_shipment','shipped','delivered','paid','pending','failed','expired','cancelled'].map(s=><option key={s}>{s}</option>)}</select><button>Filter</button></form><p>Latest 100 orders; Stripe payment status checked for first 25 matching orders.</p><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Buyer','Seller','Item','Amount','Order','Stripe','Shipping'].map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>{rows.map((o,i)=><tr key={o.id}><td>{names.get(o.buyer_id)||'Unknown'}</td><td>{names.get(o.seller_id)||'Unknown'}</td><td>{products.get(o.listing_id)||'Unknown'}</td><td>{money(o.amount_cents)}</td><td>{o.status}{o.is_dropship&&<span className="ml-2 rounded border border-orange-400/60 px-2 py-1 text-sm">Dropship order</span>}</td><td>{stripeStatuses[i]||'Not checked'}</td><td>{o.shipping&&<details><summary>View address</summary><OrderAddress shipping={o.shipping}/></details>}{o.is_dropship&&['paid','awaiting_shipment'].includes(o.status)&&hasShippingAddress(o.shipping)&&
+    <DropshipFulfillmentForm orderId={o.id} source="admin"/>}</td></tr>)}</tbody></table></div></section></details>
  </div>;
 }
 
