@@ -54,7 +54,7 @@ export default function LiveRoom({initial,userId,ownsRoom}:{initial:Room;userId:
     </header>
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-3">
-        {room.status==='live'?<div role="region" aria-label="Live broadcast" className="str-video relative aspect-video min-h-36 overflow-hidden rounded-2xl border border-sky-950 bg-black [&_video]:object-contain! [&_.str-video__livestream-layout__early-viewers-count]:hidden! [&>p[role=alert]]:absolute [&>p[role=alert]]:inset-x-2 [&>p[role=alert]]:bottom-2 [&>p[role=alert]]:rounded-lg [&>p[role=alert]]:bg-black/90 [&>p[role=alert]]:p-2">
+        {room.status==='live'?<div role="region" aria-label="Live broadcast" className="str-video relative aspect-video min-h-36 overflow-hidden rounded-2xl border border-sky-950 bg-black [&_video]:object-contain! [&_[class$=early-viewers-count]]:hidden! [&>p[role=alert]]:absolute [&>p[role=alert]]:inset-x-2 [&>p[role=alert]]:bottom-2 [&>p[role=alert]]:rounded-lg [&>p[role=alert]]:bg-black/90 [&>p[role=alert]]:p-2">
           <Player roomId={room.id} spectator/>
           {item?.listing_type==='live_auction'&&item.status==='active'&&
             <LiveAuctionPill endsAt={item.ends_at} now={now} promo={room.auction_promo}/>}
