@@ -1,4 +1,6 @@
 import {notifyOrder} from '@/lib/email';
+import {notifySellerReady} from '@/lib/seller-ready-email';
+import {enteredLiveSellerReady} from '@/lib/seller-ready-email-policy';
 import {recordRefund} from '@/lib/order-refund';
 import {officialPayment,syncOfficialPayment} from '@/lib/official-payment';
 import type Stripe from 'stripe';
@@ -113,9 +115,15 @@ export async function POST(request:Request) {
     }
     if (event.type==='account.updated') {
       const connected=await billing.accounts.retrieve(event.data.object.id);
-      const {error}=await client.from('marketplace_profiles').update({seller_verified:sellerReady(connected)})
-        .eq('stripe_account_id',connected.id).eq('id',connected.metadata?.profile_id || '00000000-0000-0000-0000-000000000000');
+      const ready=sellerReady(connected);
+      const {data:profile,error}=await client.from('marketplace_profiles').update({seller_verified:ready})
+        .eq('stripe_account_id',connected.id).eq('id',connected.metadata?.profile_id || '00000000-0000-0000-0000-000000000000')
+        .select('id').maybeSingle();
       if (error) throw error;
+      if (profile && ready && event.account &&
+          enteredLiveSellerReady(event.livemode,event.data.object,event.data.previous_attributes)) {
+        await notifySellerReady(client,profile.id);
+      }
     }
     return Response.json({received:true});
   } catch (error) {
