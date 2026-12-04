@@ -29,3 +29,24 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
   return {status:'ok',sku:target.target_sku,remaining,hasPhotoCandidate:Boolean(photoCandidate),
     hasProviderDate:Boolean(product.release_date),hasUsMsrp:product.retail_price_cents!==null,enriched:Number(enriched??0)};
 }
+
+export async function syncStockXBackfill(client:ReturnType<typeof admin>){
+  const attempts:Awaited<ReturnType<typeof syncStockX>>[]=[];
+  let stop='chunk-complete';
+  for(let index=0;index<4;index++){
+    if(index)await new Promise(resolve=>setTimeout(resolve,250));
+    try{
+      const result=await syncStockX(client,new Date(),true);
+      attempts.push(result);
+      if(result.status!=='ok'&&result.status!=='no-exact-match'){stop=result.status;break;}
+      // Keep a buffer in BOTH the local rolling ledger and the provider's
+      // currently reported allowance (which includes other clients' traffic).
+      if(result.remaining==null){stop='provider-allowance-unknown';break;}
+      if(result.remaining<=10){stop='provider-buffer-reached';break;}
+    }catch{
+      stop='provider-or-storage-error';
+      break;
+    }
+  }
+  return {stop,attempts};
+}
