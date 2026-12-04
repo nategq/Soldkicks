@@ -61,9 +61,9 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     id: 'smartscan',
     question: 'How do I identify a sneaker with SmartScan™?',
     answer: <div className="space-y-2">
-      <p><Link className="underline" href="/scan">Open SmartScan™</Link> to look up a sneaker for free. No account or listing is required. You can scan a sneaker, its tag, or its box. Your photo stays on your device when you use the public scanner.</p>
-      <p>SmartScan can suggest details like the brand, model, or style code. Check the suggestions against the shoe or label. A scan doesn’t authenticate a pair. Product details can help improve the sneaker library after review and approval; a scan or correction doesn’t automatically change the library.</p>
-      <p><Link className="underline" href="/sell/post">Post Sneakers</Link> is a separate step. If you choose to sell, sign in and add the pair’s size, condition, and price when you create a <strong>Buy Now</strong> or <strong>Open for Bids</strong> storefront listing. To run an auction during a broadcast instead, use <Link className="underline" href="/sell/studio">Go Live</Link> in Seller Studio.</p>
+      <p>Tap <Link className="underline" href="/scan">Scan Sneakers (Free)</Link> on the SoldKicks homepage. Use your camera, choose a photo, or search a model or SKU. No account is required, and photos stay on your device.</p>
+      <p>Compare your photo with the catalog reference when available. Tap <strong>✓ Approve Match</strong> if it’s right. Exact matches help rank trusted catalog results. If it’s wrong, open <strong>Edit Match</strong> to pick or enter a correction. You can also enter the size printed on the tag, but it’s always optional. Corrections and size tags go to admin review before they enter the trusted library.</p>
+      <p>SmartScan identifies sneakers. It doesn’t authenticate a pair, post an item, or start a bid. Use <strong>Post Sneakers</strong> for Buy Now or storefront bids, or <strong>Go Live</strong> in Seller Studio for live auctions.</p>
     </div>,
   },
   {

@@ -115,3 +115,6 @@ body:has(> main [data-browse-page]) .browse-seller-menu { display: block; }
 @media (max-width: 767px) {
   .browse-seller-menu summary { width: 100%; min-height: 2.75rem; padding-inline: .25rem; gap: .25rem; font-size: .8125rem; text-align: center; }
 }
+
+/* The public identifier is separate from listing and auction workflows. */
+body:has(> main [data-lookup-page]) .seller-and-auction-rail { display: none; }

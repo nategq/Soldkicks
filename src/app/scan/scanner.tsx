@@ -1,11 +1,11 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes} from '@/lib/smartscan';
 import {clipEmbedding} from '@/lib/smartscan-local';
-import {catalogBarcode,readLocalBarcode,readLocalLabelStyle,snapshotCanvas,takeSneakerPhoto,validLocalSneakerPhoto} from './local-camera';
+import {catalogBarcode,readLocalBarcode,readLocalLabelDetails,snapshotCanvas,takeSneakerPhoto,validLocalSneakerPhoto} from './local-camera';
 
 type Match={
   id:string;brand:string|null;model:string|null;colorway:string|null;styleCode:string|null;retailPrice:number|null;
@@ -74,6 +74,8 @@ export default function PublicScanner(){
   const [confirmState,setConfirmState]=useState<'confirmed'|'queued'>();
   const [editModel,setEditModel]=useState('');
   const [editStyleCode,setEditStyleCode]=useState('');
+  const [editSize,setEditSize]=useState('');
+  const [suggestedSize,setSuggestedSize]=useState<string>();
   const searchId=useId();
   const fileInput=useRef<HTMLInputElement>(null);
   const preview=useRef<HTMLVideoElement>(null);
@@ -158,6 +160,8 @@ export default function PublicScanner(){
     setFeedbackNote('');
     setEditModel('');
     setEditStyleCode('');
+    setEditSize('');
+    setSuggestedSize(undefined);
     setNote('Looking for a barcode on this device…');
     if(photoObjectUrl.current)URL.revokeObjectURL(photoObjectUrl.current);
     photoObjectUrl.current=URL.createObjectURL(photo);
@@ -168,7 +172,10 @@ export default function PublicScanner(){
       if(!current())return;
       if(!code){
         setNote('Reading the box label on this device…');
-        code=await readLocalLabelStyle(photo,request.signal);
+        const label=await readLocalLabelDetails(photo,request.signal);
+        if(!current())return;
+        code=label?.styleCode;
+        setSuggestedSize(label?.sizeTag);
       }
       if(!current())return;
       let result:Lookup={matches:[],confidence:null};
@@ -274,6 +281,8 @@ export default function PublicScanner(){
     setFeedbackNote('');
     setEditModel('');
     setEditStyleCode('');
+    setEditSize('');
+    setSuggestedSize(undefined);
     setNote('');
     if(photoObjectUrl.current)URL.revokeObjectURL(photoObjectUrl.current);
     photoObjectUrl.current=null;
@@ -294,6 +303,11 @@ export default function PublicScanner(){
       :selected?.token;
     if(!token||feedbackPending)return;
     const model=editModel.trim(),styleCode=editStyleCode.trim();
+    const sizeTag=action==='edit'?normalizeScanSizeTag(editSize):'';
+    if(sizeTag&&!scanSizeTagPattern.test(sizeTag)){
+      setFeedbackNote('Enter the size exactly as printed, like US 10.5, EU 42 2/3, or leave it blank.');
+      return;
+    }
     if(action==='edit'&&!model&&!styleCode){setFeedbackNote('Enter a model name or style code to suggest a correction.');return;}
     const useCatalog=selected&&model===(selected.match.model??'')&&styleCode===(selected.match.styleCode??'');
     setFeedbackPending(true);
@@ -302,6 +316,7 @@ export default function PublicScanner(){
     try{
       const result=await post<{status:'confirmed'|'queued'}>('/feedback',{
         token,action,...(selected&&(action==='approve'||useCatalog)?{catalogId:selected.match.id}:{}),
+        ...(sizeTag?{sizeTag}:{}),
         ...(action==='edit'&&!useCatalog?{...(model?{model}:{}),...(styleCode?{styleCode}:{})}:{}),
       });
       if(mounted.current&&version===selectionVersion.current){
@@ -319,7 +334,6 @@ export default function PublicScanner(){
   const canCorrect=Boolean(selected?.token??scanResult?.verificationToken??searchResult?.verificationToken);
   const correctionReady=[scanResult?.verificationToken,searchResult?.verificationToken,selected?.token]
     .some(value=>value&&value!==consumedProof);
-  const listingHref=current?'/sell/post?catalog='+encodeURIComponent(current.id):'/sell/post';
   return <div className="min-w-0 space-y-4">
     <section className="space-y-3" aria-label="Scanner controls">
       <div className="flex flex-wrap gap-2">
@@ -331,7 +345,7 @@ export default function PublicScanner(){
         <button type="button" className="min-h-11" disabled={busy} onClick={()=>fileInput.current?.click()}>Choose Photo</button>
         {(photoUrl||current)&&<button type="button" className="min-h-11" onClick={clear}>Clear Scan</button>}
       </div>
-      <p className="text-xs text-[#e1edf8] sm:text-sm">Your photo stays on this device. SmartScan sends only the detected product code, a numeric comparison, or the search you type. A match doesn’t verify authenticity.</p>
+      <p className="text-xs text-[#e1edf8] sm:text-sm">Your photo stays on this device. SmartScan sends product lookup details and the corrections you choose to share. A match doesn’t verify authenticity.</p>
       {camera&&<div className="space-y-2">
         <div className="relative overflow-hidden rounded-xl border border-[#006BB6] bg-black">
           <video ref={preview} autoPlay muted playsInline className="aspect-[4/3] max-h-[52svh] w-full object-contain"/>
@@ -368,7 +382,8 @@ export default function PublicScanner(){
       </div>
     </section>
 
-    {current&&<h2 className="!text-lg">Is this the sneaker?</h2>}
+    {(current||scanComplete)&&<h2 className="!text-lg">Is this the sneaker?</h2>}
+    {scanComplete&&!current&&<p className="text-sm text-[#e1edf8]">No verified reference was found. Try a box label or enter the model or SKU under Edit Match.</p>}
     {current?.description&&<p className="wrap-break-word text-sm text-[#e1edf8]">{current.description}</p>}
     {scanResult&&scanResult.matches.length>1&&<section aria-label="Other scan matches" className="space-y-2">
       <h2 className="!text-base">Compare possible matches</h2>
@@ -391,17 +406,17 @@ export default function PublicScanner(){
           {correction?'Hide Correction':'Edit Match'}
         </button>}
       </div>
-      {correction&&canCorrect&&confirmState!=='queued'&&<form className="grid gap-2 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
+      {correction&&canCorrect&&confirmState!=='queued'&&<form aria-label="Edit Match" className="grid gap-2 rounded-lg border border-[#006BB6]/60 p-3 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
         <label>Correct model<input value={editModel} maxLength={100} onChange={event=>{setEditModel(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
         <label>Correct style code<input value={editStyleCode} maxLength={64} onChange={event=>{setEditStyleCode(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
+        <label>Sneaker size (optional)<input value={editSize} maxLength={20} autoComplete="off" placeholder="e.g. US 10.5 or EU 42"
+          onChange={event=>setEditSize(event.currentTarget.value)}/></label>
+        {suggestedSize&&!editSize&&<button type="button" className="justify-self-start" onClick={()=>setEditSize(suggestedSize)}>Use detected size: {suggestedSize}</button>}
+        <p className="text-xs text-[#e1edf8] sm:col-span-2">Only share the size printed on the shoe or box tag. It’s reviewed separately and never changes the model match.</p>
         <button type="submit" className="min-h-11 justify-self-start sm:col-span-2" disabled={feedbackPending||!correctionReady}>Send for Review</button>
       </form>}
       {feedbackNote&&<p role="status" className="text-sm">{feedbackNote}</p>}
     </section>
 
-    <nav aria-label="SoldKicks marketplace actions" className="flex flex-wrap gap-2">
-      <Link href="/marketplace" className="button min-h-11">Browse Marketplace</Link>
-      <Link href={listingHref} prefetch={false} className="button min-h-11">List / Bid This Sneaker</Link>
-    </nav>
   </div>;
 }

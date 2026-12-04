@@ -145,3 +145,5 @@ jobs:
           apply tests/public-smartscan-catalog-fixture.sql
           apply supabase/migrations/20261204203000_public_smartscan.sql
           apply tests/public-smartscan.sql
+          apply supabase/migrations/20261204204000_public_smartscan_size_feedback.sql
+          apply tests/public-smartscan-size.sql

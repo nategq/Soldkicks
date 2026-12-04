@@ -43,7 +43,7 @@ export default async function Home(){
         </summary>
         <ul className="mb-0 mt-2 list-disc space-y-1.5 pl-5 marker:text-[#F58426]">
           <li><strong>Marketplace &amp; live rooms:</strong> Shop listings, watch auctions, or sell your own pairs.</li>
-          <li><strong>SmartScan™:</strong> Scan a sneaker or its box to get suggested listing details.</li>
+          <li><strong>SmartScan™:</strong> Identify a sneaker or its box label for free, no account needed.</li>
           <li><strong>DropWatch™:</strong> Browse upcoming releases and follow drops for email reminders.</li>
           <li><strong>SoldKicks Mail:</strong> After signup, claim an optional @soldkicks.com address. Use your dashboard inbox or forward copies to your personal email.</li>
         </ul>

@@ -26,7 +26,12 @@ export const POST=endpoint(async request=>{
     const {data,error}=await catalog().or('style_code.ilike.%'+term+'%,model.ilike.%'+term+'%,brand.ilike.%'+term+'%')
       .order('model').order('id').limit(6);
     if(error)throw error;
-    return {matches:(data??[]).map(row=>({...show(row),verificationToken:issueScanToken(secret,key,row.id,false)})),
+    const rows=data??[];
+    const {data:ranking}=rows.length?await client.rpc('public_smartscan_exact_rank',{p_ids:rows.map(row=>row.id)}):{data:null};
+    const rank=new Map<string,number>((ranking??[]).map((item:{catalog_id:string;confirmations:number})=>[item.catalog_id,item.confirmations]));
+    const exactStyle=(row:Entry)=>Number(row.style_code.toUpperCase()===term.toUpperCase());
+    rows.sort((a,b)=>exactStyle(b)-exactStyle(a)||(rank.get(b.id)??0)-(rank.get(a.id)??0));
+    return {matches:rows.map(row=>({...show(row),verificationToken:issueScanToken(secret,key,row.id,false)})),
       verificationToken:issueScanToken(secret,key,null,false)};
   }
   let matched:Entry|null=null;
