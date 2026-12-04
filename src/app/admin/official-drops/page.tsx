@@ -1,6 +1,7 @@
 import {officialLiveCheckoutEnabled} from '@/lib/official-checkout-policy';
 import Link from 'next/link';
 import {OfficialPriceFields} from '@/components/DropshipFields';
+import FootwearSizingField from '@/components/FootwearSizingField';
 import OrderAddress from '@/components/OrderAddress';
 import {requireAdministrator} from '@/lib/administrator';
 import {boxes,brands,colors,conditions,dollars,sizeSystems,type Listing} from '@/lib/market';
@@ -12,8 +13,8 @@ import MarketPriceEstimator from './MarketPriceEstimator';
 
 const base='/admin/official-drops';
 const pageSize=24;
-const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,condition,box_status,main_color,description,price_cents,status,is_official,is_dropship';
-type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>&{is_dropship:boolean};
+const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,footwear_sizing,product_category,condition,box_status,main_color,description,price_cents,status,is_official,is_dropship';
+type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'footwear_sizing'|'product_category'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>&{is_dropship:boolean};
 type Supplier={id:string;name:string;contact:string;approved:boolean;active:boolean};
 type Costs={supplier_id:string|null;wholesale_cents:number;shipping_cents:number;fulfillment_cents:number};
 type Inventory=Costs&{listing_id:string;sourcing_reference:string;available_units:number;enabled:boolean};
@@ -61,6 +62,7 @@ function InventoryForm({item,inventory,suppliers,userId}:{item?:Item;inventory?:
       <label>Brand<input name="brand" list="official-brands" required maxLength={64} defaultValue={item?.brand}/></label>
       <label>Sneaker name<input name="model_name" required maxLength={100} defaultValue={item?.model_name}/></label>
       <label>Style code<input name="style_code_sku" maxLength={64} defaultValue={item?.style_code_sku}/></label>
+      {item?.product_category!=='streetwear'&&<FootwearSizingField value={item?.footwear_sizing} brand={item?.brand} required={!item||Boolean(item.footwear_sizing)}/>}
       <label>Size system<select name="size_system" defaultValue={item?.size_system??'US'}>{sizeSystems.map(value=><option key={value}>{value}</option>)}</select></label>
       <label>Size<input name="us_size" type="number" required min={4} max={51} step="0.5" defaultValue={item?.us_size}/></label>
       <label>Condition<select name="condition" required defaultValue={item?.condition==='Not specified'?'':item?.condition??''}>

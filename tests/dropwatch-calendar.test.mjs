@@ -102,11 +102,13 @@ test('homepage gives the matching women’s and men’s release one card and fil
   const common={brand:'New Balance',model_name:'District Vision x NB SuperComp Rebel',
     colorway:'Grey Matter with Slate Grey',retail_price_cents:19999,release_date:'2026-12-08',
     release_at:'2026-12-08T05:00:00Z',imageUrl:null,rssPhotoUrl:'/approved'};
-  const womens={...common,id:'a',model_name:common.model_name+" (Women's)"};
-  const mens={...common,id:'b'};
+  const womens={...common,id:'a',style_code_sku:'WREBX42F',model_name:common.model_name+" (Women's)"};
+  const mens={...common,id:'b',style_code_sku:'MREBX2NN'};
   const anotherColor={...womens,id:'c',colorway:'Blue'};
   const laterRelease={...womens,id:'d',release_date:'2026-12-09',release_at:'2026-12-09T05:00:00Z'};
   const next={...common,id:'e',model_name:'1890A',release_date:'2026-12-10',release_at:'2026-12-10T05:00:00Z'};
   assert.deepEqual(selectMonthlyHomepageDrops([womens,mens,anotherColor,laterRelease,next],new Date('2026-12-04T22:57:00Z')).visible.map(x=>x.id),['b','c','d','e']);
+  assert.equal(selectMonthlyHomepageDrops([womens,mens],new Date('2026-12-04T22:57:00Z')).visible[0].sharedSizing,true);
+  assert.equal(selectMonthlyHomepageDrops([mens],new Date('2026-12-04T22:57:00Z')).visible[0].sharedSizing,undefined);
   assert.deepEqual(selectMonthlyHomepageDrops([womens,{...mens,rssPhotoUrl:null}],new Date('2026-12-04T22:57:00Z')).visible.map(x=>x.id),['a']);
 });

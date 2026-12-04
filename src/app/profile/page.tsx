@@ -63,7 +63,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
 async function BuyerPurchases({userId,delivery}:{userId:string;delivery?:string}){
   const client=await db();
   const [{data:orders,error},{data:wins,error:winError}]=await Promise.all([
-    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,listing_apparel_size,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',userId).order('created_at',{ascending:false}),
+    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_photo,listing_apparel_size,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',userId).order('created_at',{ascending:false}),
     client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',userId)
       .eq('status','active').is('storefront_duration_seconds',null).lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}),
   ]);
