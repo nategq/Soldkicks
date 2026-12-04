@@ -35,7 +35,7 @@ test('SoldKicks Mail signed inbound routing',async t=>{
       ]:[]);
     }
     if(path.startsWith('https://api.resend.com/emails/receiving/')){
-      return Response.json({from:caseName==='company'?'SoldKicks <support@soldkicks.com>':'An account <origin@example.com>',subject:'Sneaker news',
+      return Response.json({from:caseName==='company'?'SoldKicks <support@soldkicks.com>':caseName==='member'?'Seller <taylor2@soldkicks.com>':'An account <origin@example.com>',subject:'Sneaker news',
         html:'<head><title>hidden</title></head><p>A &amp; B</p><script>alert(1)</script>',
         headers:caseName==='auto'?{'Auto-Submitted':'auto-replied'}:{}});
     }
@@ -76,6 +76,13 @@ test('SoldKicks Mail signed inbound routing',async t=>{
   assert.equal(outbound.init.headers['Idempotency-Key'],'soldkicks/mail-forward/'+provider+'-'+one);
   assert.deepEqual(JSON.parse(outbound.init.body).to,['personal@example.com']);
   assert.doesNotMatch(JSON.parse(outbound.init.body).text,/taylor2|script/);
+
+  caseName='member';calls=[];
+  assert.deepEqual(await (await request({to:['john79@soldkicks.com']})).json(),{stored:true});
+  const memberForward=calls.find(x=>x.path==='https://api.resend.com/emails');
+  assert.deepEqual(JSON.parse(memberForward.init.body).to,['personal@example.com']);
+  assert.equal(JSON.parse(memberForward.init.body).reply_to,'taylor2@soldkicks.com');
+  assert.equal(JSON.parse(memberForward.init.body).headers['Auto-Submitted'],'auto-forwarded');
 
   for(const scenario of ['loop','unverified','auto','send-quota','storage-quota','company']){
     caseName=scenario;calls=[];

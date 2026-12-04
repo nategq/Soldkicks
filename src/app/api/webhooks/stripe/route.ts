@@ -1,3 +1,4 @@
+import {notifyMarketplace} from '@/lib/marketplace-notifications';
 import {notifyOrder} from '@/lib/email';
 import {notifySellerReady} from '@/lib/seller-ready-email';
 import {enteredLiveSellerReady} from '@/lib/seller-ready-email-policy';
@@ -17,7 +18,8 @@ export async function POST(request:Request) {
       if(event.account) throw new Error('Expected a platform event');
     } catch {
       event=billing.webhooks.constructEvent(body,signature,process.env.STRIPE_CONNECT_WEBHOOK_SECRET!);
-      if(!event.account || event.type!=='account.updated' || event.account!==event.data.object.id) {
+      if(!event.account || !(event.type==='account.updated' && event.account===event.data.object.id ||
+          event.type==='payout.paid' || event.type==='payout.failed')) {
         return new Response('Incorrect Connect event',{status:400});
       }
     }
@@ -31,7 +33,7 @@ export async function POST(request:Request) {
         const legacy=session as typeof session & {shipping_details?: Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
         const shipping=session.collected_information?.shipping_details ?? legacy.shipping_details ?? null;
         if (session.currency!=='usd') throw new Error('Unexpected order currency');
-        const order=await client.from('orders').select('is_official,payment_livemode').eq('id',session.metadata.order_id).single();
+        const order=await client.from('orders').select('is_official,payment_livemode,status').eq('id',session.metadata.order_id).single();
         if(order.error) throw order.error;
         if(order.data.payment_livemode!==null && order.data.payment_livemode!==event.livemode) throw new Error('Order payment mode mismatch');
         const fields={
@@ -54,7 +56,7 @@ export async function POST(request:Request) {
         }else{
           const {error}=await client.rpc('complete_order_checkout',fields);
           if(error) throw error;
-          await notifyOrder(fields.p_order,'purchase');
+          if(['pending','paid'].includes(order.data.status))await notifyOrder(fields.p_order,'purchase');
         }
       }
     }
@@ -113,6 +115,23 @@ export async function POST(request:Request) {
         if(payment) await syncOfficialPayment(payment);
       }
     }
+    const recentMarketplaceEvent=event.created>=Math.floor(Date.now()/1000)-3600;
+    if (recentMarketplaceEvent && event.account && event.livemode && (event.type==='payout.paid'||event.type==='payout.failed')) {
+      const payout=event.data.object;
+      const paid=event.type==='payout.paid';
+      if(payout.status===(paid?'paid':'failed')){
+        const {data:profile,error}=await client.from('marketplace_profiles').select('id')
+          .eq('stripe_account_id',event.account).maybeSingle();
+        if(error)throw error;
+        if(profile && await notifyMarketplace({
+          userId:profile.id,eventId:payout.id,kind:paid?'payout-paid':'payout-failed',
+          subject:paid?'Your SoldKicks payout was sent':'A SoldKicks payout needs attention',
+          title:paid?'Stripe sent your payout':'Stripe could not complete your payout',
+          message:paid?'Visit your seller dashboard to review your Stripe payout status.':'Sign in to check your payout settings and Stripe’s next steps.',
+          href:'/sell',cta:'Open Orders & Payouts',
+        })==='retry')throw new Error('Payout notification needs retry');
+      }
+    }
     if (event.type==='account.updated') {
       const connected=await billing.accounts.retrieve(event.data.object.id);
       const ready=sellerReady(connected);
@@ -123,6 +142,14 @@ export async function POST(request:Request) {
       if (profile && ready && event.account &&
           enteredLiveSellerReady(event.livemode,event.data.object,event.data.previous_attributes)) {
         await notifySellerReady(client,profile.id);
+      }else if(profile && !ready && recentMarketplaceEvent && event.account && event.livemode && event.data.previous_attributes &&
+        (typeof event.data.previous_attributes.payouts_enabled==='boolean'&&event.data.previous_attributes.payouts_enabled!==connected.payouts_enabled ||
+         typeof event.data.previous_attributes.charges_enabled==='boolean'&&event.data.previous_attributes.charges_enabled!==connected.charges_enabled) &&
+        event.data.object.payouts_enabled===connected.payouts_enabled && event.data.object.charges_enabled===connected.charges_enabled) {
+        if(await notifyMarketplace({userId:profile.id,eventId:event.id,kind:'stripe-status',
+          subject:'Your SoldKicks Stripe status changed',title:'An update to your seller account',
+          message:'Sign in to check your current Stripe Connect and payout status.',href:'/sell',cta:'View seller status'})==='retry')
+          throw new Error('Stripe status notification needs retry');
       }
     }
     return Response.json({received:true});

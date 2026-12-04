@@ -35,10 +35,10 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="muted text-sm">SoldKicks account</p><h1>Buyer Dashboard</h1></div>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
         <DashboardMailLink/>
         <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
-          ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
+          ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
       </div>
     </div>
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery}/>}

@@ -58,7 +58,9 @@ export async function GET(request:Request) {
       return answer({...empty,suggestedHandle});
     }
     if(mb.suspended_at)return fail('This mailbox is suspended. Contact SoldKicks Support.',403);
-    const before=new URL(request.url).searchParams.get('before');
+    const params=new URL(request.url).searchParams;
+    if(params.get('settings')==='1')return answer({ ...empty,mailbox:{address:mb.handle+'@'+domain,forwardEnabled:mb.forward_enabled} });
+    const before=params.get('before');
     const cursor=before?mailCursor(before):null;
     if(before&&!cursor)return fail('Invalid mailbox page.',400);
     let query=client.from(messages).select('id,direction,sender,recipient,subject,body,created_at,status')
@@ -135,7 +137,13 @@ export async function POST(request:Request) {
       const {data,error}=await client.from(mailboxes).select('handle').eq('handle',local).is('suspended_at',null).maybeSingle();
       if(error)throw Error('Recipient lookup failed');
       if(!data&&!['support','feedback'].includes(local))return fail('This SoldKicks address is not available.',400);
+    }else if(!value.replyToId){
+      const {data:permitted,error}=await client.rpc('soldkicks_mail_is_order_contact',{p_user:user.id,p_recipient:to});
+      if(error)throw Error('Marketplace recipient check failed');
+      if(!permitted)return fail('For a new message, use a SoldKicks address or an existing order contact. You can also reply to mail already in your inbox.',400);
     }
+    if(/(?:^|[^a-z0-9_.-])(?:cash\.app|venmo\.com|paypal\.me|zellepay\.com|buy\.stripe\.com)\//i.test(value.subject+' '+value.body))
+      return fail('Do not request payment by external links. Use SoldKicks checkout.',400);
     const locator=client.from(messages).select('id,sender,recipient,subject,body,status').eq('user_id',user.id)
       .eq('direction','outbound').eq('provider_id',value.requestId);
     const existing=await locator.maybeSingle();
