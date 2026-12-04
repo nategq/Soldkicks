@@ -31,6 +31,11 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     answer: <p>On eligible dropship listings, a supplier ships the pair on the seller’s behalf. Check the listing’s estimated shipping time before you buy. The seller remains responsible for authenticity, fulfillment, tracking, and order support. Pay only through SoldKicks checkout. After shipment, look for tracking in your order and by email.</p>,
   },
   {
+    id: 'supplier-hub',
+    question: 'Can I sell without keeping inventory?',
+    answer: <p>If you’re eligible to sell, open <Link className="underline" href="/sell/studio/dropship-suppliers">Seller Studio → Dropship Suppliers</Link>. Browse approved catalogs or connect your own. Check the size, stock, photos, shipping estimate and margin, then choose <strong>Import &amp; publish</strong>. Your supplier ships the item, but you’re still responsible for authenticity, delivery and support. Independent seller checkout is in preview until live payouts are enabled.</p>,
+  },
+  {
     question: 'What is SmartScan™?',
     answer: <p>Start a listing and scan the shoe, its size tag, or the box. SmartScan can suggest details like the brand, model, or style code. Check and correct the suggestions before publishing; a scan does not authenticate a pair.</p>,
   },

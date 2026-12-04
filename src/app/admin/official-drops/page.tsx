@@ -158,6 +158,7 @@ export default async function OfficialDrops({searchParams}:{searchParams:Promise
     <p role="status" className="panel text-sm">{officialLiveCheckoutEnabled(process.env)
       ?'Live checkout is on for published, in-stock Official Drops only. Independent seller checkout remains in preview.'
       :'Official Drops are in preview. You can prepare inventory before checkout is enabled.'}</p>
+    <Link className="button" href="/admin/dropship-suppliers">Dropship Suppliers</Link>
     <datalist id="official-brands">{brands.map(brand=><option key={brand} value={brand}/>)}</datalist>
     {view==='inventory'&&<details className="panel"><summary>Create official listing</summary><InventoryForm suppliers={suppliers} userId={user.id}/></details>}
     {(view==='inventory'||view==='designate')&&items.slice(0,pageSize).map(item=><details key={item.id} className="panel">

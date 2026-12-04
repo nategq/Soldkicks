@@ -16,6 +16,7 @@ type Purchase = {
   sneaker_size: number | null;
   sneaker_size_system: string | null;
   sneaker_photo: string | null;
+  listing_apparel_size?: string | null;
   shipping_carrier: string | null;
   tracking_number: string | null;
   seller: {username: string} | {username: string}[] | null;

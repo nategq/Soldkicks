@@ -16,6 +16,12 @@ export default function SellerGuide() {
       <p>If <strong>Dropship Item</strong> is available on your listing form, give an honest shipping estimate. Keep supplier and cost details in seller tools. Calculate your margin with supplier cost, shipping and applicable fees in mind.</p>
       <p>For supplier-fulfilled orders, the seller is still responsible for authenticity, tracking and buyer support. Use <strong>Fulfill via Supplier</strong> when offered to record the supplier order ID and tracking so the buyer can follow their shipment. Keep all payments on SoldKicks.</p>
     </section>
+    <section className="panel space-y-3 leading-relaxed" aria-label="Dropship Supplier Hub">
+      <h2>Import from a supplier</h2>
+      <p>Open <Link className="underline" href="/sell/studio/dropship-suppliers">Seller Studio → Dropship Suppliers</Link>. Pick an approved shared catalog, upload a CSV, or connect a supported supplier feed. Each catalog entry represents one size and SKU.</p>
+      <p>Check the supplier’s stock and authenticity, confirm you can use the photos, and review the price. The calculator subtracts the supplier cost, shipping estimate, and the 7% marketplace fee. It does not include processing fees, tax, returns or other charges. Choose <strong>Import &amp; publish</strong> to add the variant to your storefront.</p>
+      <p>Paid live dropship orders appear in the supplier queue. Export the order privately to the designated supplier; never post shipping details in chat. A connected supplier can send tracking through the supported callback, or you can enter it in Orders &amp; Payouts. Independent seller checkout remains in preview until live payouts are enabled.</p>
+    </section>
     <section className="panel space-y-3 leading-relaxed" aria-label="Seller communication">
       <h2>Stay in touch with buyers</h2>
       <p>Use the conversation on an order to answer buyer questions. You can also claim an optional <Link className="underline" href="/profile/mail/setup">SoldKicks Mail address</Link> and forward copies to your verified sign-in email. Use <Link className="underline" href="/faq#account-access">Magic Link or Forgot Password</Link> if you lose access to your account.</p>

@@ -10,7 +10,7 @@ export const metadata={title:'Seller Studio'};
 export default async function StudioPage(){
   if(!await viewer())redirect('/login');
   const seller=await syncSeller();
-  if(!seller.seller_verified)return <section className="space-y-5"><div className="flex items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1></div><p className="panel">Complete <Link href="/profile?view=seller" className="underline">seller verification</Link> to post sneakers and go live.</p></section>;
+  if(!seller.seller_verified)return <section className="space-y-5"><div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div><p className="panel">Complete <Link href="/profile?view=seller" className="underline">seller verification</Link> to post sneakers and go live.</p></section>;
   const client=await db();
   const [items,room]=await Promise.all([
     loadInventory(client,seller.id,true),
@@ -18,7 +18,7 @@ export default async function StudioPage(){
   ]);
   if(room.error)throw room.error;
   return <div className="space-y-4">
-    <div className="flex items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1></div>
+    <div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div>
     <Studio inventory={items} sellerId={seller.id} initial={room.data}/>
   </div>;
 }

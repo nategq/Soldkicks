@@ -67,9 +67,9 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       </a>)}
     </div>}
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
-      <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {live?'Live Flash Bid':item.listing_type.replaceAll('_',' ')}</p>
+      <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
-      <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],boxLabels[item.box_status]].filter(Boolean).join(' · ')}</p>
+      <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
       <p className="muted text-sm">Sold by {item.is_official?'SoldKicks Official':item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
