@@ -4,13 +4,13 @@ import {licensedRssPublishers} from './dropwatch-photo-rights';
 
 export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
   const year=Number(new Intl.DateTimeFormat('en-US',{year:'numeric',timeZone:'America/New_York'}).format(new Date()));
-  const {data,error}=await client.from('releases').select('id,brand_key,style_key')
+  const {data,error}=await client.from('releases').select('id,brand,brand_key,style_key,model_name,colorway')
     .eq('published',true).is('image_path',null).is('image_url',null).not('release_date','is',null)
     .gte('release_date',year+'-01-01').lt('release_date',(year+2)+'-01-01')
     .order('release_date',{ascending:false}).order('id').limit(1000)
     .abortSignal(AbortSignal.timeout(5000));
   if(error)throw error;
-  const rows=(data??[]) as {id:string;brand_key:string;style_key:string}[];
+  const rows=(data??[]) as {id:string;brand:string;brand_key:string;style_key:string;model_name:string;colorway:string|null}[];
   if(!rows.length)return 0;
   const groups=new Map<string,typeof rows>();
   for(const row of rows){
@@ -19,7 +19,8 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
     groups.set(row.style_key,group);
   }
   const permitted=licensedRssPublishers();
-  const matches=await getDropwatchRssPhotoCandidates([...groups.keys()],permitted);
+  const identities=rows.map(row=>({styleCode:row.style_key,brand:row.brand,model:row.model_name,colorway:row.colorway}));
+  const matches=await getDropwatchRssPhotoCandidates([...groups.keys()],permitted,identities);
   const now=new Date().toISOString();
   const candidates=rows.flatMap(row=>{
     const match=matches.get(row.style_key);

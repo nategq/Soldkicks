@@ -9,6 +9,7 @@ const sources = [
 type Source = typeof sources[number];
 type Media = {$?: {url?: string; type?: string; medium?: string}};
 type RssFields = {'media:content'?: Media[]; 'content:encoded'?: string};
+export type DropwatchRssIdentity = {styleCode:string; brand:string; model:string; colorway:string|null};
 export type DropwatchRssPhotoCandidate = {imageUrl: string; articleUrl: string; publisher: string};
 
 const parser = new Parser<Record<string, never>, RssFields>({
@@ -62,8 +63,37 @@ function hasSku(hint: string, sku: string) {
   return new RegExp('(?:^|[^A-Z0-9])' + escaped + '(?![A-Z0-9])', 'i').test(readable(hint));
 }
 
+function words(value:string) {
+  return readable(value).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase()
+    .replace(/&amp;|&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
+}
+
+function productPhrase(identity:DropwatchRssIdentity) {
+  // Catalog display names sometimes append a quoted nickname. The colorway field
+  // remains mandatory, so removing the nickname never downgrades to a model-only match.
+  const model=words(identity.model.replace(/\s+[“"][^”"]+[”"]\s*$/u,''));
+  const color=words(identity.colorway??'');
+  const brand=words(identity.brand);
+  if(model.split(' ').length<2||color.length<4||/^(?:black|white|gray|grey|blue|green|pink|orange|silver|gold)$/u.test(color)||!brand)return null;
+  return {model:model.includes(brand)?model:brand+' '+model,color};
+}
+
+function hasProductPhrase(value:string,phrase:NonNullable<ReturnType<typeof productPhrase>>) {
+  const normalized=' '+words(value)+' ';
+  return ['', ' in',' colorway',' in the'].some(joiner=>normalized.includes(' '+phrase.model+joiner+' '+phrase.color+' '));
+}
+
+function conflictingSku(value:string,sku:string,requested:readonly string[]) {
+  if(requested.some(other=>other!==sku&&hasSku(value,other)))return true;
+  const text=readable(value);
+  const explicit=Array.from(text.matchAll(/\b(?:sku|style(?:[\s-]+code)?)\s*[:=]\s*([A-Z0-9][A-Z0-9._/-]{3,29})\b/gi),match=>match[1]);
+  const productCodes=Array.from(text.matchAll(/(?:^|[^A-Z0-9])([A-Z]{1,4}\d{3,7}[-_]\d{2,4})(?![A-Z0-9])/gi),match=>match[1]);
+  const comparable=(code:string)=>code.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return [...explicit,...productCodes].some(code=>comparable(code)!==comparable(sku));
+}
+
 // Parses only the public feed. It intentionally does not treat a URL as permission to republish.
-export async function extractDropwatchRssPhotos(xml: string, publisher: string, styleCodes: readonly string[]) {
+export async function extractDropwatchRssPhotos(xml: string, publisher: string, styleCodes: readonly string[], identities: readonly DropwatchRssIdentity[] = []) {
   const source = sources.find(item => item.publisher === publisher);
   const results = new Map<string, DropwatchRssPhotoCandidate>();
   if (!source || xml.length > maxFeedBytes || /<!DOCTYPE|<!ENTITY/i.test(xml)) return results;
@@ -71,6 +101,12 @@ export async function extractDropwatchRssPhotos(xml: string, publisher: string, 
     /^[A-Z0-9][A-Z0-9 ._-]{3,29}$/.test(sku) && /\d/.test(sku)
   );
   if (!requested.length) return results;
+  const phrases=identities.flatMap(identity=>{
+    const sku=normalizeSku(identity.styleCode);
+    const phrase=productPhrase(identity);
+    return phrase?[{sku,phrase}]:[];
+  });
+  const priorities=new Map<string,number>();
   const feed = await parser.parseString(xml);
   for (const item of feed.items.slice(0, 50)) {
     const article = item.link && secureUrl(item.link);
@@ -94,17 +130,34 @@ export async function extractDropwatchRssPhotos(xml: string, publisher: string, 
     const articleText = (item.title ?? '') + ' ' + article.pathname;
     const anchored = requested.filter(sku => hasSku(articleText, sku));
     const isRoundup = /\b(?:roundup|round-up|weekly|release dates|multiple|sneakers releasing|sneakers dropping)\b/i.test(item.title ?? '');
+    const title=item.title??'';
+    const articlePhrases=phrases.filter(({phrase})=>hasProductPhrase(title,phrase)||hasProductPhrase(article.pathname,phrase));
     for (const sku of requested) {
-      if (results.has(sku)) continue;
+      if (priorities.get(sku)===3) continue;
       const matches = [...unique.values()].filter(({url, hint}) =>
         hasSku(url.pathname + ' ' + hint, sku) &&
-        !requested.some(other => other !== sku && hasSku(url.pathname + ' ' + hint, other))
+        !conflictingSku(url.pathname+' '+hint,sku,requested)
       );
       // SKU-bearing images take precedence. Use an otherwise unlabelled lead image only for a single-SKU article and a single usable candidate.
       const single = !isRoundup && anchored.length === 1 && anchored[0] === sku && unique.size === 1
         && !requested.some(other => other !== sku && hasSku(body, other));
-      const photo = matches[0] ?? (single ? unique.values().next().value : undefined);
-      if (photo) results.set(sku, {imageUrl: photo.url.href, articleUrl: article.href, publisher: source.publisher});
+      const lead=single?unique.values().next().value:undefined;
+      const safeLead=lead&&!conflictingSku(lead.url.pathname+' '+lead.hint,sku,requested)?lead:undefined;
+      const fallback=!isRoundup&&!/\b(?:versus|vs\.?|comparison|on feet)\b/i.test(title)
+        &&articlePhrases.length===1&&articlePhrases[0].sku===sku&&!conflictingSku(articleText,sku,requested)&&!conflictingSku(body,sku,requested)
+        ? [...unique.values()].find(({url,hint})=>
+          !conflictingSku(url.pathname+' '+hint,sku,requested)
+          &&[url.pathname,hint].some(value=>{
+            const assetPhrases=phrases.filter(({phrase})=>hasProductPhrase(value,phrase));
+            return assetPhrases.length===1&&assetPhrases[0].sku===sku;
+          })
+        ):undefined;
+      const photo=matches[0]??safeLead??fallback;
+      const rank=matches.length?3:safeLead?2:fallback?1:0;
+      if(photo&&rank>(priorities.get(sku)??0)){
+        priorities.set(sku,rank);
+        results.set(sku,{imageUrl:photo.url.href,articleUrl:article.href,publisher:source.publisher});
+      }
     }
   }
   return results;
@@ -132,7 +185,7 @@ async function boundedResponseText(response: Response) {
   }
 }
 
-export async function getDropwatchRssPhotoCandidates(styleCodes: readonly string[], preferredPublishers: readonly string[] = []) {
+export async function getDropwatchRssPhotoCandidates(styleCodes: readonly string[], preferredPublishers: readonly string[] = [], identities: readonly DropwatchRssIdentity[] = []) {
   const results = new Map<string, DropwatchRssPhotoCandidate>();
   if (!styleCodes.length) return results;
   const preference=new Set(preferredPublishers);
@@ -145,7 +198,7 @@ export async function getDropwatchRssPhotoCandidates(styleCodes: readonly string
         headers: {Accept: 'application/rss+xml, application/xml, text/xml'},
         next: {revalidate: 3600},
       });
-      return await extractDropwatchRssPhotos(await boundedResponseText(response), source.publisher, styleCodes);
+      return await extractDropwatchRssPhotos(await boundedResponseText(response), source.publisher, styleCodes, identities);
     } catch {
       // Unavailable feeds should not affect the release calendar or approved photos.
       return new Map<string, DropwatchRssPhotoCandidate>();
