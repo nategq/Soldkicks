@@ -7,6 +7,10 @@ on:
       - 'supabase/**'
       - 'tests/**'
       - 'src/lib/checkout-routing.ts'
+      - 'src/lib/official-checkout-policy.ts'
+      - 'src/lib/us-seller-pilot-readiness.ts'
+      - 'scripts/stripe-production-boundary.mjs'
+      - 'scripts/stripe-us-seller-pilot-check.mjs'
       - 'src/lib/buyer-card.ts'
       - 'src/app/api/checkout/**'
       - 'src/app/api/live-payment-recovery/**'
@@ -33,7 +37,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify checkout commission routing
-        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs
+        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs tests/us-seller-pilot-readiness.test.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}
