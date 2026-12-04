@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { StreamClient } from '@stream-io/node-sdk';
 import Stripe from 'stripe';
 import { ZodError } from 'zod';
+import {stripeApiKey} from './stripe-environment';
 
 export function configured() {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -53,10 +54,7 @@ export function validRequestOrigin(request:Request) {
 
 export const video = () => new StreamClient(process.env.STREAM_API_KEY!,process.env.STREAM_API_SECRET!);
 export function stripe() {
-  const key = process.env.STRIPE_SECRET_KEY;
-  const mode = process.env.STRIPE_MODE === 'live' ? 'live' : 'test';
-  if (!key || !key.startsWith('sk_'+mode+'_')) throw new Error('Stripe key does not match the configured mode');
-  return new Stripe(key);
+  return new Stripe(stripeApiKey(process.env));
 }
 
 export class RequestError extends Error {

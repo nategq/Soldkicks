@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {stripeApiKey,stripeWebhookSecrets} from '../src/lib/stripe-environment.ts';
+
+test('selection does not reuse sandbox secrets or keys for live API operations',()=>{
+  const env={STRIPE_SECRET_KEY:'sk_test_fixture',STRIPE_LIVE_SECRET_KEY:'sk_live_fixture'};
+  assert.equal(stripeApiKey(env),'sk_test_fixture');
+  assert.equal(stripeApiKey({...env,STRIPE_MODE:'live'}),'sk_live_fixture');
+  assert.throws(()=>stripeApiKey({STRIPE_MODE:'live',STRIPE_SECRET_KEY:env.STRIPE_SECRET_KEY}));
+  assert.throws(()=>stripeApiKey({...env,STRIPE_MODE:'live',STRIPE_LIVE_SECRET_KEY:'sk_test_fixture'}));
+});
+
+test('live webhook secrets have distinct scopes and are never read on preview',()=>{
+  const env={
+    STRIPE_WEBHOOK_SECRET:'sandbox checkout',
+    STRIPE_CONNECT_WEBHOOK_SECRET:'sandbox connect',
+    STRIPE_LIVE_CHECKOUT_WEBHOOK_SECRET:'production checkout',
+    STRIPE_LIVE_CONNECT_WEBHOOK_SECRET:'production connect',
+  };
+  assert.equal(stripeWebhookSecrets({...env,VERCEL_ENV:'preview'}).length,2);
+  assert.deepEqual(stripeWebhookSecrets({...env,VERCEL_ENV:'production'}),[
+    {live:false,connect:false,secret:'sandbox checkout'},
+    {live:false,connect:true,secret:'sandbox connect'},
+    {live:true,connect:false,secret:'production checkout'},
+    {live:true,connect:true,secret:'production connect'},
+  ]);
+});
