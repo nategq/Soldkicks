@@ -106,3 +106,12 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 @media (max-width: 767px) {
   html:has(.site-back-bar) { scroll-padding-top: calc(3.25rem + var(--site-safe-top)); }
 }
+
+/* Public browse screens tuck the studio link into one menu. Home is unchanged. */
+.browse-seller-menu { display: none; }
+body:has(> main [data-browse-page]) .browse-direct-go-live { display: none; }
+body:has(> main [data-browse-page]) .browse-seller-menu { display: block; }
+.browse-seller-menu summary:focus-visible { outline: 2px solid #F58426; outline-offset: 2px; }
+@media (max-width: 767px) {
+  .browse-seller-menu summary { width: 100%; min-height: 2.75rem; padding-inline: .25rem; gap: .25rem; font-size: .8125rem; text-align: center; }
+}

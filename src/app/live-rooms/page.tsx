@@ -1,12 +1,12 @@
 import LiveFeed from '@/components/LiveFeed';
-import {loadLiveFeed} from '@/lib/live-feed';
+import {liveDirectoryPageSize,loadLiveFeed} from '@/lib/live-feed';
 import {configured,db} from '@/lib/server';
 
 export default async function LiveRooms(){
   const enabled=configured();
-  const rooms=enabled?await loadLiveFeed(await db()).catch(()=>null):null;
-  return <>
-    {rooms===null&&<p role="alert">Live rooms are temporarily unavailable.</p>}
-    <LiveFeed initial={rooms??{rooms:[],next:null}} enabled={enabled}/>
-  </>;
+  const rooms=enabled?await loadLiveFeed(await db(),null,undefined,liveDirectoryPageSize).catch(()=>null):null;
+  return <div data-browse-page="live-directory" className="space-y-5">
+    <h1>Live Rooms</h1>
+    <LiveFeed initial={rooms??{rooms:[],next:null}} enabled={enabled} initialFailed={enabled&&rooms===null} presentation="hosts-directory"/>
+  </div>;
 }

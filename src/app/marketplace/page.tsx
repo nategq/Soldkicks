@@ -1,6 +1,52 @@
+import Link from 'next/link';
+import {z} from 'zod';
+import LiveFeed from '@/components/LiveFeed';
 import MarketplaceBrowse from '@/components/MarketplaceBrowse';
-import type {MarketParams} from '@/lib/inventory-feed';
+import MarketplaceGrid from '@/components/MarketplaceGrid';
+import {liveDirectoryPageSize,loadLiveFeed,marketplaceLivePreviewSize,type LiveFeedPage} from '@/lib/live-feed';
+import {loadMarketplaceCards,marketplaceHref,parseMarketplaceParams,type BrowseItem,type MarketplaceParams} from '@/lib/marketplace-browse';
+import {configured,db} from '@/lib/server';
 
-export default async function Browse({searchParams}:{searchParams:Promise<MarketParams>}){
-  return <MarketplaceBrowse params={await searchParams} view="shop"/>;
+export default async function Browse({searchParams}:{searchParams:Promise<MarketplaceParams>}){
+  const params=await searchParams;
+  if(z.uuid().safeParse(params.listing).success){
+    return <div data-browse-page="marketplace"><MarketplaceBrowse params={params} view="shop"/></div>;
+  }
+  const options=parseMarketplaceParams(params);
+  const showLive=options.tab!=='sneakers';
+  const showListings=options.tab!=='live';
+  const enabled=configured();
+  let rooms:LiveFeedPage={rooms:[],next:null};
+  let items:BrowseItem[]=[];
+  let roomsError=false;
+  let listingsError=false;
+  if(enabled){
+    const client=await db();
+    const [live,listings]=await Promise.allSettled([
+      showLive?loadLiveFeed(client,null,undefined,options.tab==='live'?liveDirectoryPageSize:marketplaceLivePreviewSize):rooms,
+      showListings?loadMarketplaceCards(client,options):items,
+    ]);
+    if(live.status==='fulfilled') rooms=live.value;
+    else roomsError=true;
+    if(listings.status==='fulfilled') items=listings.value;
+    else listingsError=true;
+  }
+
+  return <div data-browse-page="marketplace" className="min-w-0 space-y-7">
+    <div className="space-y-3">
+      <h1>Marketplace</h1>
+      <nav aria-label="Marketplace view" className="flex flex-wrap gap-2">
+        {([['all','All'],['live','Live'],['sneakers','Sneakers']] as const).map(([key,label])=><Link
+          key={key} href={marketplaceHref({tab:key})} aria-current={options.tab===key?'page':undefined}
+          className={'button min-h-11 min-w-16 '+(options.tab===key?'primary':'')}>{label}</Link>)}
+      </nav>
+    </div>
+    {!enabled&&<p className="panel muted">The marketplace is waiting for its database connection.</p>}
+    {showLive&&<div className="min-w-0 space-y-2">
+      <LiveFeed key={options.tab} initial={rooms} enabled={enabled} initialFailed={roomsError}
+        presentation={options.tab==='live'?'hosts-directory':'hosts-row'} directoryHref={marketplaceHref({tab:'live'})}/>
+    </div>}
+    {showListings&&<MarketplaceGrid key={JSON.stringify(options)} initial={items}
+      options={options} enabled={enabled} initialFailed={listingsError}/>}
+  </div>;
 }

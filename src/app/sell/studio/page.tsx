@@ -4,6 +4,8 @@ import Link from 'next/link';
 import {syncSeller,db,viewer} from '@/lib/server';
 import {loadInventory} from '@/lib/studio-inventory';
 import Studio from './studio';
+import StorefrontLiveLayout from './StorefrontLiveLayout';
+import {storefrontLivePosition} from '@/lib/storefront';
 
 export const metadata={title:'Seller Studio'};
 
@@ -19,6 +21,7 @@ export default async function StudioPage(){
   if(room.error)throw room.error;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div>
+    <StorefrontLiveLayout initial={storefrontLivePosition(seller.store_live_position)}/>
     <Studio inventory={items} sellerId={seller.id} initial={room.data}/>
   </div>;
 }

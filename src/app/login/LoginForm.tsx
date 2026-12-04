@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {useEffect,useState,type FormEvent} from 'react';
 import {signInWithReporting} from '@/lib/password-signin';
 import {browserDb} from '@/lib/browser';
@@ -78,7 +79,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
           <option value="seller">Sell sneakers</option>
         </select>
       </label>}
-      {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <a className="underline" href="/terms" aria-haspopup="dialog">Terms of Service</a> and acknowledge the <a className="underline" href="/privacy" aria-haspopup="dialog">Privacy Policy</a>.</span></label>}
+      {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <Link className="underline" href="/terms" aria-haspopup="dialog">Terms of Service</Link> and acknowledge the <Link className="underline" href="/privacy" aria-haspopup="dialog">Privacy Policy</Link>.</span></label>}
       <button className="primary" disabled={busy||(mode==='recovery'&&retrySeconds>0)}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?(retrySeconds>0?`Try again in ${retrySeconds}s`:retryAt?'Send another reset link':'Send reset link'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>
     {mode==='recovery'&&<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('login');setNote('');}}>Back to log in</button>}
