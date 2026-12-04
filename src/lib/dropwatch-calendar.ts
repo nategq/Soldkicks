@@ -148,7 +148,7 @@ export function selectMonthlyHomepageDrops<T extends {id:string;release_date:str
     (drop.release_at===null?drop.release_date>=today:launchMs(drop.release_at)>now.getTime()));
   const ranked=upcoming.sort((a,b)=>(a.release_date??'').localeCompare(b.release_date??'')||
     launchMs(a.release_at)-launchMs(b.release_at)||a.id.localeCompare(b.id)).slice(0,30);
-  const visible=ranked.filter((drop,index)=>index<15||Boolean(drop.imageUrl||drop.rssPhotoUrl));
+  const visible=ranked.filter((drop,index)=>index<25||Boolean(drop.imageUrl||drop.rssPhotoUrl));
   return {visible,awaitingApproval:ranked.length-visible.length};
 }
 

@@ -36,7 +36,7 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
   if(permitted.length){
     const {data:ranked,error:rankError}=await client.rpc('dropwatch_current_month_slots').abortSignal(AbortSignal.timeout(4000));
     if(rankError)throw rankError;
-    const first=new Set(((ranked??[]) as {target_id:string;slot_number:number}[]).filter(row=>row.slot_number<=15).map(row=>row.target_id));
+    const first=new Set(((ranked??[]) as {target_id:string;slot_number:number}[]).filter(row=>row.slot_number<=25).map(row=>row.target_id));
     const ids=candidates.filter(candidate=>first.has(candidate.release_id)).map(candidate=>candidate.release_id);
     if(ids.length){
       const {error:permissionError}=await client.rpc('dropwatch_auto_rss_photos',{ids,permitted})

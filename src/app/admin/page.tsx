@@ -1,4 +1,6 @@
+import LegacyAdminAnchor from './LegacyAdminAnchor';
 import DropWatchPhotoApprovals from './DropWatchPhotoApprovals';
+import DropWatchAdminSync from './DropWatchAdminSync';
 import OrderAddress from '@/components/OrderAddress';
 import SignOut from '@/components/SignOut';
 import AccountSupportPanel,{type AccountSupportEvent} from './AccountSupportPanel';
@@ -11,19 +13,89 @@ export const dynamic='force-dynamic';
 type Point={label:string;value:number;visitors?:number};
 function Bars({title,points}:{title:string;points:Point[]}){const max=Math.max(1,...points.map(p=>p.value));return <section className="panel"><h2>{title}</h2>{!points.length&&<p>No observations yet.</p>}{points.map(p=><div key={p.label} className="my-2"><div className="flex justify-between"><span>{p.label}</span><span>{p.value}{p.visitors!==undefined?' / '+p.visitors+' sessions':''}</span></div><div style={{height:8,background:'#334155',borderRadius:4}}><div style={{height:8,width:(100*p.value/max)+'%',background:'#38bdf8',borderRadius:4}}/></div></div>)}</section>}
 const money=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
-export default async function Admin({searchParams}:{searchParams:Promise<{q?:string;status?:string;photo_approvals?:string;photo_count?:string}>}){
+const tabs = [
+ ['overview','Overview'],
+ ['approvals','DropWatch Approvals'],
+ ['releases','Releases & Sync'],
+ ['marketplace','Marketplace & Orders'],
+ ['users','Users & Settings'],
+] as const;
+type Tab = (typeof tabs)[number][0];
+type Params = {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string};
+
+async function Overview() {
+ const metrics=await admin().rpc('admin_metrics');
+ if(metrics.error)throw new Error('Admin metrics unavailable');
+ const m=metrics.data;
+ const cards=[['Registered users',m.users],['Non-verified users',Math.max(0,m.users-m.sellers)],['Verified sellers',m.sellers],['New today (UTC)',m.today],['New 7 days',m.week],['New 30 days',m.month],['Paid orders',m.paid],['Live gross paid volume',money(m.gross)],['Recorded live platform fees',money(m.fees)],['Pending orders',m.pending],['Failed / expired',m.failed],['Page views',m.views],['Unique sessions',m.sessions],['Average observed session (sec)',Math.round(m.duration)]];
+ return <div id="overview" className="space-y-3">
+   <div className="grid gap-2 sm:grid-cols-3">{[['Live sessions & page views',m.views,[11,12,13]],['Users & verified sellers',m.users,[0,1,2,3,4,5]],['Orders & live gross volume',money(m.gross),[6,7,8,9,10]]].map(([label,value,indices])=><details className="panel" key={String(label)}><summary>{String(label)} · {String(value)}</summary>{(indices as number[]).map(i=><p key={i}>{cards[i][0]}: {cards[i][1]}</p>)}</details>)}</div>
+   <Terminal/>
+   <details className="panel"><summary>Traffic sources & session duration</summary><p>Average observed session: {Math.round(m.duration)} seconds</p><Bars title="Daily traffic — last 30 days" points={m.trend}/><Bars title="Traffic sources" points={m.sources}/><Bars title="Top pages" points={m.pages}/></details>
+   <p className="text-sm text-zinc-400">Recorded fees are not net earnings. Unique sessions are not unique people.</p>
+ </div>;
+}
+
+async function UsersSettings() {
+ const client=admin();
+ const [profiles,support]=await Promise.all([
+   client.from('marketplace_profiles').select('id,username,seller_verified').limit(10000),
+   client.rpc('soldkicks_account_support_feed').select('kind,attempts'),
+ ]);
+ if(profiles.error)throw new Error('Admin users unavailable');
+ const supportRows=(support.data??[]) as {kind:AccountSupportEvent['kind'];attempts:number|null}[];
+ return <div className="space-y-3">
+   <AccountSupportPanel events={supportRows.map(row=>({kind:row.kind,count:row.attempts}))} eventsAvailable={!support.error} inboxHref={routedSupportInbox}/>
+   <details id="users" className="panel"><summary>Signed-up users & seller statuses</summary><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Username</th><th>Seller verified</th></tr></thead><tbody>{profiles.data.map(p=><tr key={p.id}><td>{p.username}</td><td>{p.seller_verified?'Yes':'No'}</td></tr>)}</tbody></table></div></details>
+   <div className="panel flex flex-wrap items-center gap-3"><Link href="/profile">My Profile &amp; Payouts</Link><SignOut switchAccount/><SignOut/></div>
+ </div>;
+}
+
+async function MarketplaceOrders({params}:{params:Params}) {
+ const client=admin();
+ const [metrics,orders,profiles,items]=await Promise.all([
+   client.rpc('admin_metrics'),
+   client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,created_at,shipping').order('created_at',{ascending:false}).limit(100),
+   client.from('marketplace_profiles').select('id,username').limit(10000),
+   client.from('sneaker_listings').select('id,model_name').limit(10000),
+ ]);
+ if(metrics.error||orders.error||profiles.error||items.error)throw new Error('Admin transactions unavailable');
+ const m=metrics.data;
+ const names=new Map(profiles.data.map(p=>[p.id,p.username]));
+ const products=new Map(items.data.map(p=>[p.id,p.model_name]));
+ const query=params.q?.toLowerCase();
+ const rows=orders.data.filter(o=>(!params.status||o.status===params.status)&&(!query||[o.id,names.get(o.buyer_id),names.get(o.seller_id),products.get(o.listing_id)].join(' ').toLowerCase().includes(query)));
+ const stripeStatuses=await Promise.all(rows.slice(0,25).map(async o=>{try{return o.stripe_session_id?(await stripe().checkout.sessions.retrieve(o.stripe_session_id)).payment_status:'Not created'}catch{return 'Unavailable'}}));
+ return <div className="space-y-3">
+   <div className="panel flex flex-wrap gap-4"><Link href="/marketplace">View Marketplace</Link><Link href="/admin/official-drops">Official Drops Management</Link><Link href="/admin/catalog">SmartScan™ Catalog Management</Link></div>
+   <details id="transactions" className="panel" open><summary>Transactions & fee log</summary><p>Recorded live platform fees: {money(m.fees)}</p><p>Test gross volume: {money(m.test_gross??0)} · test platform fees: {money(m.test_fees??0)}</p><section className="panel"><h2>Recent transactions</h2><form action="/admin#transactions" className="flex flex-wrap gap-2"><input type="hidden" name="tab" value="marketplace"/><input name="q" defaultValue={params.q} placeholder="Search buyer, seller, item or order"/><select name="status" defaultValue={params.status||''}><option value="">All statuses</option>{['awaiting_shipment','shipped','delivered','paid','pending','failed','expired','cancelled'].map(s=><option key={s}>{s}</option>)}</select><button>Filter</button></form><p>Latest 100 orders; Stripe payment status checked for first 25 matching orders.</p><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Buyer','Seller','Item','Amount','Order','Stripe','Shipping'].map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>{rows.map((o,i)=><tr key={o.id}><td>{names.get(o.buyer_id)||'Unknown'}</td><td>{names.get(o.seller_id)||'Unknown'}</td><td>{products.get(o.listing_id)||'Unknown'}</td><td>{money(o.amount_cents)}</td><td>{o.status}</td><td>{stripeStatuses[i]||'Not checked'}</td><td>{o.shipping&&<details><summary>View address</summary><OrderAddress shipping={o.shipping}/></details>}</td></tr>)}</tbody></table></div></section></details>
+ </div>;
+}
+
+export default async function Admin({searchParams}:{searchParams:Promise<Params>}) {
  const user=await viewer();if(!user)redirect('/login');
  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
  if(!allowed||!user.email_confirmed_at||user.email?.toLowerCase()!==allowed)redirect('/profile');
- const client=admin();const params=await searchParams;
- const [metrics,orders,profiles,items,support]=await Promise.all([client.rpc('admin_metrics'),client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,created_at,shipping').order('created_at',{ascending:false}).limit(100),client.from('marketplace_profiles').select('id,username,seller_verified').limit(10000),client.from('sneaker_listings').select('id,model_name').limit(10000),client.rpc('soldkicks_account_support_feed').select('kind,attempts')]);
- if(metrics.error||orders.error||profiles.error||items.error)throw new Error('Admin data unavailable');
- const supportRows=(support.data??[]) as {kind:AccountSupportEvent['kind'];attempts:number|null}[];
- const supportEvents=supportRows.map(row=>({kind:row.kind,count:row.attempts}));
- const m=metrics.data;const names=new Map(profiles.data.map(p=>[p.id,p.username]));const products=new Map(items.data.map(p=>[p.id,p.model_name]));
- const rows=orders.data.filter(o=>(!params.status||o.status===params.status)&&(!params.q||[o.id,names.get(o.buyer_id),names.get(o.seller_id),products.get(o.listing_id)].join(' ').toLowerCase().includes(params.q.toLowerCase())));
- const stripeStatuses=await Promise.all(rows.slice(0,25).map(async o=>{try{return o.stripe_session_id?(await stripe().checkout.sessions.retrieve(o.stripe_session_id)).payment_status:'Not created'}catch{return 'Unavailable'}}));
- const cards=[['Registered users',m.users],['Non-verified users',Math.max(0,m.users-m.sellers)],['Verified sellers',m.sellers],['New today (UTC)',m.today],['New 7 days',m.week],['New 30 days',m.month],['Paid orders',m.paid],['Live gross paid volume',money(m.gross)],['Recorded live platform fees',money(m.fees)],['Pending orders',m.pending],['Failed / expired',m.failed],['Page views',m.views],['Unique sessions',m.sessions],['Average observed session (sec)',Math.round(m.duration)]];
- return <main className="mx-auto max-w-6xl space-y-5"><header className="sticky top-0 z-30 bg-zinc-950 p-3 rounded-xl flex items-center justify-between gap-2"><Link href="/">← Back to Site</Link><strong>Admin</strong><details className="relative"><summary aria-label="Open navigation" className="cursor-pointer list-none [&::-webkit-details-marker]:hidden" style={{listStyle:'none',fontSize:26}}>☰</summary><nav className="absolute right-0 top-full w-64 max-w-[80vw] max-h-[65vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-4 grid gap-3">{[['#dropwatch-photo-approvals','DropWatch Photo Approvals'],['#overview','Overview & trading chart'],['/marketplace','Marketplace'],['/auctions','Auctions'],['/releases','Upcoming releases'],['/sell/post','+ Post Sneakers'],['/sell/studio','Go Live / Seller Studio'],['/live-rooms','Live Rooms'],['/profile','My Profile & Payouts'],['/faq','FAQ'],['#account-support','Support inbox & access alerts'],['#users','Users & sellers'],['#transactions','Orders & revenue'],['/admin/official-drops','Official Drops'],['/admin/dropwatch','DropWatch™ Management'],['/','Public homepage']].map(([href,label])=><Link key={href} href={href}>{label}</Link>)}<SignOut switchAccount/><SignOut/></nav></details></header><DropWatchPhotoApprovals result={params.photo_approvals} count={params.photo_count}/><div className="flex flex-wrap justify-end gap-2"><SignOut switchAccount/><SignOut/></div><p>Private dashboard · Stripe {process.env.STRIPE_MODE==='live'?'live':'test'}</p><div className="grid gap-2 sm:grid-cols-3">{[['Live sessions & page views',m.views,[11,12,13]],['Users & verified sellers',m.users,[0,1,2,3,4,5]],['Orders & live gross volume',money(m.gross),[6,7,8,9,10]]].map(([label,value,indices])=><details className="panel" key={String(label)}><summary>{String(label)} · {String(value)}</summary>{(indices as number[]).map(i=><p key={i}>{cards[i][0]}: {cards[i][1]}</p>)}</details>)}</div><div className="flex flex-wrap gap-4"><Link href="/admin/dropwatch">DropWatch™ Management</Link><Link href="/admin/catalog">SmartScan™ Catalog Management</Link><Link href="/admin/official-drops">Official Drops Management</Link></div><div id="overview"><Terminal/></div><AccountSupportPanel events={supportEvents} eventsAvailable={!support.error}
-  inboxHref={routedSupportInbox}/><p>Recorded fees are not net earnings. Unique sessions are not unique people.</p><details id="users" className="panel"><summary>Signed-up users & seller statuses</summary><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Username</th><th>Seller verified</th></tr></thead><tbody>{profiles.data.map(p=><tr key={p.id}><td>{p.username}</td><td>{p.seller_verified?'Yes':'No'}</td></tr>)}</tbody></table></div></details><details id="transactions" className="panel" open={Boolean(params.q||params.status)}><summary>Transactions & fee log</summary><p>Recorded live platform fees: {money(m.fees)}</p><p>Test gross volume: {money(m.test_gross??0)} · test platform fees: {money(m.test_fees??0)}</p><section className="panel"><h2>Recent transactions</h2><form className="flex flex-wrap gap-2"><input name="q" defaultValue={params.q} placeholder="Search buyer, seller, item or order"/><select name="status" defaultValue={params.status||''}><option value="">All statuses</option>{['awaiting_shipment','shipped','delivered','paid','pending','failed','expired','cancelled'].map(s=><option key={s}>{s}</option>)}</select><button>Filter</button></form><p>Latest 100 orders; Stripe payment status checked for first 25 matching orders.</p><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Buyer','Seller','Item','Amount','Order','Stripe','Shipping'].map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>{rows.map((o,i)=><tr key={o.id}><td>{names.get(o.buyer_id)||'Unknown'}</td><td>{names.get(o.seller_id)||'Unknown'}</td><td>{products.get(o.listing_id)||'Unknown'}</td><td>{money(o.amount_cents)}</td><td>{o.status}</td><td>{stripeStatuses[i]||'Not checked'}</td><td>{o.shipping&&<details><summary>View address</summary><OrderAddress shipping={o.shipping}/></details>}</td></tr>)}</tbody></table></div></section></details><details className="panel"><summary>Traffic sources & session duration</summary><p>Average observed session: {Math.round(m.duration)} seconds</p><Bars title="Daily traffic — last 30 days" points={m.trend}/><Bars title="Traffic sources" points={m.sources}/><Bars title="Top pages" points={m.pages}/></details></main>
+ const params=await searchParams;
+ const fallback:Tab=params.photo_approvals||params.photo_count?'approvals':params.sync_result||params.sync?'releases':params.q||params.status?'marketplace':'overview';
+ const selected=tabs.find(([id])=>id===params.tab)?.[0]??fallback;
+ return <main className="mx-auto max-w-6xl space-y-4">
+   <LegacyAdminAnchor/>
+   <header className="sticky top-0 z-30 bg-zinc-950 p-3 rounded-xl flex items-center justify-between gap-2"><Link href="/">← Back to Site</Link><strong>Admin</strong><details className="relative"><summary aria-label="Open navigation" className="cursor-pointer list-none [&::-webkit-details-marker]:hidden" style={{listStyle:'none',fontSize:26}}>☰</summary><nav className="absolute right-0 top-full w-64 max-w-[80vw] max-h-[65vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-4 grid gap-3">{[['/admin?tab=approvals#dropwatch-photo-approvals','DropWatch Photo Approvals'],['/admin?tab=overview','Overview & trading chart'],['/marketplace','Marketplace'],['/auctions','Auctions'],['/releases','Upcoming releases'],['/sell/post','+ Post Sneakers'],['/sell/studio','Go Live / Seller Studio'],['/live-rooms','Live Rooms'],['/profile','My Profile & Payouts'],['/faq','FAQ'],['/admin?tab=users#account-support','Support inbox & access alerts'],['/admin?tab=users#users','Users & sellers'],['/admin?tab=marketplace#transactions','Orders & revenue'],['/admin/official-drops','Official Drops'],['/admin/dropwatch','DropWatch™ Management'],['/','Public homepage']].map(([href,label])=><Link key={href} href={href}>{label}</Link>)}<SignOut switchAccount/><SignOut/></nav></details></header>
+   <p className="text-sm text-zinc-400">Private dashboard · Stripe {process.env.STRIPE_MODE==='live'?'live':'test'}</p>
+   <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto whitespace-nowrap pb-2">
+     {tabs.map(([id,label])=><Link key={id} href={id==='approvals'?'/admin?tab=approvals#dropwatch-photo-approvals':`/admin?tab=${id}`} prefetch={false} aria-current={selected===id?'page':undefined} className={`shrink-0 rounded-lg border px-3 py-2 text-sm ${selected===id?'border-orange-400 bg-orange-400/10 font-semibold text-orange-200':'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500'}`}>{label}</Link>)}
+   </nav>
+   {selected==='overview'&&<Overview/>}
+   {selected==='approvals'&&<div className="space-y-3">
+     <DropWatchPhotoApprovals result={params.photo_approvals} count={params.photo_count}/>
+     <DropWatchAdminSync returnTab="approvals" result={params.sync_result??params.sync}/>
+   </div>}
+   {selected==='releases'&&<div className="space-y-3">
+     <DropWatchAdminSync result={params.sync_result??params.sync}/>
+     <div className="panel flex flex-wrap gap-4"><Link href="/admin/dropwatch">DropWatch™ Management</Link><Link href="/releases">Public release calendar</Link></div>
+   </div>}
+   {selected==='marketplace'&&<MarketplaceOrders params={params}/>}
+   {selected==='users'&&<UsersSettings/>}
+ </main>;
 }
