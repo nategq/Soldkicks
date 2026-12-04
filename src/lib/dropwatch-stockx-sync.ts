@@ -7,16 +7,18 @@ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'num
 export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),oneOff=false){
   const apiKey=process.env.RAPIDAPI_KEY?.trim();
   if(!apiKey||(!oneOff&&!rapidApiCredentialVerified()))return {status:'off'};
-  const max=oneOff?1:Number(process.env.DROPWATCH_STOCKX_REQUEST_BUDGET);
-  if(!Number.isInteger(max)||max<1||max>40)return {status:'budget-not-configured'};
-  const {data:claims,error}=await client.rpc('dropwatch_claim_stockx_calls',{day_requested:day.format(now),max_requests:max})
+  const max=oneOff?30:Number(process.env.DROPWATCH_STOCKX_REQUEST_BUDGET);
+  if(!Number.isInteger(max)||max<1||max>30)return {status:'budget-not-configured'};
+  const {data:claims,error}=await (oneOff?client.rpc('dropwatch_claim_stockx_manual'):
+    client.rpc('dropwatch_claim_stockx_calls',{day_requested:day.format(now),max_requests:max}))
     .abortSignal(AbortSignal.timeout(4000));
   if(error)throw error;
   const sequence=(claims??[]) as number[];
   let cached=0;
   let pages=0;
+  let received=0;
   let errors=0;
-  const licensed=stockXPhotosLicensed();
+  const licensed=!oneOff&&stockXPhotosLicensed();
   for(const claim of sequence){
     const index=claim-1;
     const brand=rotation[index%rotation.length];
@@ -24,8 +26,9 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
     try{
       const result=await fetchStockXPage({apiKey,brand,page});
       pages++;
+      received+=result.received;
       const bySku=new Map(result.products.map(row=>{
-        const key=row.style_code_sku.toUpperCase().replace(/[^A-Z0-9]/g,'');
+        const key=row.style_code_sku?.toUpperCase().replace(/[^A-Z0-9]/g,'')??'STOCKX:'+row.provider_key;
         return [key,{
           brand_key:row.brand.trim().toLowerCase(),style_key:key,
           model_key:row.model_name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),
@@ -44,5 +47,5 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
   }
   const {data:enriched,error:enrichError}=await client.rpc('dropwatch_enrich_stockx').abortSignal(AbortSignal.timeout(4000));
   if(enrichError)throw enrichError;
-  return {status:errors?'partial':'ok',pages,cached,enriched:Number(enriched??0)};
+  return {status:errors?'partial':'ok',pages,received,cached,enriched:Number(enriched??0)};
 }

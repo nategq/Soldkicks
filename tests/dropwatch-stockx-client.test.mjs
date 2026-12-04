@@ -19,7 +19,7 @@ test('uses Pinto browse and validates documented bounds',()=>{
 test('filters brand and category and retains enrichment without a date',()=>{
   const normalize=patch=>normalizeStockXProduct({...product,...patch},'Jordan');
   assert.deepEqual(normalize({}),{brand:'Jordan',model_name:'Air Jordan Fixture',colorway:'Black/Blue',
-    style_code_sku:'CT8012-900',release_date:'2026-12-12',retail_price_cents:23500,
+    style_code_sku:'CT8012-900',provider_key:'slug:fixture-jordan',release_date:'2026-12-12',retail_price_cents:23500,
     source_url:'https://stockx.com/fixture-jordan',image_url:image});
   assert.equal(normalize({brand:'Nike'}),null);
   assert.equal(normalize({category:'apparel'}),null);
@@ -48,4 +48,12 @@ test('validates vendor envelopes, deduplicates exact sets, and reads subscriptio
   await assert.rejects(fetchStockXPage({apiKey:'fixture-key',brand:'Jordan'}),{message:'StockX catalog reported a failed response'});
   response=new Response(JSON.stringify({data:{wrong:[]}}));
   await assert.rejects(fetchStockXPage({apiKey:'fixture-key',brand:'Jordan'}),/Invalid StockX catalog result list/);
+});
+
+test('accepts product IDs and stock photos without fabricating a SKU',()=>{
+  const row=normalizeStockXProduct({title:'Air Jordan Fixture',productId:'upstream-abc123',category:'sneaker',media:{imageUrl:image}},'Jordan');
+  assert.equal(row.style_code_sku,null);
+  assert.equal(row.provider_key,'id:upstream-abc123');
+  assert.equal(row.image_url,image);
+  assert.equal(normalizeStockXProduct({title:'Air Jordan Fixture',category:'sneaker',image},'Jordan'),null);
 });
