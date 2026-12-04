@@ -1,3 +1,16 @@
-export const metadata={title:"Privacy Policy"};
-const sections=[["Information collected","We process account email, usernames, profiles, listings, photos, messages, bids, orders, and technical information needed to operate the marketplace."],["Uses","We use information to provide accounts, marketplace features, support, security, fraud prevention and dispute handling."],["Verification","Seller identity and eligibility may be checked by payment providers."],["Payments","Stripe processes payment and payout information. Do not send card details through chat."],["Cookies","Authentication and service functionality may use cookies or local storage."],["Service providers","Hosting, database, authentication, video and payment providers process information to deliver services."],["Public information","Profiles, listings, live broadcasts and public chat may be visible to others. Avoid sharing sensitive information."],["Security","We use access controls and service-provider safeguards; no system is completely secure."],["Retention","Information may be retained as needed for operations, disputes, fraud prevention and legal obligations."],["Privacy rights","Contact us to request access, correction or deletion, subject to applicable law and lawful retention requirements."],["International processing","Service providers may process information outside your country."],["Age","Marketplace transactions are intended for adults able to enter binding contracts."],["Marketing","You may request to stop promotional communications."],["Changes","We will post policy updates and provide additional notice where required."],["Contact","Email soldkicksofficial@gmail.com with privacy questions or requests."]];
-export default function Policy(){return <article className="mx-auto max-w-3xl space-y-5"><h1>Privacy Policy</h1><p>Early-access policy • November 30, 2026</p>{sections.map(([heading,body])=><section key={heading} className="panel space-y-2"><h2>{heading}</h2><p>{body}</p></section>)}<p>Questions? <a className="underline" href="mailto:soldkicksofficial@gmail.com">soldkicksofficial@gmail.com</a></p></article>}
+export const metadata = { title: 'Privacy Policy' };
+
+export default function Privacy() {
+  return (
+    <article className="mx-auto max-w-3xl space-y-5">
+      <h1>Privacy Policy</h1>
+      <div className="panel space-y-4 leading-relaxed">
+        <p><strong>We never sell your personal data.</strong> We use your email to run your account, send verification and password reset links, and contact you about your orders or support requests. We use the email and optional ZIP code you provide for DropWatch™ alerts and relevant nearby store links. You can unsubscribe from an alert email.</p>
+        <p>We use order and shipping information to fulfill purchases, handle returns and refunds, and help resolve disputes. We share the details needed to ship an order with the seller. Stripe processes payment and payout information and may verify seller identity. Don’t share payment details in chat.</p>
+        <p>Profiles, listings, photos, live broadcasts, and public chat may be visible to other people. We process that content and basic technical information to operate and secure the service. Cookies and local storage help keep you signed in and make site features work.</p>
+        <p>Our hosting, database, email, video, and payment providers process information to run SoldKicks, sometimes in other countries. We limit access and keep information as needed to run the service, prevent fraud, resolve disputes, and meet legal obligations.</p>
+        <p>For privacy questions or to ask to access, correct, or delete your data, email <a className="underline break-all" href="mailto:soldkicksofficial@gmail.com">soldkicksofficial@gmail.com</a>. We’ll post updates here and provide additional notice when required.</p>
+      </div>
+    </article>
+  );
+}
