@@ -119,3 +119,35 @@ export function groupUpcomingDrops<T extends {id:string;brand:string;release_dat
   return [...configured.sort((a,b)=>(homepageBrandRanks.get(a.slug)??Infinity)-(homepageBrandRanks.get(b.slug)??Infinity)),
     ...extra.sort((a,b)=>compare(a.drops[0],b.drops[0]))];
 }
+
+const easternDayFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+
+export function easternCalendarDay(now:Date){
+  const parts=easternDayFormat.formatToParts(now);
+  return ['year','month','day'].map(unit=>parts.find(part=>part.type===unit)?.value).join('-');
+}
+
+export function nextEasternCalendarDay(now:number){
+  const today=easternCalendarDay(new Date(now));
+  // A local day can last 25 hours when daylight saving time ends.
+  let lower=now;
+  let upper=now+26*60*60*1000;
+  while(upper-lower>1){
+    const midpoint=Math.floor((lower+upper)/2);
+    if(easternCalendarDay(new Date(midpoint))===today)lower=midpoint;
+    else upper=midpoint;
+  }
+  return upper;
+}
+
+export function selectMonthlyHomepageDrops<T extends {id:string;release_date:string|null;release_at:string|null;imageUrl:string|null;rssPhotoUrl:string|null}>(drops:readonly T[],now:Date=new Date()){
+  const today=easternCalendarDay(now);
+  const currentMonth=today.slice(0,7);
+  const launchMs=(value:string|null)=>value===null?Infinity:Date.parse(value);
+  const upcoming=drops.filter(drop=>drop.release_date!==null&&drop.release_date.slice(0,7)===currentMonth&&
+    (drop.release_at===null?drop.release_date>=today:launchMs(drop.release_at)>now.getTime()));
+  const ranked=upcoming.sort((a,b)=>(a.release_date??'').localeCompare(b.release_date??'')||
+    launchMs(a.release_at)-launchMs(b.release_at)||a.id.localeCompare(b.id)).slice(0,30);
+  const visible=ranked.filter((drop,index)=>index<15||Boolean(drop.imageUrl||drop.rssPhotoUrl));
+  return {visible,awaitingApproval:ranked.length-visible.length};
+}

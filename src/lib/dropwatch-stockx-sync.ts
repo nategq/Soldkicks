@@ -5,6 +5,11 @@ import {stockXPhotosLicensed,rapidApiCredentialVerified} from './dropwatch-photo
 export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),oneOff=false){
   const apiKey=process.env.RAPIDAPI_KEY?.trim();
   if(!apiKey||(!oneOff&&!rapidApiCredentialVerified()))return {status:'off'};
+  // The proxy’s display flag does not itself verify a commercial license.
+  if(!oneOff&&stockXPhotosLicensed()&&process.env.DROPWATCH_STOCKX_SOURCE_LICENSE_CONFIRMED==='verified'){
+    const {error:publishError}=await client.rpc('dropwatch_autopublish_month_stockx_photos').abortSignal(AbortSignal.timeout(4000));
+    if(publishError)throw publishError;
+  }
   const budget=oneOff?30:Number(process.env.DROPWATCH_STOCKX_REQUEST_BUDGET);
   if(!Number.isInteger(budget)||budget<1||budget>30)return {status:'budget-not-configured'};
   const {data,error}=await client.rpc('dropwatch_claim_stockx_exact',{p_manual:oneOff,p_max:budget})
@@ -15,15 +20,19 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
   const {product,remaining}=await fetchStockXExact({apiKey,brand:target.target_brand,sku:target.target_sku});
   if(!product)return {status:'no-exact-match',sku:target.target_sku,remaining};
   // StockX studio asset links can be discovered privately during a one-off test.
-  // Only a licensed scheduled source can copy the image into a public record.
+  // The current-month publishing step separately handles licensed first-15 images.
   const photoCandidate=product.image_url;
   const {error:cacheError}=await client.from('dropwatch_stockx_catalog').upsert({
     brand_key:product.brand.toLowerCase(),style_key:target.target_sku.toUpperCase().replace(/[^A-Z0-9]/g,''),
     model_key:product.model_name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),
-    product:{...product,stockx_photo_candidate_url:photoCandidate,image_url:!oneOff&&stockXPhotosLicensed()?photoCandidate:null},
+    product:{...product,stockx_photo_candidate_url:photoCandidate,image_url:null},
     last_seen:now.toISOString(),
   }).abortSignal(AbortSignal.timeout(5000));
   if(cacheError)throw cacheError;
+  if(!oneOff&&stockXPhotosLicensed()&&process.env.DROPWATCH_STOCKX_SOURCE_LICENSE_CONFIRMED==='verified'){
+    const {error:publishError}=await client.rpc('dropwatch_autopublish_month_stockx_photos').abortSignal(AbortSignal.timeout(4000));
+    if(publishError)throw publishError;
+  }
   const {data:enriched,error:enrichError}=await client.rpc('dropwatch_enrich_stockx').abortSignal(AbortSignal.timeout(4000));
   if(enrichError)throw enrichError;
   return {status:'ok',sku:target.target_sku,remaining,hasPhotoCandidate:Boolean(photoCandidate),
