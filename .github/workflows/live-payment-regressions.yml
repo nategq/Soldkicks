@@ -155,3 +155,6 @@ jobs:
           apply tests/independent-seller-platform-fee.sql
           apply tests/live-winner-autopay.sql
           apply tests/official-live-checkout.sql
+          apply supabase/migrations/20261204211000_official_preview_auctions.sql
+          apply tests/official-preview-auctions.sql
+          apply tests/official-live-checkout.sql

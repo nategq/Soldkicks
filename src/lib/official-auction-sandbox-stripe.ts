@@ -69,9 +69,13 @@ const keyFor = (scope: OfficialSandboxAuthorization, verb: 'authorize' | 'captur
   'soldkicks_official_auction_sandbox_v1_' + scope.authorizationId + '_' + verb;
 
 function verifyIntent(intent: Stripe.PaymentIntent, scope: OfficialSandboxAuthorization, intentId?: string) {
+  const rejectedPaymentMethod=intent.status==='requires_payment_method'&&intent.payment_method===null
+    ?intent.last_payment_error?.payment_method?.id
+    :undefined;
   if (!id('pi', intent.id) || (intentId && intent.id !== intentId) || intent.livemode !== false
     || intent.currency !== 'usd' || intent.amount !== scope.amountCents || intent.capture_method !== 'manual'
-    || objectId(intent.customer) !== scope.customerId || objectId(intent.payment_method) !== scope.paymentMethodId
+    || objectId(intent.customer) !== scope.customerId
+    || (objectId(intent.payment_method) ?? rejectedPaymentMethod) !== scope.paymentMethodId
     || intent.payment_method_types.length !== 1 || intent.payment_method_types[0] !== 'card'
     || intent.on_behalf_of || intent.transfer_data || intent.application_fee_amount != null
     || intent.transfer_group || intent.application
@@ -175,6 +179,17 @@ export function officialAuctionSandboxStripe(
       }, { idempotencyKey: keyFor(scope, 'capture') });
       verifyIntent(captured, scope, intentId);
       return verifyCapture(captured, scope);
+    },
+    async inspect(scope:OfficialSandboxAuthorization,intentId:string){
+      validate(scope);
+      if(!id('pi',intentId))throw new Error('Invalid Official Sandbox PaymentIntent reference');
+      const stripe=await provider();
+      const existing=await retrieve(stripe,scope,intentId);
+      if(existing.status==='succeeded')return {status:'succeeded' as const,...verifyCapture(existing,scope)};
+      if(existing.status==='requires_capture')return {status:'requires_capture' as const,...verifyHold(existing,scope,now())};
+      if(existing.status==='canceled'&&existing.amount_received===0&&existing.amount_capturable===0)
+        return {status:'canceled' as const,intentId};
+      throw new Error('Sandbox PaymentIntent is not settled or authorized');
     },
     async cancel(scope: OfficialSandboxAuthorization, intentId: string) {
       validate(scope);
