@@ -73,7 +73,7 @@ function memberText(text:unknown,html:unknown){
 }
 
 function avoidForwardLoop(sender:string,headers:ReceivedMail['headers']){
-  if(!validAddress(sender)||sender.endsWith(domain)||/^(mailer-daemon|postmaster)@/i.test(sender))return true;
+  if(!validAddress(sender)||[support,feedback,address(process.env.RESEND_FROM_EMAIL??'')].includes(sender)||/^(mailer-daemon|postmaster)@/i.test(sender))return true;
   // Auto-generated mail can still be read in the dashboard. Don't bounce it between accounts.
   const auto=Object.entries(headers??{}).find(([k])=>k.toLowerCase()==='auto-submitted')?.[1];
   return auto!==undefined&&(typeof auto!=='string'||!/^no(?:\s*;.*)?$/i.test(auto.trim()));
