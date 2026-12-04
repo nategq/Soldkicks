@@ -6,7 +6,7 @@ import {recoveryNotice,recoveryRetrySeconds} from '@/lib/password-recovery-reque
 
 export default function LoginForm({hasLinkError,startRecovery=false,resetDone=false}:{hasLinkError:boolean;startRecovery?:boolean;resetDone?:boolean}){
   const [mode,setMode]=useState<'login'|'signup'|'magic'|'recovery'>(startRecovery?'recovery':'login');
-  const [note,setNote]=useState(hasLinkError?'This link expired or could not be verified. Request a new one and open it in the same browser.':resetDone?'Password updated. Log in with your new password.':'');
+  const [note,setNote]=useState(hasLinkError?'This link expired or could not be verified. Request a new link and open the most recent email.':resetDone?'Password updated. Log in with your new password.':'');
   const [busy,setBusy]=useState(false);
   const [retryAt,setRetryAt]=useState(0);
   const [retrySeconds,setRetrySeconds]=useState(0);
@@ -48,7 +48,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
         if (error) throw error;
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
         if (data.session) window.location.assign('/profile');
-        else setNote(mode==='signup'?'If a verification email is sent, open it in this same browser to finish setting up your account.':'Check your email and open the sign-in link in this browser.');
+        else setNote(mode==='signup'?'If a verification email is sent, open the most recent email to finish setting up your account.':'Check your email and open the most recent sign-in link.');
       }
     } catch(error){
       setNote(mode==='recovery'?recoveryNotice(error instanceof Error?error:undefined):(error as Error).message);
@@ -71,6 +71,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
     <form onSubmit={submit} className="grid gap-4">
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
       {mode!=='magic'&&mode!=='recovery'&&<label>Password<input name="password" type="password" minLength={8} autoComplete={mode==='signup'?'new-password':'current-password'} required/></label>}
+      {mode==='login'&&<button type="button" className="justify-self-start !border-0 !bg-transparent !px-0 underline underline-offset-4" disabled={busy} onClick={()=>{setMode('recovery');setNote('');}}>Forgot Password?</button>}
       {mode==='signup'&&<label>What would you like to do?
         <select name="signup_intent" defaultValue="buyer">
           <option value="buyer">Buy sneakers</option>
@@ -80,8 +81,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <a className="underline" href="/terms" target="_blank" rel="noopener">Terms of Service</a> and acknowledge the <a className="underline" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>}
       <button className="primary" disabled={busy||(mode==='recovery'&&retrySeconds>0)}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?(retrySeconds>0?`Try again in ${retrySeconds}s`:retryAt?'Send another reset link':'Send reset link'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>
-    {mode==='recovery'?<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('login');setNote('');}}>Back to log in</button>
-      :mode==='login'&&<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('recovery');setNote('');}}>Forgot password?</button>}
+    {mode==='recovery'&&<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('login');setNote('');}}>Back to log in</button>}
     <p role="status">{note}</p>
   </section>;
 }
