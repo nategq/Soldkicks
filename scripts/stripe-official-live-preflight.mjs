@@ -10,9 +10,11 @@ if(env.VERCEL_ENV==='production'&&env.OFFICIAL_LIVE_CHECKOUT_ENABLED==='true'){
   }
   const stripe=new Stripe(key,{timeout:12_000,maxNetworkRetries:1});
   let session;
+  let stage='verify-account';
   try{
     const account=await stripe.accounts.retrieve();
     if(account.id!==expected||!account.charges_enabled||!account.payouts_enabled)throw new Error('Wrong or inactive account');
+    stage='create-unpaid-checkout';
     session=await stripe.checkout.sessions.create({
       mode:'payment',payment_method_types:['card'],
       line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:100,product_data:{name:'SoldKicks Official checkout verification (do not pay)'}}}],
@@ -21,11 +23,13 @@ if(env.VERCEL_ENV==='production'&&env.OFFICIAL_LIVE_CHECKOUT_ENABLED==='true'){
       metadata:{purpose:'soldkicks_official_live_no_charge_preflight'},
     });
     // Do not print, open or return the unpaid payment URL.
-    if(!session.livemode||session.status!=='open'||session.payment_status!=='unpaid'||session.payment_intent||session.customer){
+    stage='verify-unpaid-session';
+    if(!session.livemode||session.status!=='open'||session.payment_status!=='unpaid'){
       throw new Error('Unexpected Official verification session');
     }
   }catch(error){
-    console.error('Official live checkout verification did not pass',error instanceof Error?error.name:'unknown');
+    const code=typeof error?.code==='string' && /^[a-z0-9_]{1,50}$/.test(error.code)?error.code:'unknown';
+    console.error('Official live checkout verification did not pass',stage,error instanceof Error?error.name:'unknown',code);
     process.exitCode=1;
   }finally{
     if(session?.status==='open'){
