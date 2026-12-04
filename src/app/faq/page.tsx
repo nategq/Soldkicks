@@ -9,6 +9,11 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     answer: <p>Browse the <Link className="underline" href="/marketplace">Marketplace</Link> for fixed-price pairs, or watch a <Link className="underline" href="/live-rooms">Live Room</Link> and bid. Browsing and watching are free. Add a verified card only when you’re ready to bid or check out. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>,
   },
   {
+    id: 'auction-holds',
+    question: 'Why do I see a pending hold when I bid live?',
+    answer: <p>If the live auction shows a card-hold notice, your card issuer must approve the full bid amount before your bid counts. That’s a temporary hold, not a charge. In a timed live auction, only the highest approved bid before time runs out is charged. We request release of unused holds, and your card issuer controls when your available balance or credit is restored. If your issuer declines the amount, the bid is not placed. See the <Link className="underline" href="/auction-rules">Auction Rules</Link>.</p>,
+  },
+  {
     question: 'How do I sell sneakers and get paid?',
     answer: <p>Choose <strong>Become a Seller</strong> in your <Link className="underline" href="/profile">profile</Link> and complete Stripe Connect. Stripe verifies seller eligibility and handles payouts. Once your account is enabled, you can <Link className="underline" href="/sell/post">post a pair</Link> or go live. The SoldKicks marketplace fee is 7% on independent seller sales. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for the steps.</p>,
   },
