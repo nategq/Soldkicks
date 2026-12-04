@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { previewTransferGroup, quotePreviewAllocation, validatePreviewAllocation } from '../src/lib/marketplace-preview-allocation.ts';
 
 const loader = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === './seller-fees' && context.parentURL?.endsWith('/marketplace-preview-allocation.ts')) {
+      return next(specifier + '.ts', context);
+    }
     if (specifier === './marketplace-preview-allocation' && context.parentURL?.endsWith('/marketplace-preview-transfer-protocol.ts')) {
       return next(specifier + '.ts', context);
     }
     return next(specifier, context);
   },
 });
+const { previewTransferGroup, quotePreviewAllocation, validatePreviewAllocation } = await import('../src/lib/marketplace-preview-allocation.ts');
 const { assertPreviewDestinations, assertPreviewPayment, executePreviewTransferLegs,
   previewAllocationDigest, previewStripeConfig } = await import('../src/lib/marketplace-preview-transfer-protocol.ts');
 loader.deregister();
@@ -26,20 +29,28 @@ const hosted = (price = 1500, cost = 900) => quotePreviewAllocation({
 });
 
 test('allocates single sellers and hosted suppliers in integer cents without loss', () => {
-  assert.deepEqual(hosted().transfers.map(x => x.amountCents), [900, 495]);
-  assert.equal(hosted().feeCents, 105);
-  assert.deepEqual(hosted(1500, 1395).transfers.map(x => x.amountCents), [1395, 0]);
-  assert.throws(() => hosted(1500, 1396), /cover the supplier cost/);
+  assert.deepEqual(hosted().transfers.map(x => x.amountCents), [900, 437]);
+  assert.equal(hosted().feeCents, 89);
+  assert.deepEqual(hosted(1500, 1337).transfers.map(x => x.amountCents), [1337, 0]);
+  assert.throws(() => hosted(1500, 1338), /cover the supplier cost/);
   assert.throws(() => hosted(1500.5), /gross/);
   assert.throws(() => quotePreviewAllocation({kind:'supplier_hosted', grossCents:800, wholesaleCents:450,
     supplierDestination:supplier, hostDestination:supplier}), /different accounts/);
   for (const [kind, role, dest] of [['regular','seller','sellerDestination'], ['supplier_direct','supplier','supplierDestination']]) {
     assert.deepEqual(quotePreviewAllocation({kind,grossCents:1050,[dest]:supplier}),
-      {kind,grossCents:1050,feeCents:74,transfers:[{role,destination:supplier,amountCents:976}]});
+      {kind,grossCents:1050,feeCents:62,transfers:[{role,destination:supplier,amountCents:928}],pricingVersion:'seller-fees-v2',estimatedProcessingCents:60});
   }
   assert.throws(() => validatePreviewAllocation({...hosted(),feeCents:0}), /inconsistent/);
   assert.equal(previewAllocationDigest(hosted()), previewAllocationDigest({...hosted(),anotherField:42}));
   assert.notEqual(previewAllocationDigest(hosted()), previewAllocationDigest(hosted(1500, 899)));
+});
+
+test('old snapshots preserve the exact Stripe allocation digest and are not repriced', () => {
+  const old = {kind:'supplier_hosted',grossCents:1500,feeCents:105,
+    transfers:[{role:'supplier',destination:supplier,amountCents:900},{role:'host',destination:host,amountCents:495}]};
+  assert.deepEqual(validatePreviewAllocation(old),old);
+  assert.equal(previewAllocationDigest(old),'78bc9207bf570cfa82b65451516446f59c99b5ca669e06ddd97e27e65041aa31');
+  assert.throws(() => validatePreviewAllocation({...hosted(),estimatedProcessingCents:60}), /inconsistent/);
 });
 
 test('disabled, production, live key, or unapproved sandbox destinations fail closed', async () => {
@@ -123,7 +134,7 @@ test('no transfer before evidence, uses source and group, replays atomically per
   assert.equal(fx.calls.length,3);
   assert.equal(fx.issued.size,2);
   assert.deepEqual(fx.calls[0],fx.calls[1]);
-  assert.deepEqual(fx.calls[2],{input:{amount:495,currency:'usd',destination:host,source_transaction:chargeId,
+  assert.deepEqual(fx.calls[2],{input:{amount:437,currency:'usd',destination:host,source_transaction:chargeId,
     transfer_group:group,metadata:{marketplace_preview_order_id:orderId,marketplace_preview_role:'host'}},
     options:{idempotencyKey:group+'_host'}});
   assert.deepEqual(await executePreviewTransferLegs(fx.args), completed);
@@ -135,7 +146,7 @@ test('expired unknown attempt needs reconciliation, and break-even sends no zero
   stale.attempts.set('supplier','2026-12-03T20:00:00Z');
   await assert.rejects(executePreviewTransferLegs(stale.args), /reconciliation/);
   assert.equal(stale.calls.length,0);
-  const zero = fixture(hosted(1500,1395));
+  const zero = fixture(hosted(1500,1337));
   await executePreviewTransferLegs(zero.args);
   assert.equal(zero.calls.length,1);
 });

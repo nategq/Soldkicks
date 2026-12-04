@@ -23,7 +23,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     question: 'How do I buy, and what are SoldKicks Official Drops?',
     answer: <div className="space-y-2">
       <p><strong>SoldKicks Official Drops</strong> are listings sold by SoldKicks. Look for the section on the <Link className="underline" href="/">homepage</Link> when a drop is available. Eligible Official Drops use Stripe’s secure checkout without requiring a saved card.</p>
-      <p>Independent seller listings marked <strong>Preview</strong> are for browsing and don’t accept payment. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>
+      <p>Live checkout for independent sellers is coming soon. Listings marked <strong>Preview</strong> can be browsed but don’t take real payments. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>
     </div>,
   },
   {
@@ -40,7 +40,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
   {
     question: 'How do I sell sneakers and get paid?',
-    answer: <p>Choose <strong>Become a Seller</strong> in your <Link className="underline" href="/profile">profile</Link> and complete Stripe Connect. Stripe verifies seller eligibility and handles payouts. Once your account is enabled, you can <Link className="underline" href="/sell/post">post a pair</Link> or go live. The SoldKicks marketplace fee is 7% on independent seller sales. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for the steps.</p>,
+    answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>5.9% per sale</strong>, plus Stripe’s standard estimate of <strong>2.9% + $0.30</strong> for a successful U.S. domestic card payment. Actual processing rates may vary. Eligible SoldKicks Official Drops have a separate checkout. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
   },
   {
     id: 'account-access',

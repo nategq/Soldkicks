@@ -76,7 +76,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       {mode==='signup'&&<label>What would you like to do?
         <select name="signup_intent" defaultValue="buyer">
           <option value="buyer">Buy sneakers</option>
-          <option value="seller">Sell sneakers</option>
+          <option value="seller">Sell sneakers (coming soon)</option>
         </select>
       </label>}
       {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <Link className="underline" href="/terms" aria-haspopup="dialog">Terms of Service</Link> and acknowledge the <Link className="underline" href="/privacy" aria-haspopup="dialog">Privacy Policy</Link>.</span></label>}

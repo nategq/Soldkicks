@@ -85,6 +85,7 @@ function fixture(mode,overrides={}){
     id:'profile',stripe_account_id:null,stripe_account_country:null,stripe_preview_account_id:null,stripe_preview_country:null,seller_verified:false,...overrides,
   },accounts:[],creates:[],links:[],updates:[],idempotency:[],returnCountry:null});
   process.env.STRIPE_MODE=mode;
+  delete process.env.VERCEL_ENV;
 }
 const post=country=>POST(new Request('https://soldkicks.test/api/stripe/onboard',{
   method:'POST',body:JSON.stringify({action:'seller',...(country?{country}:{})}),
@@ -113,8 +114,8 @@ test('unsupported, live-foreign and linked-country changes do no Stripe writes',
   assert.deepEqual([state.creates,state.links,state.updates],[[],[],[]]);
 });
 
-test('legacy verified US account reuses its Stripe link, without replacement',async()=>{
-  fixture('live',{stripe_account_id:'acct_Old',seller_verified:true});
+test('verified US Sandbox account reuses its Stripe link, without replacement',async()=>{
+  fixture('test',{stripe_account_id:'acct_Old',seller_verified:true});
   state.accounts.push({id:'acct_Old',country:'US',metadata:{profile_id:'profile'}});
   assert.equal((await post()).status,200);
   assert.deepEqual([state.creates,state.updates,state.links],[[],[],['acct_Old']]);
@@ -125,4 +126,19 @@ test('a mismatched country reported by Stripe never binds to the profile or open
   state.returnCountry='US';
   assert.equal((await post('CA')).status,409);
   assert.deepEqual([state.updates,state.links],[[],[]]);
+});
+
+test('the public production seller route cannot create, resume, or reopen a Stripe account',async()=>{
+  for(const mode of ['test','live']){
+    fixture(mode,{stripe_account_id:'acct_Old',seller_verified:true});
+    process.env.VERCEL_ENV='production';
+    const result=await post('US');
+    assert.equal(result.status,409);
+    assert.match((await result.json()).error,/coming soon/i);
+    assert.deepEqual([state.creates,state.updates,state.links],[[],[],[]]);
+    const payouts=await POST(new Request('https://soldkicks.test/api/stripe/onboard',{
+      method:'POST',body:JSON.stringify({action:'payouts'}),
+    }));
+    assert.equal(payouts.status,409);
+  }
 });

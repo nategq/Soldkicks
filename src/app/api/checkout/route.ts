@@ -20,7 +20,7 @@ export const POST=endpoint(async request=>{
   if(route==='preview')throw new RequestError('This listing is in preview. No payment is available yet.',409);
   if(route==='unavailable')throw new RequestError('This listing is unavailable.',409);
   const officialLive=route==='official-live';
-  // Official guests use hosted card entry; no sandbox customer or saved card is used.
+  // Signed-in Official buyers use hosted card entry; no sandbox customer or saved card is used.
   const customer=officialLive?null:await buyerCard(buyer);
   if(!officialLive&&!customer)throw new RequestError('Add a verified card to check out',409);
   const livemode=officialLive||process.env.STRIPE_MODE==='live';
