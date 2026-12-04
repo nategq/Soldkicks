@@ -35,7 +35,7 @@ test('SoldKicks Mail signed inbound routing',async t=>{
       ]:[]);
     }
     if(path.startsWith('https://api.resend.com/emails/receiving/')){
-      return Response.json({from:'An account <origin@example.com>',subject:'Sneaker news',
+      return Response.json({from:caseName==='company'?'SoldKicks <support@soldkicks.com>':'An account <origin@example.com>',subject:'Sneaker news',
         html:'<head><title>hidden</title></head><p>A &amp; B</p><script>alert(1)</script>',
         headers:caseName==='auto'?{'Auto-Submitted':'auto-replied'}:{}});
     }
@@ -77,7 +77,7 @@ test('SoldKicks Mail signed inbound routing',async t=>{
   assert.deepEqual(JSON.parse(outbound.init.body).to,['personal@example.com']);
   assert.doesNotMatch(JSON.parse(outbound.init.body).text,/taylor2|script/);
 
-  for(const scenario of ['loop','unverified','auto','send-quota','storage-quota']){
+  for(const scenario of ['loop','unverified','auto','send-quota','storage-quota','company']){
     caseName=scenario;calls=[];
     assert.equal((await request({to:['john79@soldkicks.com']})).status,200);
     assert.ok(calls.some(x=>x.path.includes('/soldkicks_mail_messages?')));
