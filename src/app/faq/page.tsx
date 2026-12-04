@@ -26,7 +26,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
   {
     question: 'How many messages can I send with SoldKicks Mail?',
-    answer: <p>You can send up to 10 messages per day. All members share a separate limit of 15 sends and forwards per day, so sending can pause before you reach 10. Both limits reset at midnight UTC. Receiving mail in your dashboard does not use a sending slot. When you have one send left, you’ll see a private notice in SoldKicks Mail.</p>,
+    answer: <p>You can send up to 10 messages per day. All members share a separate limit of 15 sends and forwards per day, so sending can pause before you reach 10. Both limits reset at midnight UTC. Receiving mail doesn’t use a SoldKicks sending slot, but both incoming and outgoing mail count toward our email provider’s free quota. When you have one send left, you’ll see a private notice in SoldKicks Mail.</p>,
   },
   {
     question: 'Where can I get help with an order?',
