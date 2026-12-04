@@ -7,7 +7,8 @@ export default async function StorefrontByHandle({params,searchParams}:{
   searchParams:Promise<StorefrontSearch>;
 }){
   const [{handle},search]=await Promise.all([params,searchParams]);
-  const username=handle.startsWith('@')?handle.slice(1):handle;
+  // Next can retain the encoded @ in dynamic App Router segments.
+  const username=handle.replace(/^(?:@|%40)/i,'');
   // New handles are 3–24 characters; existing generated kicks_ handles are 38.
   if(!configured()||!/^[A-Za-z0-9_]{3,38}$/.test(username)) notFound();
   const client=await db();
