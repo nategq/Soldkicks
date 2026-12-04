@@ -28,7 +28,7 @@ export const POST=endpoint(async request=>{
     }
     throw new RequestError('Storefront test settlement is unavailable.',409);
   }
-  if(input.action==='start_setup'||input.action==='recover'||input.action==='offer_second')await requireMarketplaceAccess(profile.id);
+  if(input.action==='start_setup'||input.action==='recover'||input.action==='offer_second')await requireMarketplaceAccess(profile.id,input.action!=='recover');
   if(input.action==='start_setup')return startStorefrontPreviewSetup(profile,input.listingId,input.amountCents);
   if(input.action==='recover')return storefrontWinnerRecovery(profile.id,input.listingId);
   if(input.action==='offer_second'){

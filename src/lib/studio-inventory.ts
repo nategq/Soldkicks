@@ -22,3 +22,10 @@ export async function loadInventory(client:SupabaseClient,sellerId:string,liveOn
 export function canPin(item:InventoryItem){
   return item.listing_type==='live_auction'&&item.status==='queued';
 }
+
+// Self-only projection; no moderation reasons or another seller's rows.
+export async function loadSuppressedStorefrontStarts(client:SupabaseClient){
+  const {data,error}=await client.rpc('my_suppressed_storefront_starts');
+  if(error||!Array.isArray(data))return [];
+  return (data as {listing_id:string}[]).map(item=>item.listing_id);
+}

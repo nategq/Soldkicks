@@ -124,3 +124,13 @@ jobs:
           apply tests/dropwatch-email-alerts.sql
           apply supabase/migrations/20261204012000_dropwatch_monthly_25_5.sql
           apply tests/dropwatch-25-5.sql
+          apply supabase/migrations/20261204200000_marketplace_timed_restrictions.sql
+          apply tests/marketplace-timed-restrictions.sql
+          apply supabase/migrations/20261204200200_official_live_warning.sql
+          apply tests/official-live-warning.sql
+          apply supabase/migrations/20261204200500_admin_listing_controls.sql
+          apply tests/admin-listing-controls.sql
+          apply supabase/migrations/20261204201000_moderation_notices.sql
+          apply tests/moderation-notices.sql
+          apply tests/live-winner-autopay.sql
+          apply tests/official-live-checkout.sql

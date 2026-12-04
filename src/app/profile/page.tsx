@@ -1,3 +1,5 @@
+import {restrictionScopes,scopeLabels,type RestrictionState} from '@/lib/moderation-notice-policy';
+import ModerationNotices from './ModerationNotices';
 import {loadDropWatchAlerts} from '@/lib/dropwatch-alerts';
 import Purchases from './Purchases';
 import StorefrontPreviewInbox from './StorefrontPreviewInbox';
@@ -8,7 +10,7 @@ import PostedSneakers from './PostedSneakers';
 import DashboardDrawer from '@/components/DashboardDrawer';
 import DashboardMailLink from '@/components/DashboardMailLink';
 import {accountEmailLinks} from '@/lib/account-email-links';
-import {loadInventory} from '@/lib/studio-inventory';
+import {loadInventory,loadSuppressedStorefrontStarts} from '@/lib/studio-inventory';
 import {saveUsername} from './username';
 import Link from 'next/link';
 import {account,db,viewer,syncSeller} from '@/lib/server';
@@ -21,16 +23,19 @@ const views = [
   {key:'saved',label:'Saved Items',href:'/profile?view=saved'},
   {key:'settings',label:'Profile & Settings',href:'/profile?view=settings'},
   {key:'seller',label:'Become a Seller',href:'/profile?view=seller'},
+  {key:'notices',label:'Account Notices',href:'/profile?view=notices'},
 ] as const;
 
-export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string}>}){
+export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string;noticePage?:string}>}){
   const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
-  const [{data:role},{alerts}]=await Promise.all([
+  const [{data:role},{alerts},{data:moderation}]=await Promise.all([
     (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
     loadDropWatchAlerts(),
+    (await db()).rpc('my_marketplace_restrictions'),
   ]);
+  const restrictions=restrictionScopes.filter(scope=>(moderation as RestrictionState|null)?.[scope]?.active);
   const current=views.find(item=>item.key===params.view)??(params.username||params.bio?views[2]:views[0]);
 
   return <section className="space-y-5">
@@ -42,10 +47,15 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
           ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
       </div>
     </div>
+    {restrictions.length>0&&<aside className="panel space-y-1 border-[#F58426] text-sm" aria-label="Active account restrictions">
+      <p><strong>Active restrictions: </strong>{restrictions.map(scope=>scopeLabels[scope]).join(', ')}.</p>
+      <Link href="/profile?view=notices" className="underline">Read your account notices</Link>
+    </aside>}
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
     {current.key==='settings'&&<AccountSettings userId={user.id} result={params.username}/>}
     {current.key==='seller'&&<SellerTools userId={user.id}/>}
+    {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}
   </section>;
 }
 
@@ -100,7 +110,7 @@ async function AccountSettings({userId,result}:{userId:string;result?:string}){
 
 async function SellerTools({userId}:{userId:string}){
   const [seller,client]=await Promise.all([syncSeller(),db()]);
-  const inventory=await loadInventory(client,userId);
+  const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
     {seller.seller_verified&&<section className="panel space-y-3">
       <h2>Seller Tools</h2>
@@ -114,6 +124,6 @@ async function SellerTools({userId}:{userId:string}){
     {!seller.seller_verified&&<ProfileActions mode="seller"
       sellerSandbox={process.env.STRIPE_MODE==='test'} linkedSeller={Boolean(seller.stripe_account_id)}
       linkedCountry={seller.stripe_account_country} previewCountry={seller.stripe_preview_country}/>}
-    {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory}/>}
+    {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory} suppressedIds={suppressed}/>}
   </>;
 }

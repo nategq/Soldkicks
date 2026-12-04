@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import ListingCard,{useClock} from '@/components/ListingCard';
 import LiveAuctionPill from '@/components/LiveAuctionPill';
@@ -9,13 +9,20 @@ import {Player} from '@/components/Video';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingFields,type Listing,type Room} from '@/lib/market';
 import {storefrontHref} from '@/lib/storefront';
+import AdminLiveRoomBar from './AdminLiveRoomBar';
+import LiveRoomOfficialWarning from './LiveRoomOfficialWarning';
 
 type Bid={id:number;amount_cents:number;bidder:{username:string}|null};
+type ModeratedRoom=Room&{moderation_ended_at?:string|null;moderation_stream_ended_at?:string|null};
 
-export default function LiveRoom({initial,hostHandle,userId,ownsRoom}:{initial:Room;hostHandle:string|null;userId:string|null;ownsRoom:boolean}){
+export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null}:{
+  initial:ModeratedRoom;hostHandle:string|null;userId:string|null;ownsRoom:boolean;
+  moderator?:{adminId:string;hostId:string}|null;
+}){
   const [room,setRoom]=useState(initial);
   const [item,setItem]=useState<Listing|null>(null);
   const [bids,setBids]=useState<Bid[]>([]);
+  const closedHere=useRef(false);
   const now=useClock();
   const {session}=useBroadcast();
   useEffect(()=>{
@@ -25,7 +32,7 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom}:{initial:R
     async function refresh(){
       const version=++revision;
       const roomResult=await client.from('live_streams').select('*').eq('id',id).single();
-      if(disposed||version!==revision||!roomResult.data) return;
+      if(disposed||version!==revision||!roomResult.data||(closedHere.current&&roomResult.data.status!=='ended')) return;
       const pinned=roomResult.data.pinned_listing_id;
       if(!pinned||roomResult.data.status!=='live'){setRoom(roomResult.data);setItem(null);setBids([]);return;}
       const listing=await client.from('sneaker_listings').select(listingFields).eq('id',pinned).maybeSingle();
@@ -33,7 +40,7 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom}:{initial:R
         .eq('listing_id',pinned).order('id',{ascending:false}).limit(10);
       if(listing.data?.live_round_started_at) bidQuery.gte('created_at',listing.data.live_round_started_at);
       const bidLog=await bidQuery;
-      if(disposed||version!==revision) return;
+      if(disposed||version!==revision||closedHere.current) return;
       setRoom(roomResult.data);
       setItem(listing.data as unknown as Listing|null);
       setBids((bidLog.data??[]) as unknown as Bid[]);
@@ -58,6 +65,12 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom}:{initial:R
         </Link>
       </p>}
     </header>
+    {moderator&&<AdminLiveRoomBar roomId={room.id} adminId={moderator.adminId} hostId={moderator.hostId}
+      hostHandle={hostHandle} live={room.status==='live'} pending={Boolean(room.moderation_ended_at&&!room.moderation_stream_ended_at)}
+      onRoomClosed={()=>{
+        closedHere.current=true;setRoom(current=>({...current,status:'ended',pinned_listing_id:null}));setItem(null);setBids([]);
+      }}/>}
+    {room.status==='live'&&<LiveRoomOfficialWarning key={room.id} roomId={room.id}/>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-3">
         {room.status==='live'?<div role="region" aria-label="Live broadcast" className="str-video relative aspect-video min-h-36 overflow-hidden rounded-2xl border border-sky-950 bg-black [&_video]:object-contain! [&_[class$=early-viewers-count]]:hidden! [&>p[role=alert]]:absolute [&>p[role=alert]]:inset-x-2 [&>p[role=alert]]:bottom-2 [&>p[role=alert]]:rounded-lg [&>p[role=alert]]:bg-black/90 [&>p[role=alert]]:p-2">

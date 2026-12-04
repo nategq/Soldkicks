@@ -12,8 +12,9 @@ import StorefrontBidSettings,{type EndStorefrontBidResult} from './StorefrontBid
 
 const modes={buy_now:'Fixed price',timed_auction:'Timed auction',live_auction:'Queue for live'};
 
-export default function PostedSneakers({listings}:{listings:ManagedListing[]}){
+export default function PostedSneakers({listings,suppressedIds=[]}:{listings:ManagedListing[];suppressedIds?:string[]}){
   const now=useClock();
+  const suppressed=new Set(suppressedIds);
   const relisted=new Set(listings.map(item=>item.storefront_relisted_from).filter(Boolean));
   return <section id="posted-sneakers" className="panel space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -22,12 +23,12 @@ export default function PostedSneakers({listings}:{listings:ManagedListing[]}){
     </div>
     {listings.length===0&&<p className="muted">No sneakers posted yet.</p>}
     <ul className="divide-y divide-zinc-800">
-      {listings.map(item=><PostedSneaker key={item.id} item={item} now={now} relisted={relisted.has(item.id)}/>)}
+      {listings.map(item=><PostedSneaker key={item.id} item={item} now={now} suppressed={suppressed.has(item.id)} relisted={relisted.has(item.id)}/>)}
     </ul>
   </section>;
 }
 
-function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;relisted:boolean}){
+function PostedSneaker({item,now,relisted,suppressed}:{item:ManagedListing;now:number|null;relisted:boolean;suppressed:boolean}){
   const router=useRouter();
   const [editing,setEditing]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -38,9 +39,9 @@ function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;
 
   const duration=item.storefront_duration_seconds;
   const managed=item.listing_type==='timed_auction'&&duration!=null;
-  const closed=managed&&now!==null&&Boolean(item.ends_at&&Date.parse(item.ends_at)<=now);
-  const scheduled=managed&&now!==null&&Boolean(item.storefront_starts_at&&Date.parse(item.storefront_starts_at)>now);
-  const label=closed||endedEarly?'Closed':scheduled?'Scheduled':managed?'Open for Bids':item.status;
+  const closed=managed&&(suppressed||(now!==null&&Boolean(item.ends_at&&Date.parse(item.ends_at)<=now)));
+  const scheduled=managed&&!suppressed&&now!==null&&Boolean(item.storefront_starts_at&&Date.parse(item.storefront_starts_at)>now);
+  const label=suppressed?'Scheduled start canceled':closed||endedEarly?'Closed':scheduled?'Scheduled':managed?'Open for Bids':item.status;
   const showBidSettings=managed&&item.status==='active'&&now!==null&&!closed&&!endedEarly;
 
   function ended(result:EndStorefrontBidResult){
@@ -106,7 +107,8 @@ function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;
         <p className="wrap-break-word font-bold">{item.brand} {item.model_name}</p>
         <p className="muted text-sm">{listingSize(item)} · {dollars(item.price_cents)} · {managed?'Storefront bid':modes[item.listing_type]} · <span className="capitalize">{label}</span></p>
         {scheduled&&item.storefront_starts_at&&<p className="text-sm text-sky-300">Publishes <time dateTime={item.storefront_starts_at}>{new Date(item.storefront_starts_at).toLocaleString()}</time></p>}
-        {closed&&item.high_bid_cents==null&&<p className="muted text-sm">Closed with no bids.</p>}
+        {suppressed?<p className="muted text-sm">This drop did not publish during an account restriction. <Link href="/profile?view=notices" className="underline">Account notices</Link>. Relist once your access is restored.</p>
+          :closed&&item.high_bid_cents==null&&<p className="muted text-sm">Closed with no bids.</p>}
       </div>
       {managed?<div className="flex flex-wrap gap-2">
         {closed&&item.high_bid_cents==null&&(relisted?<span className="muted text-sm">Relisted</span>:<button type="button" disabled={busy} onClick={()=>void relist()}>Relist now</button>)}

@@ -55,7 +55,7 @@ export default function AdminListingFeed(){
           <Link href={item.href} prefetch={false} className="wrap-break-word font-semibold underline">{item.title}</Link>
           <p className="muted wrap-break-word text-xs">{item.sellerHandle?'@'+item.sellerHandle:'Seller'} · {item.status} · {item.listingType.replaceAll('_',' ')}</p>
         </div>
-        <div className="w-full sm:w-44"><AdminRemoveListing listingId={item.id} compact
+        <div className="w-full sm:w-44"><AdminRemoveListing listingId={item.id} compact showEnd={item.status==='active'&&item.listingType!=='buy_now'}
           onRemoved={()=>setPage(current=>current&&({...current,items:current.items.filter(row=>row.id!==item.id)}))}/></div>
       </li>)}
     </ul>}

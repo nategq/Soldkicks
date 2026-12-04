@@ -1,9 +1,9 @@
 import AdminListingFeed from './AdminListingFeed';
 import AdminActiveLiveRooms from './AdminActiveLiveRooms';
 import AdminUsersEarningsDirectory,{type AdminDirectoryParams} from './AdminUsersEarningsDirectory';
-import AccountModerationControls from './AccountModerationControls';
+import AdminTimedRestrictions from './AdminTimedRestrictions';
+import type {RestrictionState} from '@/lib/moderation-notice-policy';
 import AdminRemoveListing from '@/components/AdminListingModeration';
-import {adminModerationFlags} from '@/lib/admin-moderation-reads';
 import {orderStripeMode} from '@/lib/official-checkout-policy';
 import LegacyAdminAnchor from './LegacyAdminAnchor';
 import DropWatchPhotoApprovals from './DropWatchPhotoApprovals';
@@ -145,8 +145,9 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
      <AdminUsersEarningsDirectory params={params}
        renderModeration={async target=>{
          if(target.id===user.id)return <p className="muted text-sm">This administrator account is protected.</p>;
-         const flags=(await adminModerationFlags([target.id])).get(target.id);
-         return flags?<AccountModerationControls userId={target.id} username={target.username} {...flags}/>:null;
+         const {data,error}=await admin().rpc('marketplace_restriction_state',{p_user:target.id});
+         if(error||!data)return <p role="alert">Account restrictions are temporarily unavailable.</p>;
+         return <AdminTimedRestrictions userId={target.id} initial={data as RestrictionState}/>;
        }}
        renderListingControl={listingId=><AdminRemoveListing listingId={listingId} compact/>}/>
      <UsersSettings designation={params.designation}/>

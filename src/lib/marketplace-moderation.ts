@@ -1,4 +1,5 @@
 import 'server-only';
+import type {RestrictionDuration,RestrictionScope,RestrictionStatus} from './moderation-notice-policy';
 import {StreamError} from '@stream-io/node-sdk';
 import {releaseNow} from '@/lib/live-auction-payment';
 import {admin,RequestError,video} from '@/lib/server';
@@ -19,13 +20,10 @@ export async function marketplaceAccountIsBanned(userId:string){
 }
 
 export async function assertMarketplaceCanBroadcast(userId:string){
-  const result=await admin().from('marketplace_account_moderation')
-    .select('account_banned_at,live_suspended_at').eq('user_id',userId).maybeSingle<{
-      account_banned_at:string|null;live_suspended_at:string|null;
-    }>();
+  const result=await admin().rpc('marketplace_restriction_state',{p_user:userId});
   if(result.error)throw result.error;
-  if(result.data?.account_banned_at||result.data?.live_suspended_at)
-    throw new RequestError('Your account cannot broadcast. Contact SoldKicks support.',403);
+  if(!result.data||result.data.account?.active||result.data.live?.active)
+    throw new RequestError('Your account cannot broadcast. See Account Notices in your profile.',403);
 }
 
 type ModeratedStreamCall={
@@ -80,7 +78,36 @@ export async function applyMarketplaceModeration(actor:Actor,action:MarketplaceM
   const result=stored.data as {auditId:string;roomResults:PrivateRoomResult[];changed:boolean;removedMessageId:string|null};
   if(!result?.auditId||!Array.isArray(result.roomResults))throw new Error('Moderation response unavailable');
 
-  const roomResults:RoomResult[]=await Promise.all(result.roomResults.map(async room=>{
+  const roomResults=await completeModeratorRoomClosures(client,actor.id,configured,reason,result.roomResults);
+  return {auditId:result.auditId,changed:result.changed,removedMessageId:result.removedMessageId,roomResults};
+}
+
+export async function applyTimedMarketplaceRestriction(actor:Actor,input:{
+  userId:string;restriction:RestrictionScope;duration:RestrictionDuration|'lift';reason:string;
+}){
+  const configured=process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  if(!configured||!actor.email_confirmed_at||actor.email?.trim().toLowerCase()!==configured)
+    throw new RequestError('Administrator authorization is required',403);
+  if(input.userId===actor.id)throw new RequestError('You cannot moderate your own admin account.',409);
+  const client=admin();
+  const reason=input.reason.trim();
+  const stored=await client.rpc('set_marketplace_timed_restriction',{
+    p_actor:actor.id,p_admin_email:configured,p_target:input.userId,p_restriction:input.restriction,
+    p_duration:input.duration,p_reason:reason,
+  });
+  if(stored.error?.code==='P0001')throw new RequestError(stored.error.message,409);
+  if(stored.error)throw stored.error;
+  const result=stored.data as RestrictionStatus&{auditId:string;changed:boolean;roomResults:PrivateRoomResult[]};
+  if(!result?.auditId||!Array.isArray(result.roomResults))throw new Error('Restriction response unavailable');
+  const roomResults=await completeModeratorRoomClosures(client,actor.id,configured,reason,result.roomResults);
+  return {auditId:result.auditId,changed:result.changed,active:result.active,startedAt:result.startedAt,
+    expiresAt:result.expiresAt,permanent:result.permanent,roomResults};
+}
+
+async function completeModeratorRoomClosures(
+  client:ReturnType<typeof admin>,actorId:string,configured:string,reason:string,rooms:PrivateRoomResult[],
+){
+  const roomResults:RoomResult[]=await Promise.all(rooms.map(async room=>{
     // This existing path only releases orphaned authorizations. It does not
     // capture, claim, refund, or modify any protected order.
     const released=Promise.allSettled(room.releaseListingIds.map(id=>releaseNow(id)));
@@ -91,7 +118,7 @@ export async function applyMarketplaceModeration(actor:Actor,action:MarketplaceM
       if(!await verifyAndEndMarketplaceStream(room.roomId,call))
         return {roomId:room.roomId,remoteState:'pending',protectedOrders:room.protectedOrders};
       const confirmation=await client.rpc('confirm_marketplace_stream_end',{
-        p_actor:actor.id,p_admin_email:configured,p_room:room.roomId,p_reason:reason,
+        p_actor:actorId,p_admin_email:configured,p_room:room.roomId,p_reason:reason,
       });
       if(confirmation.error)throw confirmation.error;
       return {roomId:room.roomId,remoteState:'ended',protectedOrders:room.protectedOrders};
@@ -100,5 +127,5 @@ export async function applyMarketplaceModeration(actor:Actor,action:MarketplaceM
       return {roomId:room.roomId,remoteState:'pending',protectedOrders:room.protectedOrders};
     }finally{await released;}
   }));
-  return {auditId:result.auditId,changed:result.changed,removedMessageId:result.removedMessageId,roomResults};
+  return roomResults;
 }

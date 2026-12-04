@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {admin,validRequestOrigin,viewer} from '@/lib/server';
+import {admin,requireMarketplaceAccess,RequestError,validRequestOrigin,viewer} from '@/lib/server';
 import {mailAddress,mailCursor,mailCursorEncode,mailHandle,mailQuota,mailThreadId,preferredMailHandle,utcMailDay} from '@/lib/soldkicks-mail-policy';
 
 export const runtime='nodejs';
@@ -90,6 +90,8 @@ export async function POST(request:Request) {
     if(!validRequestOrigin(request))return fail('Invalid request origin.',403);
     const user=await viewer();
     if(!user)return fail('Sign in to use SoldKicks Mail.',401);
+    try{await requireMarketplaceAccess(user.id);}
+    catch(error){if(error instanceof RequestError)return fail(error.message,error.status);throw error;}
     if(!mayUse(user))return fail('Use a verified personal sign-in email to access SoldKicks Mail.',403);
     if(process.env.SOLDKICKS_MAIL_PAUSED==='true')return fail(unavailable,503);
     if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return fail('Use a JSON request.',415);

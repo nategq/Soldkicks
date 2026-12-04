@@ -1,7 +1,9 @@
 import {z} from 'zod';
 import {endpoint,RequestError,viewer} from '@/lib/server';
 import {adminModerationChatPage,adminModerationListingsPage,adminModerationRoomPage} from '@/lib/admin-moderation-reads';
-import {applyMarketplaceModeration} from '@/lib/marketplace-moderation';
+import {postOfficialLiveWarning} from '@/lib/admin-live-warning';
+import {restrictionDurations,restrictionScopes} from '@/lib/moderation-notice-policy';
+import {applyMarketplaceModeration,applyTimedMarketplaceRestriction} from '@/lib/marketplace-moderation';
 import {moderateListingTakedown} from '@/lib/listing-moderation';
 
 const id=z.uuid();
@@ -15,6 +17,9 @@ const actions=z.discriminatedUnion('action',[
   z.object({action:z.literal('listings'),query:z.string().trim().max(80).optional(),cursor}).strict(),
   z.object({action:z.literal('remove_listing'),listingId:id,reason}).strict(),
   z.object({action:z.literal('end_room'),roomId:id,reason}).strict(),
+  z.object({action:z.literal('warn_live'),roomId:id,reason,warningAudience:z.enum(['host','room'])}).strict(),
+  z.object({action:z.literal('set_restriction'),userId:id,restriction:z.enum(restrictionScopes),
+    duration:z.enum([...restrictionDurations,'lift']),reason,roomId:id.optional()}).strict(),
   z.object({action:z.literal('delete_chat'),roomId:id,messageId:msgId,reason}).strict(),
   z.object({action:z.enum(['mute_user','unmute_user']),userId:id,roomId:id,reason}).strict(),
   z.object({action:z.enum(['ban_user','unban_user','suspend_live','restore_live']),userId:id,roomId:id.optional(),reason}).strict(),
@@ -33,8 +38,13 @@ const moderation=endpoint(async request=>{
     const result=await moderateListingTakedown({actorId:actor.id,listingId:input.listingId,reason:input.reason});
     return {ok:true,...result};
   }
+  if(input.action==='warn_live'){
+    const result=await postOfficialLiveWarning({actorId:actor.id,roomId:input.roomId,reason:input.reason,audience:input.warningAudience});
+    return {ok:true,...result};
+  }
   const target='userId' in input?input.userId:undefined;
   if(target===actor.id)throw new RequestError('You cannot moderate your own admin account.',409);
+  if(input.action==='set_restriction')return {ok:true,...await applyTimedMarketplaceRestriction(actor,input)};
   const action={
     end_room:'force_end',delete_chat:'delete_chat',mute_user:'mute_chat',unmute_user:'unmute_chat',
     ban_user:'ban_account',unban_user:'unban_account',suspend_live:'suspend_live',restore_live:'restore_live',

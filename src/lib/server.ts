@@ -1,4 +1,4 @@
-import {requiresMarketplaceWriteAccess} from './marketplace-access-policy';
+import {requiresMarketplaceTradeAccess,requiresMarketplaceWriteAccess} from './marketplace-access-policy';
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
@@ -77,7 +77,9 @@ export function endpoint(run: (request: Request) => Promise<unknown>, allowGuest
       if (!readWithoutOrigin&&!validRequestOrigin(request)) throw new RequestError('Invalid request origin',403);
       const user = await viewer();
       if (!user && !allowGuest) throw new RequestError('Log in to continue',401);
-      if(user&&requiresMarketplaceWriteAccess(request.method,new URL(request.url).pathname))await requireMarketplaceAccess(user.id);
+      const path=new URL(request.url).pathname;
+      if(user&&requiresMarketplaceWriteAccess(request.method,path))
+        await requireMarketplaceAccess(user.id,requiresMarketplaceTradeAccess(request.method,path));
       return Response.json(await run(request));
     } catch (error) {
       if (error instanceof RequestError) return Response.json({error:error.message},{status:error.status});
@@ -88,10 +90,15 @@ export function endpoint(run: (request: Request) => Promise<unknown>, allowGuest
   };
 }
 
-export async function requireMarketplaceAccess(id:string){
+export async function requireMarketplaceAccess(id:string,trade=false){
   const result=await admin().rpc('marketplace_account_is_banned',{p_user:id});
   if(result.error)throw result.error;
-  if(result.data!==false)throw new RequestError('This account is restricted from marketplace activity. Existing orders remain available.',403);
+  if(result.data!==false)throw new RequestError('This account is restricted from marketplace activity. See Account Notices in your profile.',403);
+  if(trade){
+    const scope=await admin().rpc('marketplace_user_trade_restricted',{p_user:id});
+    if(scope.error)throw scope.error;
+    if(scope.data!==false)throw new RequestError('This account cannot list or bid. See Account Notices in your profile.',403);
+  }
 }
 
 export async function requireListingTradeAccess(listingId:string,buyerId:string){
