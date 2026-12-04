@@ -2,9 +2,10 @@ import DropWatchProductImage from './DropWatchProductImage';
 import Link from 'next/link';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listPublicDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {featuredReleaseHref,groupUpcomingDrops,officialBrandRelease} from '@/lib/dropwatch-calendar';
+import {easternCalendarDay,featuredReleaseHref,groupUpcomingDrops,officialBrandRelease,selectMonthlyHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
+import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 
 export function ReleasePhoto({drop}:{drop:DisplayDrop}){
   return <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-[#081c31]">
@@ -88,18 +89,12 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
 }
 
 export default async function DropWatch(){
-  const perQuery=120;
-  const drops:DisplayDrop[]=[];
-  let more=true;
-  let error=false;
-  for(let offset=0;more&&offset<480;offset+=perQuery){
-    const result=await listPublicDrops({limit:perQuery,offset});
-    drops.push(...result.drops);
-    more=result.more;
-    error=result.error;
-  }
+  const now=new Date();
+  const {drops:upcoming,error,more}=await listPublicDrops({limit:30});
+  const {visible:drops,awaitingApproval}=selectMonthlyHomepageDrops(upcoming,now);
   const groups=groupUpcomingDrops(drops);
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
+    <DropWatchCalendarRefresh initialDay={easternCalendarDay(now)}/>
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <p className="mb-1 text-xs font-black uppercase tracking-[0.17em] text-[#ffac63]">SoldKicks DropWatch™</p>
@@ -113,7 +108,7 @@ export default async function DropWatch(){
           <h3 className="text-base font-extrabold sm:text-lg">{group.label} New Releases</h3>
           {group.slug&&<Link className="text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm" href={'/releases/'+group.slug}>View calendar</Link>}
         </div>
-        {group.drops.length?<ReleaseGrid drops={group.drops} compact refreshOnExpire={more}/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
+        {group.drops.length?<ReleaseGrid drops={group.drops} compact refreshOnExpire={more||awaitingApproval>0}/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
       </section>)}
       {more&&<Link href="/releases" className="text-sm font-semibold text-[#ffac63] hover:underline">See more in the full release calendar</Link>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}

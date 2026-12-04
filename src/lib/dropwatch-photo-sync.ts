@@ -34,10 +34,15 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
     .upsert(candidates,{onConflict:'release_id'}).abortSignal(AbortSignal.timeout(5000));
   if(writeError)throw writeError;
   if(permitted.length){
-    const {error:permissionError}=await client.rpc('dropwatch_auto_rss_photos',{
-      ids:candidates.map(candidate=>candidate.release_id),permitted,
-    }).abortSignal(AbortSignal.timeout(5000));
-    if(permissionError)throw permissionError;
+    const {data:ranked,error:rankError}=await client.rpc('dropwatch_current_month_slots').abortSignal(AbortSignal.timeout(4000));
+    if(rankError)throw rankError;
+    const first=new Set(((ranked??[]) as {target_id:string;position:number}[]).filter(row=>row.position<=15).map(row=>row.target_id));
+    const ids=candidates.filter(candidate=>first.has(candidate.release_id)).map(candidate=>candidate.release_id);
+    if(ids.length){
+      const {error:permissionError}=await client.rpc('dropwatch_auto_rss_photos',{ids,permitted})
+        .abortSignal(AbortSignal.timeout(5000));
+      if(permissionError)throw permissionError;
+    }
   }
   return candidates.length;
 }
