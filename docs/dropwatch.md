@@ -38,3 +38,11 @@ The adapter checks the near-term window daily and rotates through a saved month/
 - Set `DROPWATCH_RAPIDAPI_IMAGE_RIGHTS=verified` only once SoldKicks has documented permission to publicly serve the applicable studio photos through its proxy. No individual approval is then required.
 - Set `DROPWATCH_LICENSED_RSS_PUBLISHERS` only for publishers whose images can lawfully be republished on SoldKicks under an applicable license (exact names: `Sneaker News`, `Nice Kicks`, `Sneaker Bar Detroit`, `Just Fresh Kicks`). Matches for those sources will publish automatically, with exact SKU validation. Other RSS candidates remain private unless individually cleared.
 - Uploaded photos stay first. The proxy serves only allowed raster assets, and missing images degrade to the existing placeholder. Social photo permissions are separate.
+
+### Pinto Studio StockX enrichment
+
+The same RapidAPI app key may be used for both products, but the app must be subscribed to each independently. Do not activate either job with an exposed key. Once a replacement is saved privately in Vercel and the plans' independent hard limits are verified, set `DROPWATCH_RAPIDAPI_KEY_ROTATED=verified` along with the applicable budgets.
+
+- `DROPWATCH_STOCKX_REQUEST_BUDGET` accepts 1–40 requests per rolling 31 days (independent of TG4). Leave it unset until the plan's provider hard cap and the applicable storage terms have been confirmed. Allow room for requests from the RapidAPI playground; do not use this app key for additional jobs.
+- StockX rotates Jordan, Nike, adidas, Reebok, New Balance, ASICS and Gucci keyword pages (20 results per call). It caches successful records privately by brand and normalized exact SKU. A normalized model name is retained, but never joins two different exact SKUs. Same-brand unambiguous matches enrich existing releases without duplicating cards or overwriting a reviewed date.
+- A StockX asset is stored and displayed automatically only when `DROPWATCH_STOCKX_IMAGE_RIGHTS=verified` under documented commercial rights. Data access is not a photo license. An independently licensed TG4 image or exact-SKU RSS image can serve as a fallback. Do not use article publication timestamps as launch dates or treat resale asks as MSRP.

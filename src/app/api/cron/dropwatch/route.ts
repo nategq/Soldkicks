@@ -1,12 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
 import { admin } from '@/lib/server';
+import { syncStockX } from '@/lib/dropwatch-stockx-sync';
 import { syncSneakerDb } from '@/lib/dropwatch-sneakerdb-sync';
 import { discoverDropwatchPhotos } from '@/lib/dropwatch-photo-sync';
 import approvedReleases from '@/data/dropwatch-approved.json';
 
 import {dispatchDropwatchSocial} from '@/lib/dropwatch-social';
 
-export const maxDuration = 60;
+export const maxDuration = 90;
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -29,10 +30,13 @@ export async function GET(request: Request) {
     let sneakerDb:Awaited<ReturnType<typeof syncSneakerDb>>={status:'unavailable'};
     try { sneakerDb=await syncSneakerDb(client); }
     catch { console.error('DropWatch Sneaker Database sync unavailable'); }
+    let stockX:Awaited<ReturnType<typeof syncStockX>>={status:'unavailable'};
+    try { stockX=await syncStockX(client); }
+    catch { console.error('DropWatch StockX sync unavailable'); }
     let photoCandidates:number|null=null;
     try { photoCandidates=await discoverDropwatchPhotos(client); }
     catch { console.error('DropWatch RSS photo discovery unavailable'); }
-    return Response.json({ updated: data, sneakerDb, photoCandidates });
+    return Response.json({ updated: data, sneakerDb, stockX, photoCandidates });
   } catch {
     console.error('DropWatch approved release sync failed');
     return Response.json({ error: 'Release sync failed' }, { status: 500 });

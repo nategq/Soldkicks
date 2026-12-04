@@ -1,7 +1,8 @@
 import {createClient} from '@supabase/supabase-js';
 import {isDropwatchRssPhotoUrl} from '@/lib/dropwatch-rss-photos';
+import {isStockXImageUrl} from '@/lib/dropwatch-stockx-client';
 import {isRapidApiImageUrl} from '@/lib/dropwatch-rapidapi-client';
-import {rapidApiPhotosLicensed,licensedRssPublishers} from '@/lib/dropwatch-photo-rights';
+import {rapidApiPhotosLicensed,licensedRssPublishers,stockXPhotosLicensed} from '@/lib/dropwatch-photo-rights';
 import {readDropPhoto} from '@/lib/dropwatch-photo-response';
 
 export const runtime='nodejs';
@@ -18,11 +19,12 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
     const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     const getFields=(fields:string)=>client.from('releases').select(fields).eq('id',id).eq('published',true)
       .abortSignal(AbortSignal.timeout(3000)).maybeSingle();
-    const primary=await getFields('image_url,sneakerdb_image_url,rss_auto_image_url,rss_auto_publisher');
+    const primary=await getFields('image_url,sneakerdb_image_url,rss_auto_image_url,rss_auto_publisher,stockx_image_url');
     const result=primary.error?.code==='42703'||primary.error?.code==='PGRST204'?await getFields('image_url'):primary;
     if(result.error||!result.data)return notAvailable();
-    const row=result.data as unknown as {image_url?:string;sneakerdb_image_url?:string;rss_auto_image_url?:string;rss_auto_publisher?:string};
+    const row=result.data as unknown as {image_url?:string;stockx_image_url?:string;sneakerdb_image_url?:string;rss_auto_image_url?:string;rss_auto_publisher?:string};
     const sources=[
+      row.stockx_image_url&&stockXPhotosLicensed()&&isStockXImageUrl(row.stockx_image_url)?row.stockx_image_url:null,
       row.sneakerdb_image_url&&rapidApiPhotosLicensed()&&isRapidApiImageUrl(row.sneakerdb_image_url)?row.sneakerdb_image_url:null,
       row.image_url&&isDropwatchRssPhotoUrl(row.image_url)?row.image_url:null,
       row.rss_auto_image_url&&row.rss_auto_publisher&&licensedRssPublishers().includes(row.rss_auto_publisher)
