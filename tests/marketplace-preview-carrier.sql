@@ -23,17 +23,22 @@ begin
     stripe_session_id='cs_live_actualfixture',shipping_carrier='UPS',tracking_number=track where id=live_order.id;
   assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',live_order.id,'UPS',track,'accepted',literal_scan)='not_bound';
   assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',sandbox_order.id,'UPS','1Z9999999999999999','accepted',literal_scan)='not_bound';
-  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',sandbox_order.id,'UPS',track,'accepted',literal_scan)='accepted';
-  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',sandbox_order.id,'UPS',track,'accepted',literal_scan)='replay';
-  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',sandbox_order.id,'UPS',track,'delivered',literal_scan)='conflict';
-  assert exists(select 1 from public.marketplace_preview_carrier_release_state(sandbox_order.id,'fixture-provider')
-    where accepted_at=literal_scan and delivered_at is null and not has_carrier_exception);
-  assert not exists(select 1 from public.marketplace_preview_carrier_candidates('fixture-provider','accepted-scan',clock_timestamp()+interval '1 minute'));
   insert into public.marketplace_preview_allocations(order_id,charge_id,platform_account,snapshot)
     values(sandbox_order.id,'ch_carrierfixture','acct_platformfixture','{"transfers":[{"role":"seller","amountCents":9300}]}');
+  assert public.marketplace_preview_accept_carrier_event('fixture-provider','early-delivery',sandbox_order.id,'UPS',track,'delivered',literal_scan)='accepted';
+  assert exists(select 1 from public.marketplace_preview_carrier_release_state(sandbox_order.id,'fixture-provider')
+    where accepted_at is null and delivered_at=literal_scan and not has_carrier_exception);
+  assert not exists(select 1 from public.marketplace_preview_carrier_candidates('fixture-provider','delivery-grace',clock_timestamp()+interval '1 minute'));
+  assert not exists(select 1 from public.marketplace_preview_carrier_candidates('fixture-provider','accepted-scan',clock_timestamp()+interval '1 minute'));
+  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',sandbox_order.id,'UPS',track,'accepted',literal_scan+interval '1 second')='accepted';
+  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',sandbox_order.id,'UPS',track,'accepted',literal_scan+interval '1 second')='replay';
+  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e1',sandbox_order.id,'UPS',track,'delivered',literal_scan)='conflict';
+  assert exists(select 1 from public.marketplace_preview_carrier_release_state(sandbox_order.id,'fixture-provider')
+    where accepted_at=literal_scan+interval '1 second' and delivered_at=literal_scan and not has_carrier_exception);
   assert exists(select 1 from public.marketplace_preview_carrier_candidates('fixture-provider','accepted-scan',clock_timestamp()+interval '1 minute'));
   assert not exists(select 1 from public.marketplace_preview_carrier_candidates('fixture-provider','delivery-grace',clock_timestamp()+interval '1 minute'));
-  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e2',sandbox_order.id,'UPS',track,'delivered',literal_scan)='accepted';
+  assert public.marketplace_preview_accept_carrier_event('fixture-provider','e2',sandbox_order.id,'UPS',track,'delivered',literal_scan+interval '2 second')='accepted';
+  assert not exists(select 1 from public.marketplace_preview_carrier_candidates('fixture-provider','delivery-grace',literal_scan+interval '1 second'));
   assert exists(select 1 from public.marketplace_preview_carrier_candidates('fixture-provider','delivery-grace',clock_timestamp()+interval '1 minute'));
   insert into public.refund_cases(order_id,reason,details) values(sandbox_order.id,'Never arrived','Synthetic complaint');
   assert exists(select 1 from public.marketplace_preview_carrier_release_state(sandbox_order.id,'fixture-provider') where has_refund_or_dispute);

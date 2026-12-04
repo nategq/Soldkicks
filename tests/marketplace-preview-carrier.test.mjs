@@ -53,7 +53,12 @@ test('HMAC binds raw body, timestamp and provider credentials; raw tracking is n
 test('only fresh carrier scans or matured delivery qualify, never after a dispute, refund, or exception',()=>{
   assert.equal(eligibleCarrierRelease(evidence,'accepted-scan',0,now),true);
   assert.equal(eligibleCarrierRelease(evidence,'delivery-grace',48*3600000,now),false);
-  assert.equal(eligibleCarrierRelease({...evidence,deliveredAt:new Date(now-49*3600000).toISOString()},'delivery-grace',48*3600000,now),true);
+  const deliveredAt=new Date(now-49*3600000).toISOString();
+  assert.equal(eligibleCarrierRelease({...evidence,acceptedAt:null,deliveredAt},'delivery-grace',48*3600000,now),false);
+  assert.equal(eligibleCarrierRelease({...evidence,deliveredAt},'delivery-grace',48*3600000,now),false);
+  const acceptedAt=new Date(now-50*3600000).toISOString();
+  assert.equal(eligibleCarrierRelease({...evidence,acceptedAt,deliveredAt},'delivery-grace',48*3600000,now),true);
+  assert.equal(eligibleCarrierRelease({...evidence,acceptedAt,deliveredAt},'delivery-grace',50*3600000,now),false);
   for(const blocked of [{paymentLivemode:null},{paymentLivemode:true},{hasRefundOrDispute:true},{hasCarrierException:true},
     {shipmentStatus:'pending'},{acceptedAt:null},{acceptedAt:new Date(now+1000).toISOString()},
     {acceptedAt:new Date(now-15*86400000).toISOString()}]){
