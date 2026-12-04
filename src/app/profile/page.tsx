@@ -5,6 +5,7 @@ import UsernameField from './UsernameField';
 import BioForm from './BioForm';
 import PostedSneakers from './PostedSneakers';
 import DashboardDrawer from '@/components/DashboardDrawer';
+import DashboardMailLink from '@/components/DashboardMailLink';
 import {accountEmailLinks} from '@/lib/account-email-links';
 import {loadInventory} from '@/lib/studio-inventory';
 import {saveUsername} from './username';
@@ -34,8 +35,11 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="muted text-sm">SoldKicks account</p><h1>Buyer Dashboard</h1></div>
-      <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
-        ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <DashboardMailLink/>
+        <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
+          ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
+      </div>
     </div>
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}

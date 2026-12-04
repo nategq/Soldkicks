@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import SellerDrawer from '@/components/SellerDrawer';
+import DashboardMailLink from '@/components/DashboardMailLink';
 import PostedSneakers from '@/app/profile/PostedSneakers';
 import {loadInventory} from '@/lib/studio-inventory';
 import PayoutButton from './PayoutButton';
@@ -30,7 +31,10 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   if(view==='listings'&&!shipping){
     const listings=await loadInventory(client,user.id);
     return <section className="space-y-5">
-      <div className="flex items-center gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
+      <div className="flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
+        <DashboardMailLink/>
+      </div>
       <LivePaymentRecovery/>
       <PostedSneakers listings={listings}/>
     </section>;
@@ -47,7 +51,10 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   );
 
   return <section className="space-y-5">
-    <div className="flex items-center gap-3"><SellerDrawer sellerId={user.id} active="/sell"/><h1>Orders &amp; Payouts</h1></div>
+    <div className="flex items-center justify-between gap-2 sm:gap-3">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell"/><h1>Orders &amp; Payouts</h1></div>
+      <DashboardMailLink/>
+    </div>
     {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">
       <div className="panel"><h2>Store visitors</h2><p className="text-2xl font-semibold">{stats.data.visiting_sessions}</p><p className="muted text-sm">Unique browsing sessions in the last 30 days</p></div>
       <div className="panel"><h2>Paid sales</h2><p className="text-2xl font-semibold">{stats.data.paid_sales}</p><p className="muted text-sm">All-time orders after recorded full refunds · live payments</p></div>
