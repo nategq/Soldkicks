@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {soldKicksMailForwarding,soldKicksMailLimits,soldKicksMailRules} from '@/lib/soldkicks-mail-setup-copy';
 
 export const metadata = { title: 'Frequently asked questions' };
 
@@ -21,12 +22,14 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
   {
     id: 'soldkicks-mail',
-    question: 'How do I get a SoldKicks email address?',
-    answer: <p>After verifying your sign-in email, open <Link className="underline" href="/profile/mail">SoldKicks Mail</Link> in your dashboard. We suggest your profile username when it fits and is available. Each address is unique: reserved names such as support and admin are blocked, and claimed addresses are never reassigned. Use your dashboard inbox to read, send, and reply. You can also turn on forwarding to your verified sign-in email.</p>,
-  },
-  {
-    question: 'How many messages can I send with SoldKicks Mail?',
-    answer: <p>You can send up to 10 messages per day. All members share a separate limit of 15 sends and forwards per day, so sending can pause before you reach 10. Both limits reset at midnight UTC. Receiving mail doesn’t use a SoldKicks sending slot, but both incoming and outgoing mail count toward our email provider’s free quota. When you have one send left, you’ll see a private notice in SoldKicks Mail.</p>,
+    question: 'SoldKicks Email, iPhone Setup & Usage Rules 📧',
+    answer: <div className="space-y-3">
+      <p>Buyers and sellers can use an @soldkicks.com address after verifying their personal sign-in email. Open <Link className="underline" href="/profile/mail/setup">Email Setup</Link> in either dashboard to see or copy your assigned address. If you don’t have one, open <Link className="underline" href="/profile/mail">SoldKicks Mail</Link> to claim an available address. We suggest your profile username if it fits. Reserved names are blocked, and addresses aren’t reassigned.</p>
+      <p><strong>Get mail on your personal device.</strong> Turn on forwarding in Email Setup to receive copies at your verified Gmail, iCloud, Yahoo, or other sign-in address. Your personal mail app handles notifications. Reply from your SoldKicks inbox to send from @soldkicks.com. There’s no IMAP or SMTP setup.</p>
+      <p><strong>Add the inbox to your iPhone.</strong> In Safari, open <Link className="underline" href="/profile/mail">soldkicks.com/profile/mail</Link>. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add. On other devices, bookmark the inbox.</p>
+      <p><strong>Limits &amp; rules 5️⃣.</strong> {soldKicksMailLimits} {soldKicksMailForwarding} Receiving does not spend an app sending slot, but provider limits still apply. You’ll see a private notice when one send remains.</p>
+      <p>{soldKicksMailRules}</p>
+    </div>,
   },
   {
     question: 'Where can I get help with an order?',

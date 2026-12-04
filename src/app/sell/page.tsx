@@ -31,7 +31,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   if(view==='listings'&&!shipping){
     const listings=await loadInventory(client,user.id);
     return <section className="space-y-5">
-      <div className="flex items-center justify-between gap-2 sm:gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
         <DashboardMailLink/>
       </div>
@@ -51,7 +51,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   );
 
   return <section className="space-y-5">
-    <div className="flex items-center justify-between gap-2 sm:gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell"/><h1>Orders &amp; Payouts</h1></div>
       <DashboardMailLink/>
     </div>

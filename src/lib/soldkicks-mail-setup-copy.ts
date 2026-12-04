@@ -1,0 +1,3 @@
+export const soldKicksMailRules='Use SoldKicks Mail only for SoldKicks marketplace activity: order updates, buyer and seller questions, shipping alerts, and account notifications. No bulk marketing, cold outreach, personal or commercial spam, phishing, or requests to pay outside SoldKicks checkout. Abuse may lead to email suspension or account restrictions.';
+export const soldKicksMailLimits='Up to 10 sends per member per UTC day; all members share 15 sends and forwards per UTC day. Limits reset at midnight UTC.';
+export const soldKicksMailForwarding='Forwarding can pause when the shared limit is reached. Your mail stays available in the SoldKicks Inbox.';
