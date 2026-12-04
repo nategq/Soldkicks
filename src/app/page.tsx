@@ -33,8 +33,7 @@ export default async function Home(){
     <section className="market-hero">
       <h1>Find your <em>next pair.</em></h1>
       <p>Buy, sell, and bid on sneakers in real-time live rooms, peer-to-peer storefronts, and SoldKicks Official Drops.</p>
-      <Link href="/faq" className="underline">How It Works / FAQ</Link>
-      <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
+      <div className="flex justify-center"><Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link></div>
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
           See what you can do on SoldKicks
