@@ -80,8 +80,8 @@ test('homepage uses the Eastern month, caps upcoming inventory globally and show
   draft.push({...drops[0],id:'future',release_date:'2027-01-01'}, {...drops[0],id:'unknown',release_date:null},
     {...drops[0],id:'expired',release_at:'2026-12-01T04:00:00Z'});
   const view=selectMonthlyHomepageDrops(draft,new Date('2026-12-01T05:00:00Z'));
-  assert.deepEqual(view.visible.map(drop=>drop.id),[...drops.slice(0,16).map(drop=>drop.id),'30']);
-  assert.equal(view.awaitingApproval,13);
+  assert.deepEqual(view.visible.map(drop=>drop.id),[...drops.slice(0,25).map(drop=>drop.id),'30']);
+  assert.equal(view.awaitingApproval,4);
   assert.deepEqual(selectMonthlyHomepageDrops(draft,new Date('2027-01-01T04:59:59Z')).visible,[]);
   assert.deepEqual(selectMonthlyHomepageDrops(draft,new Date('2027-01-01T05:00:00Z')).visible.map(drop=>drop.id),['future']);
 });

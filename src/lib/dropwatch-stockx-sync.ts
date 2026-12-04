@@ -20,7 +20,7 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
   const {product,remaining}=await fetchStockXExact({apiKey,brand:target.target_brand,sku:target.target_sku});
   if(!product)return {status:'no-exact-match',sku:target.target_sku,remaining};
   // StockX studio asset links can be discovered privately during a one-off test.
-  // The current-month publishing step separately handles licensed first-15 images.
+  // The current-month publishing step separately handles licensed first-25 images.
   const photoCandidate=product.image_url;
   const {error:cacheError}=await client.from('dropwatch_stockx_catalog').upsert({
     brand_key:product.brand.toLowerCase(),style_key:target.target_sku.toUpperCase().replace(/[^A-Z0-9]/g,''),

@@ -81,3 +81,5 @@ jobs:
           apply tests/dropwatch-current-month.sql
           apply supabase/migrations/20261204011000_dropwatch_email_alerts.sql
           apply tests/dropwatch-email-alerts.sql
+          apply supabase/migrations/20261204012000_dropwatch_monthly_25_5.sql
+          apply tests/dropwatch-25-5.sql
