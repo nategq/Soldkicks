@@ -35,7 +35,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="muted text-sm">SoldKicks account</p><h1>Buyer Dashboard</h1></div>
       <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
-        ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
+        ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
     </div>
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
@@ -86,6 +86,7 @@ async function AccountSettings({userId,result}:{userId:string;result?:string}){
       <Link href={'/sellers/'+userId} className="inline-block underline">View public storefront</Link>
       <p>{profile.has_payment_method?'Card saved for live bidding and checkout.':'Browsing and watching are free. Add a card when you want to bid live or check out.'}</p>
     </>}
+    <div><Link href="/profile/mail" className="button">SoldKicks Mail</Link></div>
     <ProfileActions mode="settings"/>
     {reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </section>;
