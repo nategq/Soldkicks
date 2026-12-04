@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mailAddress,mailCursor,mailCursorEncode,mailHandle,mailThreadId,utcMailDay} from '../src/lib/soldkicks-mail-policy.ts';
+import {mailAddress,mailCursor,mailCursorEncode,mailHandle,mailQuota,mailThreadId,preferredMailHandle,utcMailDay} from '../src/lib/soldkicks-mail-policy.ts';
 
 test('addresses allow one recipient and reject malformed addresses and header injection',()=>{
   assert.equal(mailAddress('Customer <john+stock@EXAMPLE.com>'),'john+stock@example.com');
@@ -21,4 +21,23 @@ test('mailbox cursor preserves submillisecond timestamps without accepting injec
   assert.equal(mailCursor(mailCursorEncode('2026-12-04T04:00:01.123Z),or(user_id.not.is.null',id)),null);
   assert.equal(mailCursor('!'),null);
   assert.match(utcMailDay(),/T00:00:00\.000Z$/);
+});
+
+test('prefers the normalized profile username only if address policy accepts it',async()=>{
+  const tried=[];
+  const available=async handle=>{tried.push(handle);return handle==='john79';};
+  assert.equal(await preferredMailHandle(' John79 ',available),'john79');
+  assert.equal(await preferredMailHandle('Support',available),null);
+  assert.equal(await preferredMailHandle('retired23',available),null);
+  assert.equal(await preferredMailHandle('old_user',available),null);
+  assert.equal(await preferredMailHandle(null,available),null);
+  assert.deepEqual(tried,['john79','support','retired23']);
+});
+
+test('available sends use the lower of member and shared daily headroom',()=>{
+  assert.deepEqual(mailQuota(9,12),{remaining:1,remainingLimit:'personal'});
+  assert.deepEqual(mailQuota(2,14),{remaining:1,remainingLimit:'shared'});
+  assert.deepEqual(mailQuota(9,14),{remaining:1,remainingLimit:'both'});
+  assert.deepEqual(mailQuota(2,15),{remaining:0,remainingLimit:'shared'});
+  assert.deepEqual(mailQuota(0,0),{remaining:10,remainingLimit:'personal'});
 });

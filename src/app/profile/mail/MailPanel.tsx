@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import type {MailQuotaLimit} from '@/lib/soldkicks-mail-policy';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 
 type Message={id:string;direction:'inbound'|'outbound';sender:string;recipient:string;subject:string;body:string;created_at:string;status:string};
 type Mailbox={address:string;forwardEnabled:boolean};
-type MailState={verified:boolean;mailbox:Mailbox|null;messages:Message[];remaining:number;nextCursor:string|null};
+type MailState={verified:boolean;mailbox:Mailbox|null;messages:Message[];remaining:number;remainingLimit:MailQuotaLimit|null;suggestedHandle:string|null;nextCursor:string|null};
 type Send={action:'send';to?:string;replyToId?:string;subject:string;body:string};
 type Action={action:'claim';handle:string}|{action:'forward';enabled:boolean}|(Send&{requestId:string});
 
@@ -38,7 +39,8 @@ export default function MailPanel() {
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
-  const [handle,setHandle]=useState('');
+  const [editedHandle,setHandle]=useState<string|null>(null);
+  const handle=editedHandle??state?.suggestedHandle??'';
   const [folder,setFolder]=useState<'inbound'|'outbound'>('inbound');
   const [openId,setOpenId]=useState<string|null>(null);
   const [compose,setCompose]=useState(false);
@@ -102,6 +104,12 @@ export default function MailPanel() {
       catch{setError('Saved, but the inbox could not refresh. Select Refresh to see the latest changes.');}
     }catch(reason){
       setError(reason instanceof Error?reason.message:'Could not complete that request. Please try again.');
+      if(action.action==='send'){
+        try{
+          const fresh=await requestMail<MailState>();
+          setState(current=>current?{...current,remaining:fresh.remaining,remainingLimit:fresh.remainingLimit}:fresh);
+        }catch{/* Keep the original send error and retry ID. */}
+      }
     }finally{
       pending.current=false;
       setBusy(false);
@@ -162,7 +170,7 @@ export default function MailPanel() {
 
   if(!state.mailbox)return <section className="panel space-y-3">
     <h2>Claim your SoldKicks email</h2>
-    <p>Pick an available address. You can claim one address per account, and it can’t be changed here.</p>
+    <p>{state.suggestedHandle?'We’ve filled in your profile username. Use it or choose another available address.':'Choose an available handle. Some profile usernames can’t be used for mail.'} You can claim one address, and it can’t be changed here.</p>
     <form onSubmit={claim} className="grid max-w-md gap-3">
       <label>Choose a handle
         <input autoCapitalize="none" autoComplete="off" spellCheck={false} minLength={3} maxLength={24}
@@ -176,13 +184,22 @@ export default function MailPanel() {
   </section>;
 
   const messages=state.messages.filter(message=>message.direction===folder);
+  const shared=state.remainingLimit==='shared'||state.remainingLimit==='both';
+  const lowQuota=state.remaining===1
+    ?(shared?'Only one send is left in today’s shared SoldKicks Mail allowance.':'You have one send left today.')
+    :state.remaining===0
+      ?(shared?'Today’s shared SoldKicks Mail allowance is used up.':'You’ve used all your sends for today.')
+      :null;
   return <div className="space-y-4">
     <section className="panel space-y-3" aria-label="Mailbox settings">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0"><h2 className="break-all">{state.mailbox.address}</h2>
-          <p className="muted text-sm">{state.remaining} {state.remaining===1?'send':'sends'} remaining today. Sending and forwarding share a site-wide limit; limits reset at midnight UTC.</p>
+          <p className="muted text-sm">{state.remaining} {state.remaining===1?'send':'sends'} available today. Sending and forwarding share a site-wide limit.</p>
         </div>
         <button type="button" onClick={refresh} disabled={busy}>Refresh</button>
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {lowQuota&&<p className="rounded border border-amber-400/50 px-3 py-2 text-sm text-amber-200">{lowQuota} Limits reset at midnight UTC.</p>}
       </div>
       <label className="flex items-center gap-2">
         <input className="w-auto" type="checkbox" checked={state.mailbox.forwardEnabled} disabled={busy}

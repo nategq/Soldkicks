@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {admin,validRequestOrigin,viewer} from '@/lib/server';
-import {mailAddress,mailCursor,mailCursorEncode,mailHandle,mailThreadId,utcMailDay} from '@/lib/soldkicks-mail-policy';
+import {mailAddress,mailCursor,mailCursorEncode,mailHandle,mailQuota,mailThreadId,preferredMailHandle,utcMailDay} from '@/lib/soldkicks-mail-policy';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -40,11 +40,23 @@ export async function GET(request:Request) {
     if(request.headers.get('sec-fetch-site')==='cross-site')return fail('Invalid request origin.',403);
     const user=await viewer();
     if(!user)return fail('Sign in to use SoldKicks Mail.',401);
-    const empty={verified:mayUse(user),mailbox:null,messages:[],remaining:0,nextCursor:null};
+    const empty={verified:mayUse(user),mailbox:null,messages:[],remaining:0,remainingLimit:null,suggestedHandle:null,nextCursor:null};
     if(!empty.verified)return answer(empty);
     const client=admin();
     const mb=await box(client,user.id);
-    if(!mb)return answer(empty);
+    if(!mb){
+      const {data,error}=await client.from('marketplace_profiles').select('username').eq('id',user.id).maybeSingle();
+      if(error)throw Error('Profile username lookup failed');
+      const suggestedHandle=await preferredMailHandle(data?.username,async handle=>{
+        const [valid,claimed]=await Promise.all([
+          client.rpc('soldkicks_mail_valid_handle',{p_handle:handle}),
+          client.from('soldkicks_mail_alias_registry').select('handle').eq('handle',handle).maybeSingle(),
+        ]);
+        if(valid.error||claimed.error)throw Error('Preferred mailbox handle lookup failed');
+        return valid.data===true&&!claimed.data;
+      });
+      return answer({...empty,suggestedHandle});
+    }
     if(mb.suspended_at)return fail('This mailbox is suspended. Contact SoldKicks Support.',403);
     const before=new URL(request.url).searchParams.get('before');
     const cursor=before?mailCursor(before):null;
@@ -52,13 +64,19 @@ export async function GET(request:Request) {
     let query=client.from(messages).select('id,direction,sender,recipient,subject,body,created_at,status')
       .eq('user_id',user.id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(31);
     if(cursor)query=query.or('created_at.lt.'+cursor.time+',and(created_at.eq.'+cursor.time+',id.lt.'+cursor.id+')');
-    const [rows,usage]=await Promise.all([query,client.from('soldkicks_mail_send_reservations')
-      .select('request_key',{head:true,count:'exact'}).eq('kind','outbound').eq('user_id',user.id).gte('reserved_at',utcMailDay())]);
-    if(rows.error||usage.error)throw Error('Mailbox page lookup failed');
+    const today=utcMailDay();
+    const [rows,personalUsage,sharedUsage]=await Promise.all([
+      query,
+      client.from('soldkicks_mail_send_reservations').select('request_key',{head:true,count:'exact'})
+        .eq('kind','outbound').eq('user_id',user.id).gte('reserved_at',today),
+      client.from('soldkicks_mail_send_reservations').select('request_key',{head:true,count:'exact'}).gte('reserved_at',today),
+    ]);
+    if(rows.error||personalUsage.error||sharedUsage.error||personalUsage.count===null||sharedUsage.count===null)
+      throw Error('Mailbox page lookup failed');
     const page=rows.data.slice(0,30);
     const last=page.at(-1);
     return answer({verified:true,mailbox:{address:mb.handle+'@'+domain,forwardEnabled:mb.forward_enabled},
-      messages:page,remaining:Math.max(0,10-(usage.count??0)),nextCursor:last&&rows.data.length>30?mailCursorEncode(last.created_at,last.id):null});
+      messages:page,...mailQuota(personalUsage.count,sharedUsage.count),suggestedHandle:null,nextCursor:last&&rows.data.length>30?mailCursorEncode(last.created_at,last.id):null});
   }catch{
     console.error('SoldKicks Mail read failed');
     return fail(unavailable,503);
