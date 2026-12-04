@@ -30,7 +30,7 @@ create function soldkicks_notifications_private.listing_event() returns trigger
 language plpgsql security definer set search_path='' as $$
 declare instant timestamptz := clock_timestamp(); round_key text;
 begin
-  if new.status='active' and (tg_op='INSERT' or old.status is distinct from new.status) then
+  if not new.is_official and new.status='active' and (tg_op='INSERT' or old.status is distinct from new.status) then
     insert into soldkicks_notifications_private.events(kind,identity_key,user_id,entity_id,expires_at)
     values('listing-live',new.id::text,new.seller_id,new.id,instant+interval '2 hours')
     on conflict(kind,identity_key) do nothing;
@@ -103,7 +103,7 @@ begin
     order by case when e.kind='auction-win' then 0 else 1 end,e.available_at
     limit 4 for update of e skip locked
   )
-  update soldkicks_notifications_private.events e set available_at=clock_timestamp()+interval '6 minutes'
+  update soldkicks_notifications_private.events e set available_at=clock_timestamp()+interval '4 minutes'
   from locked where e.id=locked.id returning e.id,e.kind,e.user_id,e.entity_id,e.room_id;
 end $$;
 
