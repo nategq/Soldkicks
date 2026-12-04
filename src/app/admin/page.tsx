@@ -6,6 +6,7 @@ import OrderAddress,{hasShippingAddress} from '@/components/OrderAddress';
 import DropshipFulfillmentForm,{SupplierOrderSummary} from '@/components/DropshipFulfillmentForm';
 import {loadSupplierOrders} from '@/lib/supplier-orders';
 import SignOut from '@/components/SignOut';
+import {changeTopSeller} from './top-seller';
 import AccountSupportPanel,{type AccountSupportEvent} from './AccountSupportPanel';
 import {routedSupportInbox} from '@/lib/support-mailbox';
 import Terminal from './Terminal';
@@ -24,7 +25,7 @@ const tabs = [
  ['users','Users & Settings'],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-type Params = {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string;shipping?:string};
+type Params = {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string;shipping?:string;designation?:string};
 
 async function Overview() {
  const metrics=await admin().rpc('admin_metrics');
@@ -39,17 +40,33 @@ async function Overview() {
  </div>;
 }
 
-async function UsersSettings() {
+async function UsersSettings({designation}:{designation?:string}) {
  const client=admin();
  const [profiles,support]=await Promise.all([
-   client.from('marketplace_profiles').select('id,username,seller_verified').limit(10000),
+   client.from('marketplace_profiles').select('id,username,seller_verified,is_top_seller').limit(10000),
    client.rpc('soldkicks_account_support_feed').select('kind,attempts'),
  ]);
  if(profiles.error)throw new Error('Admin users unavailable');
  const supportRows=(support.data??[]) as {kind:AccountSupportEvent['kind'];attempts:number|null}[];
  return <div className="space-y-3">
    <AccountSupportPanel events={supportRows.map(row=>({kind:row.kind,count:row.attempts}))} eventsAvailable={!support.error} inboxHref={routedSupportInbox}/>
-   <details id="users" className="panel"><summary>Signed-up users & seller statuses</summary><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Username</th><th>Seller verified</th></tr></thead><tbody>{profiles.data.map(p=><tr key={p.id}><td>{p.username}</td><td>{p.seller_verified?'Yes':'No'}</td></tr>)}</tbody></table></div></details>
+   <details id="users" className="panel" open={designation?true:undefined}>
+     <summary>Signed-up users &amp; seller statuses</summary>
+     <p className="muted my-2 text-sm">A Top Seller’s open storefront timed bid can use their existing homepage slot. Status is assigned or removed here, not by sales volume.</p>
+     {designation&&<p className="my-2 text-sm" role="status">{designation==='saved'?'Top Seller status saved.':'Could not save Top Seller status. Only verified sellers can be added.'}</p>}
+     <div className="overflow-x-auto"><table className="w-full text-left">
+       <thead><tr><th>Username</th><th>Seller verified</th><th>Top Seller</th></tr></thead>
+       <tbody>{profiles.data.map(p=><tr key={p.id}><td>{p.username}</td><td>{p.seller_verified?'Yes':'No'}</td>
+         <td>{(p.seller_verified||p.is_top_seller)?<form action={changeTopSeller} className="py-1">
+           <input type="hidden" name="seller_id" value={p.id}/>
+           <button type="submit" name="designation" value={p.is_top_seller?'no':'yes'}
+             aria-label={(p.is_top_seller?'Remove Top Seller status from @':'Mark as Top Seller: @')+p.username}>
+             {p.is_top_seller?'Remove status':'Mark Top Seller'}
+           </button>
+         </form>:<span className="muted">Not eligible</span>}</td>
+       </tr>)}</tbody>
+     </table></div>
+   </details>
    <div className="panel flex flex-wrap items-center gap-3"><Link href="/profile">My Profile &amp; Payouts</Link><SignOut switchAccount/><SignOut/></div>
  </div>;
 }
@@ -103,6 +120,6 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
      <div className="panel flex flex-wrap gap-4"><Link href="/admin/dropwatch">DropWatch™ Management</Link><Link href="/releases">Public release calendar</Link></div>
    </div>}
    {selected==='marketplace'&&<MarketplaceOrders params={params} adminId={user.id}/>}
-   {selected==='users'&&<UsersSettings/>}
+   {selected==='users'&&<UsersSettings designation={params.designation}/>}
  </main>;
 }

@@ -6,10 +6,13 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,send,sizeSystems} from '@/lib/market';
 import type {ManagedListing} from '@/lib/studio-inventory';
+import {useClock} from '@/components/ListingCard';
 
 const modes={buy_now:'Fixed price',timed_auction:'Timed auction',live_auction:'Queue for live'};
 
 export default function PostedSneakers({listings}:{listings:ManagedListing[]}){
+  const now=useClock();
+  const relisted=new Set(listings.map(item=>item.storefront_relisted_from).filter(Boolean));
   return <section id="posted-sneakers" className="panel space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2>My Posted Sneakers</h2>
@@ -17,17 +20,35 @@ export default function PostedSneakers({listings}:{listings:ManagedListing[]}){
     </div>
     {listings.length===0&&<p className="muted">No sneakers posted yet.</p>}
     <ul className="divide-y divide-zinc-800">
-      {listings.map(item=><PostedSneaker key={item.id} item={item}/>)}
+      {listings.map(item=><PostedSneaker key={item.id} item={item} now={now} relisted={relisted.has(item.id)}/>)}
     </ul>
   </section>;
 }
 
-function PostedSneaker({item}:{item:ManagedListing}){
+function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;relisted:boolean}){
   const router=useRouter();
   const [editing,setEditing]=useState(false);
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [deleted,setDeleted]=useState(false);
+
+  const duration=item.storefront_duration_seconds;
+  const managed=item.listing_type==='timed_auction'&&duration!=null;
+  const closed=managed&&now!==null&&Boolean(item.ends_at&&Date.parse(item.ends_at)<=now);
+  const scheduled=managed&&now!==null&&Boolean(item.storefront_starts_at&&Date.parse(item.storefront_starts_at)>now);
+  const label=scheduled?'Scheduled':closed?'Closed':managed?'Open for Bids':item.status;
+
+  async function relist(){
+    if(duration==null||!closed||relisted||busy)return;
+    if(!window.confirm('Relist this sneaker now for the same duration? The previous bids stay closed.'))return;
+    setBusy(true);setNote('');
+    try{
+      await send('listings/relist',{id:item.id,durationSeconds:duration});
+      setNote('Relisted as a new Preview auction.');
+      router.refresh();
+    }catch(error){setNote((error as Error).message);}
+    finally{setBusy(false);}
+  }
 
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -68,12 +89,17 @@ function PostedSneaker({item}:{item:ManagedListing}){
       {item.photo_urls[0]&&<Image unoptimized width={64} height={64} src={item.photo_urls[0]} alt="" className="size-16 rounded-lg object-cover"/>}
       <div className="min-w-0 flex-1">
         <p className="wrap-break-word font-bold">{item.brand} {item.model_name}</p>
-        <p className="muted text-sm">{listingSize(item)} · {dollars(item.price_cents)} · {modes[item.listing_type]} · <span className="capitalize">{item.status}</span></p>
+        <p className="muted text-sm">{listingSize(item)} · {dollars(item.price_cents)} · {managed?'Storefront bid':modes[item.listing_type]} · <span className="capitalize">{label}</span></p>
+        {scheduled&&item.storefront_starts_at&&<p className="text-sm text-sky-300">Publishes <time dateTime={item.storefront_starts_at}>{new Date(item.storefront_starts_at).toLocaleString()}</time></p>}
+        {closed&&item.high_bid_cents!=null&&<p className="muted text-sm">Winning Preview bid: {dollars(item.high_bid_cents)}. No payment collected.</p>}
+        {closed&&item.high_bid_cents==null&&<p className="muted text-sm">Closed with no bids.</p>}
       </div>
-      <div className="flex flex-wrap gap-2">
+      {managed?<div className="flex flex-wrap gap-2">
+        {closed&&(relisted?<span className="muted text-sm">Relisted</span>:<button type="button" disabled={busy} onClick={()=>void relist()}>Relist now</button>)}
+      </div>:<div className="flex flex-wrap gap-2">
         <button disabled={busy} aria-expanded={editing} onClick={()=>{setEditing(!editing);setNote('');}}>{editing?'Cancel':'Edit'}</button>
         <button disabled={busy} onClick={remove}>Delete</button>
-      </div>
+      </div>}
     </div>
     {editing&&<form onSubmit={save}>
       <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">

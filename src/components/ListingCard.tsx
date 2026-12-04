@@ -7,6 +7,7 @@ import {CheckoutAvailability} from '@/components/CheckoutAvailability';
 import {useRouter} from 'next/navigation';
 import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
 import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
+import {storefrontPreviewNotice,storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
 
 export function useClock(){
@@ -23,7 +24,8 @@ export function useClock(){
 export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false,hideLiveCountdown=false,saveHref}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean;hideLiveCountdown?:boolean;saveHref?:string}){
   const router=useRouter();
   const availability=useContext(CheckoutAvailability);
-  const checkoutEnabled=item.is_official?availability.official:availability.independent;
+  const storefrontBid=item.listing_type==='timed_auction'&&item.storefront_duration_seconds!=null;
+  const checkoutEnabled=!storefrontBid&&(item.is_official?availability.official:availability.independent);
   const {saved,toggle}=useSavedItems(saveHref?userId:null);
   const isSaved=saved.some(entry=>entry.id===item.id);
   const [note,setNote]=useState('');
@@ -34,7 +36,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const winner=seconds===0 && userId!==null && userId===item.high_bidder_id;
   const live=item.listing_type==='live_auction';
   const openFlash=active&&live&&liveOffer&&item.ends_at===null;
-  const canBuy=active&&(item.listing_type==='buy_now'||winner&&!item.live_auto_payment||
+  const canBuy=!storefrontBid&&active&&(item.listing_type==='buy_now'||winner&&!item.live_auto_payment||
     (item.listing_type==='timed_auction'&&seconds!==null&&seconds>0&&!!item.buy_now_cents&&!item.high_bid_cents));
   const canBid=active&&item.listing_type!=='buy_now'&&(!live||liveOffer)&&(openFlash||(seconds!==null&&seconds>0));
   const nextBidCents=item.high_bid_cents===null?item.price_cents:item.high_bid_cents+500;
@@ -44,18 +46,19 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
     setNote('');
     try {
       const data=await send(path,{listingId:item.id,roomId,...(path==='bids'&&item.live_auto_payment?
-        {amountCents:nextBidCents,roundStartedAt:item.live_round_started_at}:{})});
+        {amountCents:nextBidCents,roundStartedAt:item.live_round_started_at}:path==='bids'&&storefrontBid?{amountCents:nextBidCents}:{})});
       if(path==='checkout') window.location.assign(data.url);
-      else setNote('Bid placed.');
+      else {setNote(storefrontBid?'Preview bid placed. No payment was collected.':'Bid placed.');if(storefrontBid)router.refresh();}
     } catch(error){const message=(error as Error).message;setNote(message);
       if(message===liveBidSetupRequired)setShowSetup(true);
+      if(storefrontBid&&message!==storefrontTestCardRequired)router.refresh();
     }
     finally {setBusy(false);}
   }
   async function saveBidCard(){
     setBusy(true);
     try{
-      const data=await send('stripe/onboard',{action:'card',returnRoomId:roomId});
+      const data=await send('stripe/onboard',storefrontBid?{action:'storefront_card',listingId:item.id}:{action:'card',returnRoomId:roomId});
       window.location.assign(data.url);
     }catch(error){setNote((error as Error).message);setBusy(false);}
   }
@@ -67,7 +70,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       </a>)}
     </div>}
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
-      <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':item.listing_type.replaceAll('_',' ')}</p>
+      <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':storefrontBid?'Open for Bids':item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
       <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
@@ -79,6 +82,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       {openFlash&&!hideLiveCountdown&&<p className="text-sm text-emerald-400">Open · No Timer</p>}
       {seconds!==null&&(!hideLiveCountdown||!live||seconds===0)&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?(live&&item.high_bidder_id?'Winner awarded':'Auction closed'):seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
       {item.status==='sold'&&<p>Sold</p>}
+      {storefrontBid&&<p className="muted text-xs" id={'storefront-preview-'+item.id}>{storefrontPreviewNotice}</p>}
       {live&&item.live_auto_payment&&winner&&<LiveAuctionPayment listingId={item.id}/>}
       {canBid&&userId&&item.live_auto_payment&&!showSetup&&
         <button type="button" className="underline text-sm" onClick={()=>setShowSetup(true)}>Set up card &amp; shipping</button>}
@@ -91,12 +95,12 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
           }}>
           {isSaved?'Saved':'Save'}
         </button>}
-        {canBid&&<div className="flex min-w-0 flex-col items-start gap-1"><button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" aria-describedby={item.live_auto_payment?'live-hold-'+item.id:undefined} onClick={()=>act('bids')}>{busy&&item.live_auto_payment?'Checking card…':item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>
+        {canBid&&<div className="flex min-w-0 flex-col items-start gap-1"><button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" aria-describedby={item.live_auto_payment?'live-hold-'+item.id:storefrontBid?'storefront-preview-'+item.id:undefined} onClick={()=>act('bids')}>{busy&&(item.live_auto_payment||storefrontBid)?'Checking card…':storefrontBid?'Preview bid · '+dollars(nextBidCents):item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>
           {item.live_auto_payment&&<p id={'live-hold-'+item.id} className="muted text-xs">{liveBidHoldNotice}</p>}
         </div>}
         {canBuy&&!checkoutEnabled&&<span className="muted text-sm">Preview · checkout not available</span>}
         {canBuy&&checkoutEnabled&&userId!==item.seller_id&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
-        {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out')&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}
+        {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out'||note===storefrontTestCardRequired)&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>{storefrontBid?'Set up a Stripe test card':'Add card securely'}</button>}</p>}
       </div>
     </div>
   </article>;

@@ -8,8 +8,10 @@ export const POST=endpoint(async request=>{
   const buyer=await account();
   const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
   const client=admin();
-  const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official').eq('id',listingId).maybeSingle();
+  const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official,storefront_duration_seconds').eq('id',listingId).maybeSingle();
   if(itemState.error)throw itemState.error;
+  if(itemState.data?.storefront_duration_seconds!=null)
+    throw new RequestError('Storefront bids are in Preview. No payment is available.',409);
   if(itemState.data?.listing_type==='live_auction'&&itemState.data.live_auto_payment)
     throw new RequestError('This auction uses the saved card for the winning bid. Check your payment status.',409);
   const route=checkoutRoute(process.env,itemState.data,roomId);

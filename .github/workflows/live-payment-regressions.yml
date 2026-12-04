@@ -62,6 +62,13 @@ jobs:
           apply tests/supplier-catalog.sql
           apply tests/supplier-fulfillment-hub.sql
           apply tests/supplier-public-sizes.sql
+          apply supabase/migrations/20261204175000_storefront_timed_bids.sql
+          apply tests/storefront-timed-bids.sql
+          apply tests/live-winner-autopay.sql
+          apply supabase/migrations/20261204175500_storefront_top_seller.sql
+          apply tests/storefront-top-seller.sql
+          apply supabase/migrations/20261204175700_marketplace_scheduled_visibility.sql
+          apply tests/marketplace-seller-rotation.sql
           apply supabase/migrations/20261203213500_account_access_events.sql
           apply tests/account-access-events.sql
           apply supabase/migrations/20261203220000_dropwatch_releases.sql
