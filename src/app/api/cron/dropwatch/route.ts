@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { admin } from '@/lib/server';
-import { syncStockX } from '@/lib/dropwatch-stockx-sync';
+import { syncStockX, syncStockXBackfill } from '@/lib/dropwatch-stockx-sync';
 import { syncSneakerDb } from '@/lib/dropwatch-sneakerdb-sync';
 import { discoverDropwatchPhotos } from '@/lib/dropwatch-photo-sync';
 import approvedReleases from '@/data/dropwatch-approved.json';
@@ -37,8 +37,12 @@ export async function GET(request: Request) {
     let sneakerDb:Awaited<ReturnType<typeof syncSneakerDb>>={status:'unavailable'};
     try { sneakerDb=manual?{status:'skipped-one-off'}:await syncSneakerDb(client); }
     catch { console.error('DropWatch Sneaker Database sync unavailable'); }
-    let stockX:Awaited<ReturnType<typeof syncStockX>>={status:'unavailable'};
-    try { stockX=await syncStockX(client,new Date(),manual); }
+    let stockX:Awaited<ReturnType<typeof syncStockX>>|Awaited<ReturnType<typeof syncStockXBackfill>>={status:'unavailable'};
+    try {
+      stockX=manual&&request.headers.get('x-dropwatch-backfill')==='1'
+        ?await syncStockXBackfill(client)
+        :await syncStockX(client,new Date(),manual);
+    }
     catch { console.error('DropWatch StockX sync unavailable'); }
     let photoCandidates:number|null=null;
     try { photoCandidates=await discoverDropwatchPhotos(client); }
