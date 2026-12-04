@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {requireAdministrator} from '@/lib/administrator';
 import {admin} from '@/lib/server';
 import RssPhotoReview from './RssPhotoReview';
+import StockXPhotoReview,{StockXPhotoQueue} from './StockXPhotoReview';
 
 type Release={
   id:string;brand:string;model_name:string;style_code_sku:string|null;colorway:string|null;
@@ -92,7 +93,7 @@ function ReleaseForm({release}:{release:Release|null}) {
   </form>;
 }
 
-export default async function AdminDropwatch({searchParams}:{searchParams:Promise<{result?:string;edit?:string;page?:string;social_status?:string;rss_photo?:string}>}) {
+export default async function AdminDropwatch({searchParams}:{searchParams:Promise<{result?:string;edit?:string;page?:string;social_status?:string;rss_photo?:string;stockx_photo?:string}>}) {
   await requireAdministrator();
   const params=await searchParams;
   const page=Math.max(1,Math.min(1000,Number.parseInt(params.page??'1',10)||1));
@@ -111,12 +112,13 @@ export default async function AdminDropwatch({searchParams}:{searchParams:Promis
   const release=current?.data as Release|null|undefined;
   const notice=params.result&&Object.hasOwn(notices,params.result)?notices[params.result]:null;
   return <main className="mx-auto max-w-5xl space-y-5">
-    <div className="flex flex-wrap items-center gap-3"><Link href="/admin">← Admin</Link><Link href="/releases">View public calendar</Link><a href="#dropwatch-social">Social auto-post</a></div>
+    <div className="flex flex-wrap items-center gap-3"><Link href="/admin">← Admin</Link><Link href="/releases">View public calendar</Link><Link href="/admin/dropwatch#stockx-photo-review">Review StockX photos</Link><a href="#dropwatch-social">Social auto-post</a></div>
     <div><h1>DropWatch™ Management</h1><p className="muted">Manage upcoming sneaker drops. Unpublished releases stay private.</p></div>
     {notice&&<p role={params.result==='saved'?'status':'alert'}>{notice}</p>}
     {socialNotice&&<p role={socialNotice.ok?'status':'alert'}>{socialNotice.text}</p>}
     {(list.error||current?.error)&&<p role="alert">Some release details are temporarily unavailable.</p>}
     {validId&&!release&&!current?.error&&<p role="alert">That release could not be found.</p>}
+    {release?<StockXPhotoReview id={release.id} status={params.stockx_photo}/>:<StockXPhotoQueue/>}
     <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
       <ReleaseForm key={release?.id??'new'} release={release??null}/>
       <section className="panel space-y-3">
