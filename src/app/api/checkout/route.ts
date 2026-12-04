@@ -6,12 +6,16 @@ import {account,admin,endpoint,origin,RequestError,stripe} from '@/lib/server';
 export const POST=endpoint(async request=>{
   const buyer=await account();
   const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
+  const itemState=await admin().from('sneaker_listings').select('listing_type,live_auto_payment').eq('id',listingId).maybeSingle();
+  if(itemState.error)throw itemState.error;
+  if(itemState.data?.listing_type==='live_auction'&&itemState.data.live_auto_payment)
+    throw new RequestError('This auction uses the saved card for the winning bid. Check your payment status.',409);
   const customer=await buyerCard(buyer);
   if(!customer) throw new RequestError('Add a verified card to check out',409);
   const billing=stripe();
   const client=admin();
   const livemode=process.env.STRIPE_MODE==='live';
-  const {data:order,error}=await client.rpc('reserve_market_checkout',{
+  const {data:order,error}=await client.rpc('reserve_manual_market_checkout',{
     p_listing:listingId,p_user:buyer.id,p_room:roomId??null,p_livemode:livemode,
     p_official_enabled:process.env.OFFICIAL_CHECKOUT_ENABLED==='true',
   }).single();

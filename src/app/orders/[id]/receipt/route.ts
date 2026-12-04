@@ -9,9 +9,17 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
   if (!user || !z.uuid().safeParse(id).success) return new Response(null, {status: 404, headers});
 
   try {
-    const {data, error} = await admin().from('orders').select('stripe_session_id,amount_cents')
+    const {data, error} = await admin().from('orders').select('stripe_session_id,stripe_payment_intent_id,payment_livemode,amount_cents')
       .eq('id', id).eq('buyer_id', user.id).in('status', paidOrderStatuses).maybeSingle();
     if (error) throw error;
+    if(data?.stripe_payment_intent_id){
+      const intent=await stripe().paymentIntents.retrieve(data.stripe_payment_intent_id,{expand:['latest_charge']});
+      const charge=intent.latest_charge;
+      if(intent.metadata.soldkicks_auto_order_id===id&&intent.status==='succeeded'&&intent.livemode===data.payment_livemode&&
+        intent.amount_received===data.amount_cents&&charge&&typeof charge==='object'&&charge.receipt_url)
+        return new Response(null,{status:303,headers:{...headers,Location:charge.receipt_url}});
+      return new Response(null,{status:404,headers});
+    }
     if (!data?.stripe_session_id) return new Response(null, {status: 404, headers});
 
     const session = await stripe().checkout.sessions.retrieve(data.stripe_session_id, {

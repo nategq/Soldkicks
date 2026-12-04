@@ -1,9 +1,14 @@
 import {z} from 'zod';
+import {liveBidShipping,startLiveCardSetup} from '@/lib/live-auction-payment';
 import {account,admin,endpoint,origin,stripe,viewer,RequestError,syncSeller} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const profile=await account();
-  const {action,returnRoomId}=z.object({action:z.enum(['seller','card','payouts']),returnRoomId:z.uuid().optional()}).parse(await request.json());
+  const parsed=z.union([z.object({action:z.enum(['seller','card','payouts']),returnRoomId:z.uuid().optional()}).strict(),
+    z.object({action:z.literal('live_card'),returnRoomId:z.uuid().optional(),consent:z.literal(true),shipping:liveBidShipping}).strict(),
+  ]).parse(await request.json());
+  if(parsed.action==='live_card')return {url:await startLiveCardSetup(profile,parsed.shipping,parsed.returnRoomId)};
+  const {action,returnRoomId}=parsed;
   const billing=stripe();
   const client=admin();
   if (action==='payouts') {

@@ -29,20 +29,29 @@ export async function review(orderId:string,form:FormData) {
       const record=await client.from('refund_cases').select('refund_id,status').eq('order_id',id)
         .in('status',['Processing','Needs attention']).single();
       if (record.error) throw record.error;
-      const order=await client.from('orders').select('stripe_session_id,amount_cents,is_official').eq('id',id).in('status',paidOrderStatuses).single();
+      const order=await client.from('orders').select('stripe_session_id,stripe_payment_intent_id,payment_livemode,amount_cents,is_official').eq('id',id).in('status',paidOrderStatuses).single();
       if (order.error) throw order.error;
       const billing=stripe();
       if (record.data.refund_id) {
         await recordRefund(id,await billing.refunds.retrieve(record.data.refund_id));
       } else {
-        const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id);
-        if (session.metadata?.order_id!==id || session.amount_total!==order.data.amount_cents ||
-          session.payment_status!=='paid' || typeof session.payment_intent!=='string') throw new Error('Payment mismatch');
-        const refunds=await billing.refunds.list({payment_intent:session.payment_intent,limit:100});
+        let paymentIntent:string;
+        if(order.data.stripe_payment_intent_id){
+          const intent=await billing.paymentIntents.retrieve(order.data.stripe_payment_intent_id);
+          if(intent.metadata.soldkicks_auto_order_id!==id||intent.amount_received!==order.data.amount_cents||
+            intent.livemode!==order.data.payment_livemode||intent.status!=='succeeded')throw new Error('Payment mismatch');
+          paymentIntent=intent.id;
+        }else{
+          const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id);
+          if(session.metadata?.order_id!==id||session.amount_total!==order.data.amount_cents||
+            session.payment_status!=='paid'||typeof session.payment_intent!=='string')throw new Error('Payment mismatch');
+          paymentIntent=session.payment_intent;
+        }
+        const refunds=await billing.refunds.list({payment_intent:paymentIntent,limit:100});
         const prior=refunds.data.find(refund=>refund.metadata?.order_id===id && refund.amount===order.data.amount_cents);
         if (!prior && refunds.data.length) throw new Error('Existing Stripe refund requires reconciliation');
         const refund=prior??await billing.refunds.create({
-          payment_intent:session.payment_intent,amount:order.data.amount_cents,
+          payment_intent:paymentIntent,amount:order.data.amount_cents,
           ...refundPaymentData(order.data.is_official),metadata:{order_id:id},
         },{idempotencyKey:'soldkicks-full-refund-'+id});
         await recordRefund(id,refund);

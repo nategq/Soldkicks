@@ -53,7 +53,7 @@ export function renderMarketplaceNotice({subject,title,message,href,cta,secondar
   };
 }
 
-export function orderNoticeEligible(order:{payment_livemode:boolean|null;stripe_session_id:string|null;status:string},type:'purchase'|'shipping'){
-  if(order.payment_livemode!==true||!order.stripe_session_id?.startsWith('cs_live_'))return false;
+export function orderNoticeEligible(order:{payment_livemode:boolean|null;stripe_session_id:string|null;stripe_payment_intent_id?:string|null;status:string},type:'purchase'|'shipping'){
+  if(order.payment_livemode!==true||(!order.stripe_session_id?.startsWith('cs_live_')&&!order.stripe_payment_intent_id?.startsWith('pi_')))return false;
   return (type==='purchase'?['paid','awaiting_shipment','shipped','delivered']:['shipped','delivered']).includes(order.status);
 }

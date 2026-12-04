@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {auctionPayEnabled,processLiveWinner} from '@/lib/live-auction-payment';
 import {account,admin,endpoint,RequestError,video} from '@/lib/server';
 
 const schema=z.discriminatedUnion('action',[
@@ -29,7 +30,10 @@ export const POST=endpoint(async request=>{
   }
   const {data:room,error}=await client.from('live_streams').select('*').eq('id',payload.roomId).eq('seller_id',seller.id).maybeSingle();
   if (error) throw error;
-  if(room?.status==='ended' && payload.action==='end') return {id:room.id};
+  if(room?.status==='ended' && payload.action==='end'){
+    await video().video.call('livestream',room.id).end();
+    return {id:room.id};
+  }
   if (!room || room.status==='ended') throw new RequestError('Room is closed',409);
   if(payload.action==='start_flash' && payload.promo && typeof room.auction_promo!=='string'){
     throw new RequestError('Auction promos are not enabled yet. Clear the promo to start.',503);
@@ -37,19 +41,25 @@ export const POST=endpoint(async request=>{
   if (payload.action==='start_flash'||payload.action==='end_flash') {
     const args={p_room:room.id,p_seller:seller.id,p_listing:payload.listingId};
     const result=payload.action==='start_flash'
-      ?await (payload.promo===undefined||typeof room.auction_promo!=='string'
+      ?await (auctionPayEnabled()
+        ?client.rpc('start_automatic_flash_bid',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents,p_promo:payload.promo??''})
+        :payload.promo===undefined||typeof room.auction_promo!=='string'
         ?client.rpc('start_flash_bid',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents})
         :client.rpc('start_flash_bid_with_promo',{...args,p_seconds:payload.seconds,p_price_cents:payload.priceCents,p_promo:payload.promo}))
       :await client.rpc('end_flash_bid',args);
     if(result.error?.code==='P0001') throw new RequestError(result.error.message,409);
     if(result.error) throw result.error;
-    return {id:room.id,winningBidCents:result.data};
+    const payment=payload.action==='end_flash'&&result.data!==null?await processLiveWinner(payload.listingId).catch(()=>null):null;
+    return {id:room.id,winningBidCents:result.data,payment};
   }
   const call=video().video.call('livestream',room.id);
   if(payload.action==='end'){
-    await call.end();
+    // Close in the database first so an active funded timer cannot be interrupted.
     const {error:finishError}=await client.rpc('finish_live_room',{p_room:room.id,p_seller:seller.id});
+    if(finishError?.code==='P0001')throw new RequestError(finishError.message,409);
     if(finishError) throw finishError;
+    await call.end();
+    if(room.pinned_listing_id)await processLiveWinner(room.pinned_listing_id).catch(()=>null);
     return {id:room.id};
   }
   const {data:inventory,error:inventoryError}=await client.from('sneaker_listings')

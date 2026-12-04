@@ -8,15 +8,22 @@ export async function GET(request:Request){
   if(!seller) return Response.json({error:'Log in to continue'},{status:401});
   const parsed=z.uuid().optional().safeParse(new URL(request.url).searchParams.get('roomId')??undefined);
   if(!parsed.success) return Response.json({error:'Invalid room'},{status:400});
-  const query=admin().from('orders').select('id,sneaker_title,sneaker_listings!inner(stream_id,status)')
+  const query=admin().from('orders').select('id,listing_id,sneaker_title,sneaker_listings!inner(stream_id,status)')
     .eq('seller_id',seller.id).eq('is_official',false).eq('payment_livemode',activeMode())
     .not('live_payment_declined_at','is',null).is('live_payment_relisted_at',null)
     .in('status',['pending','expired']).eq('sneaker_listings.status','active')
     .order('live_payment_declined_at',{ascending:false}).limit(20);
   if(parsed.data) query.eq('sneaker_listings.stream_id',parsed.data);
-  const {data,error}=await query;
-  if(error) return Response.json({error:'Payment alerts are unavailable'},{status:503});
-  return Response.json(data.map(order=>({id:order.id,title:order.sneaker_title||'Winning live auction'})),
+  const auto=admin().from('orders').select('id,listing_id,sneaker_title,live_auction_payments!inner(state),sneaker_listings!inner(stream_id,status)')
+    .eq('seller_id',seller.id).eq('payment_livemode',activeMode()).eq('status','pending')
+    .in('live_auction_payments.state',['declined','needs_action']).eq('sneaker_listings.status','active').limit(20);
+  if(parsed.data)auto.eq('sneaker_listings.stream_id',parsed.data);
+  const [legacy,automatic]=await Promise.all([query,auto]);
+  const {data,error}=legacy;
+  if(error||automatic.error) return Response.json({error:'Payment alerts are unavailable'},{status:503});
+  return Response.json([...data.map(order=>({id:order.id,listingId:order.listing_id,title:order.sneaker_title||'Winning live auction'})),
+    ...automatic.data.map(order=>({id:order.id,listingId:order.listing_id,title:order.sneaker_title||'Winning live auction',
+      needsAction:order.live_auction_payments[0]?.state==='needs_action'}))],
     {headers:{'Cache-Control':'private, no-store'}});
 }
 
@@ -25,6 +32,25 @@ export const POST=endpoint(async request=>{
   if(!seller.seller_verified) throw new RequestError('Complete seller verification first',403);
   const {orderId}=z.object({orderId:z.uuid()}).strict().parse(await request.json());
   const client=admin();
+  const automatic=await client.from('orders').select('stripe_payment_intent_id,live_auction_payments!inner(state)')
+    .eq('id',orderId).eq('seller_id',seller.id).eq('payment_livemode',activeMode()).eq('status','pending').maybeSingle();
+  if(automatic.error)throw automatic.error;
+  if(automatic.data){
+    const id=automatic.data.stripe_payment_intent_id;
+    if(!id||!['declined','needs_action'].includes(automatic.data.live_auction_payments[0]?.state))
+      throw new RequestError('Payment is still processing. Do not restart yet.',409);
+    const billing=stripe();
+    let intent=await billing.paymentIntents.retrieve(id);
+    if(intent.livemode!==activeMode()||intent.capture_method!=='manual'||!intent.metadata.soldkicks_live_hold||
+      (intent.metadata.soldkicks_auto_order_id&&intent.metadata.soldkicks_auto_order_id!==orderId)||intent.amount_received>0||
+      !['requires_payment_method','requires_confirmation','requires_action','canceled'].includes(intent.status))
+      throw new RequestError('The payment is no longer safe to restart.',409);
+    if(intent.status!=='canceled')intent=await billing.paymentIntents.cancel(id,{}, {idempotencyKey:'live-winner-restart-'+orderId});
+    if(intent.status!=='canceled')throw new RequestError('Stripe did not close the unpaid payment.',409);
+    const done=await client.rpc('restart_automatic_live_bid',{p_order:orderId,p_seller:seller.id,p_intent:id,p_mode:activeMode()});
+    if(done.error)throw done.error;
+    return {restarted:done.data===true};
+  }
   const {data:order,error}=await client.from('orders').select('stripe_session_id')
     .eq('id',orderId).eq('seller_id',seller.id).eq('is_official',false)
     .eq('payment_livemode',activeMode()).not('live_payment_declined_at','is',null)
