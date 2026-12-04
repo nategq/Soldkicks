@@ -45,7 +45,9 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
       if(result.remaining===0)break;
     }catch{errors++;break;}
   }
+  const {data:promoted,error:promoteError}=await client.rpc('dropwatch_promote_stockx_releases').abortSignal(AbortSignal.timeout(4000));
+  if(promoteError)throw promoteError;
   const {data:enriched,error:enrichError}=await client.rpc('dropwatch_enrich_stockx').abortSignal(AbortSignal.timeout(4000));
   if(enrichError)throw enrichError;
-  return {status:errors?'partial':'ok',pages,received,cached,enriched:Number(enriched??0)};
+  return {status:errors?'partial':'ok',pages,received,cached,promoted:Number(promoted??0),enriched:Number(enriched??0)};
 }
