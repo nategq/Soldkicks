@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {auctionPayEnabled,processLiveWinner} from '@/lib/live-auction-payment';
+import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {account,admin,endpoint,RequestError,video} from '@/lib/server';
 
 const schema=z.discriminatedUnion('action',[
@@ -49,7 +49,10 @@ export const POST=endpoint(async request=>{
       :await client.rpc('end_flash_bid',args);
     if(result.error?.code==='P0001') throw new RequestError(result.error.message,409);
     if(result.error) throw result.error;
-    const payment=payload.action==='end_flash'&&result.data!==null?await processLiveWinner(payload.listingId).catch(()=>null):null;
+    const [payment]=payload.action==='end_flash'?await Promise.all([
+      result.data===null?null:processLiveWinner(payload.listingId).catch(()=>null),
+      releaseNow(payload.listingId),
+    ]):[null];
     return {id:room.id,winningBidCents:result.data,payment};
   }
   const call=video().video.call('livestream',room.id);
@@ -58,8 +61,10 @@ export const POST=endpoint(async request=>{
     const {error:finishError}=await client.rpc('finish_live_room',{p_room:room.id,p_seller:seller.id});
     if(finishError?.code==='P0001')throw new RequestError(finishError.message,409);
     if(finishError) throw finishError;
-    await call.end();
-    if(room.pinned_listing_id)await processLiveWinner(room.pinned_listing_id).catch(()=>null);
+    await Promise.all([
+      call.end(),
+      ...(room.pinned_listing_id?[releaseNow(room.pinned_listing_id),processLiveWinner(room.pinned_listing_id).catch(()=>null)]:[]),
+    ]);
     return {id:room.id};
   }
   const {data:inventory,error:inventoryError}=await client.from('sneaker_listings')

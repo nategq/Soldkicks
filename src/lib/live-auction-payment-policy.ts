@@ -23,3 +23,5 @@ export function bidAuthorizationError(error:{code?:string|null;decline_code?:str
 export function winningCaptureParams(orderId:string,amountCents:number){
   return {amount_to_capture:amountCents,metadata:{soldkicks_auto_order_id:orderId}};
 }
+
+export const liveBidHoldNotice='Temporary card check only—you’re only charged if you win. We ask Stripe to release outbid holds immediately (bank pending times vary).';

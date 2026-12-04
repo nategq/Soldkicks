@@ -5,7 +5,7 @@ import Image from 'next/image';
 import {useSavedItems} from '@/app/profile/saved-store';
 import {useRouter} from 'next/navigation';
 import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
-import {liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
+import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
 import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
 
 export function useClock(){
@@ -80,7 +80,6 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       {canBid&&userId&&item.live_auto_payment&&!showSetup&&
         <button type="button" className="underline text-sm" onClick={()=>setShowSetup(true)}>Set up card &amp; shipping</button>}
       {showSetup&&canBid&&userId&&item.live_auto_payment&&<LiveBidSetup roomId={roomId} onCancel={()=>setShowSetup(false)}/>}
-      {canBid&&item.live_auto_payment&&<p className="muted text-xs">Your bank may show a temporary hold for the bid. Only the winner is charged.</p>}
       <div className="flex flex-wrap gap-2">
         {userId&&userId!==item.seller_id&&saveHref&&<button type="button" aria-pressed={isSaved}
           onClick={()=>{
@@ -89,7 +88,9 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
           }}>
           {isSaved?'Saved':'Save'}
         </button>}
-        {canBid&&<button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" onClick={()=>act('bids')}>{busy&&item.live_auto_payment?'Checking card…':item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>}
+        {canBid&&<div className="flex min-w-0 flex-col items-start gap-1"><button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" aria-describedby={item.live_auto_payment?'live-hold-'+item.id:undefined} onClick={()=>act('bids')}>{busy&&item.live_auto_payment?'Checking card…':item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>
+          {item.live_auto_payment&&<p id={'live-hold-'+item.id} className="muted text-xs">{liveBidHoldNotice}</p>}
+        </div>}
         {canBuy&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out')&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}
       </div>
