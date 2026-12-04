@@ -43,8 +43,8 @@ export default function HomeSneakers({initial,official=false,enabled}:{initial:H
         {!official&&<p className="font-semibold truncate">@{item.seller?.username??'Seller'}</p>}
         {item.top_seller_bid&&<p className="text-xs font-semibold text-orange-300">Top Seller Timed Bid</p>}
         <p className="text-xs wrap-break-word">{item.brand} {item.model_name}</p>
-        <p className="muted text-xs">{listingSize(item)}</p>
-        <p className="font-black tabular-nums">{dollars(item.high_bid_cents??item.price_cents)}</p>
+        <p className="muted text-xs">{item.listing_group_id?'Select size':listingSize(item)}</p>
+        <p className="font-black tabular-nums">{item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
         {item.top_seller_bid&&<p className="muted text-xs tabular-nums">{remaining===null?'Bidding open':'Ends in '+timeLeft(remaining)}</p>}
       </Link></AdminModeratableCard>;})}
     </div>}

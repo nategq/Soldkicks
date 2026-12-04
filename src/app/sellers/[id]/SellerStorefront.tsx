@@ -2,6 +2,7 @@ import {notFound} from 'next/navigation';
 import Link from 'next/link';
 import {z} from 'zod';
 import {configured,db,viewer} from '@/lib/server';
+import {listingVariantStock} from '@/lib/listing-variant-stock';
 import {listingFields} from '@/lib/market';
 import {loadSellerLiveRoom} from '@/lib/live-feed';
 import StorefrontCatalog,{type StorefrontFeatured} from './StorefrontCatalog';
@@ -70,18 +71,38 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     ?',and(listing_type.eq.timed_auction,storefront_duration_seconds.is.null,high_bidder_id.eq.'+user.id+')'
     :'';
   const validId=z.uuid().safeParse(selected);
-  const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
-  if(validId.success) browse.neq('id',validId.data);
-  const [results,featured]=await Promise.all([
-    browse.range((page-1)*pageSize,page*pageSize),
-    validId.success?inventory().eq('id',validId.data).or(visible+privateLegacyWinner).maybeSingle():null,
-  ]);
-  if(results.error||featured?.error) throw results.error||featured?.error;
-  const items=results.data as unknown as StorefrontFeatured[];
+  const requested=validId.success?validId.data:null;
+  let featured=requested?await inventory().eq('id',requested).or(visible+privateLegacyWinner).maybeSingle():null;
+  if(featured?.error)throw featured.error;
+  if(requested&&!featured?.data){
+    const siblings=await listingVariantStock(requested,true).catch(()=>[]);
+    if(siblings[0]) featured=await inventory().eq('id',siblings[0].listing_id).or(visible).maybeSingle();
+  }
+  if(featured?.error)throw featured.error;
   const highlighted=featured?.data as unknown as StorefrontFeatured|undefined;
+  const excluded=highlighted?.id??requested;
+  const grouped=await client.rpc('seller_storefront_grouped_listing_ids',{
+    p_seller:id,p_excluded:excluded,p_limit:pageSize+1,p_offset:(page-1)*pageSize,
+  });
+  let items:StorefrontFeatured[];
+  if(grouped.error?.code==='PGRST202'||grouped.error?.code==='42883'){
+    const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
+    if(excluded) browse.neq('id',excluded);
+    const results=await browse.range((page-1)*pageSize,page*pageSize);
+    if(results.error)throw results.error;
+    items=results.data as unknown as StorefrontFeatured[];
+  }else{
+    if(grouped.error) throw grouped.error;
+    const ids=(grouped.data as {listing_id:string}[]).map(row=>row.listing_id);
+    const results=ids.length?await inventory().or(visible).in('id',ids):null;
+    if(results?.error)throw results.error;
+    const entries=(results?.data??[]) as unknown as StorefrontFeatured[];
+    const byId=new Map(entries.map(item=>[item.id,item]));
+    items=ids.flatMap(itemId=>byId.get(itemId)??[]);
+  }
   const others=items.slice(0,pageSize).map(item=>({
     id:item.id,brand:item.brand,model_name:item.model_name,photo_urls:item.photo_urls,
-    listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
+    listing_group_id:item.listing_group_id,listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
     product_category:item.product_category,apparel_size:item.apparel_size,price_cents:item.price_cents,
     high_bid_cents:item.high_bid_cents,managed:item.storefront_duration_seconds!=null,
   }));

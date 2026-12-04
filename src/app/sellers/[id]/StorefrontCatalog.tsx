@@ -13,7 +13,7 @@ import {RemoveStorefrontListing} from './StorefrontSellerActions';
 import {formatStorefrontCountdown,storefrontAuctionSeconds} from './storefront-timers';
 
 type CatalogListing=Pick<Listing,'id'|'brand'|'model_name'|'photo_urls'|'listing_type'|'ends_at'|
-  'us_size'|'size_system'|'product_category'|'apparel_size'|'price_cents'|'high_bid_cents'> & {managed:boolean};
+  'listing_group_id'|'us_size'|'size_system'|'product_category'|'apparel_size'|'price_cents'|'high_bid_cents'> & {managed:boolean};
 
 export type StorefrontFeatured=Listing&{storefront_duration_seconds?:number|null};
 const refreshIntervalMs=15_000;
@@ -90,8 +90,8 @@ export default function StorefrontCatalog({items,featured,selected,banner,ownsSt
             {item.photo_urls[0]&&<Image unoptimized width={320} height={320} src={item.photo_urls[0]}
               alt={item.brand+' '+item.model_name} className="aspect-square w-full rounded-xl object-contain"/>}
             <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p>
-            <p>{listingSize(item)}</p>
-            <p className="font-bold text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
+            <p>{item.listing_group_id?'Select size':listingSize(item)}</p>
+            <p className="font-bold text-[#F58426]">{item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
             <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
               {item.listing_type==='timed_auction'?<>
                 <span className="rounded-full border border-[#F58426]/60 px-2 py-0.5 font-semibold text-[#F58426]">Open for Bids</span>

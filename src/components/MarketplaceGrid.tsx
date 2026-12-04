@@ -71,8 +71,8 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
               className="aspect-square w-full object-cover" loading="lazy"/>:<div aria-hidden="true" className="aspect-square bg-zinc-800"/>}
             <div className="space-y-1 px-2.5 pt-2.5">
               <h3 className="wrap-break-word text-sm font-bold leading-snug">{item.brand} {item.model_name}</h3>
-              <p className="muted text-xs">{listingSize(item)}{item.listing_type==='timed_auction'?' · Timed auction':''}</p>
-              <p className="font-black tabular-nums text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
+              <p className="muted text-xs">{item.listing_group_id?'Select size':listingSize(item)}{item.listing_type==='timed_auction'?' · Timed auction':''}</p>
+              <p className="font-black tabular-nums text-[#F58426]">{item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
             </div>
           </Link>
           {item.is_official?<p className="muted px-2.5 pb-2.5 text-xs">SoldKicks Official</p>:

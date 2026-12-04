@@ -33,7 +33,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   const client = await db();
   const {shipping,view}=await searchParams;
   if(view==='listings'&&!shipping){
-    const [listings,dropNotices,suppressed]=await Promise.all([loadInventory(client,user.id),readStorefrontDropInbox().catch(()=>[]),loadSuppressedStorefrontStarts(client)]);
+    const [listings,dropNotices,suppressed]=await Promise.all([loadInventory(client,user.id,false,true),readStorefrontDropInbox().catch(()=>[]),loadSuppressedStorefrontStarts(client)]);
     return <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
@@ -41,7 +41,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
       </div>
       <StorefrontDropInbox initial={dropNotices}/>
       <LivePaymentRecovery/>
-      <PostedSneakers listings={listings} suppressedIds={suppressed}/>
+      <PostedSneakers listings={listings} suppressedIds={suppressed} variantsEnabled={process.env.LISTING_VARIANTS_ENABLED==='true'}/>
     </section>;
   }
   const [{data: orders, error}, addresses, stats, sellerProfile] = await Promise.all([

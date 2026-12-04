@@ -6,7 +6,7 @@ import {account,admin,endpoint,origin,RequestError,requireListingTradeAccess,str
 
 export const POST=endpoint(async request=>{
   const buyer=await account();
-  const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
+  const {listingId,roomId,quantity}=z.object({listingId:z.uuid(),roomId:z.uuid().optional(),quantity:z.number().int().min(1).max(10000).optional()}).strict().parse(await request.json());
   const client=admin();
   const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official,storefront_duration_seconds,moderated_at,seller_id').eq('id',listingId).maybeSingle();
   if(itemState.error)throw itemState.error;
@@ -20,13 +20,15 @@ export const POST=endpoint(async request=>{
   if(route==='preview')throw new RequestError('This listing is in preview. No payment is available yet.',409);
   if(route==='unavailable')throw new RequestError('This listing is unavailable.',409);
   const officialLive=route==='official-live';
+  // Existing grouped listings continue to work even if new grouped creation is switched off.
+  if(quantity!==undefined&&!officialLive)throw new RequestError('Quantity selection is only available for Official Drops.',409);
   // Signed-in Official buyers use hosted card entry; no sandbox customer or saved card is used.
   const customer=officialLive?null:await buyerCard(buyer);
   if(!officialLive&&!customer)throw new RequestError('Add a verified card to check out',409);
   const livemode=officialLive||process.env.STRIPE_MODE==='live';
   const billing=officialLive?stripeForMode(true):stripe();
   const reservation=officialLive
-    ?client.rpc('reserve_official_live_checkout',{p_listing:listingId,p_user:buyer.id})
+    ?client.rpc('reserve_official_live_checkout',{p_listing:listingId,p_user:buyer.id,...(quantity===undefined?{}:{p_quantity:quantity})})
     :client.rpc('reserve_manual_market_checkout',{
       p_listing:listingId,p_user:buyer.id,p_room:roomId??null,p_livemode:livemode,
       p_official_enabled:process.env.VERCEL_ENV!=='production'&&process.env.OFFICIAL_CHECKOUT_ENABLED==='true',
@@ -34,8 +36,20 @@ export const POST=endpoint(async request=>{
   const {data:order,error}=await reservation.single();
   if (error?.code==='P0001') throw new RequestError(error.message,409);
   if (error || !order) throw error || new Error('Missing order');
-  const purchase=order as {id:string;is_official:boolean;payment_livemode:boolean|null;is_dropship?:boolean; amount_cents:number;fee_cents:number;stripe_account_id:string;checkout_expires_at:string;stripe_session_id:string|null;sneaker_title:string|null};
+  const purchase=order as {id:string;is_official:boolean;payment_livemode:boolean|null;is_dropship?:boolean; amount_cents:number;quantity?:number;unit_price_cents?:number|null;fee_cents:number;stripe_account_id:string;checkout_expires_at:string;stripe_session_id:string|null;sneaker_title:string|null};
   if(officialLive&&!matchesOfficialLiveOrder(purchase))throw new Error('Invalid live Official reservation');
+  let units=1;
+  let unitAmount=purchase.amount_cents;
+  if(quantity!==undefined){
+    const price=purchase.unit_price_cents;
+    if(purchase.quantity!==quantity||typeof price!=='number'||!Number.isSafeInteger(price)||price<500||
+      price*quantity!==purchase.amount_cents)
+      throw new Error('Invalid Official size and quantity reservation');
+    units=quantity;
+    unitAmount=price;
+  }else if((purchase.quantity??1)!==1){
+    throw new Error('Unexpected multi-unit reservation');
+  }
   let title=purchase.sneaker_title;
   let shippingCopy:string|undefined;
   if(!title||purchase.is_dropship){
@@ -52,7 +66,7 @@ export const POST=endpoint(async request=>{
     await billing.checkout.sessions.create({
       mode:'payment',
       ...(!officialLive?{customer:customer!}:{}), allowed_payment_method_types:['card'],
-      line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:purchase.amount_cents,product_data:{name:title,...(shippingCopy?{description:shippingCopy}:{})}}}],
+      line_items:[{quantity:units,price_data:{currency:'usd',unit_amount:unitAmount,product_data:{name:title,...(shippingCopy?{description:shippingCopy}:{})}}}],
       shipping_address_collection:{allowed_countries:['US']},
       payment_intent_data:purchase.is_official?checkoutPaymentData(purchase):{
         ...checkoutPaymentData(purchase),metadata:{soldkicks_order_id:purchase.id},
@@ -60,7 +74,9 @@ export const POST=endpoint(async request=>{
       metadata:{order_id:purchase.id}, expires_at:Math.floor(Date.parse(purchase.checkout_expires_at)/1000),
       success_url:origin()+'/profile?checkout=complete',cancel_url:origin()+'/profile?checkout=cancelled',
     },{idempotencyKey:'order-'+purchase.id});
-  if(session.livemode!==livemode || session.metadata?.order_id!==purchase.id) throw new Error('Checkout session mismatch');
+  if(session.livemode!==livemode || session.metadata?.order_id!==purchase.id ||
+    (quantity!==undefined&&(session.amount_total!==purchase.amount_cents||session.currency!=='usd')))
+    throw new Error('Checkout session mismatch');
   const binding=client.from('orders').update({stripe_session_id:session.id}).eq('id',purchase.id)
     .eq('status','pending').or('stripe_session_id.is.null,stripe_session_id.eq.'+session.id);
   const {data:bound,error:saveError}=await (purchase.payment_livemode===null

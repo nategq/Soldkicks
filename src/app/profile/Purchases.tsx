@@ -12,6 +12,8 @@ type Purchase = {
   seller_id: string;
   status: string;
   amount_cents: number;
+  quantity: number;
+  unit_price_cents: number | null;
   sneaker_title: string | null;
   sneaker_size: number | null;
   sneaker_size_system: string | null;
@@ -39,11 +41,11 @@ export default function Purchases({orders, unavailable, delivery}: {
       return <li key={order.id} className="space-y-2 py-4">
         <OrderSneaker item={order}/>
         <p>Seller <Link href={'/sellers/' + order.seller_id} className="underline">{seller ? '@' + seller.username : 'storefront'}</Link></p>
-        <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)}</p>
+        <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)}{order.quantity>1?' · '+order.quantity+' pairs':''}</p>
         {verified && <p>{claim?.status === 'Refunded' ? 'Payment refunded' : 'Payment verified'}</p>}
         {order.shipping_carrier && order.tracking_number && <OrderTracking carrier={order.shipping_carrier} tracking={order.tracking_number}/>}
         <div className="flex flex-wrap gap-2">
-          {order.status === 'pending' && order.listing_id && <OrderPayment listingId={order.listing_id} label="Resume checkout"/>}
+          {order.status === 'pending' && order.listing_id && <OrderPayment listingId={order.listing_id} quantity={order.unit_price_cents!==null?order.quantity:undefined} label="Resume checkout"/>}
           {verified && <>
             <a className="button" href={orderUrl + '/receipt'}>Payment receipt</a>
             <Link className="button" href={orderUrl}>Order help</Link>
