@@ -32,3 +32,16 @@ export function mailCursor(query:string){
     !Number.isFinite(Date.parse(time))||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return null;
   return {time,id};
 }
+
+export type MailQuotaLimit='personal'|'shared'|'both';
+
+export function mailQuota(personalUsed:number, sharedUsed:number):{remaining:number;remainingLimit:MailQuotaLimit}{
+  const personal=Math.max(0,10-personalUsed);
+  const shared=Math.max(0,15-sharedUsed);
+  return {remaining:Math.min(personal,shared),remainingLimit:personal===shared?'both':personal<shared?'personal':'shared'};
+}
+
+export async function preferredMailHandle(username:unknown, isAvailable:(handle:string)=>Promise<boolean>){
+  const handle=typeof username==='string'?mailHandle(username):null;
+  return handle&&await isAvailable(handle)?handle:null;
+}

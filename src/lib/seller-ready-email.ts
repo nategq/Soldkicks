@@ -38,7 +38,7 @@ export async function notifySellerReady(client: ReturnType<typeof admin>, seller
       from,
       to:[user.email],
       subject:'🚀 You’re ready to sell on SoldKicks!',
-      text:'Your Stripe Connect setup is complete. Your SoldKicks seller account is ready to take orders and receive payouts.\n\nOpen Seller Studio: https://soldkicks.com/sell/studio\nList your first pair: https://soldkicks.com/sell/post\n\nNeed help? Email support@soldkicks.com.',
+      text:'Your Stripe Connect setup is complete. Your SoldKicks seller account is ready to take orders and receive payouts.\n\nOpen Seller Studio: https://soldkicks.com/sell/studio\nList your first pair: https://soldkicks.com/sell/post\n\nClaim a free @soldkicks.com email address in your dashboard: https://soldkicks.com/profile/mail\n\nNeed help? Email support@soldkicks.com.',
       html:`<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
@@ -51,6 +51,7 @@ export async function notifySellerReady(client: ReturnType<typeof admin>, seller
 <h1 style="margin:8px 0 14px;color:#142036;font-size:28px;line-height:1.2">You’re ready to sell!</h1>
 <p style="margin:0 0 20px">Your Stripe Connect setup is complete. Your SoldKicks seller account is ready to take orders and receive payouts.</p>
 <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 12px"><tr><td bgcolor="#f58426" style="border-radius:8px"><a href="https://soldkicks.com/sell/studio" style="display:inline-block;padding:13px 18px;border-radius:8px;color:#142036;font-weight:bold;text-decoration:none">Open Seller Studio 🔥</a></td></tr></table><p style="margin:0"><a href="https://soldkicks.com/sell/post" style="color:#005a9c;font-weight:bold">List your first pair 👟</a></p>
+<p style="margin:20px 0 0;color:#142036"><strong>📫 Get your SoldKicks email.</strong> <a href="https://soldkicks.com/profile/mail" style="color:#005a9c;font-weight:bold">open SoldKicks Mail</a> to claim a free <strong>@soldkicks.com</strong> address. We’ll suggest your profile username if it’s available.</p>
 <div style="margin-top:22px;color:#43506a;font-size:14px"><p>Need help? <a href="mailto:support@soldkicks.com" style="color:#005a9c;font-weight:bold">Contact SoldKicks Support</a>.</p></div>
 </td></tr></table>
 </td></tr></table>
