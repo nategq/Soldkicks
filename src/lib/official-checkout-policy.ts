@@ -11,7 +11,9 @@ export function checkoutRoute(env:Env,item:{is_official:boolean;listing_type:str
     if(roomId||item.listing_type!=='buy_now')return 'unavailable';
     if(officialLiveCheckoutEnabled(env))return 'official-live';
     if(env.VERCEL_ENV==='production'||env.OFFICIAL_CHECKOUT_ENABLED!=='true'||env.STRIPE_MODE==='live')return 'preview';
-  }else if(env.VERCEL_ENV==='production'&&env.STRIPE_MODE!=='live'){
+  }else if(env.VERCEL_ENV==='production'||env.STRIPE_MODE==='live'){
+    // The legacy destination-charge path cannot enforce a carrier-based hold.
+    // A global mode change must never open this route for independent sellers.
     return 'preview';
   }
   return 'configured';

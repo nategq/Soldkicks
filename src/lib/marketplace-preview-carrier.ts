@@ -78,10 +78,13 @@ type ReleaseEvidence={
 export function eligibleCarrierRelease(evidence:ReleaseEvidence,mode:ReleaseMode,grace:number,now:number){
   if(evidence.paymentLivemode!==false||!['shipped','delivered'].includes(evidence.shipmentStatus)||
     evidence.hasRefundOrDispute||evidence.hasCarrierException)return false;
-  const scan=Date.parse((mode==='accepted-scan'?evidence.acceptedAt:evidence.deliveredAt)??'');
-  const age=now-scan;
-  if(!Number.isFinite(age)||age<0||age>limitEvidenceAge)return false;
-  return mode==='accepted-scan'||age>=grace;
+  const acceptance=Date.parse(evidence.acceptedAt??'');
+  const acceptanceAge=now-acceptance;
+  if(!Number.isFinite(acceptanceAge)||acceptanceAge<0||acceptanceAge>limitEvidenceAge)return false;
+  if(mode==='accepted-scan')return true;
+  const delivery=Date.parse(evidence.deliveredAt??'');
+  const deliveryAge=now-delivery;
+  return Number.isFinite(delivery) && delivery>=acceptance && deliveryAge>=grace && deliveryAge<=limitEvidenceAge;
 }
 
 export async function readLimitedCarrierBody(request:Request,limit=8192){

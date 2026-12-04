@@ -24,3 +24,5 @@ The internal helper configurePreviewManualPayoutSchedule(destination, 'configure
 ## Worker
 
 POST to /api/marketplace-preview/releases with the worker Bearer secret. A request reconciles a bounded batch and returns counters only. The worker verifies the persisted sandbox order, approved allocation, and exact captured Stripe source charge. It looks up each connected account's actual Balance Settings and requires payments.payouts.schedule.interval=manual. The worker will not call Stripe's payout API, and each transfer references its own source charge. A failed read, unconfigured provider, or mismatch holds the order. Live use is unsupported. Before a real-world rollout, build dispute/refund reversal reconciliation and review it with Stripe.
+
+Delivery-grace also requires a distinct, fresh carrier acceptance or in-transit scan for the same shipment at or before the delivery scan. A delivery-only update never qualifies.
