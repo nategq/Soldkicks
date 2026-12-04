@@ -10,7 +10,7 @@ self.addEventListener('activate', event => {
   )));
 });
 self.addEventListener('fetch', event => {
-  if (event.request.mode === 'navigate') {
+  if (event.request.method === 'GET' && event.request.mode === 'navigate' && new URL(event.request.url).origin === self.location.origin) {
     event.respondWith(fetch(event.request).catch(async () => (await caches.match(FALLBACK)) || Response.error()));
   }
 });
