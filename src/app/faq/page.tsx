@@ -20,6 +20,14 @@ const questions = [
     answer: <p>Open the <Link className="underline" href="/releases">release calendar</Link>, pick a sneaker, and choose <strong>Follow Release</strong>. Verify your email to get drop-day alerts for confirmed releases. You may also get a one-hour reminder when there’s a confirmed launch time. ZIP code is optional, and you can unsubscribe from the email.</p>,
   },
   {
+    question: 'How do I get a SoldKicks email address?',
+    answer: <p>After verifying your sign-in email, open <Link className="underline" href="/profile/mail">SoldKicks Mail</Link> in your dashboard. We suggest your signup or profile username when it fits and is available. Each address is unique: reserved names such as support and admin are blocked, and claimed addresses are never reassigned. Use your dashboard inbox to read, send, and reply. You can also turn on forwarding to your verified sign-in email.</p>,
+  },
+  {
+    question: 'How many messages can I send with SoldKicks Mail?',
+    answer: <p>You can send up to 10 messages per day. All members share a separate limit of 15 sends and forwards per day, so sending can pause before you reach 10. Both limits reset at midnight UTC. Receiving mail in your dashboard does not use a sending slot. When you have one send left, you’ll see a private notice in SoldKicks Mail.</p>,
+  },
+  {
     question: 'Where can I get help with an order?',
     answer: <p>Open the order in your <Link className="underline" href="/profile">profile</Link> to contact the seller or report a problem. See <Link className="underline" href="/buyer-protection">Buyer Protection &amp; Refunds</Link> or email <a className="underline" href="mailto:support@soldkicks.com">support@soldkicks.com</a>.</p>,
   },
