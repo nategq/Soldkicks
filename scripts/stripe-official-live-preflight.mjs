@@ -16,7 +16,7 @@ if(env.VERCEL_ENV==='production'&&env.OFFICIAL_LIVE_CHECKOUT_ENABLED==='true'){
     if(account.id!==expected||!account.charges_enabled||!account.payouts_enabled)throw new Error('Wrong or inactive account');
     stage='create-unpaid-checkout';
     session=await stripe.checkout.sessions.create({
-      mode:'payment',payment_method_types:['card'],
+      mode:'payment',allowed_payment_method_types:['card'],
       line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:100,product_data:{name:'SoldKicks Official checkout verification (do not pay)'}}}],
       shipping_address_collection:{allowed_countries:['US']},
       success_url:'https://soldkicks.com/profile',cancel_url:'https://soldkicks.com/profile',

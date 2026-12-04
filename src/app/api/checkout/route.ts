@@ -47,7 +47,7 @@ export const POST=endpoint(async request=>{
   const session=purchase.stripe_session_id ? await billing.checkout.sessions.retrieve(purchase.stripe_session_id) :
     await billing.checkout.sessions.create({
       mode:'payment',
-      ...(officialLive?{payment_method_types:['card']}:{customer:customer!,allowed_payment_method_types:['card']}),
+      ...(!officialLive?{customer:customer!}:{}), allowed_payment_method_types:['card'],
       line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:purchase.amount_cents,product_data:{name:title,...(shippingCopy?{description:shippingCopy}:{})}}}],
       shipping_address_collection:{allowed_countries:['US']},
       payment_intent_data:purchase.is_official?checkoutPaymentData(purchase):{
