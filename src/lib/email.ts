@@ -1,42 +1,41 @@
 import 'server-only';
 import {admin} from '@/lib/server';
+import {notifyMarketplace} from '@/lib/marketplace-notifications';
+import {orderNoticeEligible} from '@/lib/marketplace-notification-policy';
 
-export async function notifyOrder(id: string, kind: 'purchase' | 'shipping') {
-  if (process.env.VERCEL_ENV !== 'production') return;
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (!key || !from) { console.error('Order email configuration missing'); return; }
-  try {
-    const client = admin();
-    const {data: order, error} = await client.from('orders')
-      .select('id,buyer_email,buyer_id,seller_id,sneaker_title,amount_cents,status,shipping_carrier,tracking_number,stripe_session_id')
-      .eq('id', id).single();
-    if (error || !order) throw new Error('Order lookup failed');
-    if (!['paid','awaiting_shipment','shipped','delivered'].includes(order.status)) return;
-    if (kind === 'shipping' && !['shipped','delivered'].includes(order.status)) return;
-    const test = !order.stripe_session_id?.startsWith('cs_live_');
-    const prefix = test ? '[TEST] ' : '';
-    const item = order.sneaker_title || 'Sneakers';
-    const link = 'https://soldkicks.com/orders/' + id;
-    const send = async (to: string | undefined | null, audience: string, subject: string, body: string) => {
-      if (!to) return;
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'soldkicks/' + id + '/' + kind + '/' + audience},
-        body: JSON.stringify({from, to: [to], subject: prefix + subject, text: prefix + body + '\n\nView your order: ' + link + '\nSupport: support@soldkicks.com'}),
-        signal: AbortSignal.timeout(8000),
+export async function notifyOrder(id:string,kind:'purchase'|'shipping'){
+  if(process.env.VERCEL_ENV!=='production'||process.env.STRIPE_MODE!=='live')return;
+  try{
+    const {data,error}=await admin().from('orders')
+      .select('id,buyer_id,seller_id,amount_cents,status,shipping_carrier,stripe_session_id,payment_livemode')
+      .eq('id',id).single();
+    if(error||!data)throw new Error('Order notification lookup failed');
+    if(!orderNoticeEligible(data,kind))return;
+    const detail='/orders/'+data.id;
+    const purchases='/profile?view=purchases#purchases';
+    if(kind==='shipping'){
+      await notifyMarketplace({
+        userId:data.buyer_id,kind:'buyer-order-shipped',eventId:data.id,
+        subject:'📦 Your SoldKicks order has shipped',title:'Your kicks are on the way',
+        message:'Your order has shipped. Sign in to see the carrier, tracking number, and order details.',
+        href:purchases,cta:'Track your order',
       });
-      if (!response.ok) console.error('Order email rejected', kind, audience, response.status);
-    };
-    const buyer = order.buyer_email || (await client.auth.admin.getUserById(order.buyer_id)).data.user?.email;
-    if (kind === 'purchase') {
-      const seller = (await client.auth.admin.getUserById(order.seller_id)).data.user?.email;
-      await Promise.allSettled([
-        send(buyer, 'buyer', 'Your SoldKicks order is confirmed', 'Payment confirmed for ' + item + '. Total: $' + (order.amount_cents / 100).toFixed(2) + '.'),
-        send(seller, 'seller', 'Your sneaker sold on SoldKicks', item + ' sold. Sign in to review shipping details and fulfill the order.'),
-      ]).then(results => { if (results.some(r => r.status === 'rejected')) console.error('Order email transport failed'); });
-    } else {
-      await send(buyer, 'buyer', 'Your SoldKicks order has shipped', item + ' has shipped. Carrier: ' + order.shipping_carrier + '. Tracking: ' + order.tracking_number + '.');
+      return;
     }
-  } catch { console.error('Order notification failed', kind); }
+    const amount=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(data.amount_cents/100);
+    await Promise.all([
+      notifyMarketplace({
+        userId:data.buyer_id,kind:'buyer-order-paid',eventId:data.id,
+        subject:'✅ SoldKicks order confirmed and payment received',title:'Order confirmed. Payment received.',
+        message:'We received your payment of '+amount+'. You can view the order and your payment receipt from your SoldKicks purchases.',
+        href:purchases,cta:'View order and receipt',
+      }),
+      ...(data.seller_id===data.buyer_id?[]:[notifyMarketplace({
+        userId:data.seller_id,kind:'seller-new-sale',eventId:data.id,
+        subject:'🔥 You made a sale on SoldKicks',title:'A new order is paid',
+        message:'Payment was confirmed for a SoldKicks sale. Sign in to review the order and next steps. Keep payment and order communication on SoldKicks.',
+        href:detail,cta:'View your order',
+      })]),
+    ]);
+  }catch{console.error('SoldKicks order notification could not be prepared',kind);}
 }
