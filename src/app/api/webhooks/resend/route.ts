@@ -171,7 +171,7 @@ export async function POST(request:Request){
     }
     const mail=await response.json();
     const sender=typeof mail.from==='string'?address(mail.from):'';
-    if([support,feedback,address(from)].includes(sender))return Response.json({ignored:true});
+    const companySender=[support,feedback,address(from)].includes(sender);
     // Store one copy per owner. Only each owner's own recipient alias is recorded.
     const rawMessageId=event.data.message_id;
     const messageId=typeof rawMessageId==='string'&&rawMessageId.length<=512&&/^<[^<>\s@]+@[^<>\s@]+>$/.test(rawMessageId)
@@ -184,7 +184,7 @@ export async function POST(request:Request){
         if(saved.some(result=>result.status==='rejected')){failed=true;console.error('SoldKicks Mail inbox routing failed');}
       }
     }
-    if(!recipient)return failed?new Response('Retry',{status:502}):Response.json({stored:true});
+    if(!recipient||companySender)return failed?new Response('Retry',{status:502}):Response.json(mailboxes.length?{stored:true}:{ignored:true});
     const subject=oneLine(mail.subject)||'(no subject)';
     const content=kind==='feedback'?feedbackText(mail.text,mail.html):mail.text;
     const text='Original sender: '+oneLine(mail.from)+'\nOriginal recipient: '+recipient+'\n\n'+(content||'No plain-text message body: view original in Resend Receiving.')+(event.data.attachments?.length?'\n\nAttachments available in Resend Receiving.':'');
