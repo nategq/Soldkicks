@@ -1,3 +1,4 @@
+import {processMarketplaceEvents} from '@/lib/marketplace-event-worker';
 import {admin} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {emailCronAuthorized,emailLink,sendDropWatchEmail,soldKicksOrigin} from '@/lib/dropwatch-email';
@@ -16,9 +17,10 @@ export async function POST(request:Request){
   if(process.env.VERCEL_ENV!=='production'||!emailCronAuthorized(request.headers.get('authorization'))){
     return new Response(null,{status:401});
   }
+  const marketplace=processMarketplaceEvents().catch(()=>console.warn('Marketplace notification worker failed'));
   const client=admin();
   const {data,error}=await client.rpc('dropwatch_claim_email_alerts').abortSignal(AbortSignal.timeout(5000));
-  if(error)return Response.json({error:'Unable to claim alerts'},{status:503});
+  if(error){await marketplace;return Response.json({error:'Unable to claim alerts'},{status:503});}
   const jobs=(data??[]) as Job[];
   let accepted=0;
   for(const job of jobs){
@@ -47,5 +49,6 @@ export async function POST(request:Request){
       if(saveError)console.error('DropWatch email delivery receipt not saved');
     }
   }
+  await marketplace;
   return Response.json({claimed:jobs.length,accepted},{headers:{'Cache-Control':'no-store'}});
 }
