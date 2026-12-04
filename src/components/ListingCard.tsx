@@ -137,7 +137,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       <p className="muted text-sm">{[groupId?null:listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
       {!compact&&item.product_category!=='streetwear'&&<ShoeSizeGuide brand={item.brand}/>}
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
-      <p className="muted text-sm">Sold by {item.is_official?'SoldKicks Official':item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
+      <p className="muted text-sm">Sold by {item.is_official?<Link className="underline" href="/marketplace?shop=official">SoldKicks Official</Link>:item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
       {groupId?<div className="space-y-2">
         {!stock?<p className="muted text-sm" role="status">Checking sizes…</p>:stock.error?
           <p className="muted text-sm" role="status">Size availability could not load. Refresh to try again.</p>:!variant?

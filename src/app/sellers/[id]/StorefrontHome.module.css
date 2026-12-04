@@ -1,0 +1,86 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #396e9b80;
+  border-bottom: 3px solid #f58426;
+  border-radius: 1.25rem;
+  background: radial-gradient(ellipse at 100% 42%, var(--shop-accent), transparent 67%), #0a0e16;
+}
+.art, .art::after {
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+.art::after {
+  content: "";
+  inset: -10% 3% -10% 22%;
+  background: var(--shop-logo) right center / contain no-repeat;
+  opacity: .44;
+  mask-image: linear-gradient(90deg, transparent, #000 56%);
+}
+.banner {
+  opacity: .38;
+  object-fit: cover;
+  object-position: center;
+}
+.heroBody {
+  background: linear-gradient(90deg, #0a0e16cf, #0a0e1624 76%);
+  padding: 1.25rem 1rem;
+}
+.title {
+  max-width: 15ch;
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  font-weight: 900;
+  line-height: .94;
+  letter-spacing: -.05em;
+  text-shadow: 0 2px 1.5rem #000a;
+  overflow-wrap: anywhere;
+}
+.homeGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+.live {
+  position: sticky;
+  top: calc(2.875rem + var(--site-safe-top, 0px));
+  z-index: 5;
+  order: -1;
+  min-width: 0;
+  width: 100%;
+}
+.video {
+  aspect-ratio: 16 / 9;
+  height: clamp(6rem, 20svh, 10rem);
+  width: 100%;
+}
+.homeGrid:has(> .live) :global(#seller-catalog) {
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + clamp(6rem, 20svh, 10rem) + 8rem);
+}
+@media (min-width: 768px) {
+  .heroBody { padding: 2.35rem 2.55rem 2.5rem; }
+  .homeGrid { gap: 1.5rem; }
+  .homeGrid[data-position="top-right"]:has(> .live) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .homeGrid[data-position="top-left"]:has(> .live) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    align-items: start;
+  }
+  .homeGrid[data-position="top-right"] > .live { grid-area: 1 / 2; }
+  .homeGrid[data-position="top-left"] > .live { grid-area: 1 / 1; }
+  .homeGrid:has(> .live) :global(#seller-catalog) { scroll-margin-top: 6rem; }
+  .live { top: calc(7rem + var(--site-safe-top, 0px)); }
+  .video { height: auto; }
+  .homeGrid[data-position="top-banner"] > .live { position: static; }
+}
+@media (max-height: 420px) and (max-width: 767px) {
+  .live { position: static; }
+  .homeGrid:has(> .live) :global(#seller-catalog) { scroll-margin-top: 1rem; }
+}

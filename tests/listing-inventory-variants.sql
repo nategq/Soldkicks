@@ -44,6 +44,11 @@ begin
   select o.listing_id into child_size_10 from public.get_listing_variant_options(official_child) o where o.us_size=10;
   assert (select count(*) from public.get_listing_variant_options(official_child))=2,'zero stock must stay hidden';
   assert (select o.price_cents from public.get_listing_variant_options(official_child) o where o.us_size=10)=12000;
+  assert exists(select 1 from public.official_storefront_grouped_listing_ids(null,50,0) where listing_id=official_child),
+    'Official shop shows the lowest priced in-stock size as the single parent card';
+  assert not exists(select 1 from public.official_storefront_grouped_listing_ids(official_child,50,0)
+    where listing_id in (official_child,child_size_10)), 'More from Official must not repeat a selected product under a different size';
+
   assert (select o.available_units from public.get_listing_variant_options(official_child) o where o.us_size=10)=4;
   result:=public.home_sneakers(true,50);
   assert (select count(*) from jsonb_array_elements(result) as r where (r->>'listing_group_id')::uuid=group_id)=1;
@@ -98,6 +103,8 @@ begin
   assert (select available_units from public.official_inventory where listing_id=official_child)=0;
   assert (select count(*) from public.get_listing_variant_options(official_child))=1,'sold-out size is hidden but its sibling stays visible';
   assert (public.home_sneakers(true,50)->0->>'id')::uuid=child_size_10,'feed switches to a stocked size';
+  assert exists(select 1 from public.official_storefront_grouped_listing_ids(null,50,0) where listing_id=child_size_10),
+    'Official shop replaces sold-out representative with an available size';
   update public.orders set stripe_session_id='cs_fixture_variant_provider_expiry',
     checkout_expires_at=clock_timestamp()-interval '1 minute' where id=purchase.id;
   begin

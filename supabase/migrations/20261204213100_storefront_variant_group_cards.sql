@@ -34,3 +34,35 @@ as $$
 $$;
 revoke all on function public.seller_storefront_grouped_listing_ids(uuid,uuid,integer,integer) from public;
 grant execute on function public.seller_storefront_grouped_listing_ids(uuid,uuid,integer,integer) to anon,authenticated;
+
+-- Official stock changes update each child to/from active in the same
+-- transaction. Keep this query on public RLS-protected listings only; stock
+-- counts, supplier costs and internal inventory never leave their own table.
+create function public.official_storefront_grouped_listing_ids(
+  p_excluded uuid, p_limit integer, p_offset integer
+) returns table(listing_id uuid)
+language sql stable security invoker
+set search_path = ''
+as $$
+  with excluded as (
+    select l.listing_group_id from public.sneaker_listings l
+    where l.id=p_excluded and l.is_official
+  ), ranked as (
+    select l.id,
+      max(l.created_at) over(partition by l.listing_group_id,(case when l.listing_group_id is null then l.id end)) as group_at,
+      row_number() over(
+        partition by l.listing_group_id,(case when l.listing_group_id is null then l.id end)
+        order by l.price_cents asc,l.id desc
+      ) as group_rank
+    from public.sneaker_listings l
+    where l.is_official and l.status='active' and l.listing_type='buy_now'
+      and l.moderated_at is null
+      and l.id is distinct from p_excluded
+      and (l.listing_group_id is null or l.listing_group_id is distinct from (select e.listing_group_id from excluded e))
+  )
+  select r.id from ranked r where r.group_rank=1 order by r.group_at desc,r.id desc
+  limit least(greatest(coalesce(p_limit,24),1),200)
+  offset least(greatest(coalesce(p_offset,0),0),24000000);
+$$;
+revoke all on function public.official_storefront_grouped_listing_ids(uuid,integer,integer) from public;
+grant execute on function public.official_storefront_grouped_listing_ids(uuid,integer,integer) to anon,authenticated,service_role;

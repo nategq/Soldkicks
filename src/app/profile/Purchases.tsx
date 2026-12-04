@@ -30,8 +30,9 @@ type Purchase = {
 export default function Purchases({orders, unavailable, delivery}: {
   orders: Purchase[] | null; unavailable: boolean; delivery?: string;
 }) {
-  return <section id="purchases" className="panel space-y-3">
+  return <section id="purchases" className="panel space-y-3 border-[#006BB6]/35 bg-zinc-900/85">
     <h2>My Purchases</h2>
+    <p className="muted text-sm">See what you bought and check its delivery status.</p>
     {delivery && <p role="status">{delivery === 'saved' ? 'Delivery confirmed.' : 'Delivery could not be confirmed. Refresh your purchases and try again.'}</p>}
     {unavailable && <p role="alert">Purchases are temporarily unavailable.</p>}
     {!unavailable && !orders?.length && <p className="muted">No purchases yet.</p>}
