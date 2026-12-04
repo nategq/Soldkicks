@@ -62,3 +62,12 @@ export function sellerOnboardingRoute({
   }
   return country==='US'?{kind:'us' as const,country}:{kind:'preview' as const,country};
 }
+
+// Live enrollment needs its own approved Connect flow. Public production
+// never launches the older test/single-account onboarding path.
+export function independentSellerOnboardingEnabled(env:Record<string,string|undefined>){
+  return env.STRIPE_MODE==='test'&&(env.VERCEL_ENV==='preview'||
+    (env.VERCEL_ENV!=='production'&&env.NODE_ENV!=='production'));
+}
+
+export const independentSellerComingSoon='Independent seller onboarding is coming soon. It will open after Stripe Connect approval.';

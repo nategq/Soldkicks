@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {liveBidShipping,startLiveCardSetup} from '@/lib/live-auction-payment';
-import {sellerOnboardingRoute,stripeCountry} from '@/lib/seller-country';
+import {independentSellerComingSoon,independentSellerOnboardingEnabled,sellerOnboardingRoute,stripeCountry} from '@/lib/seller-country';
 import {account,admin,endpoint,origin,stripe,viewer,RequestError,requireMarketplaceAccess,syncSeller} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
@@ -10,6 +10,9 @@ export const POST=endpoint(async request=>{
     z.object({action:z.literal('storefront_card'),listingId:z.uuid()}).strict(),
     z.object({action:z.literal('live_card'),returnRoomId:z.uuid().optional(),consent:z.literal(true),shipping:liveBidShipping}).strict(),
   ]).parse(await request.json());
+  if((parsed.action==='seller'||parsed.action==='payouts')&&!independentSellerOnboardingEnabled(process.env)){
+    throw new RequestError(independentSellerComingSoon,409);
+  }
   if(parsed.action!=='payouts')await requireMarketplaceAccess(profile.id);
   if(parsed.action==='live_card')return {url:await startLiveCardSetup(profile,parsed.shipping,parsed.returnRoomId)};
   const {action}=parsed;
@@ -134,6 +137,6 @@ export const POST=endpoint(async request=>{
 
 export async function GET() {
   if (!(await viewer())) return Response.redirect(origin()+'/login',303);
-  await syncSeller();
+  if(independentSellerOnboardingEnabled(process.env))await syncSeller();
   return Response.redirect(origin()+'/profile?view=seller',303);
 }

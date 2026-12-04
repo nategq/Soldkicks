@@ -16,6 +16,7 @@ import Link from 'next/link';
 import {account,db,viewer,syncSeller} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {redirect} from 'next/navigation';
+import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import ProfileActions,{OrderPayment} from './actions';
 
 const views = [
@@ -44,7 +45,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
         <DashboardMailLink/>
         <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
-          ?{label:'Seller Dashboard',href:'/sell'}:{label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
+          ?{label:'Seller Dashboard',href:'/sell'}:{label:key==='seller'&&!independentSellerOnboardingEnabled(process.env)?'Seller Onboarding (Coming Soon)':label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
       </div>
     </div>
     {restrictions.length>0&&<aside className="panel space-y-1 border-[#F58426] text-sm" aria-label="Active account restrictions">
@@ -100,28 +101,37 @@ async function AccountSettings({userId,result}:{userId:string;result?:string}){
       </details>
       <BioForm initial={personal?.bio??''}/>
       <Link href={'/sellers/'+userId} className="inline-block underline">View public storefront</Link>
-      <p>{profile.has_payment_method?'Card saved for live bidding and checkout.':'Browsing and watching are free. Add a card when you want to bid live or check out.'}</p>
+      <p>{process.env.STRIPE_MODE==='test'
+        ?'SoldKicks Official Drops collect your card through live Stripe Checkout. Only use Stripe test cards for Preview bidding.'
+        :profile.has_payment_method?'Card saved.':'Browsing and watching are free.'}</p>
     </>}
     <div><Link href="/profile/mail" className="button">SoldKicks Mail</Link></div>
-    <ProfileActions mode="settings"/>
+    <ProfileActions mode="settings" buyerSandbox={process.env.STRIPE_MODE==='test'}/>
     {reviewer&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </section>;
 }
 
 async function SellerTools({userId}:{userId:string}){
-  const [seller,client]=await Promise.all([syncSeller(),db()]);
+  const onboardingOpen=independentSellerOnboardingEnabled(process.env);
+  const [seller,client]=await Promise.all([onboardingOpen?syncSeller():account(),db()]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
     {seller.seller_verified&&<section className="panel space-y-3">
       <h2>Seller Tools</h2>
-      <p role="status">Seller Verified / Stripe Onboarded</p>
+      <p role="status">{onboardingOpen?'Seller Verified / Stripe Onboarded':'Your existing Seller Studio remains in Preview.'}</p>
       <div className="flex flex-wrap gap-2">
         <Link href="/sell" className="button">Seller Dashboard</Link>
         <Link href={'/sellers/'+userId} className="button">View public storefront</Link>
       </div>
-      <ProfileActions mode="seller" verified/>
+      {onboardingOpen&&<ProfileActions mode="seller" verified/>}
     </section>}
-    {!seller.seller_verified&&<ProfileActions mode="seller"
+    {!onboardingOpen&&<section className="panel space-y-2" aria-labelledby="seller-coming-soon">
+      <h2 id="seller-coming-soon">Seller onboarding coming soon</h2>
+      <p>Independent seller sign-up and checkout will open after Stripe Connect approval. SoldKicks Official Drops have separate direct checkout.</p>
+      <p>Planned independent seller fee: 5.9% to SoldKicks, plus payment processing. Stripe’s standard US domestic online card rate is 2.9% + $0.30; actual processing may vary.</p>
+      <Link href="/seller-guide" className="underline">Read the Seller Guide</Link>
+    </section>}
+    {onboardingOpen&&!seller.seller_verified&&<ProfileActions mode="seller"
       sellerSandbox={process.env.STRIPE_MODE==='test'} linkedSeller={Boolean(seller.stripe_account_id)}
       linkedCountry={seller.stripe_account_country} previewCountry={seller.stripe_preview_country}/>}
     {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory} suppressedIds={suppressed}/>}

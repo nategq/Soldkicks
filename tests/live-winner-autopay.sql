@@ -61,6 +61,11 @@ begin
   assert exists(select 1 from public.list_releasable_live_bid_holds(false,item) where id=stale_hold.id);
   update public.live_bid_holds set released_at=clock_timestamp() where id=stale_hold.id;
   high_hold:=public.prepare_live_bid_hold(md5('hold-two')::uuid,winner,room,item,false,round_at,5500);
+  if to_regprocedure('public.marketplace_independent_platform_fee(integer)') is not null then
+    assert high_hold.fee_cents=325, 'A fresh $55 hold must use the 5.9% fee, rounded half up';
+    -- Simulate a hold frozen at 7% before migration and not yet captured.
+    update public.live_bid_holds set fee_cents=385 where id=high_hold.id;
+  end if;
   update public.live_bid_holds set stripe_intent_id='pi_AutoWinner' where id=high_hold.id;
   perform public.place_authorized_live_bid(high_hold.id,winner,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner','pi_AutoWinner',5500);
   assert exists(select 1 from public.list_releasable_live_bid_holds(false,item) where id=low_hold.id);

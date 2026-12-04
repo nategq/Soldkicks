@@ -1,5 +1,6 @@
 'use client';
 
+import { quoteSellerFees } from '@/lib/seller-fees';
 import {useState,type FormEvent} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -24,8 +25,8 @@ function ImportCard({scope,item,supplier,canImport}:{scope:Scope;item:Item;suppl
   const [status,setStatus]=useState('');
   const [published,setPublished]=useState(item.listing_id);
   const retail=cents(price);
-  const fee=retail===null?null:scope==='official'?0:Math.round(retail*7/100);
-  const profit=retail===null||fee===null?null:retail-fee-item.cost_cents-item.shipping_cents;
+  const quote=retail===null?null:quoteSellerFees(retail,scope==='official');
+  const profit=retail===null||quote===null?null:retail-quote.platformFeeCents-quote.estimatedProcessingCents-item.cost_cents-item.shipping_cents;
 
   async function publish(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -57,10 +58,11 @@ function ImportCard({scope,item,supplier,canImport}:{scope:Scope;item:Item;suppl
         {scope==='official'&&<label>Available units<input name="stock" type="number" required min="1" max={item.stock??10000} defaultValue="1"/></label>}
         {item.stock===0&&<p role="status" className="text-sm text-orange-300">Supplier reports no stock for this variant.</p>}
         <div className="rounded-lg border border-[#103e64] bg-[#081c31] p-3 text-sm">
-          <p>SoldKicks marketplace fee {scope==='official'?'(Official: 0%)':'(7%)'}: {fee===null?'—':dollars(fee)}</p>
-          <p className={profit!==null&&profit<0?'font-semibold text-orange-300':'font-semibold'}>Margin after listed costs: {profit===null?'—':dollars(profit)}
+          <p>SoldKicks marketplace fee {scope==='official'?'(Official: 0%)':'(5.9%)'}: {quote===null?'—':dollars(quote.platformFeeCents)}</p>
+          <p>Estimated standard U.S. card processing (2.9% + $0.30): {quote===null?'—':dollars(quote.estimatedProcessingCents)}</p>
+          <p className={profit!==null&&profit<0?'font-semibold text-orange-300':'font-semibold'}>Estimated margin after listed costs: {profit===null?'—':dollars(profit)}
             {profit!==null&&retail? ' ('+(100*profit/retail).toFixed(1)+'%)':''}</p>
-          <p className="muted text-xs">Before payment processing, tax, returns or other supplier charges.</p>
+          <p className="muted text-xs">Actual processing fees may vary. Excludes tax, returns and other costs. Profit is not guaranteed.</p>
         </div>
         <label className="flex items-start gap-2"><input className="mt-1 w-auto" name="photoRights" type="checkbox" required/>I’ve verified stock and authenticity and have permission to sell this item and use these photos.</label>
         <button type="submit" className="primary min-h-11 w-full" disabled={!canImport||busy||retail===null||retail<500||retail>1000000||item.stock===0}>{busy?'Importing…':'Import & publish'}</button>
