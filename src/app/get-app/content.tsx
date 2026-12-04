@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import HomeLink from '@/components/HomeLink';
 
 export const metadata={title:'Get the SoldKicks app',description:'Add SoldKicks to your phone’s Home Screen for free. No App Store download required.'};
 
@@ -22,6 +22,6 @@ export default function GetApp(){
       <h2>Remove it anytime</h2>
       <p>Press and hold the SoldKicks icon on your Home Screen and choose <strong>Remove</strong>, <strong>Delete</strong> or <strong>Uninstall</strong>, depending on your device. This doesn’t delete your SoldKicks account. You can still use the website anytime.</p>
     </section>
-    <p><Link className="underline" href="/">SoldKicks home</Link></p>
+    <p><HomeLink className="underline">SoldKicks home</HomeLink></p>
   </article>;
 }
