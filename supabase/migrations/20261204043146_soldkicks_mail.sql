@@ -25,6 +25,15 @@ $$;
 revoke all on function public.soldkicks_mail_valid_handle(text) from public, anon, authenticated;
 grant execute on function public.soldkicks_mail_valid_handle(text) to service_role;
 
+-- A claimed address is never reassigned even if its owning account is deleted.
+-- This registry has no user identifier or timestamps.
+create table public.soldkicks_mail_alias_registry (
+  handle text primary key check (public.soldkicks_mail_valid_handle(handle))
+);
+alter table public.soldkicks_mail_alias_registry enable row level security;
+revoke all on table public.soldkicks_mail_alias_registry from public,anon,authenticated,service_role;
+grant select,insert on table public.soldkicks_mail_alias_registry to service_role;
+
 create table public.soldkicks_mailboxes (
   user_id uuid primary key references auth.users(id) on delete cascade,
   handle text not null unique check (public.soldkicks_mail_valid_handle(handle)),
@@ -32,6 +41,27 @@ create table public.soldkicks_mailboxes (
   suspended_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+create function public.soldkicks_mail_record_alias()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $
+begin
+  if tg_op = 'UPDATE' then
+    if old.handle = new.handle then return null; end if;
+  end if;
+  insert into public.soldkicks_mail_alias_registry(handle) values (new.handle);
+  return null;
+end
+$;
+revoke all on function public.soldkicks_mail_record_alias() from public,anon,authenticated;
+grant execute on function public.soldkicks_mail_record_alias() to service_role;
+-- AFTER INSERT avoids retiring addresses from ignored or failed claim inserts.
+create trigger soldkicks_mail_record_alias
+  after insert or update of handle on public.soldkicks_mailboxes
+  for each row execute function public.soldkicks_mail_record_alias();
 
 create table public.soldkicks_mail_messages (
   id uuid primary key default gen_random_uuid(),
