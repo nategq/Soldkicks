@@ -21,8 +21,10 @@ begin
     select r.brand_key,regexp_replace(r.style_key,'[^A-Z0-9]','','g'),r.model_name,
       jsonb_build_object('stockx_photo_candidate_url',photo)
     from public.releases r where r.id in (first_slot,last_slot);
-  if public.dropwatch_autopublish_month_stockx_photos()<>1
-    or not exists(select 1 from public.releases where id=first_slot and stockx_image_url=photo) 
+  if public.dropwatch_autopublish_month_stockx_photos()<>1 then
+    raise exception 'Expected one authorized first-tier photo';
+  end if;
+  if not exists(select 1 from public.releases where id=first_slot and stockx_image_url=photo) 
     or exists(select 1 from public.releases where id=last_slot and stockx_image_url is not null) then
     raise exception 'Published beyond the automatic photo allowance';
   end if;
