@@ -42,3 +42,43 @@ test('proxy allow-list requires HTTPS, an exact trusted hostname, and a raster p
     'https://sneakernews.com/shoe.svg',
   ]) assert.equal(isDropwatchRssPhotoUrl(url), false);
 });
+
+const modelIdentity={styleCode:'IV1234-001',brand:'Jordan',model:'Air Jordan 10 Retro “Sacramento”',colorway:'Black and Dark Concord'};
+const featuredImage='/photos/air-jordan-10-retro-black-and-dark-concord.jpg';
+const rasters=(path)=>'<media:content url="'+path+'"/>';
+
+test('accepts an exact model and colorway on both a single-product article and its asset',async()=>{
+  for(const [publisher,host] of [['Sneaker News','sneakernews.com'],['Nice Kicks','www.nicekicks.com'],['Sneaker Bar Detroit','sneakerbardetroit.com'],['Just Fresh Kicks','justfreshkicks.com']]){
+    const xml=wrap(story(host,'Air Jordan 10 Retro in Black and Dark Concord on sale',rasters(featuredImage)));
+    const result=await extractDropwatchRssPhotos(xml,publisher,[modelIdentity.styleCode],[modelIdentity]);
+    assert.equal(result.get(modelIdentity.styleCode)?.publisher,publisher);
+  }
+});
+
+test('does not combine fragments, override another release code, or use a roundup',async()=>{
+  const host='sneakernews.com';
+  const xml=wrap(
+    story(host,'Air Jordan 10 Retro Black and Dark Concord',rasters('/photos/air-jordan-10-retro.jpg')+rasters('/photos/black-and-dark-concord.jpg'))
+    +story(host,'Air Jordan 10 Retro Black and Dark Concord version IV1234-999',rasters(featuredImage))
+    +story(host,'Weekly roundup Air Jordan 10 Retro Black and Dark Concord',rasters(featuredImage))
+    +story(host,'Air Jordan 10 Retro Black and Dark Concord',rasters('/photos/air-jordan-10-retro-black-and-dark-concord-IV1234-999.jpg'))
+    +story(host,'Air Jordan 10 Retro Black and Dark Concord vs others',rasters(featuredImage))
+  );
+  assert.equal((await extractDropwatchRssPhotos(xml,'Sneaker News',[modelIdentity.styleCode],[modelIdentity])).size,0);
+});
+
+test('does not choose between two catalog rows with indistinguishable descriptions',async()=>{
+  const duplicate={...modelIdentity,styleCode:'IV1234-002'};
+  const xml=wrap(story('sneakernews.com','Air Jordan 10 Retro Black and Dark Concord',rasters(featuredImage)));
+  assert.equal((await extractDropwatchRssPhotos(xml,'Sneaker News',[modelIdentity.styleCode,duplicate.styleCode],[modelIdentity,duplicate])).size,0);
+});
+
+test('prefers the exact-code photo when declared after a model-colorway hit',async()=>{
+  const codePhoto='/photos/IV1234-001.jpg';
+  const xml=wrap(
+    story('sneakernews.com','Air Jordan 10 Retro Black and Dark Concord',rasters(featuredImage))
+    +story('sneakernews.com','Exact launch',rasters(codePhoto))
+  );
+  const result=await extractDropwatchRssPhotos(xml,'Sneaker News',[modelIdentity.styleCode],[modelIdentity]);
+  assert.equal(result.get(modelIdentity.styleCode)?.imageUrl,'https://sneakernews.com'+codePhoto);
+});
