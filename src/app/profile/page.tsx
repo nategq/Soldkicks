@@ -1,5 +1,6 @@
 import {loadDropWatchAlerts} from '@/lib/dropwatch-alerts';
 import Purchases from './Purchases';
+import StorefrontPreviewInbox from './StorefrontPreviewInbox';
 import SavedItems from './SavedItems';
 import UsernameField from './UsernameField';
 import BioForm from './BioForm';
@@ -53,11 +54,12 @@ async function BuyerPurchases({userId,delivery}:{userId:string;delivery?:string}
   const [{data:orders,error},{data:wins,error:winError}]=await Promise.all([
     client.from('orders').select('id,listing_id,seller_id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,listing_apparel_size,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',userId).order('created_at',{ascending:false}),
     client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',userId)
-      .eq('status','active').lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}),
+      .eq('status','active').is('storefront_duration_seconds',null).lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}),
   ]);
   const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
   return <>
+    <StorefrontPreviewInbox/>
     {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
       {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
       <ul>{unpaid?.map(item=><li key={item.id} className="py-3">
@@ -109,7 +111,9 @@ async function SellerTools({userId}:{userId:string}){
       </div>
       <ProfileActions mode="seller" verified/>
     </section>}
-    {!seller.seller_verified&&<ProfileActions mode="seller"/>}
+    {!seller.seller_verified&&<ProfileActions mode="seller"
+      sellerSandbox={process.env.STRIPE_MODE==='test'} linkedSeller={Boolean(seller.stripe_account_id)}
+      linkedCountry={seller.stripe_account_country} previewCountry={seller.stripe_preview_country}/>}
     {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory}/>}
   </>;
 }

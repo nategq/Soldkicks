@@ -22,6 +22,7 @@ jobs:
       - run: node --test tests/home-screen-install.test.mjs
       - run: TZ=America/New_York node --test tests/post-auction-timing.test.mjs tests/storefront-bid-window.test.mjs
       - run: node --test tests/supplier-catalog.test.mjs tests/supplier-fulfillment-hub.test.mjs
+      - run: node --test tests/storefront-preview-setup.test.mjs tests/storefront-settlement-policy.test.mjs tests/storefront-settlement-worker.test.mjs tests/seller-country.test.mjs tests/seller-country-route.test.mjs tests/marketplace-preview-transfers.test.mjs tests/marketplace-preview-carrier.test.mjs
       - run: node --test tests/recovery-token.test.mjs
       - run: node --test tests/dropwatch-feed.test.mjs
       - run: node --test tests/password-recovery-request.test.mjs

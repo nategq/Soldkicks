@@ -7,6 +7,7 @@ import {useRouter} from 'next/navigation';
 import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,send,sizeSystems} from '@/lib/market';
 import type {ManagedListing} from '@/lib/studio-inventory';
 import {useClock} from '@/components/ListingCard';
+import StorefrontSellerSettlement from './StorefrontSellerSettlement';
 
 const modes={buy_now:'Fixed price',timed_auction:'Timed auction',live_auction:'Queue for live'};
 
@@ -91,16 +92,16 @@ function PostedSneaker({item,now,relisted}:{item:ManagedListing;now:number|null;
         <p className="wrap-break-word font-bold">{item.brand} {item.model_name}</p>
         <p className="muted text-sm">{listingSize(item)} · {dollars(item.price_cents)} · {managed?'Storefront bid':modes[item.listing_type]} · <span className="capitalize">{label}</span></p>
         {scheduled&&item.storefront_starts_at&&<p className="text-sm text-sky-300">Publishes <time dateTime={item.storefront_starts_at}>{new Date(item.storefront_starts_at).toLocaleString()}</time></p>}
-        {closed&&item.high_bid_cents!=null&&<p className="muted text-sm">Winning Preview bid: {dollars(item.high_bid_cents)}. No payment collected.</p>}
         {closed&&item.high_bid_cents==null&&<p className="muted text-sm">Closed with no bids.</p>}
       </div>
       {managed?<div className="flex flex-wrap gap-2">
-        {closed&&(relisted?<span className="muted text-sm">Relisted</span>:<button type="button" disabled={busy} onClick={()=>void relist()}>Relist now</button>)}
+        {closed&&item.high_bid_cents==null&&(relisted?<span className="muted text-sm">Relisted</span>:<button type="button" disabled={busy} onClick={()=>void relist()}>Relist now</button>)}
       </div>:<div className="flex flex-wrap gap-2">
         <button disabled={busy} aria-expanded={editing} onClick={()=>{setEditing(!editing);setNote('');}}>{editing?'Cancel':'Edit'}</button>
         <button disabled={busy} onClick={remove}>Delete</button>
       </div>}
     </div>
+    {closed&&item.high_bid_cents!=null&&<StorefrontSellerSettlement listingId={item.id} highestBid={item.high_bid_cents} relisted={relisted} relisting={busy} onRelist={()=>void relist()}/>}
     {editing&&<form onSubmit={save}>
       <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
         <label>Brand<input name="brand" defaultValue={item.brand} required maxLength={64}/></label>
