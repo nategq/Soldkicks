@@ -2,14 +2,16 @@ import {z} from 'zod';
 import {buyerCard} from '@/lib/buyer-card';
 import {checkoutPaymentData} from '@/lib/checkout-routing';
 import {checkoutRoute,matchesOfficialLiveOrder} from '@/lib/official-checkout-policy';
-import {account,admin,endpoint,origin,RequestError,stripe,stripeForMode} from '@/lib/server';
+import {account,admin,endpoint,origin,RequestError,requireListingTradeAccess,stripe,stripeForMode} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const buyer=await account();
   const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
   const client=admin();
-  const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official,storefront_duration_seconds').eq('id',listingId).maybeSingle();
+  const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official,storefront_duration_seconds,moderated_at,seller_id').eq('id',listingId).maybeSingle();
   if(itemState.error)throw itemState.error;
+  if(!itemState.data||itemState.data.moderated_at)throw new RequestError('This listing is unavailable.',409);
+  await requireListingTradeAccess(listingId,buyer.id);
   if(itemState.data?.storefront_duration_seconds!=null)
     throw new RequestError('Storefront bids are in Preview. No payment is available.',409);
   if(itemState.data?.listing_type==='live_auction'&&itemState.data.live_auto_payment)
@@ -65,5 +67,6 @@ export const POST=endpoint(async request=>{
     ?binding.is('payment_livemode',null):binding.eq('payment_livemode',livemode)).select('id').maybeSingle();
   if (saveError) throw saveError;
   if (!bound || !session.url || session.status!=='open') throw new RequestError('This checkout has closed. Refresh your profile.',409);
+  await requireListingTradeAccess(listingId,buyer.id);
   return {url:session.url};
 });

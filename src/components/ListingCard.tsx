@@ -3,6 +3,7 @@ import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {useSavedItems} from '@/app/profile/saved-store';
+import AdminRemoveListing from './AdminListingModeration';
 import {CheckoutAvailability} from '@/components/CheckoutAvailability';
 import {useRouter} from 'next/navigation';
 import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
@@ -127,6 +128,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
         {canBuy&&checkoutEnabled&&userId!==item.seller_id&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out'||note===storefrontTestCardRequired)&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>{storefrontBid?'Set up a Stripe test card':'Add card securely'}</button>}</p>}
       </div>
+      <AdminRemoveListing listingId={item.id} compact={compact}/>
     </div>
   </article>;
 }

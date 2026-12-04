@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import {admin,origin,RequestError} from '@/lib/server';
+import {admin,origin,RequestError,requireListingTradeAccess} from '@/lib/server';
 import {stripeApiKey} from '@/lib/stripe-environment';
 import {storefrontCheckoutMetadata,storefrontSettlementEnabled,stripeHostedTestCheckoutUrl} from '@/lib/storefront-preview-policy';
 
@@ -13,17 +13,18 @@ function previewStripe(){
 export async function startStorefrontPreviewSetup(buyer:Buyer,listingId:string,amount:number){
   const billing=previewStripe();
   const client=admin();
-  const {data:item,error}=await client.from('sneaker_listings').select('seller_id,status,storefront_duration_seconds,storefront_starts_at,ends_at,price_cents,high_bid_cents,high_bidder_id')
+  const {data:item,error}=await client.from('sneaker_listings').select('seller_id,status,moderated_at,storefront_duration_seconds,storefront_starts_at,ends_at,price_cents,high_bid_cents,high_bidder_id')
     .eq('id',listingId).maybeSingle();
   if(error)throw error;
   const now=Date.now();
-  if(!item||item.seller_id===buyer.id||item.high_bidder_id===buyer.id||item.status!=='active'
+  if(!item||item.moderated_at||item.seller_id===buyer.id||item.high_bidder_id===buyer.id||item.status!=='active'
     ||item.storefront_duration_seconds==null||!item.storefront_starts_at||!item.ends_at
     ||Date.parse(item.storefront_starts_at)>now||Date.parse(item.ends_at)<=now)
     throw new RequestError('This Preview bid is not open or eligible.',409);
   if(amount!==(item.high_bid_cents==null?item.price_cents:item.high_bid_cents+500))
     throw new RequestError('The bid amount changed. Refresh and review the new amount.',409);
 
+  await requireListingTradeAccess(listingId,buyer.id);
   let customer=buyer.stripe_customer_id;
   if(!customer){
     const created=await billing.customers.create({metadata:{profile_id:buyer.id}},{idempotencyKey:'buyer-'+buyer.id});

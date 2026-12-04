@@ -15,6 +15,7 @@ const fixtures={
   account:async()=>state.profile,
   viewer:async()=>({id:'viewer'}),
   syncSeller:async()=>state.profile,
+  requireMarketplaceAccess:async()=>{},
   origin:()=>'https://soldkicks.test',
   endpoint:run=>async request=>{
     try{return Response.json(await run(request));}
@@ -59,7 +60,7 @@ const fixtureSymbol=Symbol.for('soldkicks.country.test.mocks');
 globalThis[fixtureSymbol]=fixtures;
 const wire='data:text/javascript,'+encodeURIComponent(`
   const f=globalThis[Symbol.for('soldkicks.country.test.mocks')];
-  export const {RequestError,account,viewer,syncSeller,origin,endpoint,admin,stripe}=f;
+  export const {RequestError,account,viewer,syncSeller,requireMarketplaceAccess,origin,endpoint,admin,stripe}=f;
 `);
 const live='data:text/javascript,'+encodeURIComponent(`
   export const liveBidShipping=globalThis[Symbol.for('soldkicks.country.test.schema')];

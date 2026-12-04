@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {liveDirectoryPageSize,liveFeedPageSize,marketplaceLivePreviewSize,loadLiveFeed,loadLiveFeedRoom,reloadLiveFeedRooms,type LiveFeedCursor,type LiveFeedPage,type LiveFeedRoom} from '@/lib/live-feed';
 import {dollars,listingSize} from '@/lib/market';
+import AdminRemoveListing from './AdminListingModeration';
 import LiveSwipeFeed from './LiveSwipeFeed';
 
 function LiveRoomCard({room,spotlight}:{room:LiveFeedRoom;spotlight:boolean}){
@@ -244,7 +245,7 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
       <LiveSwipeFeed rooms={rooms} more={more()}/>
       <div aria-label="Live seller rooms" className={spotlight?'hidden max-h-[32rem] overflow-y-auto md:block':'hidden md:block'} tabIndex={spotlight?0:undefined}>
         <ul className={spotlight?'grid gap-3 md:grid-cols-2 lg:grid-cols-4':'grid gap-5'}>
-          {rooms.map(room=><li key={room.id} className="min-w-0"><LiveRoomCard room={room} spotlight={spotlight}/></li>)}
+          {rooms.map(room=><li key={room.id} className="min-w-0"><LiveRoomCard room={room} spotlight={spotlight}/>{room.pinned&&<AdminRemoveListing listingId={room.pinned.id} compact/>}</li>)}
         </ul>
         {more()}
       </div>

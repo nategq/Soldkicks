@@ -13,12 +13,12 @@ export async function changeTopSeller(form:FormData){
     id:form.get('seller_id'),
     next:form.get('designation'),
   });
-  if(!parsed.success)redirect(back+'invalid#users');
+  if(!parsed.success)redirect(back+'invalid#top-seller-settings');
   const enabled=parsed.data.next==='yes';
   const change=admin().from('marketplace_profiles').update({is_top_seller:enabled}).eq('id',parsed.data.id);
   const {data,error}=await (enabled?change.eq('seller_verified',true):change).select('id').maybeSingle();
-  if(error||!data)redirect(back+'unavailable#users');
+  if(error||!data)redirect(back+'unavailable#top-seller-settings');
   revalidatePath('/');
   revalidatePath('/admin');
-  redirect(back+'saved#users');
+  redirect(back+'saved#top-seller-settings');
 }

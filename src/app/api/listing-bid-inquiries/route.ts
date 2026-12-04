@@ -7,7 +7,7 @@ const query=z.object({
 const message=z.object({
   listingId:z.uuid(),threadId:z.uuid().optional(),body:z.string().trim().min(1).max(500),
 }).strict();
-const statuses:Record<string,number>={PT400:400,PT401:401,PT404:404,PT409:409,PT429:429};
+const statuses:Record<string,number>={PT400:400,PT401:401,PT403:403,PT404:404,PT409:409,PT429:429};
 
 function readResult(result:{data:unknown;error:{code:string;message:string}|null}){
   if(result.error){

@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
+import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
 import {account,admin,endpoint,RequestError,video} from '@/lib/server';
 
 const schema=z.discriminatedUnion('action',[
@@ -14,6 +15,7 @@ const schema=z.discriminatedUnion('action',[
 export const POST=endpoint(async request=>{
   const seller=await account();
   const payload=schema.parse(await request.json());
+  if(payload.action!=='end')await assertMarketplaceCanBroadcast(seller.id);
   if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
   if (payload.action==='prepare') {
@@ -21,11 +23,19 @@ export const POST=endpoint(async request=>{
     if (error) throw error;
     if (!room) {
       ({data:room,error}=await client.from('live_streams').insert({seller_id:seller.id,title:payload.title}).select().single());
+      if(error?.code==='P0001')throw new RequestError(error.message,403);
       if (error) throw error;
     }
     const stream=video();
     await stream.upsertUsers([{id:seller.id,name:seller.username}]);
-    await stream.video.call('livestream',room!.id).getOrCreate({data:{created_by_id:seller.id}});
+    const call=stream.video.call('livestream',room!.id);
+    await call.getOrCreate({data:{created_by_id:seller.id}});
+    const current=await client.from('live_streams').select('status').eq('id',room!.id).single();
+    if(current.error||!current.data||current.data.status==='ended'){
+      await call.end().catch(()=>undefined);
+      if(current.error)throw current.error;
+      throw new RequestError('This Live Room is closed',409);
+    }
     return room;
   }
   const {data:room,error}=await client.from('live_streams').select('*').eq('id',payload.roomId).eq('seller_id',seller.id).maybeSingle();
@@ -72,7 +82,14 @@ export const POST=endpoint(async request=>{
   if(inventoryError) throw inventoryError;
   if(!inventory?.length) throw new RequestError('Queue a live-only sneaker before broadcasting',409);
   await call.goLive();
-  const {error:updateError}=await client.from('live_streams').update({status:'live'}).eq('id',room.id).neq('status','ended');
-  if(updateError) throw updateError;
+  // Revalidate eligibility in the database under the moderation profile/room
+  // locks after Stream returns, then compensating-end a racing remote start.
+  const started=await client.rpc('start_marketplace_live_room',{p_room:room.id,p_seller:seller.id});
+  if(started.error||started.data!==true){
+    await call.end().catch(()=>undefined);
+    if(started.error?.code==='P0001')throw new RequestError(started.error.message,403);
+    if(started.error)throw started.error;
+    throw new RequestError('This Live Room is closed',409);
+  }
   return {id:room.id};
 });

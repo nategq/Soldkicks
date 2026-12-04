@@ -6,14 +6,14 @@ export const marketplaceLivePreviewSize=6;
 export const liveDirectoryPageSize=24;
 
 const hostFields='id,title,created_at,host:marketplace_profiles!live_streams_seller_id_fkey(username)';
-const roomFields=hostFields+',pinned:sneaker_listings!live_streams_pinned_listing_id_fkey(brand,model_name,photo_urls,size_system,us_size,price_cents,high_bid_cents)';
+const roomFields=hostFields+',pinned:sneaker_listings!live_streams_pinned_listing_id_fkey(id,brand,model_name,photo_urls,size_system,us_size,price_cents,high_bid_cents)';
 
 export type LiveFeedRoom={
   id:string;
   title:string;
   created_at:string;
   host:{username:string}|null;
-  pinned?:Pick<Listing,'brand'|'model_name'|'photo_urls'|'size_system'|'us_size'|'price_cents'|'high_bid_cents'>|null;
+  pinned?:Pick<Listing,'id'|'brand'|'model_name'|'photo_urls'|'size_system'|'us_size'|'price_cents'|'high_bid_cents'>|null;
 };
 
 export type LiveFeedProjection='room'|'host';

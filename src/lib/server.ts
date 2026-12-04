@@ -1,3 +1,4 @@
+import {requiresMarketplaceWriteAccess} from './marketplace-access-policy';
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
@@ -76,6 +77,7 @@ export function endpoint(run: (request: Request) => Promise<unknown>, allowGuest
       if (!readWithoutOrigin&&!validRequestOrigin(request)) throw new RequestError('Invalid request origin',403);
       const user = await viewer();
       if (!user && !allowGuest) throw new RequestError('Log in to continue',401);
+      if(user&&requiresMarketplaceWriteAccess(request.method,new URL(request.url).pathname))await requireMarketplaceAccess(user.id);
       return Response.json(await run(request));
     } catch (error) {
       if (error instanceof RequestError) return Response.json({error:error.message},{status:error.status});
@@ -84,6 +86,18 @@ export function endpoint(run: (request: Request) => Promise<unknown>, allowGuest
       return Response.json({error:'Service unavailable. Please try again.'},{status:503});
     }
   };
+}
+
+export async function requireMarketplaceAccess(id:string){
+  const result=await admin().rpc('marketplace_account_is_banned',{p_user:id});
+  if(result.error)throw result.error;
+  if(result.data!==false)throw new RequestError('This account is restricted from marketplace activity. Existing orders remain available.',403);
+}
+
+export async function requireListingTradeAccess(listingId:string,buyerId:string){
+  const result=await admin().rpc('marketplace_listing_allows_new_trade',{p_listing:listingId,p_buyer:buyerId});
+  if(result.error)throw result.error;
+  if(result.data!==true)throw new RequestError('This listing is unavailable.',409);
 }
 
 export async function account() {

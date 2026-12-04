@@ -1,9 +1,10 @@
 'use client';
-import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {createContext,useCallback,useContext,useEffect,useEffectEvent,useRef,useState,type ReactNode} from 'react';
 import {StreamVideoClient,StreamVideo,StreamCall,useCallStateHooks,type Call} from '@stream-io/video-react-sdk';
 import {usePathname} from 'next/navigation';
 import Link from 'next/link';
 import {send} from '@/lib/market';
+import {browserDb} from '@/lib/browser';
 
 type Identity={apiKey:string;user:{id:string};token:string};
 type Session={client:StreamVideoClient;call:Call;roomId:string;live:boolean;release?:()=>void};
@@ -43,6 +44,7 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
  const connecting=useRef(false);
  const [ending,setEnding]=useState(false);
  const [endError,setEndError]=useState('');
+ const [endedByModeration,setEndedByModeration]=useState(false);
  async function endLive(){if(!current.current||ending)return;if(!window.confirm('End this broadcast?'))return;setEnding(true);setEndError('');try{await send('rooms',{action:'end',roomId:current.current.roomId});await disconnect();}catch(error){setEndError((error as Error).message);}finally{setEnding(false);}}
  const pathname=usePathname();
  const docked=pathname==='/sell/studio';
@@ -67,12 +69,13 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   if(current.current){if(current.current.roomId===roomId)return;throw new Error('End the current broadcast first.');}
   if(connecting.current)throw new Error('Camera is connecting.');
   connecting.current=true;
+  setEndedByModeration(false);
   let release:(()=>void)|undefined;
   let client:StreamVideoClient|undefined;
   let call:Call|undefined;
   try{
    if(navigator.locks)await new Promise<void>((resolve,reject)=>{void navigator.locks.request('soldkicks-camera-'+roomId,{ifAvailable:true},lock=>{if(!lock){reject(new Error('Camera is already connected in another tab.'));return;}return new Promise<void>(done=>{release=done;resolve();});}).catch(reject);});
-   const identity=()=>send('stream-token',{spectator:false}) as Promise<Identity>;
+   const identity=()=>send('stream-token',{spectator:false,roomId}) as Promise<Identity>;
    const {apiKey,user}=await identity();
    client=new StreamVideoClient({apiKey,user,tokenProvider:async()=>(await identity()).token});
    call=client.call('livestream',roomId);
@@ -82,12 +85,42 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   finally{connecting.current=false;}
  }
  function markLive(){if(current.current){const next={...current.current,live:true};current.current=next;setSession(next);}}
- async function disconnect(){const old=current.current;if(!old)return;current.current=null;setSession(null);try{await old.call.leave();}finally{try{await old.client.disconnectUser();}finally{old.release?.();}}}
+ async function disconnect(){
+  const old=current.current;if(!old)return;current.current=null;setSession(null);
+  try{
+   await Promise.allSettled([old.call.camera.disable({forceStop:true}),old.call.microphone.disable({forceStop:true})]);
+   await old.call.leave();
+  }finally{try{await old.client.disconnectUser();}finally{old.release?.();}}
+ }
+ const roomId=session?.roomId;
+ const shutDownClosedRoom=useEffectEvent((id:string,moderated:boolean)=>{
+  const active=current.current;
+  if(active?.roomId!==id)return;
+  if(moderated)setEndedByModeration(true);
+  void disconnect().catch(()=>undefined);
+ });
+ useEffect(()=>{
+  if(!roomId)return;
+  const client=browserDb();
+  let active=true;
+  const check=async()=>{
+   const {data}=await client.from('live_streams').select('status,moderation_ended_at').eq('id',roomId).maybeSingle();
+   if(active&&data?.status==='ended')shutDownClosedRoom(roomId,Boolean(data.moderation_ended_at));
+  };
+  const channel=client.channel('broadcast-end-'+roomId)
+   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'live_streams',filter:'id=eq.'+roomId},({new:row})=>{
+    if(active&&row.status==='ended')shutDownClosedRoom(roomId,Boolean(row.moderation_ended_at));
+   }).subscribe(status=>{if(status==='SUBSCRIBED')void check();});
+  void check();
+  const poll=setInterval(()=>void check(),5000);
+  return ()=>{active=false;clearInterval(poll);void client.removeChannel(channel);};
+ },[roomId]);
  useEffect(()=>{
   const exit=(event:PageTransitionEvent)=>{const active=current.current;if(!event.persisted&&active?.live)void fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end',roomId:active.roomId}),keepalive:true}).catch(()=>{});};
   window.addEventListener('pagehide',exit);return ()=>window.removeEventListener('pagehide',exit);
  },[]);
  return <Context.Provider value={{session,connect,markLive,disconnect,snapshot}}>
+  {endedByModeration&&<p role="status" className="shell py-2 text-sm text-amber-200">SoldKicks ended this broadcast.</p>}
   {session&&!docked&&<aside aria-label="Local broadcast camera" className="relative z-10 mx-auto flex max-w-full flex-wrap items-center justify-center gap-2 border-b border-zinc-700 bg-zinc-950 p-2">
    <div className="w-20 shrink-0"><BroadcastCamera session={session}/></div>
    <Link href="/sell/studio" className="button mt-2 block text-center">Return to Studio</Link>

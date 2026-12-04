@@ -7,6 +7,7 @@ import {browserDb} from '@/lib/browser';
 import {homeIndependentLimit,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 import {dollars,listingSize} from '@/lib/market';
 import useRealtimeRefresh from './useRealtimeRefresh';
+import {AdminModeratableCard} from './AdminListingModeration';
 
 function timeLeft(seconds:number){
   if(seconds>=86400)return Math.floor(seconds/86400)+'d '+Math.floor(seconds%86400/3600)+'h';
@@ -35,8 +36,7 @@ export default function HomeSneakers({initial,official=false,enabled}:{initial:H
     {!available.length?<p className="panel muted">No sneakers match this view.</p>:<div className="grid grid-cols-3 gap-2 sm:gap-4">
       {available.slice(0,visibleCount).map(item=>{
         const remaining=item.top_seller_bid&&item.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
-        return <Link
-        key={item.id}
+        return <AdminModeratableCard key={item.id} listingId={item.id}><Link
         href={official?'/marketplace?listing='+item.id:'/sellers/'+item.seller_id+'?listing='+item.id}
         className="min-w-0 space-y-1">
         {item.photo_urls[0]?<Image unoptimized width={320} height={320} src={item.photo_urls[0]} alt={item.model_name} className="aspect-square w-full rounded-xl object-cover" loading="lazy"/>:<div className="aspect-square rounded-xl bg-zinc-800"/>}
@@ -46,7 +46,7 @@ export default function HomeSneakers({initial,official=false,enabled}:{initial:H
         <p className="muted text-xs">{listingSize(item)}</p>
         <p className="font-black tabular-nums">{dollars(item.high_bid_cents??item.price_cents)}</p>
         {item.top_seller_bid&&<p className="muted text-xs tabular-nums">{remaining===null?'Bidding open':'Ends in '+timeLeft(remaining)}</p>}
-      </Link>;})}
+      </Link></AdminModeratableCard>;})}
     </div>}
     {(canLoadMore||!official)&&<div className="flex flex-wrap items-center gap-4">
       {canLoadMore&&<button

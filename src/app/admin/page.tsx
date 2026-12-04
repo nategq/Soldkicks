@@ -1,3 +1,9 @@
+import AdminListingFeed from './AdminListingFeed';
+import AdminActiveLiveRooms from './AdminActiveLiveRooms';
+import AdminUsersEarningsDirectory,{type AdminDirectoryParams} from './AdminUsersEarningsDirectory';
+import AccountModerationControls from './AccountModerationControls';
+import AdminRemoveListing from '@/components/AdminListingModeration';
+import {adminModerationFlags} from '@/lib/admin-moderation-reads';
 import {orderStripeMode} from '@/lib/official-checkout-policy';
 import LegacyAdminAnchor from './LegacyAdminAnchor';
 import DropWatchPhotoApprovals from './DropWatchPhotoApprovals';
@@ -23,9 +29,10 @@ const tabs = [
  ['releases','Releases & Sync'],
  ['marketplace','Marketplace & Orders'],
  ['users','Users & Settings'],
+ ['moderation','Moderation'],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-type Params = {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string;shipping?:string;designation?:string};
+type Params = AdminDirectoryParams & {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string;shipping?:string;designation?:string};
 
 async function Overview() {
  const metrics=await admin().rpc('admin_metrics');
@@ -50,8 +57,8 @@ async function UsersSettings({designation}:{designation?:string}) {
  const supportRows=(support.data??[]) as {kind:AccountSupportEvent['kind'];attempts:number|null}[];
  return <div className="space-y-3">
    <AccountSupportPanel events={supportRows.map(row=>({kind:row.kind,count:row.attempts}))} eventsAvailable={!support.error} inboxHref={routedSupportInbox}/>
-   <details id="users" className="panel" open={designation?true:undefined}>
-     <summary>Signed-up users &amp; seller statuses</summary>
+   <details id="top-seller-settings" className="panel" open={designation?true:undefined}>
+     <summary>Top Seller designations</summary>
      <p className="muted my-2 text-sm">A Top Seller’s open storefront timed bid can use their existing homepage slot. Status is assigned or removed here, not by sales volume.</p>
      {designation&&<p className="my-2 text-sm" role="status">{designation==='saved'?'Top Seller status saved.':'Could not save Top Seller status. Only verified sellers can be added.'}</p>}
      <div className="overflow-x-auto"><table className="w-full text-left">
@@ -96,6 +103,20 @@ async function MarketplaceOrders({params,adminId}:{params:Params;adminId:string}
  </div>;
 }
 
+async function ModerationLog(){
+ const {data,error}=await admin().from('marketplace_moderation_actions')
+   .select('id,action,reason,listing_id,room_id,target_user_id,created_at')
+   .order('created_at',{ascending:false}).limit(30);
+ return <details className="panel space-y-2"><summary className="cursor-pointer font-semibold">Recent moderation log</summary>
+   {error?<p role="alert">Moderation history is temporarily unavailable.</p>:!data?.length?<p className="muted text-sm">No moderation actions recorded yet.</p>:
+     <ul className="divide-y divide-zinc-800">{data.map(row=><li key={row.id} className="space-y-1 py-2 text-sm">
+       <p className="font-semibold">{String(row.action).replaceAll('_',' ')} · <time dateTime={row.created_at}>{new Date(row.created_at).toISOString().slice(0,16).replace('T',' ')} UTC</time></p>
+       <p className="wrap-break-word">{row.reason}</p>
+       {(row.listing_id||row.room_id||row.target_user_id)&&<p className="muted break-all text-xs">{row.listing_id?'Listing '+row.listing_id:row.room_id?'Room '+row.room_id:'User '+row.target_user_id}</p>}
+     </li>)}</ul>}
+ </details>;
+}
+
 export default async function Admin({searchParams}:{searchParams:Promise<Params>}) {
  const user=await viewer();if(!user)redirect('/login');
  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -105,7 +126,7 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
  const selected=tabs.find(([id])=>id===params.tab)?.[0]??fallback;
  return <main className="mx-auto max-w-6xl space-y-4">
    <LegacyAdminAnchor/>
-   <header className="sticky top-0 z-30 bg-zinc-950 p-3 rounded-xl flex items-center justify-between gap-2"><Link href="/">← Back to Site</Link><strong>Admin</strong><details className="relative"><summary aria-label="Open navigation" className="cursor-pointer list-none [&::-webkit-details-marker]:hidden" style={{listStyle:'none',fontSize:26}}>☰</summary><nav className="absolute right-0 top-full w-64 max-w-[80vw] max-h-[65vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-4 grid gap-3">{[['/admin?tab=approvals#dropwatch-photo-approvals','DropWatch Photo Approvals'],['/admin?tab=overview','Overview & trading chart'],['/marketplace','Marketplace'],['/auctions','Auctions'],['/releases','Upcoming releases'],['/sell/post','+ Post Sneakers'],['/sell/studio','Go Live / Seller Studio'],['/live-rooms','Live Rooms'],['/profile','My Profile & Payouts'],['/faq','FAQ'],['/admin?tab=users#account-support','Support inbox & access alerts'],['/admin?tab=users#users','Users & sellers'],['/admin?tab=marketplace#transactions','Orders & revenue'],['/admin/official-drops','Official Drops'],['/admin/dropship-suppliers','Dropship Suppliers'],['/admin/dropwatch','DropWatch™ Management'],['/','Public homepage']].map(([href,label])=><Link key={href} href={href}>{label}</Link>)}<SignOut switchAccount/><SignOut/></nav></details></header>
+   <header className="sticky top-0 z-30 bg-zinc-950 p-3 rounded-xl flex items-center justify-between gap-2"><Link href="/">← Back to Site</Link><strong>Admin</strong><details className="relative"><summary aria-label="Open navigation" className="cursor-pointer list-none [&::-webkit-details-marker]:hidden" style={{listStyle:'none',fontSize:26}}>☰</summary><nav className="absolute right-0 top-full w-64 max-w-[80vw] max-h-[65vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-4 grid gap-3">{[['/admin?tab=approvals#dropwatch-photo-approvals','DropWatch Photo Approvals'],['/admin?tab=overview','Overview & trading chart'],['/marketplace','Marketplace'],['/auctions','Auctions'],['/releases','Upcoming releases'],['/sell/post','+ Post Sneakers'],['/sell/studio','Go Live / Seller Studio'],['/live-rooms','Live Rooms'],['/profile','My Profile & Payouts'],['/faq','FAQ'],['/admin?tab=users#account-support','Support inbox & access alerts'],['/admin?tab=users#users','Users & earnings'],['/admin?tab=moderation','Moderation'],['/admin?tab=marketplace#transactions','Orders & revenue'],['/admin/official-drops','Official Drops'],['/admin/dropship-suppliers','Dropship Suppliers'],['/admin/dropwatch','DropWatch™ Management'],['/','Public homepage']].map(([href,label])=><Link key={href} href={href}>{label}</Link>)}<SignOut switchAccount/><SignOut/></nav></details></header>
    <p className="text-sm text-zinc-400">Private dashboard · Stripe {process.env.STRIPE_MODE==='live'?'live':'test'}</p>
    <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto whitespace-nowrap pb-2">
      {tabs.map(([id,label])=><Link key={id} href={id==='approvals'?'/admin?tab=approvals#dropwatch-photo-approvals':`/admin?tab=${id}`} prefetch={false} aria-current={selected===id?'page':undefined} className={`shrink-0 rounded-lg border px-3 py-2 text-sm ${selected===id?'border-orange-400 bg-orange-400/10 font-semibold text-orange-200':'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500'}`}>{label}</Link>)}
@@ -120,6 +141,20 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
      <div className="panel flex flex-wrap gap-4"><Link href="/admin/dropwatch">DropWatch™ Management</Link><Link href="/releases">Public release calendar</Link></div>
    </div>}
    {selected==='marketplace'&&<MarketplaceOrders params={params} adminId={user.id}/>}
-   {selected==='users'&&<UsersSettings designation={params.designation}/>}
+   {selected==='users'&&<>
+     <AdminUsersEarningsDirectory params={params}
+       renderModeration={async target=>{
+         if(target.id===user.id)return <p className="muted text-sm">This administrator account is protected.</p>;
+         const flags=(await adminModerationFlags([target.id])).get(target.id);
+         return flags?<AccountModerationControls userId={target.id} username={target.username} {...flags}/>:null;
+       }}
+       renderListingControl={listingId=><AdminRemoveListing listingId={listingId} compact/>}/>
+     <UsersSettings designation={params.designation}/>
+   </>}
+   {selected==='moderation'&&<div className="space-y-4">
+     <AdminActiveLiveRooms/>
+     <AdminListingFeed/>
+     <ModerationLog/>
+   </div>}
  </main>;
 }

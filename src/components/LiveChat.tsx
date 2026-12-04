@@ -14,10 +14,15 @@ export default function LiveChat({room,userId}:{room:Room;userId:string|null}){
   const [busy,setBusy]=useState(false);
   const [refreshVersion,setRefreshVersion]=useState(0);
   const onRefresh=useEffectEvent(()=>setRefreshVersion(version=>version+1));
+  const onDeleted=useEffectEvent((id:unknown)=>{
+    if(id==null)return;
+    setMessages(current=>current.filter(message=>String(message.id)!==String(id)));
+  });
   useEffect(()=>{
     const client=browserDb();
     const channel=client.channel('live-chat-'+room.id)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'live_chat',filter:'stream_id=eq.'+room.id},()=>onRefresh())
+      .on('postgres_changes',{event:'DELETE',schema:'public',table:'live_chat'},payload=>onDeleted(payload.old.id))
       .subscribe(status=>{if(status==='SUBSCRIBED')onRefresh();});
     const poll=setInterval(()=>onRefresh(),10000);
     return ()=>{clearInterval(poll);void client.removeChannel(channel);};

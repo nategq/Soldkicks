@@ -16,7 +16,7 @@ type Attempt={
   lease_token:string|null;created_at:string;
 };
 type Profile={id:string;stripe_customer_id:string|null};
-type Listing={id:string;seller_id:string;storefront_starts_at:string|null;ends_at:string|null;high_bidder_id:string|null;high_bid_cents:number|null};
+type Listing={id:string;moderated_at:string|null;seller_id:string;storefront_starts_at:string|null;ends_at:string|null;high_bidder_id:string|null;high_bid_cents:number|null};
 type Patch=Partial<Pick<Attempt,'state'|'stripe_intent_id'|'stripe_intent_canceled_at'|'recovery_session_id'|'recovery_until'|'paid_intent_id'>>;
 type StorefrontStatus={
   state:'unavailable'|State;
@@ -65,9 +65,15 @@ export async function verifyStorefrontBidSetup(profile:Profile,listingId:string,
 
 async function listingFor(listingId:string){
   const result=await database().from('sneaker_listings')
-    .select('id,seller_id,storefront_starts_at,ends_at,high_bidder_id,high_bid_cents').eq('id',listingId).maybeSingle<Listing>();
+    .select('id,seller_id,storefront_starts_at,ends_at,high_bidder_id,high_bid_cents,moderated_at').eq('id',listingId).maybeSingle<Listing>();
   fail(result.error);
   return result.data;
+}
+
+async function mayStartStorefrontPayment(listingId:string,buyerId:string){
+  const result=await database().rpc('marketplace_listing_allows_new_trade',{p_listing:listingId,p_buyer:buyerId});
+  fail(result.error);
+  return result.data===true;
 }
 
 async function attemptsFor(listingId:string){
@@ -126,6 +132,7 @@ async function reconcileHosted(billing:Stripe,attempt:Attempt){
     if(end-Date.now()<storefrontCheckoutMinRemainingMs)return attempt;
     const back=origin()+'/profile?view=purchases';
     const metadata=storefrontIntentMetadata(attempt.id,attempt.listing_id);
+    if(!await mayStartStorefrontPayment(attempt.listing_id,attempt.buyer_id))return attempt;
     const created=await billing.checkout.sessions.create({
       mode:'payment',customer:attempt.stripe_customer_id,allowed_payment_method_types:['card'],
       expires_at:Math.floor(end/1000),client_reference_id:attempt.id,
@@ -174,6 +181,7 @@ async function reconcileOriginal(billing:Stripe,attempt:Attempt){
   if(!attempt.stripe_intent_id){
     // Create without confirming, bind to the ledger, then confirm exactly once.
     // A crash before binding can only leave an unconfirmed test intent.
+    if(!await mayStartStorefrontPayment(attempt.listing_id,attempt.buyer_id))return attempt;
     intent=await billing.paymentIntents.create({
       amount:attempt.amount_cents,currency:'usd',customer:attempt.stripe_customer_id,
       capture_method:'automatic',allowed_payment_method_types:['card'],metadata,
@@ -192,6 +200,7 @@ async function reconcileOriginal(billing:Stripe,attempt:Attempt){
   const recent=Date.now()-Date.parse(attempt.created_at)<storefrontRecoveryWindowMs;
   if((phase==='confirm'||intent.status==='requires_payment_method'&&!intent.last_payment_error)&&
     !attempt.recovery_until&&recent){
+    if(!await mayStartStorefrontPayment(attempt.listing_id,attempt.buyer_id))return attempt;
     try{intent=await billing.paymentIntents.confirm(intent.id,{
       off_session:true,payment_method:attempt.stripe_payment_method_id,
     },{idempotencyKey:'storefront-preview-confirm-'+attempt.id});}
@@ -210,6 +219,8 @@ async function reconcileOriginal(billing:Stripe,attempt:Attempt){
   }
   if(phase==='wait'||phase==='confirm'&&!attempt.recovery_until&&recent)
     return record(attempt,{state:'processing'});
+
+  if(!await mayStartStorefrontPayment(attempt.listing_id,attempt.buyer_id))return attempt;
 
   // In particular, an authentication-required intent is stopped before the
   // fallback link is created. Processing/succeeded payments never get a fallback.
@@ -235,6 +246,30 @@ async function reconcileOriginal(billing:Stripe,attempt:Attempt){
   return reconcileHosted(billing,attempt);
 }
 
+// A moderation action never initiates or cancels a payment. A delayed
+// provider receipt can still record an already-completed test transaction.
+async function recordExistingModeratedReceipt(billing:Stripe,attempt:Attempt){
+  if(attempt.recovery_session_id){
+    const session=await billing.checkout.sessions.retrieve(attempt.recovery_session_id,{expand:['payment_intent']});
+    if(session.id!==attempt.recovery_session_id)throw new Error('Storefront checkout ID mismatch');
+    await verifySession(attempt,session);
+    const intent=session.payment_intent;
+    if(!intent||typeof intent==='string')return attempt;
+    const phase=verifyIntent(attempt,intent);
+    if(intent.metadata.purpose!==storefrontRecoveryPurpose||phase==='unsafe')throw new Error('Unexpected recovery payment');
+    if(phase==='paid'&&session.status==='complete'&&session.payment_status==='paid')
+      return record(attempt,{state:'paid',paid_intent_id:intent.id});
+  }else if(attempt.stripe_intent_id){
+    const intent=await billing.paymentIntents.retrieve(attempt.stripe_intent_id);
+    if(intent.id!==attempt.stripe_intent_id)throw new Error('Storefront payment ID mismatch');
+    const phase=verifyIntent(attempt,intent);
+    if(phase==='unsafe')throw new Error('Unexpected storefront test charge amount received');
+    if(phase==='paid'&&stripeId(intent.payment_method)===attempt.stripe_payment_method_id)
+      return record(attempt,{state:'paid',paid_intent_id:intent.id});
+  }
+  return attempt;
+}
+
 async function advance(candidate:Attempt,reason:'worker'|'request'|'webhook'){
   if(candidate.state==='paid'||candidate.state==='expired')return candidate;
   const billing=needPreview();
@@ -245,7 +280,8 @@ async function advance(candidate:Attempt,reason:'worker'|'request'|'webhook'){
   if(!attempt?.id)return candidate;
   let advanced:Attempt|null=null;
   try{
-    advanced=attempt.state==='recovery_open'?await reconcileHosted(billing,attempt):await reconcileOriginal(billing,attempt);
+    advanced=!await mayStartStorefrontPayment(attempt.listing_id,attempt.buyer_id)?await recordExistingModeratedReceipt(billing,attempt):
+      attempt.state==='recovery_open'?await reconcileHosted(billing,attempt):await reconcileOriginal(billing,attempt);
     return advanced;
   }finally{
     const delay=advanced?.state==='recovery_open'?5*60*1000:60*1000;
@@ -273,7 +309,7 @@ export async function runStorefrontSettlement(listingId?:string){
 export async function storefrontSettlementStatus(profileId:string,listingId:string):Promise<StorefrontStatus|null>{
   if(!storefrontSettlementEnabled())return null;
   const item=await listingFor(listingId);
-  if(!item?.storefront_starts_at||!item.ends_at||Date.parse(item.ends_at)>Date.now())return null;
+  if(!item?.storefront_starts_at||item.moderated_at||!item.ends_at||Date.parse(item.ends_at)>Date.now())return null;
   const rows=await attemptsFor(listingId);
   const seller=item.seller_id===profileId;
   const own=rows.find(row=>row.buyer_id===profileId);
@@ -312,11 +348,11 @@ export async function storefrontSettlementStatus(profileId:string,listingId:stri
 }
 
 type InboxRow={listing_id:string;ordinal:1|2;state:State;amount_cents:number;recovery_until:string|null;
-  recovery_session_id:string|null;item:{brand:string;model_name:string;seller:{username:string}|null}|null};
+  recovery_session_id:string|null;item:{brand:string;model_name:string;moderated_at:string|null;seller:{username:string}|null}|null};
 export async function listStorefrontSettlementInbox(profileId:string){
   if(!storefrontSettlementEnabled())return [];
   const result=await database().from('storefront_preview_settlements')
-    .select('listing_id,ordinal,state,amount_cents,recovery_until,recovery_session_id,item:sneaker_listings!storefront_preview_settlements_listing_id_fkey(brand,model_name,seller:marketplace_profiles!sneaker_listings_seller_id_fkey(username))')
+    .select('listing_id,ordinal,state,amount_cents,recovery_until,recovery_session_id,item:sneaker_listings!storefront_preview_settlements_listing_id_fkey(brand,model_name,moderated_at,seller:marketplace_profiles!sneaker_listings_seller_id_fkey(username))')
     .eq('buyer_id',profileId).order('created_at',{ascending:false}).limit(24).returns<InboxRow[]>();
   fail(result.error);
   return (result.data??[]).flatMap(row=>row.item?.seller?[{
@@ -324,12 +360,13 @@ export async function listStorefrontSettlementInbox(profileId:string){
     title:row.item.brand+' '+row.item.model_name,
     href:storefrontHref(row.item.seller.username)+'?listing='+encodeURIComponent(row.listing_id),
     state:row.state,amountCents:row.amount_cents,recoveryUntil:row.recovery_until,
-    canRecover:row.state==='recovery_open'&&!!row.recovery_session_id&&Date.parse(row.recovery_until??'')>Date.now(),
+    canRecover:!row.item.moderated_at&&row.state==='recovery_open'&&!!row.recovery_session_id&&Date.parse(row.recovery_until??'')>Date.now(),
     secondChance:row.ordinal===2,
   }]:[]);
 }
 
 export async function storefrontWinnerRecovery(profileId:string,listingId:string){
+  if(!await mayStartStorefrontPayment(listingId,profileId))throw new RequestError('No open storefront test payment link',409);
   const billing=needPreview();
   const own=(await attemptsFor(listingId)).find(row=>row.buyer_id===profileId);
   if(!own||own.state!=='recovery_open'||Date.parse(own.recovery_until??'')<=Date.now())
@@ -341,7 +378,7 @@ export async function storefrontWinnerRecovery(profileId:string,listingId:string
   if(session.id!==updated.recovery_session_id)throw new Error('Storefront checkout ID mismatch');
   await verifySession(updated,session);
   const url=stripeHostedTestCheckoutUrl(session.url);
-  if(session.status!=='open'||session.payment_status!=='unpaid'||!url)
+  if(session.status!=='open'||session.payment_status!=='unpaid'||!url||!await mayStartStorefrontPayment(listingId,profileId))
     throw new RequestError('Test payment link is no longer open',409);
   return {url};
 }

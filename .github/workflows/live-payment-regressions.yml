@@ -82,6 +82,13 @@ jobs:
           apply tests/storefront-scheduled-drop-delivery.sql
           apply supabase/migrations/20261204192000_listing_bid_inquiries.sql
           apply tests/listing-bid-inquiries.sql
+          apply supabase/migrations/20261204194000_admin_users_earnings_directory.sql
+          apply tests/admin-users-earnings-directory.sql
+          apply supabase/migrations/20261204195000_live_marketplace_moderation.sql
+          apply tests/live-marketplace-moderation.sql
+          apply supabase/migrations/20261204195500_listing_moderation_takedown.sql
+          apply tests/listing-moderation-takedown.sql
+          apply tests/live-winner-autopay.sql
           apply supabase/migrations/20261203213500_account_access_events.sql
           apply tests/account-access-events.sql
           apply supabase/migrations/20261203220000_dropwatch_releases.sql
