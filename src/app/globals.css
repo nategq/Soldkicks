@@ -118,3 +118,32 @@ body:has(> main [data-browse-page]) .browse-seller-menu { display: block; }
 
 /* The public identifier is separate from listing and auction workflows. */
 body:has(> main [data-lookup-page]) .seller-and-auction-rail { display: none; }
+
+
+/* Camera-first workspace. Show the entire native frame; never crop tall footwear. */
+body:has(.smartscan-camera-view[open]) { overflow: hidden; }
+.smartscan-camera-view {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  color: white;
+  background: #09090b;
+}
+.smartscan-camera-view[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.smartscan-camera-view::backdrop { background: #09090b; }
+.smartscan-camera-view video { width: 100%; height: 100%; min-height: 0; object-fit: contain; background: #09090b; }
+.smartscan-camera-controls {
+  display: grid;
+  gap: .4rem;
+  padding: .5rem 1rem calc(.5rem + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  font-size: .875rem;
+}
