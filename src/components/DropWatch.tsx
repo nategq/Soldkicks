@@ -2,7 +2,7 @@ import DropWatchProductImage from './DropWatchProductImage';
 import Link from 'next/link';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listPublicDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {featuredReleaseHref,homeDrops,officialBrandRelease} from '@/lib/dropwatch-calendar';
+import {featuredReleaseHref,groupUpcomingDrops,officialBrandRelease} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 
 export function ReleasePhoto({drop}:{drop:DisplayDrop}){
@@ -60,7 +60,7 @@ function CompactReleaseCard({drop}:{drop:DisplayDrop}){
 }
 
 export function ReleaseGrid({drops,compact=false,showOfficialLinks=false}:{drops:DisplayDrop[];compact?:boolean;showOfficialLinks?:boolean}){
-  if(compact)return <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3">
+  if(compact)return <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 xl:grid-cols-6">
     {drops.map(drop=><li key={drop.id} className="min-w-0"><CompactReleaseCard drop={drop}/></li>)}
   </ul>;
   return <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -87,9 +87,17 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false}:{drops
 }
 
 export default async function DropWatch(){
-  const [calendar,jordan]=await Promise.all([listPublicDrops({limit:6}),listPublicDrops({brandKey:'jordan',limit:6})]);
-  const drops=homeDrops(Array.from(new Map([...calendar.drops,...jordan.drops].map(drop=>[drop.id,drop])).values()));
-  const error=calendar.error||jordan.error;
+  const perQuery=120;
+  const drops:DisplayDrop[]=[];
+  let more=true;
+  let error=false;
+  for(let offset=0;more&&offset<480;offset+=perQuery){
+    const result=await listPublicDrops({limit:perQuery,offset});
+    drops.push(...result.drops);
+    more=result.more;
+    error=result.error;
+  }
+  const groups=groupUpcomingDrops(drops);
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -98,6 +106,15 @@ export default async function DropWatch(){
       </div>
       <Link href="/releases" className="inline-flex min-h-10 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>
     </div>
-    {drops.length>0?<ReleaseGrid drops={drops} compact/>:<p className="panel text-sm text-zinc-300">{error?'Release previews are temporarily unavailable.':'No upcoming drops are listed yet.'}</p>}
+    {drops.length>0?<div className="space-y-5">
+      {groups.map(group=><section key={group.slug||group.label} className="space-y-2" aria-label={group.label+' New Releases'}>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-base font-extrabold sm:text-lg">{group.label} New Releases</h3>
+          {group.slug&&<Link className="text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm" href={'/releases/'+group.slug}>View calendar</Link>}
+        </div>
+        {group.drops.length?<ReleaseGrid drops={group.drops} compact/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
+      </section>)}
+      {more&&<Link href="/releases" className="text-sm font-semibold text-[#ffac63] hover:underline">See more in the full release calendar</Link>}
+    </div>:<p className="panel text-sm text-zinc-300">{error?'Release previews are temporarily unavailable.':'No upcoming drops are listed yet.'}</p>}
   </section>;
 }

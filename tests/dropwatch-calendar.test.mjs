@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
-  calendarYear,featuredReleaseHref,homeDrops,officialBrandRelease,
+  calendarYear,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,
 } from '../src/lib/dropwatch-calendar.ts';
 
-test('six supported brands resolve to their own calendar paths',()=>{
-  assert.deepEqual(calendarBrands.map(b=>b.slug),['jordan','nike','reebok','adidas','new-balance','asics']);
+test('seven supported brands resolve to their own calendar paths',()=>{
+  assert.deepEqual(calendarBrands.map(b=>b.slug),['jordan','nike','reebok','adidas','new-balance','asics','gucci']);
   assert.equal(calendarBrandForName('  NEW BALANCE ')?.slug,'new-balance');
   assert.equal(calendarBrandBySlug('unsupported'),undefined);
   assert.equal(featuredReleaseHref({brand:'Jordan',id:'selected',release_date:'2027-01-07'}),'/releases/jordan?featured=selected&year=2027');
@@ -47,4 +47,14 @@ test('a near-term Jordan gets a slot without displacing the earliest upcoming dr
   assert.equal(picks[0].id,'nike-0');
   assert.equal(picks[5].id,'jordan');
   assert.equal(homeDrops([...nike,{...jordan,release_date:'2026-12-12'}])[5].id,'nike-5');
+});
+
+test('homepage brand rows are deduplicated and ordered by the next launch',()=>{
+  const make=(id,brand,release_date)=>({id,brand,release_date,release_at:null});
+  const nike=make('n','Nike','2026-12-08');
+  const groups=groupUpcomingDrops([nike,make('j2','Jordan','2026-12-09'),nike,make('j1','Jordan','2026-12-08'),make('a','adidas','2026-12-04')]);
+  assert.deepEqual(groups.slice(0,3).map(x=>x.slug),['adidas','jordan','nike']);
+  assert.deepEqual(groups[1].drops.map(x=>x.id),['j1','j2']);
+  assert.equal(groups[2].drops.length,1);
+  assert.ok(groups.some(x=>x.slug==='gucci'));
 });

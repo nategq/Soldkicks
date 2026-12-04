@@ -4,10 +4,10 @@ import {stockXPhotosLicensed,rapidApiCredentialVerified} from './dropwatch-photo
 
 const rotation=['Jordan','Nike','adidas','Reebok','New Balance','ASICS','Gucci'];
 const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
-export async function syncStockX(client:ReturnType<typeof admin>,now=new Date()){
+export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),oneOff=false){
   const apiKey=process.env.RAPIDAPI_KEY?.trim();
-  if(!apiKey||!rapidApiCredentialVerified())return {status:'off'};
-  const max=Number(process.env.DROPWATCH_STOCKX_REQUEST_BUDGET);
+  if(!apiKey||(!oneOff&&!rapidApiCredentialVerified()))return {status:'off'};
+  const max=oneOff?1:Number(process.env.DROPWATCH_STOCKX_REQUEST_BUDGET);
   if(!Number.isInteger(max)||max<1||max>40)return {status:'budget-not-configured'};
   const {data:claims,error}=await client.rpc('dropwatch_claim_stockx_calls',{day_requested:day.format(now),max_requests:max})
     .abortSignal(AbortSignal.timeout(4000));
