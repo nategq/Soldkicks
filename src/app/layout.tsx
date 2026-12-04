@@ -17,8 +17,8 @@ export default async function Layout({children}:{children:React.ReactNode}) {
   return <html lang="en"><body><BroadcastProvider>
     <header className="z-20 border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0">
       <nav aria-label="Main navigation" className="shell main-navigation">
-        <Link href="/" className="nav-brand"><Image unoptimized src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home" /></Link>
-        {!user&&<Link className="button primary" href="/login">Log In / Sign Up</Link>}
+        <Link href="/" className="nav-brand !col-span-1"><Image unoptimized src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home" /></Link>
+        <div className="col-span-2 flex min-w-0 flex-col items-end gap-2 md:col-auto"><Link href="/faq" className="inline-flex items-center justify-end gap-1.5 text-right text-xs font-semibold underline underline-offset-2 sm:text-sm"><span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-[#F58426] text-[#F58426]">?</span>How It Works / FAQ</Link>{!user&&<Link className="button primary" href="/login">Log In / Sign Up</Link>}</div>
         <Link href="/">Home</Link><Link href="/live-rooms">Live Rooms</Link><Link href="/marketplace">Marketplace</Link><Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>
         <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary" href="/sell/studio">Go Live</Link>
         {user&&<Link href="/profile">Profile</Link>}
