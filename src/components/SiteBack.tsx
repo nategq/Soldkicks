@@ -2,49 +2,12 @@
 
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {useEffect,useSyncExternalStore} from 'react';
-
-type NavigationHistory=EventTarget & {
-  currentEntry:{index:number}|null;
-  entries:()=>{url?:string|null}[];
-};
-
-const backKey='soldKicksPreviousEntry';
-const nativeNavigation=()=> (window as unknown as {navigation?:NavigationHistory}).navigation;
-const historyEvent='soldkicks-history-change';
-
-function subscribe(callback:()=>void){
-  const navigation=nativeNavigation();
-  const afterCommit=()=>queueMicrotask(callback);
-  navigation?.addEventListener('currententrychange',afterCommit);
-  window.addEventListener('popstate',callback);
-  window.addEventListener(historyEvent,callback);
-  return ()=>{
-    navigation?.removeEventListener('currententrychange',afterCommit);
-    window.removeEventListener('popstate',callback);
-    window.removeEventListener(historyEvent,callback);
-  };
-}
-
-function localDestination(value?:string|null){
-  if(!value)return null;
-  const url=new URL(value,window.location.href);
-  return url.origin===window.location.origin && /^https?:$/.test(url.protocol) ? url : null;
-}
-
-function previousEntry(){
-  const navigation=nativeNavigation();
-  const index=navigation?.currentEntry?.index??-1;
-  return navigation ? Boolean(localDestination(navigation.entries()[index-1]?.url)) : window.history.state?.[backKey]===true;
-}
+import {useEffect} from 'react';
+import {hasLocalPreviousEntry,installSiteHistory,localDestination} from '@/lib/home-navigation';
 
 function referringPage(){
   const referrer=localDestination(document.referrer);
   return referrer && referrer.pathname!==window.location.pathname ? referrer : null;
-}
-
-function canGoBackFromHome(){
-  return previousEntry()||Boolean(referringPage());
 }
 
 function fallbackFor(path:string){
@@ -62,45 +25,23 @@ function fallbackFor(path:string){
 export default function SiteBack(){
   const pathname=usePathname();
   const router=useRouter();
-  const homeHasBack=useSyncExternalStore(subscribe,canGoBackFromHome,()=>false);
-  // On older Safari, track same-document entries as Next creates them.
-  // Preserve Next's own history state and leave external entries unmarked.
-  useEffect(()=>{
-    if(nativeNavigation())return;
-    const history=window.history;
-    const push=history.pushState;
-    const replace=history.replaceState;
-    const markPush:History['pushState']=function(data,title,url){
-      push.call(history,{...data,[backKey]:true},title,url);
-      queueMicrotask(()=>window.dispatchEvent(new Event(historyEvent)));
-    };
-    const keepMark:History['replaceState']=function(data,title,url){
-      replace.call(history,history.state?.[backKey] ? {...data,[backKey]:true} : data,title,url);
-    };
-    history.pushState=markPush;
-    history.replaceState=keepMark;
-    return ()=>{
-      if(history.pushState===markPush)history.pushState=push;
-      if(history.replaceState===keepMark)history.replaceState=replace;
-    };
-  },[]);
+  useEffect(()=>installSiteHistory(),[]);
 
-  if(!pathname||(pathname==='/'&&!homeHasBack))return null;
+  if(!pathname||pathname==='/')return null;
   const fallback=fallbackFor(pathname);
 
   return <div className="site-back-bar border-b border-zinc-800 bg-zinc-950">
     <nav className="shell flex h-11 items-center" aria-label="Back navigation">
-      <Link href={fallback} className="inline-flex min-h-11 items-center gap-1.5 pr-4 text-sm font-semibold hover:underline"
-        onClick={event=>{
-          if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
-          if(previousEntry()){
+      <Link href={fallback} replace className="inline-flex min-h-11 items-center gap-1.5 pr-4 text-sm font-semibold hover:underline"
+        onNavigate={event=>{
+          if(hasLocalPreviousEntry()){
             event.preventDefault();
             router.back();
           }else{
             const referrer=referringPage();
             if(referrer){
               event.preventDefault();
-              router.push(referrer.pathname+referrer.search+referrer.hash);
+              router.replace(referrer.pathname+referrer.search+referrer.hash);
             }
           }
         }}>
