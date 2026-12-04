@@ -1,6 +1,7 @@
 'use client';
 import {useRef,useState,useEffect,type FormEvent} from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {DropshipFields,DropshipMargin} from '@/components/DropshipFields';
 import PhotoLibrary from '@/components/PhotoLibrary';
@@ -10,6 +11,8 @@ import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges
 
 import SmartScan from '@/components/SmartScan';
 import type {SmartScanResult} from '@/lib/smartscan';
+import AuctionTimingFields from './AuctionTimingFields';
+import {readAuctionTiming} from './auction-timing';
 
 const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 
@@ -49,8 +52,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
   const {min,max}=sizeRanges[sizeSystem];
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
   const [destination,setDestination]=useState('marketplace');
-  const [marketMode,setMarketMode]=useState('buy_now');
+  const [marketMode,setMarketMode]=useState<'buy_now'|'timed_auction'>('buy_now');
   const mode=(studio||destination==='live')?'live_auction':marketMode;
+  const [scheduleSaved,setScheduleSaved]=useState<string|null>(null);
+  const [isScheduled,setIsScheduled]=useState(false);
   const [dropship,setDropship]=useState(false);
   const [salePrice,setSalePrice]=useState('');
   const [supplierCost,setSupplierCost]=useState('');
@@ -121,6 +126,11 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
     const cents=(key:string)=>Math.round(Number(text(key))*100);
+    const timing=mode==='timed_auction'?readAuctionTiming(form):null;
+    if(timing?.error){
+      setNote(timing.error);
+      return;
+    }
     const supplierListing=dropship&&mode==='buy_now';
     if(supplierListing&&Number(text('shipping_min_days'))>Number(text('shipping_max_days'))){
       setNote('The minimum shipping time cannot exceed the maximum.');
@@ -156,8 +166,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
             shipping_max_days:Number(text('shipping_max_days')),
           }}:{}),
           ...(detected?{scan_memory:{embedding:detected.embedding,colorway:detected.colorway??undefined,retailPrice:detected.styleCode?.toUpperCase()===text('sku').trim().toUpperCase()?detected.retailPrice??undefined:undefined}}:{}),
-          ...(mode==='timed_auction'?{days:Number(text('days'))}:{}),
-          ...(mode==='timed_auction'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
+          ...timing?.payload,
         });
         id=created.id as string;
         if(studio)setSavedId(id);
@@ -167,6 +176,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
         setPinned(true);
         setNote('Sneaker pinned and flash bid started.');
       }else if(onMarketplacePosted) onMarketplacePosted(id);
+      else if(timing?.payload?.publish_at)setScheduleSaved(timing.payload.publish_at);
+      else if(mode==='timed_auction')router.push('/sellers/'+sellerId+'?listing='+encodeURIComponent(id));
       else router.push(mode==='live_auction'?'/sell/studio':'/#sneaker-feed');
     }catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
@@ -176,6 +187,12 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
     if(showForm)formRef.current?.querySelector('select')?.focus();
     setShowForm(true);
   }
+
+  if(scheduleSaved) return <section className="panel space-y-3" aria-label="Scheduled listing">
+    <p role="status" className="font-bold">Bidding scheduled</p>
+    <p>Your listing will open for bids on <time dateTime={scheduleSaved}>{new Date(scheduleSaved).toLocaleString()}</time>.</p>
+    <Link href="/sell?view=listings" className="button primary">My Listings</Link>
+  </section>;
 
   return <div className="space-y-4">
     <SmartScan onMatch={applyScan} onManual={manualEntry} studio={Boolean(studio)} snapshot={studio?.snapshot}
@@ -227,17 +244,27 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
       </div>
     </fieldset>}
     {!studio&&(destination==='marketplace'?<>
-      <label>Marketplace format<select value={marketMode} onChange={e=>setMarketMode(e.target.value)}><option value="buy_now">Fixed Price (Buy Now)</option><option value="timed_auction">Timed Auction</option></select></label>
-      <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
+      <fieldset className="space-y-2 sm:col-span-2">
+        <legend className="font-bold">Marketplace format</legend>
+        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-3xl border border-[#006BB6]/60 bg-zinc-950 p-1">
+          {([['buy_now','Buy Now'],['timed_auction','Open for Bids']] as const).map(([value,label])=>
+            <button type="button" key={value} aria-pressed={marketMode===value}
+              className={'min-h-11 !rounded-full '+(marketMode===value?'primary':'!border-transparent !bg-transparent hover:!border-[#006BB6]')}
+              onClick={()=>{setMarketMode(value);setNote('');}}>{label}</button>)}
+        </div>
+      </fieldset>
+      <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
     </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
-    {mode==='timed_auction'&&<label>Duration<select name="days"><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option></select></label>}
+    {mode==='timed_auction'&&<>
+      <AuctionTimingFields scheduled={isScheduled} onSchedule={setIsScheduled}/>
+      <p className="muted text-sm sm:col-span-2">Payment preview: use Stripe test cards only. No real cards are charged.</p>
+    </>}
     {mode==='buy_now'&&<div className="space-y-3 sm:col-span-2">
       <label className="flex items-center gap-2"><input className="!w-auto" type="checkbox" name="dropship" checked={dropship}
         onChange={event=>setDropship(event.currentTarget.checked)}/> Dropship Item</label>
       {dropship&&<><DropshipFields supplierCost={supplierCost} onCost={setSupplierCost}/>
         <DropshipMargin price={salePrice} cost={supplierCost}/></>}
     </div>}
-    {mode==='timed_auction'&&<label>Optional Buy Now price (USD)<input name="buy_now" type="number" min="5" max="10000" step=".01"/></label>}
     <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full resize-y !min-h-0" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={2}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
@@ -274,7 +301,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
       {!studio.canPin&&<p className="sm:col-span-2">Start the broadcast and finish any active flash bid before pinning.</p>}
       {savedId&&<p className="sm:col-span-2">The sneaker is in your live queue. You can retry pinning it here.</p>}
     </>}
-    <button disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':'Publish listing'}</button>
+    <button disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
     <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
   </fieldset></form>}
   </div>;

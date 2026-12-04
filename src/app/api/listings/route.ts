@@ -4,6 +4,7 @@ import {listingPhotoCount} from '@/lib/listing-photos';
 import {colors,sizeRanges} from '@/lib/market';
 import {listingDetails} from '@/lib/listing-input';
 import {dropshipInput} from '@/lib/dropship-input';
+import {maxStorefrontBidSeconds,minStorefrontBidSeconds,storefrontBidWindow} from '@/lib/storefront-bid-window';
 
 const input=listingDetails.extend({
   is_official:z.never().optional(),
@@ -22,19 +23,24 @@ const input=listingDetails.extend({
   listing_type:listingDetails.shape.listing_type.default('buy_now'),
   buy_now_cents:z.number().int().min(500).max(1000000).optional(),
   days:z.union([z.literal(1),z.literal(3),z.literal(7)]).optional(),
+  duration_seconds:z.number().int().min(minStorefrontBidSeconds).max(maxStorefrontBidSeconds).optional(),
+  publish_at:z.iso.datetime().optional(),
 });
 export const POST=endpoint(async request=>{
   const user=await account();
   if (!user.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
   const payload=input.parse(await request.json());
-  const {photos,days,authenticity_attested,scan_memory,dropship,...listing}=payload;
+  const {photos,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,...listing}=payload;
   if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
   const {min,max}=sizeRanges[listing.size_system];
   if (listing.us_size<min || listing.us_size>max) throw new RequestError(`Choose a ${listing.size_system} size from ${min} to ${max}`);
   if (new Set(photos).size!==photos.length || photos.some(p=>!p.startsWith(user.id+'/') || !/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/.test(p))) {
     throw new RequestError('Upload distinct photos from your account');
   }
-  if (listing.listing_type==='timed_auction' && !days) throw new RequestError('Choose an auction duration');
+  if (listing.listing_type!=='timed_auction' && (days!==undefined||duration_seconds!==undefined||publish_at||buy_now_cents!==undefined))
+    throw new RequestError('Bid scheduling is only available for Open for Bids.');
+  const duration=duration_seconds??(days?days*86400:undefined);
+  if (listing.listing_type==='timed_auction' && duration===undefined) throw new RequestError('Choose a bid duration.');
   if (listing.listing_type!=='live_auction' && listing.price_cents===undefined) throw new RequestError('Enter a price');
   if(dropship&&listing.listing_type!=='buy_now') throw new RequestError('Supplier fulfillment is available for fixed-price listings only.');
   const client=admin();
@@ -43,11 +49,17 @@ export const POST=endpoint(async request=>{
     const {data,error}=await bucket.exists(path);
     if (error || !data) throw new RequestError('A sneaker photo could not be verified');
   }
+  let bidWindow:ReturnType<typeof storefrontBidWindow>|null=null;
+  if(listing.listing_type==='timed_auction'&&duration!==undefined){
+    try{bidWindow=storefrontBidWindow(duration,publish_at);}
+    catch(error){throw new RequestError((error as Error).message);}
+  }
   const values={...listing,retail_price_cents:scan_memory?.retailPrice?Math.round(scan_memory.retailPrice*100):null,price_cents:listing.price_cents??500,
-    buy_now_cents:listing.listing_type==='timed_auction'?listing.buy_now_cents:null,model_name:listing.model_name||'Sneaker',seller_id:user.id,
+    buy_now_cents:null,model_name:listing.model_name||'Sneaker',seller_id:user.id,
     photo_urls:photos.map(path=>bucket.getPublicUrl(path).data.publicUrl),
     status:listing.listing_type==='live_auction'?'queued':'active',
-    ends_at:listing.listing_type==='timed_auction'?new Date(Date.now()+days!*86400000).toISOString():null,
+    ends_at:bidWindow?.endsAt??null,
+    ...(bidWindow?{storefront_starts_at:bidWindow.startsAt,storefront_duration_seconds:duration}:{}),
   };
   let data:{id:string};
   if(dropship){
@@ -67,7 +79,7 @@ export const POST=endpoint(async request=>{
     });
     if(memoryError)console.warn('SmartScan catalog contribution failed',memoryError.code);
   }
-  return data;
+  return {...data,scheduled:Boolean(publish_at&&bidWindow)};
 });
 
 const listingId=z.object({id:z.uuid()});

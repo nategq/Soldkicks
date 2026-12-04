@@ -27,6 +27,11 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     </div>,
   },
   {
+    id: 'storefront-bids',
+    question: 'How are storefront bids different from Live Room auctions?',
+    answer: <p>Open for Bids listings have their own countdown and can run alongside Buy Now listings. The storefront timer ends at the posted time and does not extend. These bids are in <strong>Preview</strong>: use a Stripe test card only. No real charge or card hold is made, including for the highest bidder. Live Room auctions are separate.</p>,
+  },
+  {
     id: 'auction-holds',
     question: 'Why do I see a pending hold when I bid live?',
     answer: <div className="space-y-2"><p>{liveBidHoldNotice}</p>

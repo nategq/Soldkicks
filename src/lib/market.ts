@@ -22,6 +22,7 @@ export const listingSize=({size_system,us_size,product_category,apparel_size}:Pi
 export const listingFields='*, seller:marketplace_profiles!sneaker_listings_seller_id_fkey(username), leader:marketplace_profiles!sneaker_listings_high_bidder_id_fkey(username)';
 export type Listing={
   live_auto_payment?:boolean; live_round_started_at?:string|null;
+  storefront_starts_at?:string|null; storefront_duration_seconds?:number|null; storefront_relisted_from?:string|null;
   id:string; seller_id:string; is_official?:boolean; is_dropship?:boolean; shipping_min_days?:number|null; shipping_max_days?:number|null; brand:string; model_name:string; style_code_sku:string; us_size:number;
   product_category?:'sneakers'|'streetwear'; apparel_size?:string|null; size_system?:SizeSystem; main_color?:string|null; description?:string|null;
   condition:(typeof conditions)[number]; box_status:(typeof boxes)[number]; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';

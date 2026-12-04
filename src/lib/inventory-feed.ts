@@ -3,7 +3,7 @@ import {listingFields,type Listing} from './market';
 
 export const homePageSize=20;
 export const homeIndependentLimit=50;
-export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'>;
+export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'> & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
 
 export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
   if(!official){
@@ -41,7 +41,8 @@ export async function marketplaceItems(client:SupabaseClient, options:MarketQuer
   else query.eq('listing_type',type);
   if(selected) query.eq('id',selected);
   const now=new Date().toISOString();
-  query.or('ends_at.is.null,ends_at.gt.'+now+(userId?',high_bidder_id.eq.'+userId:''));
+  query.or('storefront_starts_at.is.null,storefront_starts_at.lte.'+now);
+  query.or('ends_at.is.null,ends_at.gt.'+now+(userId?',and(storefront_duration_seconds.is.null,high_bidder_id.eq.'+userId+')':''));
   for(const word of search.split(/\s+/).filter(Boolean)){
     const pattern='"%'+word.replace(/[\\",()%_*]/g,'')+'%"';
     query.or(['brand','model_name','style_code_sku','condition'].map(field=>field+'.ilike.'+pattern).join(','));
