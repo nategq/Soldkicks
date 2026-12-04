@@ -11,6 +11,7 @@ export const policyPanels={
 
 export const infoPanels={
   '/faq':'How It Works / FAQ',
+  '/get-app':'Get App',
   '/about':'About SoldKicks',
   '/seller-guide':'Seller Guide',
   '/contact':'Contact SoldKicks',

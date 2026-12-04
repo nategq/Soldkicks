@@ -51,6 +51,11 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     </div>,
   },
   {
+    id: 'home-screen-app',
+    question: 'How do I add or remove the SoldKicks app?',
+    answer: <p>Tap <Link className="underline" href="/get-app" data-install-app aria-haspopup="dialog">Get App</Link>. On iPhone, open SoldKicks in Safari, then tap <strong>Share → Add to Home Screen</strong>. On Android, use Chrome’s install prompt or menu. It’s free and there’s no App Store download. To remove it, press and hold the Home Screen icon and choose Remove, Delete or Uninstall. Your SoldKicks account stays intact.</p>,
+  },
+  {
     question: 'Where can I get help with an order?',
     answer: <p>Open the order in your <Link className="underline" href="/profile">profile</Link> to contact the seller or report a problem. See <Link className="underline" href="/buyer-protection">Buyer Protection &amp; Refunds</Link> or email <a className="underline" href="mailto:support@soldkicks.com">support@soldkicks.com</a>.</p>,
   },

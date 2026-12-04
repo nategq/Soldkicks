@@ -19,6 +19,7 @@ jobs:
       - run: npm install --onnxruntime-node-install-cuda=skip
       - run: npm run lint -- --max-warnings=0
       - run: npm run typecheck
+      - run: node --test tests/home-screen-install.test.mjs
       - run: node --test tests/recovery-token.test.mjs
       - run: node --test tests/dropwatch-feed.test.mjs
       - run: node --test tests/password-recovery-request.test.mjs

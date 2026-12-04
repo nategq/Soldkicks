@@ -2,6 +2,7 @@
 
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {infoPanels,isInfoPath,type InfoPath} from '@/lib/info-panels';
+import {promptToInstall} from '@/lib/app-install';
 import styles from './InfoDrawer.module.css';
 
 type Panel={path:InfoPath;hash:string};
@@ -88,8 +89,24 @@ export default function InfoDrawer({panels}:{panels:Record<InfoPath,ReactNode>})
       }
       event.preventDefault();
       if(closing.current)return;
-      if(!dialog.current.open)opener.current=link;
-      setPanel({path,hash:url.hash});
+      const selected:Panel={path,hash:url.hash};
+      function openGuide(){
+        if(!dialog.current?.open)opener.current=link;
+        setPanel(selected);
+      }
+      if(path==='/get-app'&&link.hasAttribute('data-install-app')){
+        try{
+          const prompt=promptToInstall();
+          if(prompt){
+            const from=window.location.href;
+            void prompt.catch(()=>{
+              if(link.isConnected&&window.location.href===from&&!closing.current)openGuide();
+            });
+            return;
+          }
+        }catch{/* Browsers can decline a prompt without presenting it. */}
+      }
+      openGuide();
     }
 
     function onBack(){finish(false);}

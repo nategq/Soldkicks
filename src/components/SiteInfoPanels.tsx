@@ -10,6 +10,7 @@ import Privacy from '@/app/privacy/content';
 import SellerAgreement from '@/app/seller-agreement/content';
 import SellerGuide from '@/app/seller-guide/content';
 import Terms from '@/app/terms/content';
+import GetApp from '@/app/get-app/content';
 import InfoDrawer from './InfoDrawer';
 
 export default function SiteInfoPanels(){
@@ -21,6 +22,7 @@ export default function SiteInfoPanels(){
     '/community-guidelines':<CommunityGuidelines/>,
     '/contact':<Contact/>,
     '/faq':<FAQ inDrawer/>,
+    '/get-app':<GetApp/>,
     '/policies':<Policies/>,
     '/privacy':<Privacy/>,
     '/seller-agreement':<SellerAgreement/>,
