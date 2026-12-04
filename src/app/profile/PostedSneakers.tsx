@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,send,sizeSystems} from '@/lib/market';
 import type {ManagedListing} from '@/lib/studio-inventory';
+import FootwearSizingField from '@/components/FootwearSizingField';
 import {useClock} from '@/components/ListingCard';
 import StorefrontSellerSettlement from './StorefrontSellerSettlement';
 import StorefrontBidSettings,{type EndStorefrontBidResult} from './StorefrontBidSettings';
@@ -76,6 +77,7 @@ function PostedSneaker({item,now,relisted,suppressed}:{item:ManagedListing;now:n
       await send('listings',{
         id:item.id,brand:text('brand'),main_color:text('main_color')||null,
         size_system:text('size_system'),us_size:Number(text('size')),
+        ...(form.has('footwear_sizing')&&text('footwear_sizing')?{footwear_sizing:text('footwear_sizing')}:{}),
         condition:text('condition'),box_status:text('box_status'),
         price_cents:Math.round(Number(text('price'))*100),listing_type:text('listing_type'),
         description:text('description'),
@@ -126,6 +128,7 @@ function PostedSneaker({item,now,relisted,suppressed}:{item:ManagedListing;now:n
         <label>Main Color<select name="main_color" defaultValue={item.main_color??''}>
           <option value="">Not specified</option>{colors.map(color=><option key={color}>{color}</option>)}
         </select></label>
+        {item.product_category!=='streetwear'&&<FootwearSizingField value={item.footwear_sizing} brand={item.brand} required={Boolean(item.footwear_sizing)}/>}
         <label>Sizing system<select name="size_system" defaultValue={item.size_system??'US'}>
           {sizeSystems.map(system=><option key={system}>{system}</option>)}
         </select></label>

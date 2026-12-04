@@ -3,7 +3,7 @@ import {listingFields,type Listing} from './market';
 
 export const homePageSize=20;
 export const homeIndependentLimit=50;
-export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'> & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
+export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'|'footwear_sizing'> & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
 
 export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
   if(!official){
@@ -31,7 +31,7 @@ export async function homeSneakers(client:SupabaseClient,official:boolean,count:
 }
 
 export const marketPageSize=24;
-export type MarketParams={listing?:string;page?:string;q?:string;type?:string};
+export type MarketParams={listing?:string;page?:string;q?:string;type?:string;shop?:string};
 export type MarketQuery={selected:string|null;page:number;search:string;type:'all'|'buy_now'|'timed_auction';userId:string|null};
 
 export async function marketplaceItems(client:SupabaseClient, options:MarketQuery, signal?:AbortSignal) {

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
+import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import {configured,db} from '@/lib/server';
 import {homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 
@@ -54,6 +55,16 @@ export default async function Home(){
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official/>
+    {!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
+      <h2 id="top-seller-drops-heading">Top Seller Drops</h2>
+      <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
+        <div className="space-y-1">
+          <p className="font-semibold">Seller Onboarding Opening Soon (5.9% Fee)</p>
+          <p className="muted text-sm">Independent seller onboarding is pending Stripe Connect approval. Payment processing fees are separate.</p>
+        </div>
+        <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>
+      </div>
+    </section>}
     <HomeSneakers initial={listings} enabled={enabled}/>
     <Suspense fallback={null}><DropWatch/></Suspense>
     <Suspense fallback={null}><DropNews/></Suspense>

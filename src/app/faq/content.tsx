@@ -1,3 +1,4 @@
+import HomeLink from '@/components/HomeLink';
 import Link from 'next/link';
 import {liveBidHoldNotice} from '@/lib/live-auction-payment-policy';
 import {soldKicksMailForwarding,soldKicksMailLimits,soldKicksMailRules} from '@/lib/soldkicks-mail-setup-copy';
@@ -22,7 +23,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     id: 'official-drops-checkout',
     question: 'How do I buy, and what are SoldKicks Official Drops?',
     answer: <div className="space-y-2">
-      <p><strong>SoldKicks Official Drops</strong> are listings sold by SoldKicks. Look for the section on the <Link className="underline" href="/">homepage</Link> when a drop is available. Eligible Official Drops use Stripe’s secure checkout without requiring a saved card.</p>
+      <p><strong>SoldKicks Official Drops</strong> are listings sold by SoldKicks. Look for the section on the <HomeLink className="underline">homepage</HomeLink> when a drop is available. Eligible Official Drops use Stripe’s secure checkout without requiring a saved card.</p>
       <p>Live checkout for independent sellers is coming soon. Listings marked <strong>Preview</strong> can be browsed but don’t take real payments. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>
     </div>,
   },

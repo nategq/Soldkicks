@@ -34,9 +34,12 @@ export async function saveInventory(listingId:string|null,form:FormData) {
   const designation=form.get('designation')==='on';
   try{
     const id=listingId===null?null:uuid.parse(listingId);
+    const sizing=field(form,'footwear_sizing');
+    if(!id&&!sizing) throw new Error('Choose men’s or women’s sizing.');
     const item=officialListing.parse({
       brand:field(form,'brand'),model_name:field(form,'model_name'),style_code_sku:field(form,'style_code_sku'),
       size_system:field(form,'size_system'),us_size:Number(field(form,'us_size')),main_color:field(form,'main_color')||null,
+      ...(sizing?{footwear_sizing:sizing}:{}),
       condition:field(form,'condition'),box_status:field(form,'box_status'),description:field(form,'description'),
       price_cents:money(form,'price'),
     });

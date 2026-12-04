@@ -1,6 +1,7 @@
 'use client';
 import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
+import ShoeSizeGuide from './ShoeSizeGuide';
 import Image from 'next/image';
 import {useSavedItems} from '@/app/profile/saved-store';
 import AdminRemoveListing from './AdminListingModeration';
@@ -94,8 +95,9 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':storefrontBid?'Open for Bids':item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
       <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
+      {!compact&&item.product_category!=='streetwear'&&<ShoeSizeGuide brand={item.brand}/>}
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
-      <p className="muted text-sm">Sold by {item.is_official?'SoldKicks Official':item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
+      <p className="muted text-sm">Sold by {item.is_official?<Link className="underline" href="/marketplace?shop=official">SoldKicks Official</Link>:item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
       <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
       {item.is_dropship&&item.shipping_min_days!=null&&item.shipping_max_days!=null&&
         <p className="muted text-sm">Ships from a supplier · Estimated to ship in {item.shipping_min_days===item.shipping_max_days?item.shipping_min_days:`${item.shipping_min_days}–${item.shipping_max_days}`} days</p>}

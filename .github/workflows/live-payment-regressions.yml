@@ -157,4 +157,8 @@ jobs:
           apply tests/official-live-checkout.sql
           apply supabase/migrations/20261204211000_official_preview_auctions.sql
           apply tests/official-preview-auctions.sql
+          apply supabase/migrations/20261204212500_footwear_sizing_labels.sql
+          apply tests/footwear-sizing.sql
           apply tests/official-live-checkout.sql
+          apply tests/storefront-top-seller.sql
+          apply tests/marketplace-seller-rotation.sql
