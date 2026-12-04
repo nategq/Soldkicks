@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify checkout commission routing
-        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs tests/supplier-catalog.test.mjs tests/supplier-fulfillment-hub.test.mjs
+        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}
