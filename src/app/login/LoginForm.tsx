@@ -28,6 +28,8 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
     const email=String(form.get('email')??'').trim();
     const password=String(form.get('password')||'');
     if(mode==='signup'&&form.get('terms')!=='on'){setNote('Please accept the terms to create an account.');return;}
+    // Signup intent personalizes the verification email only; Stripe controls seller access.
+    const signupIntent=form.get('signup_intent')==='seller'?'seller':'buyer';
     const emailRedirectTo=window.location.origin+'/auth/callback';
     setBusy(true);
     try {
@@ -42,11 +44,11 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       } else {
         const {data,error}=mode==='magic'
           ? await auth.signInWithOtp({email,options:{emailRedirectTo,shouldCreateUser:false}})
-          : await auth.signUp({email,password,options:{emailRedirectTo,data:{terms_version:"2026-11-30",terms_accepted_at:new Date().toISOString()}}});
+          : await auth.signUp({email,password,options:{emailRedirectTo,data:{signup_intent:signupIntent,terms_version:"2026-11-30",terms_accepted_at:new Date().toISOString()}}});
         if (error) throw error;
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
         if (data.session) window.location.assign('/profile');
-        else setNote('Check your email and open the sign-in link in this browser.');
+        else setNote(mode==='signup'?'If a verification email is sent, open it in this same browser to finish setting up your account.':'Check your email and open the sign-in link in this browser.');
       }
     } catch(error){
       setNote(mode==='recovery'?recoveryNotice(error instanceof Error?error:undefined):(error as Error).message);
@@ -69,6 +71,12 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
     <form onSubmit={submit} className="grid gap-4">
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
       {mode!=='magic'&&mode!=='recovery'&&<label>Password<input name="password" type="password" minLength={8} autoComplete={mode==='signup'?'new-password':'current-password'} required/></label>}
+      {mode==='signup'&&<label>What would you like to do?
+        <select name="signup_intent" defaultValue="buyer">
+          <option value="buyer">Buy sneakers</option>
+          <option value="seller">Sell sneakers</option>
+        </select>
+      </label>}
       {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <a className="underline" href="/terms" target="_blank" rel="noopener">Terms of Service</a> and acknowledge the <a className="underline" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>}
       <button className="primary" disabled={busy||(mode==='recovery'&&retrySeconds>0)}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?(retrySeconds>0?`Try again in ${retrySeconds}s`:retryAt?'Send another reset link':'Send reset link'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>

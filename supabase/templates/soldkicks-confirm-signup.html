@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:24px;background:#f5f7fb;color:#141b2d;font:16px/1.5 Arial,sans-serif">
+  <div style="max-width:520px;margin:0 auto;padding:24px;background:#fff;border-top:6px solid #006bb6;border-radius:12px">
+    <p style="margin:0;color:#006bb6;font-weight:bold;letter-spacing:.06em">SOLDKICKS</p>
+    <h1 style="font-size:24px;line-height:1.25">{{ if eq (printf "%s" .Data.signup_intent) "seller" }}Welcome to SoldKicks, seller!{{ else }}Welcome to SoldKicks, buyer!{{ end }}</h1>
+    {{ if eq (printf "%s" .Data.signup_intent) "seller" }}<p>Verify your email to create your account. Then you can start Stripe Connect setup from your SoldKicks profile before listing sneakers or going live.</p>{{ else }}<p>Verify your email to create your account, save your favorites, and get ready to shop and bid.</p>{{ end }}
+    <p style="margin:24px 0"><a style="display:inline-block;padding:12px 18px;border-radius:8px;background:#f58426;color:#111;text-decoration:none;font-weight:bold" href="{{ .ConfirmationURL }}">Verify my email</a></p>
+    <p>Open the link in the browser where you made the request.</p>
+    <p style="color:#394152">If you didn’t sign up for SoldKicks, you can ignore this email.</p>
+  </div>
+</body>
+</html>
