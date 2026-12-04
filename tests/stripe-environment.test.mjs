@@ -10,6 +10,14 @@ test('selection does not reuse sandbox secrets or keys for live API operations',
   assert.throws(()=>stripeApiKey({...env,STRIPE_MODE:'live',STRIPE_LIVE_SECRET_KEY:'sk_test_fixture'}));
 });
 
+test('a live restricted server key works without allowing a live key in test mode',()=>{
+  const live={STRIPE_MODE:'live',STRIPE_LIVE_SECRET_KEY:'rk_live_fixture'};
+  assert.equal(stripeApiKey(live),'rk_live_fixture');
+  assert.throws(()=>stripeApiKey({STRIPE_SECRET_KEY:'rk_live_fixture'}));
+  assert.throws(()=>stripeApiKey({...live,STRIPE_LIVE_SECRET_KEY:'rk_test_fixture'}));
+  assert.throws(()=>stripeApiKey({...live,STRIPE_LIVE_SECRET_KEY:'pk_live_fixture'}));
+});
+
 test('live webhook secrets have distinct scopes and are never read on preview',()=>{
   const env={
     STRIPE_WEBHOOK_SECRET:'sandbox checkout',
