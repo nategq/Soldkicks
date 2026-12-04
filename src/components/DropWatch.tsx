@@ -89,7 +89,8 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
 
 export default async function DropWatch(){
   const now=new Date();
-  const {drops:upcoming,error,more}=await listPublicDrops({limit:30});
+  const {drops:upcoming,error,more:moreFromSource}=await listPublicDrops({limit:40});
+  const more=moreFromSource||upcoming.length>30;
   const {visible:drops,awaitingApproval}=selectMonthlyHomepageDrops(upcoming,now);
   const groups=groupUpcomingDrops(drops);
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
