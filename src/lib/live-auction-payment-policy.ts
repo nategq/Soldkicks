@@ -17,3 +17,9 @@ export function bidAuthorizationError(error:{code?:string|null;decline_code?:str
     return 'Your bank requires verification. Your bid was not placed. Try another saved card.';
   return 'Your card did not approve the bid amount. No bid was placed.';
 }
+
+// Stripe's default is one final capture. Ordinary card intents reject an explicit
+// final_capture parameter unless the account/intent supports multicapture.
+export function winningCaptureParams(orderId:string,amountCents:number){
+  return {amount_to_capture:amountCents,metadata:{soldkicks_auto_order_id:orderId}};
+}

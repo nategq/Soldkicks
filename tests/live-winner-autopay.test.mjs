@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {bidAuthorizationError,intentLiveState} from '../src/lib/live-auction-payment-policy.ts';
+import {bidAuthorizationError,intentLiveState,winningCaptureParams} from '../src/lib/live-auction-payment-policy.ts';
 import {orderNoticeEligible} from '../src/lib/marketplace-notification-policy.ts';
 
 test('requires a confirmed successful Stripe intent before marking the auction paid',()=>{
@@ -27,4 +27,10 @@ test('reports insufficient funds only when returned by the issuer',()=>{
   assert.match(bidAuthorizationError({decline_code:'insufficient_funds'}),/^Insufficient funds/);
   assert.match(bidAuthorizationError({code:'requires_action'}),/requires verification/);
   assert.doesNotMatch(bidAuthorizationError({decline_code:'generic_decline'}),/insufficient funds/i);
+});
+
+test('uses Stripe single capture without a multicapture-only parameter',()=>{
+  assert.deepEqual(winningCaptureParams('winner-order',1500),{
+    amount_to_capture:1500,metadata:{soldkicks_auto_order_id:'winner-order'},
+  });
 });

@@ -2,7 +2,7 @@ import Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,origin,RequestError,stripe} from '@/lib/server';
 import {notifyOrder} from '@/lib/email';
-import {bidAuthorizationError,intentLiveState,liveBidConsentVersion,liveBidSetupRequired,type LivePaymentState} from '@/lib/live-auction-payment-policy';
+import {bidAuthorizationError,intentLiveState,winningCaptureParams,liveBidConsentVersion,liveBidSetupRequired,type LivePaymentState} from '@/lib/live-auction-payment-policy';
 
 export const auctionPayEnabled=()=>process.env.LIVE_AUCTION_AUTOPAY_ENABLED==='true';
 export const stripeLiveMode=()=>process.env.STRIPE_MODE==='live';
@@ -212,10 +212,8 @@ export async function processLiveWinner(listingId:string):Promise<LivePaymentSta
     if(intent.amount_capturable!==claim.amount_cents||intent.amount_received!==0)
       throw new Error('Winning authorization amount changed');
     try{
-      intent=await billing.paymentIntents.capture(intent.id,{
-        amount_to_capture:claim.amount_cents,final_capture:true,
-        metadata:{soldkicks_auto_order_id:claim.order_id},
-      },{...fastStripe,idempotencyKey:'live-winner-capture-'+claim.order_id});
+      intent=await billing.paymentIntents.capture(intent.id,winningCaptureParams(claim.order_id,claim.amount_cents),
+        {...fastStripe,idempotencyKey:'live-winner-capture-'+claim.order_id});
     }catch(error){
       // Resolve an explicit bank rejection only. An uncertain capture stays
       // processing, never creates a second charge, and cannot be relisted.
