@@ -2,7 +2,7 @@
 
 import {revalidatePath} from 'next/cache';
 import {z} from 'zod';
-import {admin,viewer} from '@/lib/server';
+import {admin,requireMarketplaceAccess,RequestError,viewer} from '@/lib/server';
 import {storefrontAccents,storefrontLivePositions,type StorefrontAccent} from '@/lib/storefront';
 
 const settings=z.object({
@@ -16,6 +16,8 @@ const settings=z.object({
 export async function saveStorefront(input:unknown){
   const user=await viewer();
   if(!user) return {error:'Sign in to customize your storefront.'};
+  try{await requireMarketplaceAccess(user.id);}
+  catch(error){if(error instanceof RequestError)return {error:error.message};throw error;}
   const result=settings.safeParse(input);
   if(!result.success) return {error:'Check your store name, tagline, and photo.'};
   const fields=result.data;
@@ -45,6 +47,8 @@ export async function saveStorefrontLivePosition(input:unknown){
   if(!position.success) return {error:'Choose a valid live video placement.'};
   const user=await viewer();
   if(!user) return {error:'Sign in to customize your storefront.'};
+  try{await requireMarketplaceAccess(user.id);}
+  catch(error){if(error instanceof RequestError)return {error:error.message};throw error;}
   const {error,data}=await admin().from('marketplace_profiles')
     .update({store_live_position:position.data}).eq('id',user.id).eq('seller_verified',true)
     .select('username').maybeSingle();

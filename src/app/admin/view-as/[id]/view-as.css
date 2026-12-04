@@ -1,0 +1,16 @@
+/* The root layout's action/navigation chrome is not part of the preview.
+   The marker exists only on the successfully authorized preview route. */
+body:has(> main [data-admin-user-preview]) > :is(.site-header, .site-back-bar, footer, aside[aria-label="Local broadcast camera"]) {
+  display: none;
+}
+
+body:has(> main [data-admin-user-preview]) > main {
+  padding-top: .5rem;
+}
+
+.admin-user-preview-banner {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 50;
+  padding-top: calc(.5rem + env(safe-area-inset-top, 0px));
+}

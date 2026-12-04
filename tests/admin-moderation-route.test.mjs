@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
-import {requiresMarketplaceWriteAccess} from '../src/lib/marketplace-access-policy.ts';
+import {requiresMarketplaceTradeAccess,requiresMarketplaceWriteAccess} from '../src/lib/marketplace-access-policy.ts';
 
 const actorId='aa000000-1111-4111-8111-000000000001';
 const roomId='bb000000-1111-4111-8111-000000000002';
@@ -18,7 +18,10 @@ const symbols={
     export const adminModerationChatPage=(...args)=>list('chat',args);
     export const adminModerationListingsPage=(...args)=>list('listings',args);`),
   '@/lib/marketplace-moderation':encode(`const s=globalThis.__marketplaceModerationTest;
-    export const applyMarketplaceModeration=(actor,input)=>{s.calls.push([actor.id,input]);return {auditId:'fixture',roomResults:[]};};`),
+    export const applyMarketplaceModeration=(actor,input)=>{s.calls.push([actor.id,input]);return {auditId:'fixture',roomResults:[]};};
+    export const applyTimedMarketplaceRestriction=(actor,input)=>{s.calls.push([actor.id,input]);return {auditId:'timed',active:true,roomResults:[]};};`),
+  '@/lib/admin-live-warning':encode(`export const postOfficialLiveWarning=input=>{globalThis.__marketplaceModerationTest.calls.push(input);return {warningId:'warning-fixture'};};`),
+  '@/lib/moderation-notice-policy':new URL('../src/lib/moderation-notice-policy.ts',import.meta.url).href,
   '@/lib/listing-moderation':encode(`const s=globalThis.__marketplaceModerationTest;
     export const moderateListingTakedown=input=>{s.calls.push(input);return {listingId:input.listingId,alreadyHidden:false,roomId:null};};`),
 };
@@ -60,4 +63,20 @@ test('marketplace bans stop commerce and live messages but do not block history 
   for(const path of ['/api/orders','/api/refund-review','/api/admin/moderation','/api/checkout-fake'])
     assert.equal(requiresMarketplaceWriteAccess('POST',path),false);
   assert.equal(requiresMarketplaceWriteAccess('GET','/api/listing-bid-inquiries'),false);
+});
+
+test('timed restrictions enforce allowed scopes and durations and cannot target the admin; warnings keep a private reason',async()=>{
+  const n=state.calls.length;
+  const timed={action:'set_restriction',userId:targetId,restriction:'trade',duration:'24h',reason:'Rule violation'};
+  for(const invalid of [{...timed,duration:'25h'},{...timed,restriction:'stripe'},{...timed,until:'2099-01-01'}])
+    assert.equal((await send(invalid)).status,400);
+  assert.equal((await send({...timed,userId:actorId})).status,409);
+  assert.equal((await send({action:'warn_live',roomId,warningAudience:'everyone',reason:'Test warning'})).status,400);
+  assert.equal(state.calls.length,n);
+  assert.equal((await send(timed)).status,200);
+  assert.equal(state.calls.at(-1)[1].duration,'24h');
+  assert.equal((await send({action:'warn_live',roomId,warningAudience:'host',reason:'Private warning'})).status,200);
+  assert.deepEqual(state.calls.at(-1),{actorId,roomId,audience:'host',reason:'Private warning'});
+  assert.equal(requiresMarketplaceTradeAccess('POST','/api/listings/relist'),true);
+  assert.equal(requiresMarketplaceTradeAccess('POST','/api/checkout'),false);
 });

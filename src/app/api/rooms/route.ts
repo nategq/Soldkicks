@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
-import {account,admin,endpoint,RequestError,video} from '@/lib/server';
+import {account,admin,endpoint,RequestError,requireMarketplaceAccess,video} from '@/lib/server';
 
 const schema=z.discriminatedUnion('action',[
   z.object({action:z.literal('prepare'),title:z.string().trim().min(1).max(100)}),
@@ -16,6 +16,7 @@ export const POST=endpoint(async request=>{
   const seller=await account();
   const payload=schema.parse(await request.json());
   if(payload.action!=='end')await assertMarketplaceCanBroadcast(seller.id);
+  if(payload.action==='start_flash')await requireMarketplaceAccess(seller.id,true);
   if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
   if (payload.action==='prepare') {

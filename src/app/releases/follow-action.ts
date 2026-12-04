@@ -1,7 +1,7 @@
 'use server';
 
 import {revalidatePath} from 'next/cache';
-import {db,viewer} from '@/lib/server';
+import {db,requireMarketplaceAccess,RequestError,viewer} from '@/lib/server';
 import {followTarget,type FollowKind} from '@/lib/dropwatch-alerts';
 
 export type DropWatchFollowState={following:boolean;message:string;failed:boolean};
@@ -15,6 +15,8 @@ export async function setDropWatchFollow(kind:FollowKind,rawTarget:string,previo
   if(intent!=='follow'&&intent!=='unfollow')return failed('Invalid alert action.');
   const user=await viewer();
   if(!user||user.is_anonymous)return failed('Log in to manage your drop alerts.');
+  try{await requireMarketplaceAccess(user.id);}
+  catch(error){if(error instanceof RequestError)return failed(error.message);throw error;}
   const client=await db();
   const following=intent==='follow';
   const {error}=following

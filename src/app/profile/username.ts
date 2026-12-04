@@ -1,9 +1,13 @@
 'use server';
-import {db} from '@/lib/server';
+import {db,requireMarketplaceAccess,RequestError,viewer} from '@/lib/server';
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 
 export async function saveUsername(form:FormData) {
+  const user=await viewer();
+  if(!user)redirect('/login');
+  try{await requireMarketplaceAccess(user.id);}
+  catch(error){if(error instanceof RequestError)redirect('/profile?view=notices');throw error;}
   const {error}=await (await db()).rpc('change_my_username',{p_name:String(form.get('username')??'').trim()});
   if(error) {
     const reason=(error.code==='23505'||/taken|already exists|duplicate/i.test(error.message))?'taken':(error.code==='22023'||/invalid|3.24/i.test(error.message))?'invalid':'failed';

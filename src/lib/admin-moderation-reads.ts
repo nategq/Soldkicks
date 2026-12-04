@@ -1,7 +1,8 @@
 import 'server-only';
 import {admin,RequestError} from '@/lib/server';
 
-type FlagRow={user_id:string;account_banned_at:string|null;live_suspended_at:string|null};
+type FlagRow={user_id:string;account_banned_at:string|null;live_suspended_at:string|null;
+  account_banned_until:string|null;live_suspended_until:string|null};
 type ChatMuteRow={user_id:string;room_id:string};
 const size=20;
 const fallback={muted:false,banned:false,liveSuspended:false};
@@ -18,15 +19,16 @@ export async function adminModerationFlags(ids:string[],roomId?:string){
   if(!people.length)return new Map<string,typeof fallback>();
   const client=admin();
   const [flags,mutes]=await Promise.all([
-    client.from('marketplace_account_moderation').select('user_id,account_banned_at,live_suspended_at').in('user_id',people).returns<FlagRow[]>(),
+    client.from('marketplace_account_moderation').select('user_id,account_banned_at,live_suspended_at,account_banned_until,live_suspended_until').in('user_id',people).returns<FlagRow[]>(),
     roomId?client.from('marketplace_live_chat_mutes').select('user_id,room_id').eq('room_id',roomId).in('user_id',people).returns<ChatMuteRow[]>():null,
   ]);
   if(flags.error||mutes?.error)throw flags.error??mutes?.error;
   const flagMap=new Map(flags.data?.map(x=>[x.user_id,x]));
   const muted=new Set(mutes?.data?.map(x=>x.user_id));
+  const active=(started?:string|null,until?:string|null)=>Boolean(started&&(!until||Date.parse(until)>Date.now()));
   return new Map(people.map(id=>{
     const user=flagMap.get(id);
-    return [id,{muted:muted.has(id),banned:Boolean(user?.account_banned_at),liveSuspended:Boolean(user?.live_suspended_at)}];
+    return [id,{muted:muted.has(id),banned:active(user?.account_banned_at,user?.account_banned_until),liveSuspended:active(user?.live_suspended_at,user?.live_suspended_until)}];
   }));
 }
 

@@ -1,9 +1,10 @@
-// Keep private account, paid orders, refunds and support readable. A marketplace
-// ban stops new commerce, uploads and live-room mutations, not access to receipts.
-const guarded=['/api/bids','/api/checkout','/api/listings','/api/rooms','/api/photos',
-  '/api/listing-bid-inquiries','/api/smartscan','/api/supplier-hub'];
+// Preserve access to receipts, refunds, notices and support even under a site ban.
+// A trade restriction independently blocks listing and bidding, not fixed-price purchases.
+const trade=['/api/bids','/api/listings','/api/photos','/api/smartscan','/api/supplier-hub'];
+const guarded=[...trade,'/api/checkout','/api/rooms','/api/listing-bid-inquiries','/api/mail',
+  '/api/dropwatch/email-follow','/api/supplier-fulfillment/orders'];
 
-export function requiresMarketplaceWriteAccess(method:string,path:string){
-  return ['POST','PATCH','PUT','DELETE'].includes(method)&&
-    guarded.some(prefix=>path===prefix||path.startsWith(prefix+'/'));
-}
+function matches(path:string,prefixes:string[]){return prefixes.some(prefix=>path===prefix||path.startsWith(prefix+'/'));}
+function writes(method:string){return ['POST','PATCH','PUT','DELETE'].includes(method);}
+export function requiresMarketplaceWriteAccess(method:string,path:string){return writes(method)&&matches(path,guarded);}
+export function requiresMarketplaceTradeAccess(method:string,path:string){return writes(method)&&matches(path,trade);}

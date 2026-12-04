@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type {ReactNode} from 'react';
+import {userPreviewDirectoryContext,userPreviewHref} from '@/lib/admin-user-preview-policy';
 import {activityPageSize,directoryPage,directoryPageSize,directoryRole,directoryUser,loadAdminUserActivity,loadAdminUsers,
   type AdminDirectoryUser,type DirectoryRole} from '@/lib/admin-users-directory';
 
@@ -81,6 +82,7 @@ export default async function AdminUsersEarningsDirectory({
         <p className="muted text-sm">Admin Profile View</p>
         <h2 className="break-all">@{user.username}</h2>
         <p>{role(user)} · {user.account_verified?'Account verified':'Account not verified'}{user.seller_role?(user.seller_verified?' · Seller verified':' · Seller not verified'):''}</p>
+        <Link prefetch={false} className={button} href={userPreviewHref(user.id,user.seller_role?'seller':'buyer',userPreviewDirectoryContext(mode,String(page)))}>View As User</Link>
         <p><span className="font-semibold">Stored payout status:</span> {payout(user.payout_status)}</p>
         <Earnings user={user} breakdown/>
         {explanation}

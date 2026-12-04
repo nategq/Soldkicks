@@ -99,7 +99,7 @@ export default function StorefrontCatalog({items,featured,selected,banner,ownsSt
               </>:<span className="rounded-full border border-[#006BB6] px-2 py-0.5 font-semibold text-sky-300">Buy Now</span>}
             </div>
           </Link>
-          <AdminRemoveListing listingId={item.id} compact/>
+          <AdminRemoveListing listingId={item.id} compact showEnd={item.listing_type==='timed_auction'}/>
           {ownsStore&&!item.managed&&<RemoveStorefrontListing id={item.id} name={item.brand+' '+item.model_name}/>}
         </li>)}
       </ul>
