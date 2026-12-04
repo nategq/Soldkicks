@@ -57,6 +57,12 @@ export function stripe() {
   return new Stripe(stripeApiKey(process.env));
 }
 
+// Use a stored order's mode, never a mode supplied by the buyer.
+export function stripeForMode(live:boolean) {
+  if(live&&process.env.VERCEL_ENV!=='production')throw new Error('Live Stripe is restricted to production');
+  return new Stripe(stripeApiKey(process.env,live));
+}
+
 export class RequestError extends Error {
   constructor(message: string, readonly status=400) { super(message); }
 }

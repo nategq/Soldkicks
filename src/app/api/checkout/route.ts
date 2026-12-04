@@ -1,27 +1,37 @@
 import {z} from 'zod';
 import {buyerCard} from '@/lib/buyer-card';
 import {checkoutPaymentData} from '@/lib/checkout-routing';
-import {account,admin,endpoint,origin,RequestError,stripe} from '@/lib/server';
+import {checkoutRoute,matchesOfficialLiveOrder} from '@/lib/official-checkout-policy';
+import {account,admin,endpoint,origin,RequestError,stripe,stripeForMode} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const buyer=await account();
   const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
-  const itemState=await admin().from('sneaker_listings').select('listing_type,live_auto_payment').eq('id',listingId).maybeSingle();
+  const client=admin();
+  const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official').eq('id',listingId).maybeSingle();
   if(itemState.error)throw itemState.error;
   if(itemState.data?.listing_type==='live_auction'&&itemState.data.live_auto_payment)
     throw new RequestError('This auction uses the saved card for the winning bid. Check your payment status.',409);
-  const customer=await buyerCard(buyer);
-  if(!customer) throw new RequestError('Add a verified card to check out',409);
-  const billing=stripe();
-  const client=admin();
-  const livemode=process.env.STRIPE_MODE==='live';
-  const {data:order,error}=await client.rpc('reserve_manual_market_checkout',{
-    p_listing:listingId,p_user:buyer.id,p_room:roomId??null,p_livemode:livemode,
-    p_official_enabled:process.env.OFFICIAL_CHECKOUT_ENABLED==='true',
-  }).single();
+  const route=checkoutRoute(process.env,itemState.data,roomId);
+  if(route==='preview')throw new RequestError('This listing is in preview. No payment is available yet.',409);
+  if(route==='unavailable')throw new RequestError('This listing is unavailable.',409);
+  const officialLive=route==='official-live';
+  // Official guests use hosted card entry; no sandbox customer or saved card is used.
+  const customer=officialLive?null:await buyerCard(buyer);
+  if(!officialLive&&!customer)throw new RequestError('Add a verified card to check out',409);
+  const livemode=officialLive||process.env.STRIPE_MODE==='live';
+  const billing=officialLive?stripeForMode(true):stripe();
+  const reservation=officialLive
+    ?client.rpc('reserve_official_live_checkout',{p_listing:listingId,p_user:buyer.id})
+    :client.rpc('reserve_manual_market_checkout',{
+      p_listing:listingId,p_user:buyer.id,p_room:roomId??null,p_livemode:livemode,
+      p_official_enabled:process.env.VERCEL_ENV!=='production'&&process.env.OFFICIAL_CHECKOUT_ENABLED==='true',
+    });
+  const {data:order,error}=await reservation.single();
   if (error?.code==='P0001') throw new RequestError(error.message,409);
   if (error || !order) throw error || new Error('Missing order');
-  const purchase=order as {id:string;is_official:boolean;is_dropship?:boolean; amount_cents:number;fee_cents:number;stripe_account_id:string;checkout_expires_at:string;stripe_session_id:string|null;sneaker_title:string|null};
+  const purchase=order as {id:string;is_official:boolean;payment_livemode:boolean|null;is_dropship?:boolean; amount_cents:number;fee_cents:number;stripe_account_id:string;checkout_expires_at:string;stripe_session_id:string|null;sneaker_title:string|null};
+  if(officialLive&&!matchesOfficialLiveOrder(purchase))throw new Error('Invalid live Official reservation');
   let title=purchase.sneaker_title;
   let shippingCopy:string|undefined;
   if(!title||purchase.is_dropship){
@@ -36,7 +46,8 @@ export const POST=endpoint(async request=>{
   }
   const session=purchase.stripe_session_id ? await billing.checkout.sessions.retrieve(purchase.stripe_session_id) :
     await billing.checkout.sessions.create({
-      mode:'payment', customer, allowed_payment_method_types:['card'],
+      mode:'payment',
+      ...(officialLive?{payment_method_types:['card']}:{customer:customer!,allowed_payment_method_types:['card']}),
       line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:purchase.amount_cents,product_data:{name:title,...(shippingCopy?{description:shippingCopy}:{})}}}],
       shipping_address_collection:{allowed_countries:['US']},
       payment_intent_data:purchase.is_official?checkoutPaymentData(purchase):{
@@ -46,8 +57,11 @@ export const POST=endpoint(async request=>{
       success_url:origin()+'/profile?checkout=complete',cancel_url:origin()+'/profile?checkout=cancelled',
     },{idempotencyKey:'order-'+purchase.id});
   if(session.livemode!==livemode || session.metadata?.order_id!==purchase.id) throw new Error('Checkout session mismatch');
-  const {error:saveError}=await client.from('orders').update({stripe_session_id:session.id}).eq('id',purchase.id);
+  const binding=client.from('orders').update({stripe_session_id:session.id}).eq('id',purchase.id)
+    .eq('status','pending').or('stripe_session_id.is.null,stripe_session_id.eq.'+session.id);
+  const {data:bound,error:saveError}=await (purchase.payment_livemode===null
+    ?binding.is('payment_livemode',null):binding.eq('payment_livemode',livemode)).select('id').maybeSingle();
   if (saveError) throw saveError;
-  if (!session.url || session.status!=='open') throw new RequestError('This checkout has closed. Refresh your profile.',409);
+  if (!bound || !session.url || session.status!=='open') throw new RequestError('This checkout has closed. Refresh your profile.',409);
   return {url:session.url};
 });
