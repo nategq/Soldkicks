@@ -11,6 +11,13 @@ type Action={action:'claim';handle:string}|{action:'forward';enabled:boolean}|(S
 
 const emptyDraft={to:'',subject:'',body:''};
 
+function MailRules(){
+  return <details className="muted text-sm">
+    <summary className="cursor-pointer">Privacy and sending rules</summary>
+    <p className="mt-2">SoldKicks stores private message text, and Resend processes the email. Forwarding copies go only to your verified sign-in email. No attachments, bulk or unsolicited mail, or spoofing. Abuse can disable mail access.</p>
+  </details>;
+}
+
 async function requestMail<T>(signal?:AbortSignal,action?:Action,before?:string):Promise<T>{
   const response=await fetch('/api/mail'+(before?'?before='+encodeURIComponent(before):''),{cache:'no-store',credentials:'same-origin',signal,...(action?{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action),
@@ -164,6 +171,7 @@ export default function MailPanel() {
       <p className="muted break-all text-sm" id="handle-help">{handle?handle+'@soldkicks.com':'3–24 letters or numbers, starting with a letter.'}</p>
       <button type="submit" className="primary justify-self-start" disabled={busy}>{busy?'Claiming…':'Claim address'}</button>
     </form>
+    <MailRules/>
     {feedback}
   </section>;
 
@@ -182,7 +190,8 @@ export default function MailPanel() {
         Copy incoming mail to my verified sign-in email
       </label>
       <p className="muted text-sm">Messages stay in your dashboard inbox even if the forwarding limit is reached.</p>
-      {feedback}
+      <MailRules/>
+      {!compose&&feedback}
     </section>
     {compose?<form ref={composer} className="panel grid gap-3" onSubmit={send}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -196,6 +205,7 @@ export default function MailPanel() {
       <label>Message<textarea data-compose-focus={reply?'':undefined} name="body" rows={7} required maxLength={4000} value={draft.body} onChange={event=>setDraft({...draft,body:event.target.value})}/></label>
       <p className="muted text-sm">Plain text only, one recipient. No bulk or marketing email.</p>
       <button type="submit" className="primary justify-self-start" disabled={busy}>{busy?'Sending…':'Send message'}</button>
+      {feedback}
     </form>:null}
     <section className="panel space-y-4" aria-label="Messages">
       <div className="flex flex-wrap items-center justify-between gap-2">
