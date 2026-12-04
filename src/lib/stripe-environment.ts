@@ -3,7 +3,8 @@ type Environment=Record<string,string|undefined>;
 export function stripeApiKey(env:Environment) {
   const live=env.STRIPE_MODE==='live';
   const key=(live?env.STRIPE_LIVE_SECRET_KEY:env.STRIPE_SECRET_KEY)?.trim();
-  if(!key?.startsWith(live?'sk_live_':'sk_test_')) throw new Error('Stripe key does not match the configured mode');
+  const valid=live ? key?.startsWith('rk_live_') || key?.startsWith('sk_live_') : key?.startsWith('sk_test_');
+  if(!key || !valid) throw new Error('Stripe key does not match the configured mode');
   return key;
 }
 
