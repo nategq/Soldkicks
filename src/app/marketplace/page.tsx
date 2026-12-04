@@ -23,7 +23,7 @@ export default async function Browse({searchParams}:{searchParams:Promise<Market
   if(enabled){
     const client=await db();
     const [live,listings]=await Promise.allSettled([
-      showLive?loadLiveFeed(client,null,undefined,options.tab==='live'?liveDirectoryPageSize:marketplaceLivePreviewSize):rooms,
+      showLive?loadLiveFeed(client,null,undefined,options.tab==='live'?liveDirectoryPageSize:marketplaceLivePreviewSize,'host'):rooms,
       showListings?loadMarketplaceCards(client,options):items,
     ]);
     if(live.status==='fulfilled') rooms=live.value;

@@ -1,7 +1,11 @@
 import {z} from 'zod';
+import {redirect} from 'next/navigation';
 import Feed from './Feed';
 import {configured,db,viewer} from '@/lib/server';
 import {marketplaceItems,type MarketParams,type MarketQuery} from '@/lib/inventory-feed';
+import {storefrontHref} from '@/lib/storefront';
+
+const stillAvailable=(end:string|null)=>!end||Date.parse(end)>Date.now();
 
 export default async function MarketplaceBrowse({params,view}:{params:MarketParams;view:'shop'|'auctions'}){
   const enabled=configured();
@@ -15,5 +19,11 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
     userId:user?.id??null,
   };
   const items=enabled?await marketplaceItems(await db(),query):[];
+  if(view==='shop'&&query.selected){
+    const item=items[0];
+    if(item?.seller?.username&&item.is_official===false&&stillAvailable(item.ends_at)){
+      redirect(storefrontHref(item.seller.username)+'?listing='+encodeURIComponent(item.id));
+    }
+  }
   return <Feed key={JSON.stringify(query)} initial={items} enabled={enabled} view={view} options={query}/>;
 }

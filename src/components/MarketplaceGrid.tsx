@@ -21,6 +21,10 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
   const preview=tab==='all';
   const limit=preview?marketplacePreviewSize:marketplaceResultsSize;
   const label=category==='streetwear'?'Streetwear':'Sneakers';
+  const itemHref=(item:BrowseItem)=>{
+    const base=item.is_official||!item.seller?'/marketplace':storefrontHref(item.seller.username);
+    return base+'?listing='+encodeURIComponent(item.id);
+  };
   const listingType=(next:BrowseOptions['type'])=>marketplaceHref({...options,type:next,page:1});
   return <section id="sneaker-feed" className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -57,10 +61,11 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
       </nav>
     </>}
     {showError&&<p role="status">Listings could not refresh. Retrying automatically.</p>}
-    {items.length?<ul aria-label={label+' listings'} className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+    {items.length?<ul aria-label={label+' listings'}
+      className={'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 '+(preview?'xl:grid-cols-6':'xl:grid-cols-5')}>
       {items.slice(0,limit).map(item=><li key={item.id} className="min-w-0">
         <article className="h-full overflow-hidden rounded-xl border border-[#006BB6]/50 bg-zinc-950 hover:border-[#F58426]">
-          <Link href={'/marketplace?listing='+encodeURIComponent(item.id)} prefetch={false} className="block">
+          <Link href={itemHref(item)} prefetch={false} className="block">
             {item.photo_urls[0]?<Image unoptimized width={320} height={320} src={item.photo_urls[0]} alt=""
               className="aspect-square w-full object-cover" loading="lazy"/>:<div aria-hidden="true" className="aspect-square bg-zinc-800"/>}
             <div className="space-y-1 px-2.5 pt-2.5">

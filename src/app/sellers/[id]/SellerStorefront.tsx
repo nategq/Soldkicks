@@ -86,7 +86,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const reviews=summary.data?.review_count??0;
   return <div data-browse-page="storefront" className="min-w-0 space-y-6">
     {ownsStore&&<div className="flex flex-wrap items-center gap-3">
-      <SellerDrawer sellerId={id} active=""/>
+      <SellerDrawer sellerId={id} active="" hideStudio/>
       {!handleRoute&&<Link className="underline" href={publicHref}>Open public storefront link</Link>}
     </div>}
     {!ownsStore&&<StorefrontVisit sellerId={id}/>}

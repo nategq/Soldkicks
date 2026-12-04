@@ -6,8 +6,25 @@ export const metadata = { title: 'Frequently asked questions' };
 
 const questions: { question: string; answer: React.ReactNode; id?: string }[] = [
   {
-    question: 'How do I buy sneakers or bid?',
-    answer: <p>Browse the <Link className="underline" href="/marketplace">Marketplace</Link> for fixed-price pairs, or watch a <Link className="underline" href="/live-rooms">Live Room</Link> and bid. Browsing and watching are free. When available, SoldKicks Official Drops use Stripe’s secure checkout, with no saved card required. A listing marked Preview does not accept payment. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>,
+    id: 'browse-marketplace',
+    question: 'Where do I shop, watch live, or find a seller?',
+    answer: <div className="space-y-2">
+      <p>Browse shops and watch streams without an account. Sign in to buy, bid, chat, or sell.</p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li><Link className="underline" href="/marketplace">All</Link> shows a quick look at live hosts and sneakers for sale. Tap <strong>See More Live</strong> or <strong>See More Sneakers</strong> to keep browsing.</li>
+        <li><Link className="underline" href="/marketplace?tab=sneakers">Sneakers</Link> is for listings, not streams. Search for a pair or switch to <Link className="underline" href="/marketplace?tab=sneakers&amp;category=streetwear">Streetwear</Link>.</li>
+        <li><Link className="underline" href="/marketplace?tab=live">Live</Link> shows active hosts without a product grid. Pick a host to enter a Live Room for the broadcast, chat, and current item or auction. Tap <strong>Visit storefront</strong> to browse their shop.</li>
+        <li>Tap an independent seller’s sneaker to open their storefront with that sneaker highlighted. The storefront at <strong>soldkicks.com/@handle</strong> shows their full shop and their stream when they’re live. Find more sellers in <Link className="underline" href="/members">Members</Link>.</li>
+      </ul>
+    </div>,
+  },
+  {
+    id: 'official-drops-checkout',
+    question: 'How do I buy, and what are SoldKicks Official Drops?',
+    answer: <div className="space-y-2">
+      <p><strong>SoldKicks Official Drops</strong> are listings sold by SoldKicks. Look for the section on the <Link className="underline" href="/">homepage</Link> when a drop is available. Eligible Official Drops use Stripe’s secure checkout without requiring a saved card.</p>
+      <p>Independent seller listings marked <strong>Preview</strong> are for browsing and don’t accept payment. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>
+    </div>,
   },
   {
     id: 'auction-holds',
@@ -33,7 +50,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   {
     id: 'supplier-hub',
     question: 'Can I sell without keeping inventory?',
-    answer: <p>If you’re eligible to sell, open <Link className="underline" href="/sell/studio/dropship-suppliers">Seller Studio → Dropship Suppliers</Link>. Browse approved catalogs or connect your own. Check the size, stock, photos, shipping estimate and margin, then choose <strong>Import &amp; publish</strong>. Your supplier ships the item, but you’re still responsible for authenticity, delivery and support. Independent seller checkout is in preview until live payouts are enabled.</p>,
+    answer: <p>If you’re eligible to sell, open <Link className="underline" href="/sell/studio/dropship-suppliers">Seller Studio → Dropship Suppliers</Link>. Browse approved catalogs, upload a CSV, or connect a supported feed. Check the size, stock, photos, shipping estimate and margin, then choose <strong>Import &amp; publish</strong>. Your supplier ships the item, but you’re still responsible for authenticity, delivery and support. Independent seller checkout is in preview until live payouts are enabled. See the <Link className="underline" href="/seller-guide#supplier-hub">seller’s supplier setup guide</Link>.</p>,
   },
   {
     question: 'What is SmartScan™?',

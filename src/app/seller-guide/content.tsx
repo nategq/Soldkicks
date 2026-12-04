@@ -2,13 +2,18 @@ import Link from 'next/link';
 
 export const metadata={title:'SoldKicks Seller Guide',description:'Set up Stripe Connect, list authentic sneakers, go live, and fulfill orders on SoldKicks.'};
 
-export default function SellerGuide() {
+export default function SellerGuide({inDrawer=false}:{inDrawer?:boolean}) {
   return <article className="mx-auto max-w-3xl space-y-5">
     <h1>SoldKicks Seller Guide</h1>
     <section className="panel space-y-3 leading-relaxed" aria-label="Getting started">
       <h2>Set up to sell</h2>
       <p>Sign up with an email you already use and confirm it. From your <Link className="underline" href="/profile">profile</Link>, choose <strong>Become a Seller</strong> and complete Stripe Connect. Stripe may verify your identity and payout details. Check your seller dashboard for status before you <Link className="underline" href="/sell/post">post a pair</Link> or open <Link className="underline" href="/sell/studio">Live Studio</Link>.</p>
-      <p>Stripe handles eligible payouts. The SoldKicks marketplace fee is 7% on independent seller sales. A payout’s timing depends on your Stripe account and the order.</p>
+      <p>Stripe handles eligible payouts. The SoldKicks marketplace fee is 7% on independent seller sales. A payout’s timing depends on your Stripe account and the order. Independent listings marked <strong>Preview</strong> are visible but don’t accept payments; <Link className="underline" href="/faq#official-drops-checkout">Official Drops</Link> use a separate checkout.</p>
+    </section>
+    <section className="panel space-y-3 leading-relaxed" id={inDrawer?'drawer-storefront-layout':'storefront-layout'} data-info-anchor={inDrawer?'storefront-layout':undefined} aria-label="Your public storefront">
+      <h2>Share your storefront and go live</h2>
+      <p>Share <strong>soldkicks.com/@yourhandle</strong> so guests can browse your listings. When shoppers tap one of your sneakers in the Marketplace, it opens highlighted in your storefront. Your Live Room is separate and focuses on the broadcast, chat, and current item or auction. Viewers can tap <strong>Visit storefront</strong> to shop your catalog.</p>
+      <p>To broadcast, choose <strong>Go Live</strong> in the Seller menu or open <Link className="underline" href="/sell/studio">Seller Studio</Link>. Under <strong>Storefront live video layout</strong>, choose Top-right, Top-left, or Top banner, then save. The video appears on your shop only while you’re live.</p>
     </section>
     <section className="panel space-y-3 leading-relaxed" aria-label="Listing and fulfilling">
       <h2>List and ship authentic pairs</h2>
@@ -16,11 +21,11 @@ export default function SellerGuide() {
       <p>If <strong>Dropship Item</strong> is available on your listing form, give an honest shipping estimate. Keep supplier and cost details in seller tools. Calculate your margin with supplier cost, shipping and applicable fees in mind.</p>
       <p>For supplier-fulfilled orders, the seller is still responsible for authenticity, tracking and buyer support. Use <strong>Fulfill via Supplier</strong> when offered to record the supplier order ID and tracking so the buyer can follow their shipment. Keep all payments on SoldKicks.</p>
     </section>
-    <section className="panel space-y-3 leading-relaxed" aria-label="Dropship Supplier Hub">
+    <section className="panel space-y-3 leading-relaxed" id={inDrawer?'drawer-supplier-hub':'supplier-hub'} data-info-anchor={inDrawer?'supplier-hub':undefined} aria-label="Dropship Supplier Hub">
       <h2>Import from a supplier</h2>
-      <p>Open <Link className="underline" href="/sell/studio/dropship-suppliers">Seller Studio → Dropship Suppliers</Link>. Pick an approved shared catalog, upload a CSV, or connect a supported supplier feed. Each catalog entry represents one size and SKU.</p>
+      <p>Open <Link className="underline" href="/sell/studio/dropship-suppliers">Seller Studio → Dropship Suppliers</Link>. Pick an approved shared catalog, upload the <a className="underline" href="/supplier-catalog-template.csv" download>CSV template</a>, or connect a supported supplier feed. Each catalog entry represents one size and SKU.</p>
       <p>Check the supplier’s stock and authenticity, confirm you can use the photos, and review the price. The calculator subtracts the supplier cost, shipping estimate, and the 7% marketplace fee. It does not include processing fees, tax, returns or other charges. Choose <strong>Import &amp; publish</strong> to add the variant to your storefront.</p>
-      <p>Paid live dropship orders appear in the supplier queue. Export the order privately to the designated supplier; never post shipping details in chat. A connected supplier can send tracking through the supported callback, or you can enter it in Orders &amp; Payouts. Independent seller checkout remains in preview until live payouts are enabled.</p>
+      <p>Paid live dropship orders appear in the supplier queue. Export the order privately to the designated supplier; the hub does not place supplier orders for you. Never share buyer shipping details in chat. A connected supplier can send tracking back to SoldKicks, or you can enter it in Orders &amp; Payouts.</p>
     </section>
     <section className="panel space-y-3 leading-relaxed" aria-label="Seller communication">
       <h2>Stay in touch with buyers</h2>

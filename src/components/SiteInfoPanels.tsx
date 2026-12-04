@@ -26,7 +26,7 @@ export default function SiteInfoPanels(){
     '/policies':<Policies/>,
     '/privacy':<Privacy/>,
     '/seller-agreement':<SellerAgreement/>,
-    '/seller-guide':<SellerGuide/>,
+    '/seller-guide':<SellerGuide inDrawer/>,
     '/terms':<Terms/>,
   }}/>;
 }

@@ -1,7 +1,8 @@
 import type {Metadata,Viewport} from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
-import {viewer} from '@/lib/server';
+import {db,viewer} from '@/lib/server';
+import {Suspense} from 'react';
 import './globals.css';
 import SignOut from '@/components/SignOut';
 import BroadcastProvider from '@/components/BroadcastContext';
@@ -13,6 +14,15 @@ import SiteInfoPanels from '@/components/SiteInfoPanels';
 
 export const metadata:Metadata={verification:{google:'-mDLIIQwhv46fxBLFwietT-lyTT--pGXf-yTMkE0KuY'},title:{default:'SoldKicks | Sneaker Marketplace',template:'%s | SoldKicks'},metadataBase:new URL('https://soldkicks.com'),applicationName:'SoldKicks',description:'Shop and sell sneakers, watch live auctions, and track upcoming sneaker releases with DropWatch™ on SoldKicks.',openGraph:{type:'website',siteName:'SoldKicks',title:'SoldKicks | Buy, Sell & Bid on Sneakers',description:'Explore sneaker listings, auctions and live seller rooms on SoldKicks.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]},twitter:{card:'summary',title:'SoldKicks | Sneaker Marketplace',description:'Explore sneaker listings, auctions and live seller rooms.',images:['https://soldkicks.com/sold-kicks-mark.webp?v=2']},manifest:'/manifest.json',appleWebApp:{capable:true,title:'SoldKicks'},icons:{icon:{url:'/sold-kicks-mark.webp?v=2',type:'image/webp'},apple:{url:'/app-icons/soldkicks-apple-180.png',type:'image/png',sizes:'180x180'}}};
 export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:'cover',themeColor:'#006BB6'};
+
+async function BrowseSellerMenu(){
+  const {data,error}=await (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>();
+  if(error||data?.seller_verified!==true)return null;
+  return <details className="browse-seller-menu min-w-0 self-start">
+    <summary className="button cursor-pointer select-none">Seller menu <span aria-hidden="true">▾</span></summary>
+    <Link className="mt-1 block min-h-11 rounded-lg border border-[#006BB6] bg-zinc-950 px-3 py-2 text-base font-semibold hover:border-[#F58426]" href="/sell/studio" prefetch={false}>Go Live</Link>
+  </details>;
+}
 
 export default async function Layout({children}:{children:React.ReactNode}) {
   const user=await viewer();
@@ -33,10 +43,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
       <nav aria-label="Seller and auction navigation" className="shell main-navigation">
         <Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>
         <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary browse-direct-go-live" href="/sell/studio">Go Live</Link>
-        <details className="browse-seller-menu min-w-0 self-start">
-          <summary className="button cursor-pointer select-none">Seller menu <span aria-hidden="true">▾</span></summary>
-          <Link className="mt-1 block min-h-11 rounded-lg border border-[#006BB6] bg-zinc-950 px-3 py-2 text-base font-semibold hover:border-[#F58426]" href="/sell/studio">Go Live</Link>
-        </details>
+        {user&&<Suspense fallback={null}><BrowseSellerMenu/></Suspense>}
         {user&&<Link href="/profile">Profile</Link>}
       </nav>
       {user&&<div className="shell flex flex-wrap items-center justify-end gap-2 py-2"><SignOut switchAccount/><SignOut/></div>}

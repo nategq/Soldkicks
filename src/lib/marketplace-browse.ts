@@ -2,7 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import type {MarketParams} from './inventory-feed';
 import type {Listing} from './market';
 
-export const marketplacePreviewSize=10;
+export const marketplacePreviewSize=12;
 export const marketplaceResultsSize=24;
 export type BrowseTab='all'|'live'|'sneakers';
 export type BrowseCategory='sneakers'|'streetwear';
