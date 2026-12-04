@@ -79,3 +79,5 @@ jobs:
           apply tests/dropwatch-dashboard-photo-approvals.sql
           apply supabase/migrations/20261204010000_dropwatch_current_month_slots.sql
           apply tests/dropwatch-current-month.sql
+          apply supabase/migrations/20261204011000_dropwatch_email_alerts.sql
+          apply tests/dropwatch-email-alerts.sql

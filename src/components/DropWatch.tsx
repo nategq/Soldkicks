@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listPublicDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {easternCalendarDay,featuredReleaseHref,groupUpcomingDrops,officialBrandRelease,selectMonthlyHomepageDrops} from '@/lib/dropwatch-calendar';
+import {easternCalendarDay,groupUpcomingDrops,officialBrandRelease,selectMonthlyHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
@@ -42,7 +42,7 @@ export function ReleaseTiming({drop,retail}:{drop:PublicDrop;retail?:ReactNode})
 
 function CompactReleaseCard({drop}:{drop:DisplayDrop}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
-  return <Link href={featuredReleaseHref(drop)} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
+  return <Link href={'/releases/'+drop.id} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
     <ReleasePhoto drop={drop} showcase/>
     <div className="min-w-0 space-y-1 px-2 py-2 sm:p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold leading-tight">
