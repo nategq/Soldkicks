@@ -70,3 +70,9 @@ test('uses product-by-style and rejects a returned different SKU or brand',async
   body={success:true,data:{...product,brand:'Nike'}};
   assert.equal((await fetchStockXExact(args)).product,null);
 });
+
+test('supports letter-only New Balance styles without relaxing other brands',()=>{
+  assert.equal(stockXExactUrl('UADWHTW','New Balance').searchParams.get('styleId'),'UADWHTW');
+  assert.throws(()=>stockXExactUrl('UADWHTW','Nike'),/Invalid/);
+  assert.equal(normalizeStockXProduct({...product,brand:'New Balance',styleId:'UADWHTW'},'New Balance').style_code_sku,'UADWHTW');
+});
