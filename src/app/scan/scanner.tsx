@@ -82,6 +82,7 @@ export default function PublicScanner(){
   const scanVersion=useRef(0);
   const selectionVersion=useRef(0);
   const activeRequest=useRef<AbortController|null>(null);
+  const [consumedProof,setConsumedProof]=useState<string|null>(null);
   const photoObjectUrl=useRef<string|null>(null);
   const processing=useRef(false);
   const mounted=useRef(true);
@@ -288,7 +289,8 @@ export default function PublicScanner(){
 
   async function sendFeedback(action:'approve'|'edit'){
     const token=action==='edit'
-      ?scanResult?.verificationToken??searchResult?.verificationToken??selected?.token
+      ?[scanResult?.verificationToken,searchResult?.verificationToken,selected?.token]
+        .find(value=>value&&value!==consumedProof)
       :selected?.token;
     if(!token||feedbackPending)return;
     const model=editModel.trim(),styleCode=editStyleCode.trim();
@@ -303,6 +305,7 @@ export default function PublicScanner(){
         ...(action==='edit'&&!useCatalog?{...(model?{model}:{}),...(styleCode?{styleCode}:{})}:{}),
       });
       if(mounted.current&&version===selectionVersion.current){
+        setConsumedProof(token);
         setConfirmState(result.status);
         setFeedbackNote(result.status==='confirmed'?'Match confirmed.':action==='approve'?'Match confirmation sent for review.':'Correction submitted for catalog review.');
       }
@@ -314,6 +317,8 @@ export default function PublicScanner(){
 
   const current=selected?.match;
   const canCorrect=Boolean(selected?.token??scanResult?.verificationToken??searchResult?.verificationToken);
+  const correctionReady=[scanResult?.verificationToken,searchResult?.verificationToken,selected?.token]
+    .some(value=>value&&value!==consumedProof);
   const listingHref=current?'/sell/post?catalog='+encodeURIComponent(current.id):'/sell/post';
   return <div className="min-w-0 space-y-4">
     <section className="space-y-3" aria-label="Scanner controls">
@@ -387,9 +392,9 @@ export default function PublicScanner(){
         </button>}
       </div>
       {correction&&canCorrect&&confirmState!=='queued'&&<form className="grid gap-2 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
-        <label>Correct model<input value={editModel} maxLength={100} onChange={event=>setEditModel(event.currentTarget.value)}/></label>
-        <label>Correct style code<input value={editStyleCode} maxLength={64} onChange={event=>setEditStyleCode(event.currentTarget.value)}/></label>
-        <button type="submit" className="min-h-11 justify-self-start sm:col-span-2" disabled={feedbackPending}>Send for Review</button>
+        <label>Correct model<input value={editModel} maxLength={100} onChange={event=>{setEditModel(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
+        <label>Correct style code<input value={editStyleCode} maxLength={64} onChange={event=>{setEditStyleCode(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
+        <button type="submit" className="min-h-11 justify-self-start sm:col-span-2" disabled={feedbackPending||!correctionReady}>Send for Review</button>
       </form>}
       {feedbackNote&&<p role="status" className="text-sm">{feedbackNote}</p>}
     </section>
