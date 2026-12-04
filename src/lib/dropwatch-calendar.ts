@@ -81,6 +81,24 @@ export function homeDrops<T extends {id:string;brand:string;release_date:string|
   return first;
 }
 
+const homepageBrandOrder=['jordan','nike','adidas','new-balance','asics','reebok','gucci'] as const;
+const homepageBrandRanks=new Map<string,number>(homepageBrandOrder.map((slug,index)=>[slug,index]));
+
+export function upcomingGridState<T extends {launchAt:number|null}>(cards:readonly T[],now:number|null){
+  if(now===null)return {visible:cards,nextExpiry:null};
+  const visible:T[]=[];
+  let nextExpiry:number|null=null;
+  for(const card of cards){
+    const launch=card.launchAt;
+    if(launch!==null&&Number.isFinite(launch)){
+      if(launch<=now)continue;
+      if(nextExpiry===null||launch<nextExpiry)nextExpiry=launch;
+    }
+    visible.push(card);
+  }
+  return {visible,nextExpiry};
+}
+
 export function groupUpcomingDrops<T extends {id:string;brand:string;release_date:string|null;release_at:string|null}>(drops:readonly T[]){
   const compare=(a:T,b:T)=>(a.release_date??'9999-12-31').localeCompare(b.release_date??'9999-12-31')
     || (a.release_at??'9999-12-31').localeCompare(b.release_at??'9999-12-31') || a.id.localeCompare(b.id);
@@ -98,10 +116,6 @@ export function groupUpcomingDrops<T extends {id:string;brand:string;release_dat
   }
   const configured=groups.map(({brand,drops})=>({slug:brand.slug,label:brand.slug==='gucci'?'Gucci / Designer':brand.label,drops:drops.sort(compare)}));
   const extra=[...others.values()].map(drops=>({slug:'',label:drops[0].brand,drops:drops.sort(compare)}));
-  return [...configured,...extra].sort((a,b)=>{
-    const ad=a.drops[0],bd=b.drops[0];
-    if(!ad||!bd)return Number(Boolean(bd))-Number(Boolean(ad));
-    const date=(ad.release_date??'9999-12-31').localeCompare(bd.release_date??'9999-12-31');
-    return date||Number(b.slug==='jordan')-Number(a.slug==='jordan')||compare(ad,bd);
-  });
+  return [...configured.sort((a,b)=>(homepageBrandRanks.get(a.slug)??Infinity)-(homepageBrandRanks.get(b.slug)??Infinity)),
+    ...extra.sort((a,b)=>compare(a.drops[0],b.drops[0]))];
 }
