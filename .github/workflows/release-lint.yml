@@ -26,3 +26,4 @@ jobs:
       - run: node --test tests/dropwatch-rss-photos.test.mjs tests/dropwatch-photo-response.test.mjs
       - run: node --test tests/dropwatch-rapidapi-client.test.mjs tests/dropwatch-photo-rights.test.mjs
       - run: node --test tests/dropwatch-stockx-client.test.mjs
+      - run: node --test tests/dropwatch-email.test.mjs

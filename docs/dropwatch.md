@@ -51,3 +51,9 @@ StockX cache rows with a real style code, a valid launch date, and a canonical p
 
 ### Exact-SKU enrichment
 The sync now uses the provider's product-by-style endpoint once per scheduled run, picking a published upcoming Jordan first, then Nike, then other brands. It ignores returned results whose brand or exact SKU differs, counts attempts before requesting, holds an attempted release for seven days, and never overwrites a confirmed date. A one-time test may reserve an extra exact call while respecting the 30-request rolling cap. Unlicensed image URL candidates are maintained privately and cannot display on public cards.
+
+### DropWatch email reminders
+
+Release email reminders are a separate opt-in. Recipients must click the signed confirmation link and submit the confirmation form. Optional ZIP is kept private and used only to build store-finder links. Unsubscribing disables reminders and removes the saved address and ZIP. First-party, date-confirmed drops qualify; an exact time is required for the approximately one-hour reminder. Date-only launches are eligible for a drop-day message at 9 a.m. Eastern, without claiming an official launch time.
+
+Production needs the existing verified SoldKicks `RESEND_FROM_EMAIL`, a send-enabled `RESEND_API_KEY`, and a private `DROPWATCH_EMAIL_SECRET`. Configure a separate Supabase Cron job (every five minutes) to POST to `/api/cron/dropwatch-email` with a scoped bearer derived by HMAC-SHA256 of the literal `dropwatch-email-cron:v1` using the email secret. Store only that scoped bearer in Supabase Vault, never in the job command, docs, or logs. Delivery jobs are leased and use stable Resend idempotency keys. Initial app limits are 20 confirmation sends and 50 alert attempts per UTC day; delivery is subject to the shared Resend plan and sender configuration.
