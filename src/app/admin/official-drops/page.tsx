@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {OfficialPriceFields} from '@/components/DropshipFields';
 import OrderAddress from '@/components/OrderAddress';
 import {requireAdministrator} from '@/lib/administrator';
 import {boxes,brands,colors,conditions,dollars,sizeSystems,type Listing} from '@/lib/market';
@@ -9,13 +10,13 @@ import PhotoInput from './PhotoInput';
 
 const base='/admin/official-drops';
 const pageSize=24;
-const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,condition,box_status,main_color,description,price_cents,status,is_official';
-type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>;
+const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,condition,box_status,main_color,description,price_cents,status,is_official,is_dropship';
+type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>&{is_dropship:boolean};
 type Supplier={id:string;name:string;contact:string;approved:boolean;active:boolean};
 type Costs={supplier_id:string|null;wholesale_cents:number;shipping_cents:number;fulfillment_cents:number};
 type Inventory=Costs&{listing_id:string;sourcing_reference:string;available_units:number;enabled:boolean};
 type OrderCosts=Costs&{processing_fee_cents:number|null;refunded_cents:number;assigned_at:string|null};
-type Order={id:string;status:string;amount_cents:number;payment_livemode:boolean;sneaker_title:string;
+type Order={id:string;status:string;amount_cents:number;payment_livemode:boolean;is_dropship:boolean;sneaker_title:string;
   shipping:Parameters<typeof OrderAddress>[0]['shipping']|null;shipping_carrier:string|null;tracking_number:string|null;
   detail:OrderCosts};
 const feedback:Record<string,string>={
@@ -66,7 +67,8 @@ function InventoryForm({item,inventory,suppliers,userId}:{item?:Item;inventory?:
       <label>Box status<select name="box_status" defaultValue={item?.box_status??'Not specified'}>{boxes.map(value=><option key={value}>{value}</option>)}</select></label>
       <label>Color<select name="main_color" defaultValue={item?.main_color??''}><option value="">Choose color</option>
         {colors.map(value=><option key={value}>{value}</option>)}</select></label>
-      <CostField name="price" label="Retail selling price ($)" cents={item?.price_cents??500}/>
+      {item?<CostField name="price" label="Retail selling price ($)" cents={item.price_cents}/>
+        :<OfficialPriceFields defaultPrice="5.00"/>}
       <CostField name="wholesale" label="Wholesale cost per pair ($)" cents={inventory?.wholesale_cents??0}/>
       <CostField name="shipping" label="Shipping cost per pair ($)" cents={inventory?.shipping_cents??0}/>
       <CostField name="fulfillment" label="Fulfillment cost per pair ($)" cents={inventory?.fulfillment_cents??0}/>
@@ -91,7 +93,7 @@ function OrderRow({order,suppliers}:{order:Order;suppliers:Supplier[]}){
     revenue-costs.processing_fee_cents-costs.wholesale_cents-costs.shipping_cents-costs.fulfillment_cents;
   const supplier=suppliers.find(item=>item.id===costs.supplier_id);
   return <details className="panel">
-    <summary>{order.sneaker_title||'Sneakers'} · {order.id.slice(0,8)} · {order.status}</summary>
+    <summary>{order.sneaker_title||'Sneakers'} · {order.id.slice(0,8)} · {order.status}{order.is_dropship?' · Dropship order':''}</summary>
     {paid&&<p>{order.payment_livemode?'Live':'Test'} net sales {dollars(revenue)} · refunds {dollars(costs.refunded_cents)} ·
       {' '}processing fee {costs.processing_fee_cents===null?'pending':dollars(costs.processing_fee_cents)} ·
       {' '}realized profit {profit===null?'pending processing fee':dollars(profit)}</p>}
@@ -101,13 +103,13 @@ function OrderRow({order,suppliers}:{order:Order;suppliers:Supplier[]}){
     {order.shipping_carrier&&<p>{order.shipping_carrier} · {order.tracking_number}</p>}
     {order.shipping&&<details><summary>View shipping address</summary><OrderAddress shipping={order.shipping}/></details>}
     {paid&&revenue>0&&['paid','awaiting_shipment'].includes(order.status)&&
-      <form action={fulfillOrder.bind(null,order.id,order.payment_livemode?'live':'test')} className="space-y-3">
+      (order.is_dropship?<Link href="/admin?tab=marketplace#transactions" className="underline">Fulfill via Supplier in Marketplace &amp; Orders</Link>:<form action={fulfillOrder.bind(null,order.id,order.payment_livemode?'live':'test')} className="space-y-3">
         <label>Manual assignment<select name="supplier" defaultValue={costs.supplier_id??''}><SupplierOptions suppliers={suppliers}/></select></label>
         <label>Carrier<select name="carrier">{shippingCarriers.map(carrier=><option key={carrier}>{carrier}</option>)}</select></label>
         <label>Tracking number<input name="tracking" maxLength={40}/></label>
         <button name="intent" value="assign">Save assignment</button>{' '}
         <button name="intent" value="ship">Mark shipped</button>
-      </form>}
+      </form>)}
   </details>;
 }
 
@@ -128,7 +130,7 @@ export default async function OfficialDrops({searchParams}:{searchParams:Promise
     supplierQuery,
     view==='inventory'||view==='designate'?inventoryQuery:null,
     view==='orders'?client.from('orders')
-      .select('id,status,amount_cents,payment_livemode,sneaker_title,shipping,shipping_carrier,tracking_number,detail:official_order_details!inner(supplier_id,wholesale_cents,shipping_cents,fulfillment_cents,processing_fee_cents,refunded_cents,assigned_at)')
+      .select('id,status,amount_cents,payment_livemode,is_dropship,sneaker_title,shipping,shipping_carrier,tracking_number,detail:official_order_details!inner(supplier_id,wholesale_cents,shipping_cents,fulfillment_cents,processing_fee_cents,refunded_cents,assigned_at)')
       .eq('is_official',true).eq('payment_livemode',mode==='live').order('created_at',{ascending:false}).order('id',{ascending:false})
       .range(from,from+pageSize):null,
   ]);
@@ -155,7 +157,7 @@ export default async function OfficialDrops({searchParams}:{searchParams:Promise
     <datalist id="official-brands">{brands.map(brand=><option key={brand} value={brand}/>)}</datalist>
     {view==='inventory'&&<details className="panel"><summary>Create official listing</summary><InventoryForm suppliers={suppliers} userId={user.id}/></details>}
     {(view==='inventory'||view==='designate')&&items.slice(0,pageSize).map(item=><details key={item.id} className="panel">
-      <summary>{item.brand} {item.model_name} · {dollars(item.price_cents)}</summary>
+      <summary>{item.brand} {item.model_name} · {dollars(item.price_cents)}{item.is_dropship?' · Dropship Item':''}</summary>
       <InventoryForm item={item} inventory={details.get(item.id)} suppliers={suppliers} userId={user.id}/>
     </details>)}
     {view==='suppliers'&&<>

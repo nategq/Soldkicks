@@ -2,6 +2,7 @@
 import {useRef,useState,useEffect,type FormEvent} from 'react';
 import Image from 'next/image';
 import {useRouter} from 'next/navigation';
+import {DropshipFields,DropshipMargin} from '@/components/DropshipFields';
 import PhotoLibrary from '@/components/PhotoLibrary';
 import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
@@ -50,6 +51,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
   const [destination,setDestination]=useState('marketplace');
   const [marketMode,setMarketMode]=useState('buy_now');
   const mode=(studio||destination==='live')?'live_auction':marketMode;
+  const [dropship,setDropship]=useState(false);
+  const [salePrice,setSalePrice]=useState('');
+  const [supplierCost,setSupplierCost]=useState('');
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [paths,setPaths]=useState<string[]>([]);
@@ -117,6 +121,11 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
     const cents=(key:string)=>Math.round(Number(text(key))*100);
+    const supplierListing=dropship&&mode==='buy_now';
+    if(supplierListing&&Number(text('shipping_min_days'))>Number(text('shipping_max_days'))){
+      setNote('The minimum shipping time cannot exceed the maximum.');
+      return;
+    }
     setBusy(true);
     setNote('');
     try{
@@ -138,6 +147,14 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
+          ...(supplierListing?{dropship:{
+            supplier_name:text('supplier_name').trim(),
+            supplier_url:text('supplier_url').trim()||undefined,
+            supplier_sku:text('supplier_sku').trim(),
+            supplier_cost_cents:cents('supplier_cost'),
+            shipping_min_days:Number(text('shipping_min_days')),
+            shipping_max_days:Number(text('shipping_max_days')),
+          }}:{}),
           ...(detected?{scan_memory:{embedding:detected.embedding,colorway:detected.colorway??undefined,retailPrice:detected.styleCode?.toUpperCase()===text('sku').trim().toUpperCase()?detected.retailPrice??undefined:undefined}}:{}),
           ...(mode==='timed_auction'?{days:Number(text('days'))}:{}),
           ...(mode==='timed_auction'&&text('buy_now')?{buy_now_cents:cents('buy_now')}:{}),
@@ -211,9 +228,15 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted}:{selle
     </fieldset>}
     {!studio&&(destination==='marketplace'?<>
       <label>Marketplace format<select value={marketMode} onChange={e=>setMarketMode(e.target.value)}><option value="buy_now">Fixed Price (Buy Now)</option><option value="timed_auction">Timed Auction</option></select></label>
-      <div><label>{mode==='buy_now'?'Price':'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)input.value=detected.retailPrice!.toFixed(2);}}>Use Retail Price</button></div>}</div>
+      <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Opening bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
     </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
     {mode==='timed_auction'&&<label>Duration<select name="days"><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option></select></label>}
+    {mode==='buy_now'&&<div className="space-y-3 sm:col-span-2">
+      <label className="flex items-center gap-2"><input className="!w-auto" type="checkbox" name="dropship" checked={dropship}
+        onChange={event=>setDropship(event.currentTarget.checked)}/> Dropship Item</label>
+      {dropship&&<><DropshipFields supplierCost={supplierCost} onCost={setSupplierCost}/>
+        <DropshipMargin price={salePrice} cost={supplierCost}/></>}
+    </div>}
     {mode==='timed_auction'&&<label>Optional Buy Now price (USD)<input name="buy_now" type="number" min="5" max="10000" step=".01"/></label>}
     <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full resize-y !min-h-0" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={2}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>

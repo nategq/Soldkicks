@@ -8,6 +8,8 @@ import {redirect} from 'next/navigation';
 import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import OrderAddress, {hasShippingAddress} from '@/components/OrderAddress';
 import OrderSneaker from '@/components/OrderSneaker';
+import DropshipFulfillmentForm,{SupplierOrderSummary} from '@/components/DropshipFulfillmentForm';
+import {loadSupplierOrders} from '@/lib/supplier-orders';
 import OrderTracking from '@/components/OrderTracking';
 import {markAsShipped} from '@/app/orders/[id]/fulfillment';
 import {dollars} from '@/lib/market';
@@ -40,12 +42,13 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
     </section>;
   }
   const [{data: orders, error}, addresses, stats, sellerProfile] = await Promise.all([
-    client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,shipping_carrier,tracking_number,shipped_at')
+    client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,is_dropship,shipping_carrier,tracking_number,shipped_at')
       .eq('seller_id', user.id).eq('is_official',false).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
     client.rpc('seller_order_addresses'),
     client.rpc('my_storefront_stats').maybeSingle<{visiting_sessions:number;paid_sales:number}>(),
     client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
   ]);
+  const supplierRecords=await loadSupplierOrders(user.id,false,(orders??[]).filter(o=>o.is_dropship).map(o=>o.id));
   const addressByOrder = new Map<string, Parameters<typeof OrderAddress>[0]['shipping']>(
     (addresses.data ?? []).map((row: {order_id: string; shipping: Parameters<typeof OrderAddress>[0]['shipping']}) => [row.order_id, row.shipping]),
   );
@@ -73,19 +76,20 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
         return <li key={order.id} className="space-y-3 py-4">
           <OrderSneaker item={order}/>
           <p className="break-all">Order {order.id}</p>
-          <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)} <span className="ml-2 rounded border border-zinc-600 px-2 py-1 text-sm">Payment verified</span></p>
+          <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)} <span className="ml-2 rounded border border-zinc-600 px-2 py-1 text-sm">Payment verified</span>{order.is_dropship&&<span className="ml-2 rounded border border-orange-400/60 px-2 py-1 text-sm">Dropship order</span>}</p>
+          <SupplierOrderSummary supplier={supplierRecords.get(order.id)}/>
           <div><h4 className="font-semibold">Ship to</h4><OrderAddress shipping={address}/></div>
           {order.shipping_carrier && order.tracking_number && <OrderTracking carrier={order.shipping_carrier} tracking={order.tracking_number}/>}
           {order.shipped_at && <p>Shipped {new Date(order.shipped_at).toLocaleDateString('en-US', {timeZone: 'UTC'})} UTC</p>}
           {(order.status === 'paid' || order.status === 'awaiting_shipment') && hasShippingAddress(address) &&
-            <form action={markAsShipped.bind(null, order.id)} className="flex flex-wrap items-end gap-3">
+            (order.is_dropship?<DropshipFulfillmentForm orderId={order.id} source="seller"/>:<form action={markAsShipped.bind(null, order.id)} className="flex flex-wrap items-end gap-3">
               <label>Shipping carrier<select name="carrier" required defaultValue="">
                 <option value="" disabled>Choose a carrier</option>
                 {shippingCarriers.map(carrier => <option key={carrier}>{carrier}</option>)}
               </select></label>
               <label>Tracking number<input name="tracking" required maxLength={48} spellCheck={false} autoComplete="off"/></label>
               <button>Mark as Shipped</button>
-            </form>}
+            </form>)}
           <Link href={'/orders/' + order.id} className="underline">Messages &amp; order help</Link>
         </li>;
       })}</ul>
