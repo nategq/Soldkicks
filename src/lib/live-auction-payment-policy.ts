@@ -1,4 +1,4 @@
-export const liveBidConsentVersion='live-winner-payment-v1';
+export const liveBidConsentVersion='live-winner-payment-hold-v2';
 export const liveBidSetupRequired='Save your card and shipping details before bidding live';
 
 export type LivePaymentState='processing'|'paid'|'declined'|'needs_action'|'restarted';
@@ -8,4 +8,12 @@ export function intentLiveState(intent:{status:string;last_payment_error?:{code?
     intent.last_payment_error?.decline_code==='authentication_required')return 'needs_action';
   if(intent.status==='canceled'||intent.status==='requires_payment_method'&&intent.last_payment_error)return 'declined';
   return 'processing';
+}
+
+export function bidAuthorizationError(error:{code?:string|null;decline_code?:string|null}){
+  if(error.decline_code==='insufficient_funds'||error.code==='insufficient_funds')
+    return 'Insufficient funds. Your bid was not placed.';
+  if(['authentication_required','requires_action'].includes(error.code??'')||error.decline_code==='authentication_required')
+    return 'Your bank requires verification. Your bid was not placed. Try another saved card.';
+  return 'Your card did not approve the bid amount. No bid was placed.';
 }

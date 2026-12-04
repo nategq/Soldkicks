@@ -34,12 +34,14 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const canBuy=active&&(item.listing_type==='buy_now'||winner&&!item.live_auto_payment||
     (item.listing_type==='timed_auction'&&seconds!==null&&seconds>0&&!!item.buy_now_cents&&!item.high_bid_cents));
   const canBid=active&&item.listing_type!=='buy_now'&&(!live||liveOffer)&&(openFlash||(seconds!==null&&seconds>0));
+  const nextBidCents=item.high_bid_cents===null?item.price_cents:item.high_bid_cents+500;
   async function act(path:'bids'|'checkout'){
     if(!userId){router.push('/login');return;}
     setBusy(true);
     setNote('');
     try {
-      const data=await send(path,{listingId:item.id,roomId});
+      const data=await send(path,{listingId:item.id,roomId,...(path==='bids'&&item.live_auto_payment?
+        {amountCents:nextBidCents,roundStartedAt:item.live_round_started_at}:{})});
       if(path==='checkout') window.location.assign(data.url);
       else setNote('Bid placed.');
     } catch(error){const message=(error as Error).message;setNote(message);
@@ -78,6 +80,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       {canBid&&userId&&item.live_auto_payment&&!showSetup&&
         <button type="button" className="underline text-sm" onClick={()=>setShowSetup(true)}>Set up card &amp; shipping</button>}
       {showSetup&&canBid&&userId&&item.live_auto_payment&&<LiveBidSetup roomId={roomId} onCancel={()=>setShowSetup(false)}/>}
+      {canBid&&item.live_auto_payment&&<p className="muted text-xs">Your bank may show a temporary hold for the bid. Only the winner is charged.</p>}
       <div className="flex flex-wrap gap-2">
         {userId&&userId!==item.seller_id&&saveHref&&<button type="button" aria-pressed={isSaved}
           onClick={()=>{
@@ -86,7 +89,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
           }}>
           {isSaved?'Saved':'Save'}
         </button>}
-        {canBid&&<button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" onClick={()=>act('bids')}>{item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>}
+        {canBid&&<button disabled={busy||userId===item.seller_id||userId!==null&&userId===item.high_bidder_id} className="primary" onClick={()=>act('bids')}>{busy&&item.live_auto_payment?'Checking card…':item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>}
         {canBuy&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out')&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>Add card securely</button>}</p>}
       </div>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {intentLiveState} from '../src/lib/live-auction-payment-policy.ts';
+import {bidAuthorizationError,intentLiveState} from '../src/lib/live-auction-payment-policy.ts';
 import {orderNoticeEligible} from '../src/lib/marketplace-notification-policy.ts';
 
 test('requires a confirmed successful Stripe intent before marking the auction paid',()=>{
@@ -21,4 +21,10 @@ test('automatic payment notices are live only and require a paid order',()=>{
   assert.equal(orderNoticeEligible(order,'purchase'),true);
   assert.equal(orderNoticeEligible({...order,payment_livemode:false},'purchase'),false);
   assert.equal(orderNoticeEligible({...order,status:'pending'},'purchase'),false);
+});
+
+test('reports insufficient funds only when returned by the issuer',()=>{
+  assert.match(bidAuthorizationError({decline_code:'insufficient_funds'}),/^Insufficient funds/);
+  assert.match(bidAuthorizationError({code:'requires_action'}),/requires verification/);
+  assert.doesNotMatch(bidAuthorizationError({decline_code:'generic_decline'}),/insufficient funds/i);
 });

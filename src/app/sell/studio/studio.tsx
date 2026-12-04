@@ -30,6 +30,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
   const pinned=inventory.find(item=>item.id===room.pinned_listing_id&&item.listing_type==='live_auction');
   const remaining=pinned?.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(pinned.ends_at)-now)/1000)):null;
   const flashOpen=pinned?.status==='active'&&remaining!==0;
+  const fixedFundedTimer=flashOpen&&pinned?.live_auto_payment&&Boolean(pinned.ends_at);
 
   async function act(action:'camera'|'start'|'end'|'start_flash'|'end_flash',form?:FormData){
     setBusy(true);
@@ -52,7 +53,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
           setSelection('');
           setNote(action==='start_flash'?'Flash bid started.':result.winningBidCents===null
             ?'Flash bid ended without a winner.'
-            :'Winning bid awarded at '+dollars(result.winningBidCents)+(pinned?.live_auto_payment?'. Checking the saved card.':'. The winner can pay from their profile.'));
+            :'Winning bid awarded at '+dollars(result.winningBidCents)+(pinned?.live_auto_payment?'. Confirming payment.':'. The winner can pay from their profile.'));
         }
       }
     }catch(error){setNote((error as Error).message);}
@@ -74,7 +75,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
       <small id="live-promo-help" className="muted">Up to 40 characters. Emojis welcome. Shown when you start the next auction.</small>
     </label>}
     {activeSession&&<BroadcastCamera session={activeSession} onVideo={attachVideo}/>}
-    <button disabled={busy} onClick={()=>act('end')}>End Stream</button>
+    <button disabled={busy||fixedFundedTimer} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
     {room.status==='live'&&<>
       <LivePaymentRecovery roomId={room.id} onRestart={()=>void onRefresh()}/>
@@ -84,7 +85,8 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
           :pinned.high_bid_cents!==null?'Winner awarded · Awaiting payment':'Flash bid ended'}
           {pinned.high_bid_cents!==null&&' · '+dollars(pinned.high_bid_cents)}</p>
         {!flashOpen&&pinned.live_auto_payment&&pinned.high_bid_cents!==null&&<LiveAuctionPayment key={pinned.id+'-'+pinned.ends_at} listingId={pinned.id} seller onRestart={()=>void onRefresh()}/>}
-        {flashOpen&&<button className="primary" disabled={busy} onClick={()=>act('end_flash')}>End Bid &amp; Award Winner Now</button>}
+        {fixedFundedTimer&&<p className="muted text-sm">The highest approved bid wins when the timer ends.</p>}
+        {flashOpen&&!fixedFundedTimer&&<button className="primary" disabled={busy} onClick={()=>act('end_flash')}>End Bid &amp; Award Winner Now</button>}
         {!flashOpen&&pinned.status==='active'&&pinned.high_bid_cents===null&&
           <button disabled={busy} onClick={()=>act('end_flash')}>Return sneaker to queue</button>}
       </section>}

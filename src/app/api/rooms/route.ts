@@ -30,7 +30,10 @@ export const POST=endpoint(async request=>{
   }
   const {data:room,error}=await client.from('live_streams').select('*').eq('id',payload.roomId).eq('seller_id',seller.id).maybeSingle();
   if (error) throw error;
-  if(room?.status==='ended' && payload.action==='end') return {id:room.id};
+  if(room?.status==='ended' && payload.action==='end'){
+    await video().video.call('livestream',room.id).end();
+    return {id:room.id};
+  }
   if (!room || room.status==='ended') throw new RequestError('Room is closed',409);
   if(payload.action==='start_flash' && payload.promo && typeof room.auction_promo!=='string'){
     throw new RequestError('Auction promos are not enabled yet. Clear the promo to start.',503);
@@ -51,9 +54,11 @@ export const POST=endpoint(async request=>{
   }
   const call=video().video.call('livestream',room.id);
   if(payload.action==='end'){
-    await call.end();
+    // Close in the database first so an active funded timer cannot be interrupted.
     const {error:finishError}=await client.rpc('finish_live_room',{p_room:room.id,p_seller:seller.id});
+    if(finishError?.code==='P0001')throw new RequestError(finishError.message,409);
     if(finishError) throw finishError;
+    await call.end();
     if(room.pinned_listing_id)await processLiveWinner(room.pinned_listing_id).catch(()=>null);
     return {id:room.id};
   }

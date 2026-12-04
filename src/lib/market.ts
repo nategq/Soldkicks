@@ -20,7 +20,7 @@ export const boxLabels:Record<(typeof boxes)[number],string>={
 export const listingSize=({size_system,us_size}:Pick<Listing,'size_system'|'us_size'>)=>`${size_system??'US'} ${us_size}`;
 export const listingFields='*, seller:marketplace_profiles!sneaker_listings_seller_id_fkey(username), leader:marketplace_profiles!sneaker_listings_high_bidder_id_fkey(username)';
 export type Listing={
-  live_auto_payment?:boolean;
+  live_auto_payment?:boolean; live_round_started_at?:string|null;
   id:string; seller_id:string; is_official?:boolean; is_dropship?:boolean; shipping_min_days?:number|null; shipping_max_days?:number|null; brand:string; model_name:string; style_code_sku:string; us_size:number;
   size_system?:SizeSystem; main_color?:string|null; description?:string|null;
   condition:(typeof conditions)[number]; box_status:(typeof boxes)[number]; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';

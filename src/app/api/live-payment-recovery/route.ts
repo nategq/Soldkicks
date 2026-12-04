@@ -41,7 +41,8 @@ export const POST=endpoint(async request=>{
       throw new RequestError('Payment is still processing. Do not restart yet.',409);
     const billing=stripe();
     let intent=await billing.paymentIntents.retrieve(id);
-    if(intent.livemode!==activeMode()||intent.metadata.soldkicks_auto_order_id!==orderId||intent.amount_received>0||
+    if(intent.livemode!==activeMode()||intent.capture_method!=='manual'||!intent.metadata.soldkicks_live_hold||
+      (intent.metadata.soldkicks_auto_order_id&&intent.metadata.soldkicks_auto_order_id!==orderId)||intent.amount_received>0||
       !['requires_payment_method','requires_confirmation','requires_action','canceled'].includes(intent.status))
       throw new RequestError('The payment is no longer safe to restart.',409);
     if(intent.status!=='canceled')intent=await billing.paymentIntents.cancel(id,{}, {idempotencyKey:'live-winner-restart-'+orderId});

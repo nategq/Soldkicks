@@ -40,7 +40,7 @@ export function LiveBidSetup({roomId,onCancel}:{roomId?:string;onCancel:()=>void
       <label>ZIP code<input required name="postal" pattern="[0-9]{5}(-[0-9]{4})?" autoComplete="shipping postal-code"/></label>
     </div>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required className="mt-1 size-4"/>
-      I authorize SoldKicks to charge my saved card for my final winning bid when a live auction ends. Placing a bid does not charge my card.
+      I authorize a temporary card hold for the amount of each bid and a charge only if I win. SoldKicks releases unused holds; my bank controls when the funds become available again.
     </label>
     {error&&<p role="alert" className="text-sm text-orange-400">{error}</p>}
     <div className="flex flex-wrap gap-2">

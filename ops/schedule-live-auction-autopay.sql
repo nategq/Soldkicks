@@ -2,7 +2,7 @@
 -- private scheduler endpoint. Before running, provision the target's
 -- CRON_SECRET in Supabase Vault as soldkicks_live_auction_cron_secret.
 -- Never paste a production secret into source, logs, or chat.
--- This endpoint is only requested when closed, authorized auctions are due.
+-- This endpoint is only requested when a winning capture or unused hold release is due.
 -- The app feature switch remains separate.
 do $$
 begin
@@ -19,5 +19,7 @@ select cron.schedule('soldkicks-live-auction-autopay','15 seconds',$job$
   from vault.decrypted_secrets v
   where v.name='soldkicks_live_auction_cron_secret'
     and (exists(select 1 from public.list_due_automatic_live_winners(true))
-      or exists(select 1 from public.list_due_automatic_live_winners(false)));
+      or exists(select 1 from public.list_due_automatic_live_winners(false))
+      or exists(select 1 from public.list_releasable_live_bid_holds(true))
+      or exists(select 1 from public.list_releasable_live_bid_holds(false)));
 $job$);

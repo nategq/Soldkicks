@@ -1,6 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
 import {admin} from '@/lib/server';
-import {auctionPayEnabled,processLiveWinner,stripeLiveMode} from '@/lib/live-auction-payment';
+import {auctionPayEnabled,processLiveWinner,releaseUnusedLiveBidHolds,stripeLiveMode} from '@/lib/live-auction-payment';
 
 export const maxDuration=60;
 export async function GET(request:Request){
@@ -11,6 +11,9 @@ export async function GET(request:Request){
   if(provided.length!==wanted.length||!timingSafeEqual(provided,wanted))return new Response(null,{status:401});
   const {data,error}=await admin().rpc('list_due_automatic_live_winners',{p_mode:stripeLiveMode()});
   if(error)return new Response(null,{status:503});
-  const result=await Promise.allSettled((data as {listing_id:string}[]).map(item=>processLiveWinner(item.listing_id)));
-  return Response.json({checked:result.length,retries:result.filter(item=>item.status==='rejected').length});
+  const [result,released]=await Promise.all([
+    Promise.allSettled((data as {listing_id:string}[]).map(item=>processLiveWinner(item.listing_id))),
+    releaseUnusedLiveBidHolds(),
+  ]);
+  return Response.json({checked:result.length,retries:result.filter(item=>item.status==='rejected').length,released});
 }

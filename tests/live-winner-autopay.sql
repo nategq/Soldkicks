@@ -13,26 +13,67 @@ declare seller uuid:=md5('auto-seller')::uuid; second uuid:=md5('auto-second')::
   room uuid:=md5('auto-room')::uuid; item uuid:=md5('auto-item')::uuid;
   sc uuid:=md5('auto-consent-second')::uuid; wc uuid:=md5('auto-consent-winner')::uuid;
   fixture_shipping jsonb:='{"name":"Winner Fixture","address":{"line1":"123 Fixture Street","city":"Albany","state":"NY","postal_code":"12207","country":"US"}}';
-  claim record; purchase uuid; result boolean;
+  claim record; purchase uuid; result boolean; round_at timestamptz;
+  low_hold public.live_bid_holds; high_hold public.live_bid_holds; stale_hold public.live_bid_holds;
 begin
   insert into public.live_streams(id,seller_id,title,status) values(room,seller,'Automatic fixture','live');
   insert into public.sneaker_listings(id,seller_id,brand,us_size,photo_urls,listing_type,price_cents,status)
     values(item,seller,'Jordan',9,array['/fixture.webp'],'live_auction',5000,'queued');
   perform public.start_automatic_flash_bid(room,seller,item,30,5000,'Winner fixture');
+  select live_round_started_at into round_at from public.sneaker_listings where id=item;
   assert not exists(select 1 from public.claim_live_winner_payment(item,false));
   begin
-    perform public.place_authorized_live_bid(outsider,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner');
+    perform public.place_authorized_live_bid(md5('nonexistent')::uuid,outsider,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner','pi_Missing',5000);
     raise check_violation using message='Another buyer was allowed to reuse consent';
   exception when raise_exception then null;
   end;
   insert into public.live_bid_consents(buyer_id,livemode,consent_id,customer_id,setup_session_id,shipping)
     values(second,false,sc,'cus_AutoSecond','cs_test_first',fixture_shipping),
           (winner,false,wc,'cus_AutoWinner','cs_test_winner',fixture_shipping);
-  perform public.place_authorized_live_bid(second,room,item,false,sc,'cus_AutoSecond','pm_AutoSecond');
-  perform public.place_authorized_live_bid(winner,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner');
+  begin
+    perform public.place_bid(second,item,room);
+    raise check_violation using message='Legacy bid bypassed the bank gate';
+  exception when raise_exception then null;
+  end;
+  low_hold:=public.prepare_live_bid_hold(md5('hold-one')::uuid,second,room,item,false,round_at,5000);
+  update public.live_bid_holds set stripe_intent_id='pi_AutoSecond' where id=low_hold.id;
+  begin
+    perform public.place_authorized_live_bid(low_hold.id,second,room,item,false,sc,'cus_AutoSecond','pm_AutoSecond','pi_AutoSecond',500);
+    raise check_violation using message='An underfunded card was allowed to place a bid';
+  exception when raise_exception then null;
+  end;
+  assert not exists(select 1 from public.bids where listing_id=item),'An underfunded bid was recorded';
+  stale_hold:=public.prepare_live_bid_hold(md5('hold-stale')::uuid,winner,room,item,false,round_at,5000);
+  update public.live_bid_holds set stripe_intent_id='pi_AutoStale' where id=stale_hold.id;
+  perform public.place_authorized_live_bid(low_hold.id,second,room,item,false,sc,'cus_AutoSecond','pm_AutoSecond','pi_AutoSecond',5000);
+  begin
+    perform public.place_authorized_live_bid(stale_hold.id,winner,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner','pi_AutoStale',5000);
+    raise check_violation using message='A stale bid was accepted despite the changed price';
+  exception when raise_exception then null;
+  end;
+  update public.live_bid_holds set expires_at=clock_timestamp()-interval '1 second' where id=stale_hold.id;
+  assert exists(select 1 from public.list_releasable_live_bid_holds(false,item) where id=stale_hold.id);
+  update public.live_bid_holds set released_at=clock_timestamp() where id=stale_hold.id;
+  high_hold:=public.prepare_live_bid_hold(md5('hold-two')::uuid,winner,room,item,false,round_at,5500);
+  update public.live_bid_holds set stripe_intent_id='pi_AutoWinner' where id=high_hold.id;
+  perform public.place_authorized_live_bid(high_hold.id,winner,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner','pi_AutoWinner',5500);
+  assert exists(select 1 from public.list_releasable_live_bid_holds(false,item) where id=low_hold.id);
+  assert not exists(select 1 from public.list_releasable_live_bid_holds(false,item) where id=high_hold.id);
+  assert not exists(select 1 from public.list_releasable_live_bid_holds(true,item));
+  begin
+    perform public.end_flash_bid(room,seller,item);
+    raise check_violation using message='Seller closed a funded timed round early';
+  exception when raise_exception then null;
+  end;
   assert not exists(select 1 from public.orders where listing_id=item),'Bids created a payment order';
   assert not exists(select 1 from public.claim_live_winner_payment(item,false)),'An open auction was claimed';
+  update public.sneaker_listings set ends_at=clock_timestamp()-interval '1 second' where id=item;
   perform public.end_flash_bid(room,seller,item);
+  begin
+    perform public.prepare_live_bid_hold(md5('hold-late')::uuid,second,room,item,false,round_at,6000);
+    raise check_violation using message='A closed round allowed a new authorization';
+  exception when raise_exception then null;
+  end;
   assert not exists(select 1 from public.claim_live_winner_payment(item,true)),'A test bid was claimed in live mode';
   assert exists(select 1 from public.list_due_automatic_live_winners(false) where listing_id=item);
   begin
@@ -43,6 +84,7 @@ begin
   select * into claim from public.claim_live_winner_payment(item,false);
   purchase:=claim.order_id;
   assert purchase is not null and claim.claimed and claim.buyer_customer='cus_AutoWinner' and claim.buyer_payment_method='pm_AutoWinner';
+  assert claim.intent_id='pi_AutoWinner';
   assert claim.amount_cents=5500 and claim.fee_cents=385 and claim.shipping=fixture_shipping;
   assert (select count(*) from public.orders where listing_id=item)=1;
   assert exists(select 1 from public.claim_live_winner_payment(item,false) where order_id=purchase and not claimed);
@@ -64,7 +106,13 @@ begin
   assert not exists(select 1 from public.claim_live_winner_payment(item,false)),'Old bid was re-used on restart';
   result:=public.set_live_winner_payment(purchase,'pi_AutoWinner',5500,false,'declined',null);
   assert not result;
-  perform public.place_authorized_live_bid(winner,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner');
+  assert exists(select 1 from public.list_releasable_live_bid_holds(false,item) where id=high_hold.id);
+  update public.live_bid_holds set released_at=clock_timestamp() where id=high_hold.id;
+  select live_round_started_at into round_at from public.sneaker_listings where id=item;
+  high_hold:=public.prepare_live_bid_hold(md5('hold-restart')::uuid,winner,room,item,false,round_at,5000);
+  update public.live_bid_holds set stripe_intent_id='pi_AutoPaid' where id=high_hold.id;
+  perform public.place_authorized_live_bid(high_hold.id,winner,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner','pi_AutoPaid',5000);
+  update public.sneaker_listings set ends_at=clock_timestamp()-interval '1 second' where id=item;
   perform public.end_flash_bid(room,seller,item);
   select * into claim from public.claim_live_winner_payment(item,false);
   assert claim.order_id is distinct from purchase and claim.amount_cents=5000;
