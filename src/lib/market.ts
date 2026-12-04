@@ -17,12 +17,13 @@ export const boxLabels:Record<(typeof boxes)[number],string>={
   'Replacement Box':'Replacement box',
   'No Box':'No box',
 };
-export const listingSize=({size_system,us_size}:Pick<Listing,'size_system'|'us_size'>)=>`${size_system??'US'} ${us_size}`;
+export const listingSize=({size_system,us_size,product_category,apparel_size}:Pick<Listing,'size_system'|'us_size'|'product_category'|'apparel_size'>)=>
+  product_category==='streetwear'?(apparel_size??'Size not specified'):(size_system??'US')+' '+us_size;
 export const listingFields='*, seller:marketplace_profiles!sneaker_listings_seller_id_fkey(username), leader:marketplace_profiles!sneaker_listings_high_bidder_id_fkey(username)';
 export type Listing={
   live_auto_payment?:boolean; live_round_started_at?:string|null;
   id:string; seller_id:string; is_official?:boolean; is_dropship?:boolean; shipping_min_days?:number|null; shipping_max_days?:number|null; brand:string; model_name:string; style_code_sku:string; us_size:number;
-  size_system?:SizeSystem; main_color?:string|null; description?:string|null;
+  product_category?:'sneakers'|'streetwear'; apparel_size?:string|null; size_system?:SizeSystem; main_color?:string|null; description?:string|null;
   condition:(typeof conditions)[number]; box_status:(typeof boxes)[number]; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';
   stream_id?:string|null; price_cents:number; retail_price_cents?:number|null; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
   high_bidder_id:string|null; status:string; seller:{username:string}|null; leader:{username:string}|null;

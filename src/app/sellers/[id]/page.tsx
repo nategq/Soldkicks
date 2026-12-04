@@ -89,15 +89,15 @@ export default async function SellerStorefront({params,searchParams}:{
       </StorefrontBrand>
       <StorefrontLive key={id} sellerId={id} initial={room}/>
     </div>
-    {highlighted&&<section className="mx-auto max-w-2xl space-y-3" aria-label="Featured sneaker">
+    {highlighted&&<section className="mx-auto max-w-2xl space-y-3" aria-label="Featured listing">
       <FeaturedSneaker item={highlighted} userId={user?.id??null}/>
       {ownsStore&&<RemoveStorefrontListing key={highlighted.id} id={highlighted.id} name={highlighted.brand+' '+highlighted.model_name} returnTo={'/sellers/'+id}/>}
     </section>}
-    {selected&&!highlighted&&<p role="status">This sneaker is no longer available.</p>}
+    {selected&&!highlighted&&<p role="status">This item is no longer available.</p>}
     <section className="relative isolate overflow-hidden rounded-xl border border-[#006BB6]/40 p-3 space-y-3 sm:p-5">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center opacity-10"><Image src={banner??storefrontLogo} alt="" width={640} height={320} unoptimized className={banner?'size-full object-cover':'h-auto w-full max-w-xl object-contain'}/></div>
-      <h2>{highlighted?'More From This Seller':'Sneakers for Sale'}</h2>
-      {others.length===0&&<p className="muted">No {highlighted?'other ':''}sneakers for sale right now.</p>}
+      <h2>{highlighted?'More From This Seller':'Items for Sale'}</h2>
+      {others.length===0&&<p className="muted">No {highlighted?'other ':''}items for sale right now.</p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {others.map(item=><li key={item.id}>
           <Link href={'?listing='+encodeURIComponent(item.id)} className="block space-y-1 rounded-xl bg-zinc-950/90 p-2 ring-1 ring-[#006BB6]/40">

@@ -23,11 +23,11 @@ export default function Feed({initial,enabled,view,options}:{initial:Listing[];e
   };
   return <section id="sneaker-feed" className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <h2>{view==='auctions'?'Auctions':'Sneaker Marketplace'}</h2>
-      {selected?<Link href={base} className="underline">Browse all sneakers</Link>:
+      <h2>{view==='auctions'?'Auctions':'Sneakers & Streetwear'}</h2>
+      {selected?<Link href={base} className="underline">Browse all listings</Link>:
         <form action={base} className="flex items-end gap-2">
           {view==='shop'&&type!=='all'&&<input type="hidden" name="type" value={type}/>}
-          <label>Search sneakers<input type="search" name="q" defaultValue={search} maxLength={100} placeholder="Brand, model, or SKU"/></label>
+          <label>Search the marketplace<input type="search" name="q" defaultValue={search} maxLength={100} placeholder="Brand, model, or SKU"/></label>
           <button>Search</button>
         </form>}
     </div>
@@ -36,7 +36,7 @@ export default function Feed({initial,enabled,view,options}:{initial:Listing[];e
         <Link key={key} href={link(1,key)} className={'button '+(type===key?'primary':'')} aria-current={type===key?'page':undefined}>{label}</Link>)}
     </nav>}
     {failed&&<p role="status">Inventory could not refresh. Retrying automatically.</p>}
-    {!items.length?<p className="panel muted">No sneakers match this view.</p>:<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {!items.length?<p className="panel muted">No listings match this view.</p>:<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.slice(0,marketPageSize).map(item=><ListingCard key={item.id} item={item} userId={userId} now={now} saveHref={base+'?listing='+encodeURIComponent(item.id)}/>)}
     </div>}
     {!selected&&(page>1||items.length>marketPageSize)&&<nav aria-label="Marketplace pages" className="flex flex-wrap gap-3">

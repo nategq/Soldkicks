@@ -42,7 +42,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
     </section>;
   }
   const [{data: orders, error}, addresses, stats, sellerProfile] = await Promise.all([
-    client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,is_dropship,shipping_carrier,tracking_number,shipped_at')
+    client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_photo,listing_apparel_size,is_dropship,shipping_carrier,tracking_number,shipped_at')
       .eq('seller_id', user.id).eq('is_official',false).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
     client.rpc('seller_order_addresses'),
     client.rpc('my_storefront_stats').maybeSingle<{visiting_sessions:number;paid_sales:number}>(),

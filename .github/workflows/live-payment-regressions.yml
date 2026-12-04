@@ -55,6 +55,13 @@ jobs:
           apply tests/dropship-fulfillment.sql
           apply supabase/migrations/20261204155500_official_live_checkout.sql
           apply tests/official-live-checkout.sql
+          apply supabase/migrations/20261203191920_homepage_round_robin.sql
+          apply supabase/migrations/20261204162000_supplier_catalog.sql
+          apply supabase/migrations/20261204162500_supplier_fulfillment_hub.sql
+          apply supabase/migrations/20261204163000_supplier_public_sizes.sql
+          apply tests/supplier-catalog.sql
+          apply tests/supplier-fulfillment-hub.sql
+          apply tests/supplier-public-sizes.sql
           apply supabase/migrations/20261203213500_account_access_events.sql
           apply tests/account-access-events.sql
           apply supabase/migrations/20261203220000_dropwatch_releases.sql

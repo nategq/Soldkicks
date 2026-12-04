@@ -2,13 +2,14 @@ import 'server-only';
 import {admin} from '@/lib/server';
 import {notifyMarketplace,type MarketplaceNoticeResult} from '@/lib/marketplace-notifications';
 import {orderNoticeEligible} from '@/lib/marketplace-notification-policy';
+import {productionOrderNotifications,shipmentNoticeText} from '@/lib/supplier-fulfillment-notice';
 
 type OrderNoticeKind='purchase'|'shipping';
 type Client=ReturnType<typeof admin>;
 type RetryJob={order_id:string;kind:OrderNoticeKind;attempts:number;created_at:string};
 const jobs='soldkicks_order_notice_retry';
-const orderColumns='id,buyer_id,seller_id,amount_cents,status,stripe_session_id,stripe_payment_intent_id,payment_livemode';
-const live=()=>process.env.VERCEL_ENV==='production'&&process.env.STRIPE_MODE==='live';
+const orderColumns='id,buyer_id,seller_id,amount_cents,status,stripe_session_id,stripe_payment_intent_id,payment_livemode,shipping_carrier,tracking_number';
+const live=()=>productionOrderNotifications(process.env);
 
 async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind):Promise<MarketplaceNoticeResult>{
   const {data,error}=await client.from('orders').select(orderColumns).eq('id',id).maybeSingle();
@@ -19,8 +20,8 @@ async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind):Pro
     return notifyMarketplace({
       userId:data.buyer_id,kind:'buyer-order-shipped',eventId:data.id,
       subject:'📦 Your SoldKicks order has shipped',title:'Your kicks are on the way',
-      message:'Your order has shipped. Sign in to see the carrier, tracking number, and order details.',
-      href:purchases,cta:'Track your order',
+      message:shipmentNoticeText(data.shipping_carrier,data.tracking_number),
+      href:'/orders/'+data.id,cta:'Track your order',
     });
   }
   const amount=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(data.amount_cents/100);
