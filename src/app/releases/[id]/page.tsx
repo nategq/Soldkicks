@@ -3,7 +3,9 @@ import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {cache} from 'react';
 import {BrandReleaseCalendar} from '@/components/DropWatchCalendar';
-import {calendarBrandBySlug,calendarBrandForName} from '@/lib/dropwatch-calendar';
+import {calendarBrandBySlug,calendarBrandForName,calendarYear} from '@/lib/dropwatch-calendar';
+import DropWatchEmailFollow from '@/components/DropWatchEmailFollow';
+import ReleaseWhereToBuy from '@/components/ReleaseWhereToBuy';
 import DropWatchFollow from '@/components/DropWatchFollow';
 import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
 import {findPublicDrop,releaseSource} from '@/lib/dropwatch-public';
@@ -42,6 +44,8 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
   if(!drop)notFound();
   const source=releaseSource(drop.source_url);
   const releaseBrand=calendarBrandForName(drop.brand);
+  const year=drop.release_date?.slice(0,4)??String(calendarYear());
+  const brandCalendar=releaseBrand?'/releases/'+releaseBrand.slug+'?year='+year:null;
   const matches=await getDropWatchMatches(await db(),drop.brand,drop.style_code_sku).catch(error=>{
     console.error('DropWatch listing lookup failed',error);
     return null;
@@ -76,17 +80,12 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
         {source&&<a href={source} target="_blank" rel="noopener noreferrer" className="w-fit text-sm text-blue-100 underline underline-offset-4">{drop.status==='confirmed'?'Official release source':'Release source'} ↗</a>}
       </div>
     </header>
-    <section aria-labelledby="drop-alerts" className="panel space-y-3">
-      <h2 id="drop-alerts">Get drop alerts</h2>
-      <p className="text-sm text-zinc-300">Follow this sneaker, this brand, or SoldKicks for reminders across all brands.</p>
-      <div className="flex flex-wrap items-start gap-3">
-        <DropWatchFollow kind="release" target={drop.id} name={drop.model_name}/>
-        <DropWatchFollow kind="brand" target={drop.brand}/>
-        <DropWatchFollow kind="site" target="soldkicks"/>
-      </div>
-    </section>
     <section aria-labelledby="shop-release" className="panel space-y-4">
-      <h2 id="shop-release">Shop on SoldKicks</h2>
+      <h2 id="shop-release">SoldKicks Marketplace</h2>
+      <div className="flex flex-wrap gap-3">
+        <Link className="button" href="/marketplace">Shop on SoldKicks</Link>
+        <Link className="button" href="/sell/post">List This Sneaker on SoldKicks</Link>
+      </div>
       {matches?.catalogMatch&&<p className="text-sm text-blue-200">Matched to the SmartScan™ catalog by style code.</p>}
       {!matches?<p className="text-sm text-zinc-300">Marketplace matches are temporarily unavailable.</p>
         :matches.listings.length===0?<p className="text-sm text-zinc-300">No active marketplace listings match this style code yet.</p>
@@ -96,7 +95,17 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
             <p className="mb-2 text-xs text-blue-200">{listing.listing_type==='timed_auction'?'Timed auction':'Buy now'}</p>
             <Link href={'/marketplace?listing='+listing.id} className="button">Open listing <span aria-hidden="true" className="ml-2">↗</span></Link>
           </li>)}</ul>}
-      <Link className="text-sm text-blue-100 underline underline-offset-4" href="/marketplace">Browse the marketplace</Link>
     </section>
+    <ReleaseWhereToBuy drop={drop}/>
+    <section aria-labelledby="drop-alerts" className="panel space-y-3">
+      <h2 id="drop-alerts">Get drop alerts</h2>
+      <p className="text-sm text-zinc-300">Follow this sneaker, this brand, or SoldKicks for reminders across all brands.</p>
+      <div className="flex flex-wrap items-start gap-3">
+        <DropWatchEmailFollow releaseId={drop.id}/>
+        <DropWatchFollow kind="brand" target={drop.brand}/>
+        <DropWatchFollow kind="site" target="soldkicks"/>
+      </div>
+    </section>
+    {brandCalendar&&releaseBrand&&<Link className="button" href={brandCalendar}>View All {year} {releaseBrand.label} Releases <span aria-hidden="true" className="ml-2">→</span></Link>}
   </article>;
 }
