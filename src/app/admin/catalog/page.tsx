@@ -43,6 +43,36 @@ async function mutate(form:FormData){
  }
  revalidatePath('/admin/catalog');
 }
+async function reviewPublicCandidate(form:FormData){
+ 'use server';
+ await authorize();
+ const id=z.uuid().parse(form.get('scan_id'));
+ const {error}=await admin().from('public_smartscan_feedback_queue')
+   .update({reviewed_at:new Date().toISOString()}).eq('scan_id',id).eq('outcome','queued').is('reviewed_at',null);
+ if(error)throw new Error('Could not mark the candidate reviewed.');
+ revalidatePath('/admin/catalog');
+}
+async function PublicCandidates(){
+ const client=admin();
+ const {data,error}=await client.from('public_smartscan_feedback_queue')
+  .select('scan_id,catalog_id,selected_catalog_id,proposed_model,proposed_style,action,created_at')
+  .eq('outcome','queued').is('reviewed_at',null).order('created_at').limit(20);
+ const ids=[...new Set((data??[]).flatMap(row=>[row.catalog_id,row.selected_catalog_id]).filter(Boolean))];
+ const names=new Map<string,string>();
+ if(ids.length){
+   const {data:references}=await client.from('sneaker_catalog').select('id,brand,model,style_code').in('id',ids);
+   for(const row of references??[])names.set(row.id,`${row.brand} ${row.model} (${row.style_code})`);
+ }
+ return <section className="panel space-y-3" aria-label="Saved Candidates Review Queue">
+  <h2>Saved Candidates Review Queue</h2><p className="muted text-sm">Public scan suggestions. Verify identity separately and use the catalog editor to make changes. Marking a suggestion reviewed does not publish or change a catalog entry.</p>
+  {error?<p>Public scan review is temporarily unavailable.</p>:!data?.length?<p>No public suggestions to review.</p>:data.map(row=><form className="rounded border border-zinc-700 p-3" key={row.scan_id} action={reviewPublicCandidate}>
+   <input type="hidden" name="scan_id" value={row.scan_id}/><p className="font-semibold">{row.action==='approve'?'Visual match confirmation':'Suggested correction'}</p>
+   <p>Scanned match: {names.get(row.catalog_id)??'Unknown'}</p>
+   {row.action==='edit'&&<p>Suggestion: {names.get(row.selected_catalog_id)??[row.proposed_model,row.proposed_style].filter(Boolean).join(' · ')}</p>}
+   <button className="mt-2" type="submit">Mark reviewed</button>
+  </form>)}
+ </section>;
+}
 export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string}>}){
  await authorize();
  const page=Math.max(1,Math.min(100000,Number.parseInt((await searchParams).page??'1',10)||1));
@@ -51,5 +81,5 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{page
  if(error)throw new Error('Catalog unavailable');
  const usage=capacity as {database_bytes:number;storage_bytes:number;total:number;approved:number;pending:number}|null;
  const meters=usage?[{label:'Database',used:Number(usage.database_bytes),limit:500000000},{label:'File storage',used:Number(usage.storage_bytes),limit:1000000000}]:[];
- return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SmartScan™ Catalog</h1><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p><section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={'?page='+(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={'?page='+(page+1)}>Next</Link>}</nav>{data.map(row=><form key={row.id} action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Suggested retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display and reuse this photo in marketplace listings.</label>{row.reference_photo_path&&<p>Reference photo attached</p>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button><button name="action" value="delete">Delete permanently</button></div></form>)}</main>;
+ return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SmartScan™ Catalog</h1><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p><section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={'?page='+(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={'?page='+(page+1)}>Next</Link>}</nav><PublicCandidates/>{data.map(row=><form key={row.id} action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Suggested retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display and reuse this photo in marketplace listings.</label>{row.reference_photo_path&&<p>Reference photo attached</p>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button><button name="action" value="delete">Delete permanently</button></div></form>)}</main>;
 }

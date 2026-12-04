@@ -13,6 +13,8 @@ on:
       - 'scripts/stripe-us-seller-pilot-check.mjs'
       - 'src/lib/buyer-card.ts'
       - 'src/app/api/checkout/**'
+      - 'src/app/api/smartscan/public/**'
+      - 'src/lib/public-smartscan*.ts'
       - 'src/app/api/live-payment-recovery/**'
       - 'src/app/api/webhooks/stripe/**'
 permissions:
@@ -37,7 +39,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify checkout commission routing
-        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs tests/us-seller-pilot-readiness.test.mjs
+        run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs tests/us-seller-pilot-readiness.test.mjs tests/public-smartscan.test.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}
@@ -139,3 +141,7 @@ jobs:
           apply tests/marketplace-preview-carrier.sql
           apply tests/live-winner-autopay.sql
           apply tests/official-live-checkout.sql
+          apply supabase/smartscan-catalog.sql
+          apply tests/public-smartscan-catalog-fixture.sql
+          apply supabase/migrations/20261204203000_public_smartscan.sql
+          apply tests/public-smartscan.sql
