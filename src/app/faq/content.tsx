@@ -29,7 +29,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   {
     id: 'storefront-bids',
     question: 'How are storefront bids different from Live Room auctions?',
-    answer: <p>Open for Bids listings have their own countdown and can run alongside Buy Now listings. The storefront timer ends at the posted time and does not extend. These bids are in <strong>Preview</strong>: use a Stripe test card only. No real charge or card hold is made, including for the highest bidder. Live Room auctions are separate.</p>,
+    answer: <p>Open for Bids listings have their own countdown and can run alongside Buy Now listings. The storefront timer ends at the posted time and does not extend. These bids are in <strong>Preview</strong>: use a Stripe test card only. No real charge or card hold is made. When Sandbox settlement is enabled, the highest bidder’s consented test card may receive a test payment. If it needs attention, look for Complete test payment in My Purchases. Live Room auctions are separate.</p>,
   },
   {
     id: 'auction-holds',

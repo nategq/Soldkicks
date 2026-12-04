@@ -69,6 +69,13 @@ jobs:
           apply tests/storefront-top-seller.sql
           apply supabase/migrations/20261204175700_marketplace_scheduled_visibility.sql
           apply tests/marketplace-seller-rotation.sql
+          apply supabase/migrations/20261204183000_storefront_preview_settlement.sql
+          apply tests/storefront-preview-settlement.sql
+          apply supabase/migrations/20261204184000_seller_stripe_country.sql
+          apply supabase/migrations/20261204184500_marketplace_preview_allocations.sql
+          apply tests/marketplace-preview-allocations.sql
+          apply supabase/migrations/20261204185000_marketplace_preview_carrier_release.sql
+          apply tests/marketplace-preview-carrier.sql
           apply supabase/migrations/20261203213500_account_access_events.sql
           apply tests/account-access-events.sql
           apply supabase/migrations/20261203220000_dropwatch_releases.sql

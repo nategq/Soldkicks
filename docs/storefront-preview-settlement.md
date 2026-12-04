@@ -1,0 +1,12 @@
+# Storefront bid settlement in Stripe Sandbox
+
+This flow is isolated from Live Room auctions, Official Drops, regular Orders, and seller payouts. Storefront billing requires explicit Preview enablement, Stripe test mode and a test secret. It cannot use a live card or a live recipient.
+
+1. Buyer reviews the exact USD bid and consent. Hosted setup creates a Sandbox SetupIntent. Returning from setup does not place a bid: the buyer confirms the same amount. The server checks the signed-in buyer, listing, test mode, successful off-session setup, Stripe customer and attached card.
+2. At the server-side deadline, a due worker claims one consented winning bid under a listing lock. It uses an attempt-based payment identifier and does not retry a possibly successful charge as a fresh PaymentIntent. No shipping, real order or transfer is created.
+3. On a declined payment or authentication requirement, the worker first reconciles the original attempt. Once conclusively unpaid and canceled, it offers a hosted Sandbox Checkout in My Purchases for up to 24 hours. The notice stays in the buyer's private SoldKicks inbox; no external test email is sent.
+4. Once the first checkout is expired and proved unpaid, the seller can offer the next eligible, distinct bidder a separate buyer-owned test checkout. An offer never auto-charges the runner-up. Sellers cannot relist while a charge, recovery or paid attempt is still active.
+
+Runtime flags: `STRIPE_MODE=test`, `STOREFRONT_SETTLEMENT_PREVIEW_ENABLED=true`, and the existing Stripe Sandbox key. Postgres can poll `list_due_storefront_preview_settlements(1)` every 30 seconds. Call the worker only when it returns work. Authenticate the endpoint with a short-lived HMAC over `storefront-settlement-v1:<epoch-second>` using the dedicated `CONNECT_PREVIEW_CRON_SECRET`, read from Vault in Postgres. Do not put the secret or a reusable Authorization header into a cron definition or request queue. The webhook checks Stripe scope and also reconciles relevant test event IDs; polling covers the timer and missed events. If recovery Checkout cannot be safely created, the attempt stays held rather than risking another payment.
+
+Seller onboarding country experiments, split fixtures and carrier release are separate. See [split fixtures](marketplace-preview-transfer-fixtures.md) and [carrier release](marketplace-preview-carrier-release.md). Connecting a carrier and provisioning isolated, approved Sandbox recipients are prerequisites before exercising transfers. No live cutover is described here.

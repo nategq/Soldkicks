@@ -8,6 +8,8 @@ import {officialPayment,syncOfficialPayment} from '@/lib/official-payment';
 import Stripe from 'stripe';
 import {stripeWebhookSecrets} from '@/lib/stripe-environment';
 import {syncWinnerIntent} from '@/lib/live-auction-payment';
+import {syncStorefrontCheckout,syncStorefrontIntent} from '@/lib/storefront-settlement';
+import {storefrontSettlementEnabled} from '@/lib/storefront-preview-policy';
 import {admin,stripe,sellerReady} from '@/lib/server';
 
 export async function POST(request:Request) {
@@ -35,6 +37,19 @@ export async function POST(request:Request) {
       // Continue reconciling previously issued Official sessions even if new checkout is paused.
       await handleOfficialLiveWebhook(event);
       return Response.json({received:true});
+    }
+    if(!event.livemode&&!event.account&&storefrontSettlementEnabled(process.env)){
+      if((event.type==='checkout.session.completed'||event.type==='checkout.session.expired'||event.type==='checkout.session.async_payment_succeeded')
+        &&event.data.object.metadata?.purpose==='soldkicks_storefront_preview_recovery'){
+        await syncStorefrontCheckout(event.data.object.id);
+        return Response.json({received:true});
+      }
+      if((event.type==='payment_intent.succeeded'||event.type==='payment_intent.payment_failed'
+        ||event.type==='payment_intent.processing'||event.type==='payment_intent.canceled')
+        &&event.data.object.metadata?.soldkicks_storefront_attempt){
+        await syncStorefrontIntent(event.data.object.id);
+        return Response.json({received:true});
+      }
     }
     const billing=stripe();
     const client=admin();

@@ -5,6 +5,7 @@ import { StreamClient } from '@stream-io/node-sdk';
 import Stripe from 'stripe';
 import { ZodError } from 'zod';
 import {stripeApiKey} from './stripe-environment';
+import {sellerCountryCanList,stripeCountry} from './seller-country';
 
 export function configured() {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -95,7 +96,7 @@ export async function account() {
 
 // Sandbox onboarding may finish before Stripe enables capabilities. Never relax live checks.
 export function sellerReady(seller: Stripe.Account) {
-  return Boolean(seller.charges_enabled && seller.payouts_enabled ||
+  return sellerCountryCanList(stripeCountry(seller.country))&&Boolean(seller.charges_enabled && seller.payouts_enabled ||
     process.env.STRIPE_MODE === 'test' && seller.details_submitted &&
     seller.requirements && seller.requirements.currently_due?.length === 0 &&
     seller.requirements.past_due?.length === 0 && !seller.requirements.disabled_reason);
@@ -105,10 +106,19 @@ export async function syncSeller() {
   if (!profile.stripe_account_id) return {...profile,seller_verified:false};
   try {
     const seller = await stripe().accounts.retrieve(profile.stripe_account_id);
-    const verified = seller.metadata?.profile_id === profile.id && sellerReady(seller);
-    const {error} = await admin().from('marketplace_profiles').update({seller_verified:verified}).eq('id',profile.id).eq('stripe_account_id',seller.id);
+    const actualCountry=stripeCountry(seller.country);
+    const storedCountry=stripeCountry(profile.stripe_account_country);
+    const ownsAccount=seller.metadata?.profile_id===profile.id;
+    const verified=ownsAccount&&sellerCountryCanList(actualCountry,storedCountry)&&sellerReady(seller);
+    const newCountry=ownsAccount&&!storedCountry?actualCountry:null;
+    const update=admin().from('marketplace_profiles').update({
+      seller_verified:verified,
+      ...(newCountry?{stripe_account_country:newCountry}:{}),
+    }).eq('id',profile.id).eq('stripe_account_id',seller.id);
+    const bounded=storedCountry?update.eq('stripe_account_country',storedCountry):update.is('stripe_account_country',null);
+    const {data,error}=await bounded.select('id').maybeSingle();
     if (error) throw error;
-    return {...profile,seller_verified:verified};
+    return {...profile,stripe_account_country:newCountry??storedCountry,seller_verified:Boolean(data)&&verified};
   } catch (error) {
     console.error('Seller status sync failed',error);
     return {...profile,seller_verified:false};

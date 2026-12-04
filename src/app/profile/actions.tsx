@@ -3,11 +3,22 @@ import {useBroadcast} from '@/components/BroadcastContext';
 import {useState} from 'react';
 import {send} from '@/lib/market';
 import {browserDb} from '@/lib/browser';
+import {sellerCountryOptions} from '@/lib/seller-country';
 
-export default function ProfileActions({mode,verified=false}:{mode:'seller'|'settings';verified?:boolean}){
+export default function ProfileActions({
+  mode,verified=false,sellerSandbox=false,linkedSeller=false,linkedCountry=null,previewCountry=null,
+}:{
+  mode:'seller'|'settings';verified?:boolean;sellerSandbox?:boolean;linkedSeller?:boolean;
+  linkedCountry?:string|null;previewCountry?:string|null;
+}){
   const {session}=useBroadcast();
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
+  const [country,setCountry]=useState('US');
+  const selectedCountry=(linkedSeller?linkedCountry:sellerSandbox?previewCountry:null)??country;
+  const countryLabel=sellerCountryOptions.find(option=>option.code===selectedCountry)?.label??selectedCountry;
+  const showCountryChoice=sellerSandbox&&!linkedSeller&&!previewCountry;
+  const countryPreview=sellerSandbox&&!linkedSeller&&selectedCountry!=='US';
   async function act(action:'seller'|'card'|'logout'|'payouts'){
     setBusy(true);
     try {
@@ -17,14 +28,28 @@ export default function ProfileActions({mode,verified=false}:{mode:'seller'|'set
         if(error) throw error;
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
         window.location.assign('/');
-      } else window.location.assign((await send('stripe/onboard',{action})).url);
+      } else window.location.assign((await send('stripe/onboard',{
+        action,...(action==='seller'&&!linkedSeller?{country:selectedCountry}:{}),
+      })).url);
     } catch(error){setNote((error as Error).message);}
     finally {setBusy(false);}
   }
   return <div className="space-y-3">{mode==='seller'&&!verified&&<section className="panel space-y-2" aria-labelledby="become-a-seller">
     <h2 id="become-a-seller">Become a Seller</h2>
-    <p className="muted">Ready to list sneakers or host a live auction? Get set up securely with Stripe.</p>
-    <button type="button" disabled={busy} className="primary" onClick={()=>act('seller')}>Become a Seller</button>
+    <p className="muted">Continue securely with Stripe to set up your seller account.</p>
+    {showCountryChoice?<label className="max-w-sm">Business country
+      <select value={country} onChange={event=>setCountry(event.target.value)} disabled={busy}>
+        {sellerCountryOptions.map(option=><option key={option.code} value={option.code}>
+          {option.label}{option.code==='US'?'':' (Preview only)'}
+        </option>)}
+      </select>
+    </label>:<p>Business country: <strong>{linkedSeller&&!linkedCountry?'Set on your linked Stripe account':countryLabel}</strong>
+      {(linkedSeller||previewCountry)&&<span className="muted"> · Country is locked after linking.</span>}
+    </p>}
+    {sellerSandbox&&<p className="muted text-sm">This uses the Stripe sandbox. Use test details only. Countries outside the United States are available for onboarding Preview only; finishing setup does not enable selling, live charges or payouts.</p>}
+    <button type="button" disabled={busy} className="primary" onClick={()=>act('seller')}>
+      {countryPreview?'Continue to Stripe Preview':linkedSeller?'Continue Stripe setup':'Become a Seller'}
+    </button>
   </section>}
   <div className="flex flex-wrap gap-2">
     {mode==='settings'&&<>

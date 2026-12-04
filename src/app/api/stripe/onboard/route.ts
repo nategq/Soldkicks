@@ -1,10 +1,12 @@
 import {z} from 'zod';
 import {liveBidShipping,startLiveCardSetup} from '@/lib/live-auction-payment';
+import {sellerOnboardingRoute,stripeCountry} from '@/lib/seller-country';
 import {account,admin,endpoint,origin,stripe,viewer,RequestError,syncSeller} from '@/lib/server';
 
 export const POST=endpoint(async request=>{
   const profile=await account();
-  const parsed=z.union([z.object({action:z.enum(['seller','card','payouts']),returnRoomId:z.uuid().optional()}).strict(),
+  const parsed=z.union([z.object({action:z.enum(['card','payouts']),returnRoomId:z.uuid().optional()}).strict(),
+    z.object({action:z.literal('seller'),country:z.string().regex(/^[A-Z]{2}$/).optional(),returnRoomId:z.uuid().optional()}).strict(),
     z.object({action:z.literal('storefront_card'),listingId:z.uuid()}).strict(),
     z.object({action:z.literal('live_card'),returnRoomId:z.uuid().optional(),consent:z.literal(true),shipping:liveBidShipping}).strict(),
   ]).parse(await request.json());
@@ -31,14 +33,62 @@ export const POST=endpoint(async request=>{
     return {url:link.url};
   }
   if (action==='seller') {
+    const mode=process.env.STRIPE_MODE;
+    const selection=sellerOnboardingRoute({
+      mode,requested:parsed.country,linked:Boolean(profile.stripe_account_id),previewCountry:profile.stripe_preview_country??null,
+    });
+    if(selection.kind==='unavailable')throw new RequestError('Seller onboarding is not available for this country in this mode.',409);
+    if(selection.kind==='locked')throw new RequestError('Your linked Stripe account country cannot be changed here.',409);
+    const onCreateError=(error:unknown)=>{
+      const e=error as {type?:string;code?:string;message?:string;requestId?:string};
+      console.error('Seller account creation failed',{testMode:mode!=='live',type:e.type,code:e.code,message:e.message,requestId:e.requestId});
+      throw new RequestError('Stripe seller account creation failed. Contact support with the Stripe request reference: '+(e.requestId||'unavailable'),503);
+    };
+    const testController={
+      fees:{payer:'application'},
+      losses:{payments:'stripe'},
+      requirement_collection:'stripe',
+      stripe_dashboard:{type:'express'},
+    } as const;
+    const capabilities={card_payments:{requested:true},transfers:{requested:true}};
+    const linkFor=(stripeAccount:string)=>billing.accountLinks.create({
+      account:stripeAccount,type:'account_onboarding',refresh_url:origin()+'/profile?view=seller',return_url:origin()+'/api/stripe/onboard',
+    });
+    if(selection.kind==='preview'){
+      // The policy allows this branch only with STRIPE_MODE=test. Never link a
+      // foreign Sandbox account as the canonical seller or verify it for sales.
+      const previewId=profile.stripe_preview_account_id;
+      const sandbox=previewId?await billing.accounts.retrieve(previewId):await billing.accounts.create({
+        controller:testController,country:selection.country,capabilities,
+        metadata:{profile_id:profile.id,soldkicks_country_preview:'true'},
+      },{idempotencyKey:'seller-country-preview-'+profile.id}).catch(onCreateError);
+      if(sandbox.metadata?.profile_id!==profile.id||sandbox.metadata?.soldkicks_country_preview!=='true'||
+        stripeCountry(sandbox.country)!==selection.country){
+        throw new RequestError('The Preview account country could not be verified. Contact support.',409);
+      }
+      if(!previewId){
+        const {data,error}=await client.from('marketplace_profiles').update({
+          stripe_preview_account_id:sandbox.id,stripe_preview_country:sandbox.country,
+        }).eq('id',profile.id).is('stripe_account_id',null).is('stripe_preview_account_id',null).select('id').maybeSingle();
+        if(error)throw error;
+        if(!data)throw new RequestError('Seller setup changed. Refresh your profile and continue with the linked account.',409);
+      }
+      return {url:(await linkFor(sandbox.id)).url};
+    }
+
     let id=profile.stripe_account_id;
     const previous=id;
     // Match stripe(): only an explicit live mode selects live behavior.
-    const testMode=process.env.STRIPE_MODE!=='live';
+    const testMode=mode!=='live';
     if (id) {
       try {
         const existing=await billing.accounts.retrieve(id);
         if(existing.metadata?.profile_id!==profile.id) throw new RequestError('Seller account does not match this profile. Contact support.',409);
+        const actualCountry=stripeCountry(existing.country);
+        const storedCountry=stripeCountry(profile.stripe_account_country);
+        if((actualCountry&&actualCountry!==selection.country)||(storedCountry&&storedCountry!==selection.country)){
+          throw new RequestError('Your linked Stripe account country cannot be changed here.',409);
+        }
       } catch(error) {
         const e=error as {code?:string;statusCode?:number};
         if(!testMode||profile.seller_verified||(e.code!=='resource_missing'&&e.code!=='account_invalid'&&e.statusCode!==404)) throw error;
@@ -47,27 +97,23 @@ export const POST=endpoint(async request=>{
     }
     if (!id) {
       const connected=await billing.accounts.create({
-        ...(testMode ? {
-          controller:{
-            fees:{payer:'application'},
-            losses:{payments:'stripe'},
-            requirement_collection:'stripe',
-            stripe_dashboard:{type:'express'},
-          },
-        } as const : {type:'express'} as const),
-        country:'US',
-        capabilities:{card_payments:{requested:true},transfers:{requested:true}},
+        ...(testMode?{controller:testController}:{type:'express' as const}),
+        country:selection.country,
+        capabilities,
         metadata:{profile_id:profile.id},
-      },{idempotencyKey:(testMode?'seller-test-controller-':'seller-')+profile.id+(previous?'-replace-'+previous:'')}).catch((error:unknown)=>{
-        const e=error as {type?:string;code?:string;message?:string;requestId?:string};
-        console.error('Seller account creation failed',{testMode,type:e.type,code:e.code,message:e.message,requestId:e.requestId});
-        throw new RequestError('Stripe seller account creation failed. Contact support with the Stripe request reference: '+(e.requestId||'unavailable'),503);
-      });
+      },{idempotencyKey:(testMode?'seller-test-controller-':'seller-')+profile.id+(previous?'-replace-'+previous:'')}).catch(onCreateError);
+      if(connected.metadata?.profile_id!==profile.id||stripeCountry(connected.country)!==selection.country)
+        throw new RequestError('The Stripe account country could not be verified. Contact support.',409);
       id=connected.id;
-      const {error}=await client.from('marketplace_profiles').update({stripe_account_id:id,seller_verified:false}).eq('id',profile.id);
+      const update=client.from('marketplace_profiles').update({
+        stripe_account_id:id,stripe_account_country:connected.country,seller_verified:false,
+      }).eq('id',profile.id);
+      const canonical=previous?update.eq('stripe_account_id',previous):update.is('stripe_account_id',null);
+      const {data,error}=await (mode==='test'?canonical.is('stripe_preview_account_id',null):canonical).select('id').maybeSingle();
       if (error) throw error;
+      if (!data)throw new RequestError('Seller setup changed. Refresh your profile and continue with the linked account.',409);
     }
-    const link=await billing.accountLinks.create({account:id,type:'account_onboarding',refresh_url:origin()+'/profile?view=seller',return_url:origin()+'/api/stripe/onboard'});
+    const link=await linkFor(id);
     return {url:link.url};
   }
   let customer=profile.stripe_customer_id;
