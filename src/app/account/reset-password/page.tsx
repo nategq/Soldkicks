@@ -10,8 +10,8 @@ export default async function ResetPassword(){
   const auth=await verifiedRecovery();
   return <InnerBrandSurface className="mx-auto max-w-xl p-4 sm:p-8">
     <section className="panel space-y-4">
-      <h1>Choose a new password</h1>
-      {auth?<ResetForm/>:<p role="alert">This reset link is no longer valid. Request a fresh link, then open it in the same browser.</p>}
+      <h1>Create New Password</h1>
+      {auth?<ResetForm/>:<p role="alert">This reset link is no longer valid. Request a fresh link and open the latest email.</p>}
       <Link className="inline-block underline" href="/login?forgot=1">Request a new reset link</Link>
     </section>
   </InnerBrandSurface>;
