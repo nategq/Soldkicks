@@ -8,6 +8,7 @@ import {paidOrderStatuses,shippingCarriers} from '@/lib/orders';
 import {admin} from '@/lib/server';
 import {fulfillOrder,saveInventory,saveSupplier} from './actions';
 import PhotoInput from './PhotoInput';
+import MarketPriceEstimator from './MarketPriceEstimator';
 
 const base='/admin/official-drops';
 const pageSize=24;
@@ -159,6 +160,7 @@ export default async function OfficialDrops({searchParams}:{searchParams:Promise
       ?'Live Buy Now checkout goes directly to SoldKicks for published, in-stock Official Drops, including approved supplier-fulfilled inventory. Independent seller checkout, storefront bids, and live auctions remain in Preview.'
       :'Official Drops are in preview. You can prepare inventory before checkout is enabled.'}</p>
     <Link className="button" href="/admin/dropship-suppliers">Dropship Suppliers</Link>
+    {view==='inventory'&&<MarketPriceEstimator/>}
     <datalist id="official-brands">{brands.map(brand=><option key={brand} value={brand}/>)}</datalist>
     {view==='inventory'&&<details className="panel"><summary>Create official listing</summary><InventoryForm suppliers={suppliers} userId={user.id}/></details>}
     {(view==='inventory'||view==='designate')&&items.slice(0,pageSize).map(item=><details key={item.id} className="panel">
