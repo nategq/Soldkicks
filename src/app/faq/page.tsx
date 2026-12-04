@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export const metadata = { title: 'Frequently asked questions' };
 
-const questions = [
+const questions: { question: string; answer: React.ReactNode; id?: string }[] = [
   {
     question: 'How do I buy sneakers?',
     answer: <p>Browse the <Link className="underline" href="/marketplace">Marketplace</Link> for fixed-price pairs, or watch a <Link className="underline" href="/live-rooms">Live Room</Link> and bid. Browsing and watching are free. You’ll need a card to bid or check out when payments are available. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>,
@@ -20,6 +20,7 @@ const questions = [
     answer: <p>Open the <Link className="underline" href="/releases">release calendar</Link>, pick a sneaker, and choose <strong>Follow Release</strong>. Verify your email to get drop-day alerts for confirmed releases. You may also get a one-hour reminder when there’s a confirmed launch time. ZIP code is optional, and you can unsubscribe from the email.</p>,
   },
   {
+    id: 'soldkicks-mail',
     question: 'How do I get a SoldKicks email address?',
     answer: <p>After verifying your sign-in email, open <Link className="underline" href="/profile/mail">SoldKicks Mail</Link> in your dashboard. We suggest your signup or profile username when it fits and is available. Each address is unique: reserved names such as support and admin are blocked, and claimed addresses are never reassigned. Use your dashboard inbox to read, send, and reply. You can also turn on forwarding to your verified sign-in email.</p>,
   },
@@ -39,8 +40,8 @@ export default function FAQ() {
       <h1>SoldKicks FAQ</h1>
       <p>SoldKicks is an independent sneaker marketplace and release tracker. We’re rolling out new features as we grow. Have an idea that would make SoldKicks better? Email <a className="underline" href="mailto:feedback@soldkicks.com">feedback@soldkicks.com</a>.</p>
       <div className="space-y-3">
-        {questions.map(({ question, answer }) => (
-          <details key={question} name="soldkicks-faq" className="panel border-[#103e64]! bg-[#081c31]! hover:border-[#006BB6]!">
+        {questions.map(({ question, answer, id }) => (
+          <details key={question} id={id} name="soldkicks-faq" className="panel border-[#103e64]! bg-[#081c31]! hover:border-[#006BB6]!">
             <summary className="cursor-pointer rounded-sm font-semibold marker:text-[#F58426] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F58426]">
               {question}
             </summary>
