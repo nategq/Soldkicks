@@ -80,7 +80,7 @@ function avoidForwardLoop(sender:string,headers:ReceivedMail['headers']){
 }
 
 async function saveMemberMail(
-  store:Store, mailbox:Mailbox, id:string, mail:ReceivedMail, sender:string, key:string, from:string, hasAttachments:boolean,
+  store:Store, mailbox:Mailbox, id:string, mail:ReceivedMail, sender:string, key:string, from:string, hasAttachments:boolean, messageId:string|null,
 ){
   const recipient=mailbox.handle+domain;
   const subject=oneLine(mail.subject,250)||'(no subject)';
@@ -88,7 +88,7 @@ async function saveMemberMail(
   const body=(content||'(No text content.)')+(hasAttachments?'\n\nAttachments are not shown in SoldKicks Mail.':'');
   const inserted=await db(store,'/rest/v1/soldkicks_mail_messages?on_conflict=user_id,direction,provider_id',{
     method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},
-    body:JSON.stringify({user_id:mailbox.user_id,direction:'inbound',sender:validAddress(sender)?sender:'Unknown sender',recipient,subject,body:body.slice(0,50_000),status:'received',provider_id:id}),
+    body:JSON.stringify({user_id:mailbox.user_id,direction:'inbound',sender:validAddress(sender)?sender:'Unknown sender',recipient,subject,body:body.slice(0,50_000),status:'received',provider_id:id,internet_message_id:messageId}),
   });
   if(!inserted.ok){
     const error=await inserted.json().catch(()=>null);
@@ -136,7 +136,10 @@ export async function POST(request:Request){
     const recipients=Array.isArray(event.data.to)?event.data.to.filter((v:unknown):v is string=>typeof v==='string').map(address):[];
     // Send one copy if both aliases are addressed; keep the existing support route.
     const recipient=recipients.includes(support)?support:recipients.includes(feedback)?feedback:null;
-    const handles=[...new Set(recipients.flatMap((v:string)=>{
+    const otherRecipients=[event.data.cc,event.data.bcc].flatMap(values=>
+      Array.isArray(values)?values.filter((v:unknown):v is string=>typeof v==='string').map(address):[],
+    );
+    const handles=[...new Set([...recipients,...otherRecipients].flatMap((v:string)=>{
       const match=/^([a-z][a-z0-9]{2,23})@soldkicks\.com$/.exec(v);
       return match&&v!==support&&v!==feedback?[match[1]]:[];
     }))].slice(0,50);
@@ -170,10 +173,13 @@ export async function POST(request:Request){
     const sender=typeof mail.from==='string'?address(mail.from):'';
     if([support,feedback,address(from)].includes(sender))return Response.json({ignored:true});
     // Store one copy per owner. Only each owner's own recipient alias is recorded.
+    const rawMessageId=event.data.message_id;
+    const messageId=typeof rawMessageId==='string'&&rawMessageId.length<=512&&/^<[^<>\s@]+@[^<>\s@]+>$/.test(rawMessageId)
+      &&!/[\u0000-\u001f\u007f]/.test(rawMessageId)?rawMessageId:null;
     if(store&&mailboxes.length){
       for(let i=0;i<mailboxes.length;i+=6){
         const saved=await Promise.allSettled(mailboxes.slice(i,i+6).map(mailbox=>
-          saveMemberMail(store,mailbox,id,mail,sender,key,from,Boolean(event.data.attachments?.length)),
+          saveMemberMail(store,mailbox,id,mail,sender,key,from,Boolean(event.data.attachments?.length),messageId),
         ));
         if(saved.some(result=>result.status==='rejected')){failed=true;console.error('SoldKicks Mail inbox routing failed');}
       }
