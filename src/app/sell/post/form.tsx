@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {DropshipFields,DropshipMargin} from '@/components/DropshipFields';
+import FootwearSizingField from '@/components/FootwearSizingField';
 import PhotoLibrary from '@/components/PhotoLibrary';
 import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
@@ -156,7 +157,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         const created=await send('listings',{
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
-          size_system:sizeSystem,us_size:Number(text('size')),main_color:text('color'),
+          size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:text('footwear_sizing'),main_color:text('color'),
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
@@ -222,7 +223,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       {brands.map(value=><option key={value}>{value}</option>)}
     </select></label>
     {brand==='Other Sneaker'&&<label>Brand name<input name="custom_brand" value={customBrand} onChange={e=>setCustomBrand(e.target.value)} maxLength={64} required pattern={'.*\\S.*'}/></label>}
-    <div className="sm:col-span-2">
+    <div className="sm:col-span-2 space-y-2">
+      <FootwearSizingField required brand={brand==='Other Sneaker'?customBrand:brand}/>
       <div className="mb-2 flex gap-2" role="group" aria-label="Sizing system">
         {sizeSystems.map(system=><button type="button" key={system} aria-pressed={sizeSystem===system}
           className={sizeSystem===system?'primary':''} onClick={()=>setSizeSystem(system)}>{system}</button>)}

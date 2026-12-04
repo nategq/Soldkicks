@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {configured,db} from '@/lib/server';
 import {rapidApiPhotosLicensed,licensedRssPublishers,stockXPhotosLicensed} from './dropwatch-photo-rights';
-import {calendarDateRange,type CalendarBrand} from './dropwatch-calendar';
+import {calendarDateRange,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
 
 export type PublicDrop={
   id:string; brand:string; model_name:string; colorway:string|null; style_code_sku:string;
@@ -104,4 +104,15 @@ export async function listBrandCalendar(brand:CalendarBrand,year:number,month:nu
     console.error('DropWatch brand calendar lookup failed',error);
     return {drops:[],error:true,more:false};
   }
+}
+
+export async function findPublicReleaseSizing(client:SupabaseClient,drop:PublicDrop){
+  if(!drop.release_date||!drop.colorway||drop.retail_price_cents===null)return null;
+  const {data,error}=await client.from('releases')
+    .select('id,brand,model_name,colorway,style_code_sku,release_date,release_at,retail_price_cents')
+    .eq('published',true).eq('brand',drop.brand).eq('release_date',drop.release_date)
+    .eq('retail_price_cents',drop.retail_price_cents).order('id').limit(80).abortSignal(AbortSignal.timeout(3000));
+  if(error)throw error;
+  const pair=sharedReleaseSizing(drop,data??[]);
+  return pair&&(drop.id===pair.mens.id||drop.id===pair.womens.id)?pair:null;
 }

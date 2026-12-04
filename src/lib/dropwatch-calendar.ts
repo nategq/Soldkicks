@@ -140,33 +140,47 @@ export function nextEasternCalendarDay(now:number){
   return upper;
 }
 
-type HomepageDrop = {id:string;release_date:string|null;release_at:string|null;imageUrl:string|null;rssPhotoUrl:string|null;
-  brand?:string;model_name?:string;colorway?:string|null;retail_price_cents?:number|null};
+export type ReleaseSizeIdentity={brand?:string;model_name?:string;colorway?:string|null;style_code_sku?:string|null;
+  retail_price_cents?:number|null;release_date:string|null;release_at:string|null};
+type HomepageDrop=ReleaseSizeIdentity&{id:string;imageUrl:string|null;rssPhotoUrl:string|null};
+const suffix=/\s*\((men['’]s|women['’]s|unisex)\)\s*$/i;
+const normalize=(text:string)=>text.trim().replace(/\s+/g,' ').toLowerCase();
+export const releaseModelTitle=(name:string)=>name.replace(suffix,'').trim();
 
-function oneHomepageCardPerRelease<T extends HomepageDrop>(drops:readonly T[]):T[]{
-  // Men’s/women’s SKUs can share a single launch. Only collapse on the
-  // homepage, when brand, exact colorway, date/time and price all agree.
-  const suffix=/\s*\((?:men['’]s|women['’]s|unisex)\)\s*$/i;
-  const groups=new Map<string,{row:T;sourceModel:string;ranks:number[];index:number}[]>();
-  const normalize=(v:string)=>v.trim().replace(/\s+/g,' ').toLowerCase();
-  const result=[...drops];
+function sizingKey(row:ReleaseSizeIdentity){
+  if(!row.brand||!row.model_name||!row.colorway||row.retail_price_cents==null||!row.release_date)return null;
+  const model=normalize(releaseModelTitle(row.model_name));
+  return model?JSON.stringify([normalize(row.brand),model,normalize(row.colorway),row.release_date,row.release_at,row.retail_price_cents]):null;
+}
+
+export function sharedReleaseSizing<T extends ReleaseSizeIdentity>(selected:ReleaseSizeIdentity,candidates:readonly T[]){
+  const key=sizingKey(selected);
+  if(!key)return null;
+  const group=candidates.filter(row=>sizingKey(row)===key);
+  const mark=(row:T)=>row.model_name?.match(suffix)?.[1]?.toLowerCase();
+  const womens=group.find(row=>mark(row)?.startsWith('women'));
+  const mens=group.find(row=>mark(row)?.startsWith('men'))??group.find(row=>!mark(row)
+    &&normalize(row.brand??'')==='new balance'&&/^M[A-Z0-9]/i.test(row.style_code_sku??''));
+  return womens&&mens&&womens.style_code_sku!==mens.style_code_sku?{mens,womens}:null;
+}
+
+function oneHomepageCardPerRelease<T extends HomepageDrop>(drops:readonly T[]):(T&{sharedSizing?:true})[]{
+  const groups=new Map<string,{row:T;sourceModel:string;photo:boolean;explicit:boolean;index:number}[]>();
+  const result:(T&{sharedSizing?:true})[]=[...drops];
   const discard=new Set<number>();
   for(const [index,row] of drops.entries()){
-    if(!row.brand||!row.model_name||!row.colorway||row.retail_price_cents==null||!row.release_date)continue;
-    const sourceModel=normalize(row.model_name);
-    const model=normalize(row.model_name.replace(suffix,''));
-    if(!model)continue;
-    const key=JSON.stringify([normalize(row.brand),model,normalize(row.colorway),row.release_date,row.release_at,row.retail_price_cents]);
-    const siblings=groups.get(key)??[];
-    siblings.push({row,sourceModel,index,ranks:[Number(Boolean(row.imageUrl||row.rssPhotoUrl)),Number(sourceModel===model)]});
-    groups.set(key,siblings);
+    const key=sizingKey(row);
+    if(!key||!row.model_name)continue;
+    const group=groups.get(key)??[];
+    group.push({row,sourceModel:normalize(row.model_name),photo:Boolean(row.imageUrl||row.rssPhotoUrl),
+      explicit:suffix.test(row.model_name),index});
+    groups.set(key,group);
   }
-  for(const siblings of groups.values()){
-    if(siblings.length<2||new Set(siblings.map(item=>item.sourceModel)).size<2)continue;
-    const first=siblings[0].index;
-    const preferred=[...siblings].sort((a,b)=>b.ranks[0]-a.ranks[0]||b.ranks[1]-a.ranks[1]||a.index-b.index)[0];
-    result[first]=preferred.row;
-    siblings.slice(1).forEach(item=>discard.add(item.index));
+  for(const group of groups.values()){
+    if(group.length<2||new Set(group.map(item=>item.sourceModel)).size<2)continue;
+    const preferred=[...group].sort((x,y)=>Number(y.photo)-Number(x.photo)||Number(x.explicit)-Number(y.explicit)||x.index-y.index)[0].row;
+    result[group[0].index]=sharedReleaseSizing(preferred,group.map(item=>item.row))?{...preferred,sharedSizing:true}:preferred;
+    group.slice(1).forEach(item=>discard.add(item.index));
   }
   return result.filter((_,index)=>!discard.has(index));
 }

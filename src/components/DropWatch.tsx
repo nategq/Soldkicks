@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listPublicDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {easternCalendarDay,groupUpcomingDrops,officialBrandRelease,selectMonthlyHomepageDrops} from '@/lib/dropwatch-calendar';
+import {easternCalendarDay,groupUpcomingDrops,officialBrandRelease,releaseModelTitle,selectMonthlyHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
@@ -40,7 +40,9 @@ export function ReleaseTiming({drop,retail}:{drop:PublicDrop;retail?:ReactNode})
   </div>;
 }
 
-function CompactReleaseCard({drop}:{drop:DisplayDrop}){
+type ReleaseCardDrop=DisplayDrop&{sharedSizing?:true};
+
+function CompactReleaseCard({drop}:{drop:ReleaseCardDrop}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
   return <Link href={'/releases/'+drop.id} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
     <ReleasePhoto drop={drop} showcase/>
@@ -49,7 +51,8 @@ function CompactReleaseCard({drop}:{drop:DisplayDrop}){
         <span className="uppercase tracking-wide text-blue-100">{drop.brand}</span>
         <span className={drop.status==='confirmed'?'text-blue-200':'text-[#ffac63]'}>{drop.status==='confirmed'?'Confirmed':'Unconfirmed'}</span>
       </div>
-      <h3 className="line-clamp-2 text-sm font-extrabold leading-snug wrap-break-word">{drop.model_name}</h3>
+      <h3 className="line-clamp-2 text-sm font-extrabold leading-snug wrap-break-word">{drop.sharedSizing?releaseModelTitle(drop.model_name):drop.model_name}</h3>
+      {drop.sharedSizing&&<p className="text-xs font-semibold text-blue-200">Men’s / Women’s</p>}
       {drop.colorway&&<p className="hidden truncate text-xs text-zinc-300 sm:block">{drop.colorway}</p>}
       <div className="flex flex-wrap justify-between gap-x-2 text-xs text-blue-100">
         <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
@@ -60,7 +63,7 @@ function CompactReleaseCard({drop}:{drop:DisplayDrop}){
   </Link>;
 }
 
-export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false}:{drops:DisplayDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean}){
+export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean}){
   if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} cards={drops.map(drop=>({
     id:drop.id,launchAt:drop.release_at?Date.parse(drop.release_at):null,content:<CompactReleaseCard drop={drop}/>,
   }))}/>;

@@ -82,7 +82,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const others=items.slice(0,pageSize).map(item=>({
     id:item.id,brand:item.brand,model_name:item.model_name,photo_urls:item.photo_urls,
     listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
-    product_category:item.product_category,apparel_size:item.apparel_size,price_cents:item.price_cents,
+    product_category:item.product_category,footwear_sizing:item.footwear_sizing,apparel_size:item.apparel_size,price_cents:item.price_cents,
     high_bid_cents:item.high_bid_cents,managed:item.storefront_duration_seconds!=null,
   }));
   const pageLink=(next:number)=>{
