@@ -1,6 +1,6 @@
 import type {admin} from '@/lib/server';
 import {calendarBrands,calendarDateRange} from './dropwatch-calendar';
-import {rapidApiPhotosLicensed} from './dropwatch-photo-rights';
+import {rapidApiPhotosLicensed,rapidApiCredentialVerified} from './dropwatch-photo-rights';
 import {fetchRapidApiPage,type RapidApiRelease} from './dropwatch-rapidapi-client';
 
 const ISO_DAY=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -10,7 +10,7 @@ type Progress={key:string;year:number;month:number;page:number};
 
 export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date()){
   const apiKey=process.env.RAPIDAPI_KEY?.trim();
-  if(!apiKey)return {status:'off'};
+  if(!apiKey||!rapidApiCredentialVerified())return {status:'off'};
   const today=ISO_DAY.format(now);
   const year=Number(today.slice(0,4));
   const upcomingEnd=new Date(Date.parse(today)+UPCOMING_DAYS*86400000).toISOString().slice(0,10);
