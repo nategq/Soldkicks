@@ -28,8 +28,8 @@ export async function GET(request:Request) {
 <input type="hidden" name="type" value="${type}"><input id="token" type="hidden" name="token_hash">
 <button id="continue" type="submit" disabled>${button}</button>
 </form><p><a href="${type==='recovery'?'/login?forgot=1':'/login'}">Back to SoldKicks sign-in</a></p></main>
-<script nonce="${nonce}">const hash=new URLSearchParams(location.hash.slice(1)).get('token_hash');history.replaceState(null,'',location.pathname+location.search);if(hash&&/^(?:pkce_)?[a-fA-F0-9]{56}$/.test(hash)){document.getElementById('token').value=hash;document.getElementById('hint').textContent='Tap below to use the secure link you requested.';document.getElementById('continue').disabled=false;}</script>
-</body></html>`,{headers:{...linkHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':`default-src 'none'; img-src 'self'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,'X-Content-Type-Options':'nosniff'}});
+<script nonce="${nonce}">function readLink(){const hash=new URLSearchParams(location.hash.slice(1)).get('token_hash');if(location.hash)history.replaceState(null,'',location.pathname+location.search);if(hash&&/^(?:pkce_)?[a-fA-F0-9]{56}$/.test(hash)){document.getElementById('token').value=hash;document.getElementById('hint').textContent='Tap below to use the secure link you requested.';document.getElementById('continue').disabled=false;}}readLink();addEventListener('hashchange',readLink);</script>
+</body></html>`,{headers:{...linkHeaders,'Referrer-Policy':'same-origin','Content-Type':'text/html; charset=utf-8','Content-Security-Policy':`default-src 'none'; img-src 'self'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,'X-Content-Type-Options':'nosniff'}});
 }
 
 export async function POST(request:Request) {
