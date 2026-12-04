@@ -87,4 +87,22 @@ html { scroll-padding-top:8rem; }
 .shell { max-width:calc(100% - 2rem); }
 input, select, textarea, video { min-width:0; max-width:100%; }
 footer section { max-width:100%; overflow-wrap:anywhere; }
-@media(max-width:767px){ header { padding-top:env(safe-area-inset-top,0px); } main.shell { padding-bottom:calc(6rem + env(safe-area-inset-bottom,0px)); } .panel { padding:1rem; } .main-navigation > a { min-width:0; overflow-wrap:anywhere; } }
+@media(max-width:767px){ main.shell { padding-bottom:calc(6rem + env(safe-area-inset-bottom,0px)); } .panel { padding:1rem; } .main-navigation > a { min-width:0; overflow-wrap:anywhere; } }
+
+/* Leave the existing full site navigation intact; only the compact Back row sticks on phones. */
+:root { --site-safe-top: env(safe-area-inset-top, 0px); }
+body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+.site-header { padding-block-start: var(--site-safe-top); }
+.site-back-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  padding-block-start: var(--site-safe-top);
+}
+.site-back-bar + .site-header { padding-block-start: 0; }
+@media (min-width: 768px) {
+  .site-back-bar + .site-header { top: calc(2.875rem + var(--site-safe-top)); }
+}
+@media (max-width: 767px) {
+  html:has(.site-back-bar) { scroll-padding-top: calc(3.25rem + var(--site-safe-top)); }
+}
