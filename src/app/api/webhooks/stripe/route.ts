@@ -6,6 +6,7 @@ import {recordRefund} from '@/lib/order-refund';
 import {officialPayment,syncOfficialPayment} from '@/lib/official-payment';
 import Stripe from 'stripe';
 import {stripeWebhookSecrets} from '@/lib/stripe-environment';
+import {syncWinnerIntent} from '@/lib/live-auction-payment';
 import {admin,stripe,sellerReady} from '@/lib/server';
 
 export async function POST(request:Request) {
@@ -64,6 +65,12 @@ export async function POST(request:Request) {
           if(['pending','paid'].includes(order.data.status))await notifyOrder(fields.p_order,'purchase');
         }
       }
+    }
+    if((event.type==='payment_intent.succeeded'||event.type==='payment_intent.payment_failed'||event.type==='payment_intent.processing')
+      &&event.data.object.metadata?.soldkicks_auto_order_id){
+      const intent=await billing.paymentIntents.retrieve(event.data.object.id);
+      await syncWinnerIntent(intent);
+      return Response.json({received:true});
     }
     if (event.type==='payment_intent.payment_failed') {
       const intent=event.data.object;

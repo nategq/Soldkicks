@@ -7,7 +7,7 @@ type OrderNoticeKind='purchase'|'shipping';
 type Client=ReturnType<typeof admin>;
 type RetryJob={order_id:string;kind:OrderNoticeKind;attempts:number;created_at:string};
 const jobs='soldkicks_order_notice_retry';
-const orderColumns='id,buyer_id,seller_id,amount_cents,status,stripe_session_id,payment_livemode';
+const orderColumns='id,buyer_id,seller_id,amount_cents,status,stripe_session_id,stripe_payment_intent_id,payment_livemode';
 const live=()=>process.env.VERCEL_ENV==='production'&&process.env.STRIPE_MODE==='live';
 
 async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind):Promise<MarketplaceNoticeResult>{

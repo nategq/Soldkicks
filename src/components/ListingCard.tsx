@@ -4,6 +4,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import {useSavedItems} from '@/app/profile/saved-store';
 import {useRouter} from 'next/navigation';
+import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
+import {liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
 import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
 
 export function useClock(){
@@ -23,12 +25,13 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const isSaved=saved.some(entry=>entry.id===item.id);
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
+  const [showSetup,setShowSetup]=useState(false);
   const seconds=item.ends_at && now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
   const active=item.status==='active';
   const winner=seconds===0 && userId!==null && userId===item.high_bidder_id;
   const live=item.listing_type==='live_auction';
   const openFlash=active&&live&&liveOffer&&item.ends_at===null;
-  const canBuy=active&&(item.listing_type==='buy_now'||winner||
+  const canBuy=active&&(item.listing_type==='buy_now'||winner&&!item.live_auto_payment||
     (item.listing_type==='timed_auction'&&seconds!==null&&seconds>0&&!!item.buy_now_cents&&!item.high_bid_cents));
   const canBid=active&&item.listing_type!=='buy_now'&&(!live||liveOffer)&&(openFlash||(seconds!==null&&seconds>0));
   async function act(path:'bids'|'checkout'){
@@ -39,7 +42,9 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       const data=await send(path,{listingId:item.id,roomId});
       if(path==='checkout') window.location.assign(data.url);
       else setNote('Bid placed.');
-    } catch(error){setNote((error as Error).message);}
+    } catch(error){const message=(error as Error).message;setNote(message);
+      if(message===liveBidSetupRequired)setShowSetup(true);
+    }
     finally {setBusy(false);}
   }
   async function saveBidCard(){
@@ -69,6 +74,10 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       {openFlash&&!hideLiveCountdown&&<p className="text-sm text-emerald-400">Open · No Timer</p>}
       {seconds!==null&&(!hideLiveCountdown||!live||seconds===0)&&<p className="text-sm text-emerald-400 tabular-nums">{seconds===0?(live&&item.high_bidder_id?'Winner awarded':'Auction closed'):seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':Math.floor(seconds/60)+'m '+seconds%60+'s'}</p>}
       {item.status==='sold'&&<p>Sold</p>}
+      {live&&item.live_auto_payment&&winner&&<LiveAuctionPayment listingId={item.id}/>}
+      {canBid&&userId&&item.live_auto_payment&&!showSetup&&
+        <button type="button" className="underline text-sm" onClick={()=>setShowSetup(true)}>Set up card &amp; shipping</button>}
+      {showSetup&&canBid&&userId&&item.live_auto_payment&&<LiveBidSetup roomId={roomId} onCancel={()=>setShowSetup(false)}/>}
       <div className="flex flex-wrap gap-2">
         {userId&&userId!==item.seller_id&&saveHref&&<button type="button" aria-pressed={isSaved}
           onClick={()=>{

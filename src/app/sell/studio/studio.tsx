@@ -5,6 +5,7 @@ import {BroadcastCamera,useBroadcast} from '@/components/BroadcastContext';
 import Image from 'next/image';
 import {useClock} from '@/components/ListingCard';
 import LivePaymentRecovery from '@/components/LivePaymentRecovery';
+import LiveAuctionPayment from '@/components/LiveAuctionPayment';
 import LiveChat from '@/components/LiveChat';
 import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
@@ -51,7 +52,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
           setSelection('');
           setNote(action==='start_flash'?'Flash bid started.':result.winningBidCents===null
             ?'Flash bid ended without a winner.'
-            :'Winning bid awarded at '+dollars(result.winningBidCents)+'. The winner can pay from their profile.');
+            :'Winning bid awarded at '+dollars(result.winningBidCents)+(pinned?.live_auto_payment?'. Checking the saved card.':'. The winner can pay from their profile.'));
         }
       }
     }catch(error){setNote((error as Error).message);}
@@ -82,6 +83,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
         <p>{pinned.status==='sold'?'Sold':flashOpen?(remaining===null?'Open · No Timer':remaining+' seconds remaining')
           :pinned.high_bid_cents!==null?'Winner awarded · Awaiting payment':'Flash bid ended'}
           {pinned.high_bid_cents!==null&&' · '+dollars(pinned.high_bid_cents)}</p>
+        {!flashOpen&&pinned.live_auto_payment&&pinned.high_bid_cents!==null&&<LiveAuctionPayment key={pinned.id+'-'+pinned.ends_at} listingId={pinned.id} seller onRestart={()=>void onRefresh()}/>}
         {flashOpen&&<button className="primary" disabled={busy} onClick={()=>act('end_flash')}>End Bid &amp; Award Winner Now</button>}
         {!flashOpen&&pinned.status==='active'&&pinned.high_bid_cents===null&&
           <button disabled={busy} onClick={()=>act('end_flash')}>Return sneaker to queue</button>}

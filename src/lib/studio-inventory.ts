@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Listing} from './market';
 
-export type InventoryItem=Pick<Listing,'id'|'brand'|'model_name'|'main_color'|'size_system'|'us_size'|'photo_urls'|'price_cents'|'listing_type'|'status'|'ends_at'|'high_bid_cents'|'stream_id'>;
+export type InventoryItem=Pick<Listing,'id'|'brand'|'model_name'|'main_color'|'size_system'|'us_size'|'photo_urls'|'price_cents'|'listing_type'|'status'|'ends_at'|'high_bid_cents'|'stream_id'|'live_auto_payment'>;
 export type ManagedListing=InventoryItem & Pick<Listing,'description'|'condition'|'box_status'>;
 
 export async function loadInventory(client:SupabaseClient,sellerId:string,liveOnly=false){
@@ -9,7 +9,7 @@ export async function loadInventory(client:SupabaseClient,sellerId:string,liveOn
   const pageSize=500;
   for(let offset=0;;offset+=pageSize){
     const query=client.from('sneaker_listings')
-      .select('id,brand,model_name,main_color,size_system,us_size,photo_urls,price_cents,listing_type,status,description,condition,box_status,ends_at,high_bid_cents,stream_id')
+      .select('id,brand,model_name,main_color,size_system,us_size,photo_urls,price_cents,listing_type,status,description,condition,box_status,ends_at,high_bid_cents,stream_id,live_auto_payment')
       .eq('seller_id',sellerId).order('created_at',{ascending:false}).order('id');
     if(liveOnly) query.eq('listing_type','live_auction');
     const {data,error}=await query.range(offset,offset+pageSize-1);
