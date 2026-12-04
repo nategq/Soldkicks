@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fetchStockXPage,isStockXImageUrl,normalizeStockXProduct,stockXPageUrl} from '../src/lib/dropwatch-stockx-client.ts';
+import {fetchStockXExact,stockXExactUrl,fetchStockXPage,isStockXImageUrl,normalizeStockXProduct,stockXPageUrl} from '../src/lib/dropwatch-stockx-client.ts';
 
 const image='https://images.stockx.com/images/fixture-product.jpg?fm=webp';
 const product={urlKey:'fixture-jordan',title:'Air Jordan Fixture',brand:'Air Jordan',styleId:'CT8012 900',
@@ -56,4 +56,17 @@ test('accepts product IDs and stock photos without fabricating a SKU',()=>{
   assert.equal(row.provider_key,'id:upstream-abc123');
   assert.equal(row.image_url,image);
   assert.equal(normalizeStockXProduct({title:'Air Jordan Fixture',category:'sneaker',image},'Jordan'),null);
+});
+
+test('uses product-by-style and rejects a returned different SKU or brand',async t=>{
+  assert.equal(stockXExactUrl('CT8012-900').pathname,'/stockx/product-by-style');
+  assert.equal(stockXExactUrl('CT8012-900').searchParams.get('styleId'),'CT8012-900');
+  let body={success:true,data:product};
+  t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify(body)));
+  const args={apiKey:'fixture-key',brand:'Jordan',sku:'CT8012-900'};
+  assert.equal((await fetchStockXExact(args)).product.image_url,image);
+  body={success:true,data:{...product,styleId:'CT8012-901'}};
+  assert.equal((await fetchStockXExact(args)).product,null);
+  body={success:true,data:{...product,brand:'Nike'}};
+  assert.equal((await fetchStockXExact(args)).product,null);
 });

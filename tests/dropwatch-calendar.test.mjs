@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
-  calendarYear,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,
+  calendarYear,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,upcomingGridState,
 } from '../src/lib/dropwatch-calendar.ts';
 
 test('seven supported brands resolve to their own calendar paths',()=>{
@@ -49,12 +49,23 @@ test('a near-term Jordan gets a slot without displacing the earliest upcoming dr
   assert.equal(homeDrops([...nike,{...jordan,release_date:'2026-12-12'}])[5].id,'nike-5');
 });
 
-test('homepage brand rows are deduplicated and ordered by the next launch',()=>{
+test('homepage pins Jordan and Nike regardless of other brands’ launch dates',()=>{
   const make=(id,brand,release_date)=>({id,brand,release_date,release_at:null});
   const nike=make('n','Nike','2026-12-08');
   const groups=groupUpcomingDrops([nike,make('j2','Jordan','2026-12-09'),nike,make('j1','Jordan','2026-12-08'),make('a','adidas','2026-12-04')]);
-  assert.deepEqual(groups.slice(0,3).map(x=>x.slug),['adidas','jordan','nike']);
-  assert.deepEqual(groups[1].drops.map(x=>x.id),['j1','j2']);
-  assert.equal(groups[2].drops.length,1);
+  assert.deepEqual(groups.map(x=>x.slug),['jordan','nike','adidas','new-balance','asics','reebok','gucci']);
+  assert.deepEqual(groups[0].drops.map(x=>x.id),['j1','j2']);
+  assert.equal(groups[1].drops.length,1);
   assert.ok(groups.some(x=>x.slug==='gucci'));
+});
+
+test('timed cards leave the homepage at their exact launch boundary',()=>{
+  const first={id:'first',launchAt:100};
+  const second={id:'second',launchAt:150};
+  const dateOnly={id:'date-only',launchAt:null};
+  const cards=[first,second,dateOnly];
+  assert.deepEqual(upcomingGridState(cards,null),{visible:cards,nextExpiry:null});
+  assert.deepEqual(upcomingGridState(cards,99),{visible:cards,nextExpiry:100});
+  assert.deepEqual(upcomingGridState(cards,100),{visible:[second,dateOnly],nextExpiry:150});
+  assert.deepEqual(upcomingGridState(cards,150),{visible:[dateOnly],nextExpiry:null});
 });

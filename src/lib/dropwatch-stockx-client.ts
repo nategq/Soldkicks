@@ -155,3 +155,30 @@ export async function fetchStockXPage({apiKey,brand,page=1}:{apiKey:string;brand
   }
   return {products:[...products.values()],remaining:quotaRemaining(response.headers),received:rows.length,hasMore:rows.length===pageSize&&page<25};
 }
+
+const skuKey=(value:string)=>value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+export function stockXExactUrl(sku:string){
+  if(!/^[A-Z0-9][A-Z0-9 ._-]{2,63}$/i.test(sku)||!/\d/.test(sku))throw new Error('Invalid StockX style code');
+  const url=new URL('https://'+host+'/stockx/product-by-style');
+  url.searchParams.set('styleId',sku);
+  return url;
+}
+export async function fetchStockXExact({apiKey,brand,sku}:{apiKey:string;brand:string;sku:string}){
+  if(!apiKey||/[\s\u0000-\u001f\u007f]/.test(apiKey))throw new Error('StockX API key is not configured');
+  const response=await fetch(stockXExactUrl(sku),{
+    headers:{'X-RapidAPI-Host':host,'X-RapidAPI-Key':apiKey,Accept:'application/json'},
+    redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000),
+  });
+  const remaining=quotaRemaining(response.headers);
+  if(response.status===404){await response.body?.cancel();return {product:null,remaining};}
+  if(!response.ok||response.headers.get('x-rapidapi-mock-response')?.toLowerCase()==='true'){
+    await response.body?.cancel();
+    throw new Error('StockX exact request failed (HTTP '+response.status+')');
+  }
+  const document=object(await boundedJson(response));
+  if(!document||document.success===false)throw new Error('StockX exact response unavailable');
+  const envelope=object(document.data)??document;
+  const row=normalizeStockXProduct(envelope.product??envelope,brand);
+  const product=row?.style_code_sku&&skuKey(row.style_code_sku)===skuKey(sku)?row:null;
+  return {product,remaining};
+}
