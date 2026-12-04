@@ -1,3 +1,4 @@
+import {sizeTagFromLabel} from '@/lib/smartscan-size';
 import {scanImageTypes} from '@/lib/smartscan';
 
 export const maxLocalPhotoBytes=12*1024*1024;
@@ -48,7 +49,7 @@ export function catalogStyleFromLabel(text:string){
   return compact?catalogBarcode(compact[0]):undefined;
 }
 
-export async function readLocalLabelStyle(photo:File,signal:AbortSignal){
+export async function readLocalLabelDetails(photo:File,signal:AbortSignal){
   try{
     const {createWorker}=await import('tesseract.js');
     if(signal.aborted)return undefined;
@@ -57,7 +58,8 @@ export async function readLocalLabelStyle(photo:File,signal:AbortSignal){
     signal.addEventListener('abort',stop,{once:true});
     try{
       if(signal.aborted)return undefined;
-      return catalogStyleFromLabel((await worker.recognize(photo)).data.text);
+      const text=(await worker.recognize(photo)).data.text;
+      return {styleCode:catalogStyleFromLabel(text),sizeTag:sizeTagFromLabel(text)};
     }finally{
       signal.removeEventListener('abort',stop);
       await worker.terminate().catch(()=>{});

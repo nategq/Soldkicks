@@ -23,3 +23,17 @@ test('guest lookup accepts only bounded visual features and trusted local refere
   }
   assert.equal(await boundedScanBody(new Request('https://example.test',{method:'POST',body:'abcd'}),3),null);
 });
+
+test('optional size tags accept printed sizes, not free-form entries', async()=>{
+  const {normalizeScanSizeTag,scanSizeTagPattern,sizeTagFromLabel}=await import('../src/lib/smartscan-size.ts');
+  for(const [raw,expected] of [[' US  10.5 ','US 10.5'],['eu 42 2/3','EU 42 2/3'],['7y','7Y'],['UK  5,5','UK 5,5']]){
+    assert.equal(normalizeScanSizeTag(raw),expected);
+    assert.ok(scanSizeTagPattern.test(expected));
+  }
+  assert.equal(sizeTagFromLabel('SKU KJ3051\nUS 10.5'), 'US 10.5');
+  assert.equal(sizeTagFromLabel('US 10.5 EU 42'), undefined);
+  assert.equal(sizeTagFromLabel('contact us 9999'), undefined);
+  for(const item of ['buyer@example.test','<b>10</b>','size unknown','10 US 11 UK','', 'US 9999']){
+    assert.ok(!scanSizeTagPattern.test(item));
+  }
+});

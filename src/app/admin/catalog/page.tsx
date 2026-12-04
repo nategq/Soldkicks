@@ -47,6 +47,12 @@ async function reviewPublicCandidate(form:FormData){
  'use server';
  await authorize();
  const id=z.uuid().parse(form.get('scan_id'));
+ if(form.get('review')==='approve-size'){
+   const {data,error}=await admin().rpc('public_smartscan_review_size',{p_scan:id});
+   if(error||data!==true)throw new Error('Could not verify the size tag for this approved catalog match.');
+   revalidatePath('/admin/catalog');
+   return;
+ }
  const {error}=await admin().from('public_smartscan_feedback_queue')
    .update({reviewed_at:new Date().toISOString()}).eq('scan_id',id).eq('outcome','queued').is('reviewed_at',null);
  if(error)throw new Error('Could not mark the candidate reviewed.');
@@ -55,7 +61,7 @@ async function reviewPublicCandidate(form:FormData){
 async function PublicCandidates(){
  const client=admin();
  const {data,error}=await client.from('public_smartscan_feedback_queue')
-  .select('scan_id,catalog_id,selected_catalog_id,proposed_model,proposed_style,action,created_at')
+  .select('scan_id,catalog_id,selected_catalog_id,proposed_model,proposed_style,proposed_size_tag,action,created_at')
   .eq('outcome','queued').is('reviewed_at',null).order('created_at').limit(20);
  const ids=[...new Set((data??[]).flatMap(row=>[row.catalog_id,row.selected_catalog_id]).filter(Boolean))];
  const names=new Map<string,string>();
@@ -69,7 +75,11 @@ async function PublicCandidates(){
    <input type="hidden" name="scan_id" value={row.scan_id}/><p className="font-semibold">{row.action==='approve'?'Visual match confirmation':'Suggested correction'}</p>
    <p>Scanned match: {names.get(row.catalog_id)??'Unknown'}</p>
    {row.action==='edit'&&<p>Suggestion: {names.get(row.selected_catalog_id)??[row.proposed_model,row.proposed_style].filter(Boolean).join(' · ')}</p>}
-   <button className="mt-2" type="submit">Mark reviewed</button>
+   {row.proposed_size_tag&&<p>Suggested size tag: {row.proposed_size_tag}</p>}
+   <div className="mt-2 flex flex-wrap gap-2">
+     <button type="submit" name="review" value="dismiss">Mark reviewed</button>
+     {row.proposed_size_tag&&row.selected_catalog_id&&<button type="submit" name="review" value="approve-size">Approve size tag for selected model</button>}
+   </div>
   </form>)}
  </section>;
 }
