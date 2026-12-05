@@ -1,0 +1,29 @@
+.row:has(> [data-footer-app-share]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .75rem;
+}
+
+.row:has(> [data-footer-app-share]) > :first-child {
+  grid-column: 1 / -1;
+}
+
+.row:has(> [data-footer-app-share]) > :last-child {
+  margin-top: 0;
+}
+
+.row > [data-footer-app-share] button {
+  max-width: 100%;
+  text-align: left;
+}
+
+.row > [data-footer-app-share] svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 359px) {
+  .row:has(> [data-footer-app-share]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

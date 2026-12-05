@@ -1,0 +1,5 @@
+/* The installed storefront still shows app sharing, not a second install link. */
+@media (display-mode: standalone) {
+  .site-header [data-install-app], footer > nav [data-install-app] { display: none; }
+}
+:root[data-soldkicks-installed] :is(.site-header, footer > nav) [data-install-app] { display: none; }

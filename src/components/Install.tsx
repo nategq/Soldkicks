@@ -1,13 +1,15 @@
 'use client';
 
-import {useEffect, useState} from 'react';
+import {useEffect} from 'react';
 import {usePathname} from 'next/navigation';
 import {listenForInstallPrompt} from '@/lib/app-install';
+import {useAppInstallState} from '@/lib/use-app-install-state';
+import AppShare from './AppShare';
+import './app-install-display.css';
 
 export default function Install() {
   const pathname = usePathname();
-  const [status, setStatus] = useState('');
-  const [link, setLink] = useState('');
+  const installState=useAppInstallState();
 
   useEffect(() => {
     const stopListening=listenForInstallPrompt();
@@ -17,29 +19,16 @@ export default function Install() {
     return stopListening;
   }, []);
 
-  async function share() {
-    const url = window.location.origin + '/';
-    setStatus('');
-    setLink('');
-    try {
-      if (navigator.share) {
-        await navigator.share({title: 'Sold Kicks', url});
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      setStatus('Link copied.');
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return;
-      setLink(url);
-      setStatus('Copy this link to share Sold Kicks.');
-    }
-  }
+  useEffect(()=>{
+    if(installState!=='installed')return;
+    document.documentElement.setAttribute('data-soldkicks-installed','');
+    return ()=>document.documentElement.removeAttribute('data-soldkicks-installed');
+  },[installState]);
 
-  if (pathname !== '/') return null;
+  // The install landing page already has the same share control in its invitation.
+  if(pathname==='/get-app'||(pathname!=='/'&&installState!=='installed'))return null;
 
-  return <footer className="shell pb-8">
-    <button type="button" onClick={share}>Share Sold Kicks</button>
-    <p role="status">{status}</p>
-    {link && <input aria-label="Sold Kicks link" readOnly value={link} onFocus={event => event.currentTarget.select()} />}
-  </footer>;
+  return <div data-footer-app-share className="min-w-0" role="group" aria-label="Share SoldKicks">
+    <AppShare signature/>
+  </div>;
 }
