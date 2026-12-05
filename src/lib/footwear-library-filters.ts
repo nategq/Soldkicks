@@ -1,3 +1,5 @@
+import {sandboxReferenceAsset} from './sandbox-reference-asset.mjs';
+
 export const footwearLibraryPageSize=24;
 export type LibraryParams=Record<string,string|string[]|undefined>;
 
@@ -42,6 +44,6 @@ export function footwearLibraryReferenceUrl(path:string|null|undefined,storage:s
   try{
     const origin=new URL(storage);
     if(origin.protocol!=='https:'||origin.username||origin.password)return;
-    return origin.origin+'/storage/v1/object/public/sneaker-photos/'+path;
+    return sandboxReferenceAsset(path.slice('catalog/'.length),origin.origin)??origin.origin+'/storage/v1/object/public/sneaker-photos/'+path;
   }catch{return;}
 }

@@ -1,0 +1,94 @@
+[
+  {
+    "sku": "DD1391-101",
+    "brand": "Nike",
+    "model": "Dunk Low Retro",
+    "colorway": "Varsity Green / White",
+    "credit": "Doge24190",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Nike_Dunk_Low_Retro_%22Varsity_Green%22.jpg",
+    "original_sha256": "e8a24a752714f73b32ad1e30bdd69be5a5c82632fdf77f8d562c039817a8f255",
+    "original_size": [
+      1920,
+      1440
+    ],
+    "source_url": "https://commons.wikimedia.org/w/index.php?title=File:Nike_Dunk_Low_Retro_%22Varsity_Green%22.jpg&oldid=874931121",
+    "metadata_url": "https://www.nike.com/launch/t/dunk-low-varsity-green2",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "prepared_file": "DD1391-101.jpg",
+    "prepared_sha256": "e167c596b3d28f10d2d6943b74797555feb0d52e432ce426f62e4b4ac67413fb",
+    "prepared_bytes": 88926,
+    "modification": "EXIF orientation applied where present; resized and re-encoded as JPEG; EXIF metadata removed.",
+    "barcode": null,
+    "us_msrp": null
+  },
+  {
+    "sku": "DN3707-100",
+    "brand": "Jordan",
+    "model": "Air Jordan 3 Retro",
+    "colorway": "White Cement Reimagined",
+    "credit": "HI 622",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Air_Jordan_III_White_Cement_Reimagined.jpg",
+    "original_sha256": "f72f10cdedd9a167a87ec4b646e1ea8ee58656ce8a8c7036fe7f4afde0506896",
+    "original_size": [
+      5101,
+      2518
+    ],
+    "source_url": "https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_III_White_Cement_Reimagined.jpg&oldid=1035723305",
+    "metadata_url": "https://www.nike.com/sg/launch/t/air-jordan-3-white-cement-reimagined",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "prepared_file": "DN3707-100.jpg",
+    "prepared_sha256": "92cab256a9acc56b3c3e03d310210fc0a3b35230be30cfafccb75890914fb203",
+    "prepared_bytes": 88495,
+    "modification": "EXIF orientation applied where present; resized and re-encoded as JPEG; EXIF metadata removed.",
+    "barcode": null,
+    "us_msrp": null
+  },
+  {
+    "sku": "DX2454-106",
+    "brand": "Jordan",
+    "model": "Air Jordan 2 Retro",
+    "colorway": "Chicago (2022)",
+    "credit": "HI 622",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Air_Jordan_2_%22Chicago%22.jpg",
+    "original_sha256": "fdc0b87c3e3f7199e608cc671c3b6c2f9b4f93ef9b3ed33ad1b3c6b17a3f83e4",
+    "original_size": [
+      2882,
+      2796
+    ],
+    "source_url": "https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_2_%22Chicago%22.jpg&oldid=1121041273",
+    "metadata_url": "https://www.nike.com/sg/launch/t/air-jordan-2-chicago",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "prepared_file": "DX2454-106.jpg",
+    "prepared_sha256": "963719eba00ed7bc537aeea863cbdaab2628cbf9d3a03ee5c736818a241ceb76",
+    "prepared_bytes": 97368,
+    "modification": "EXIF orientation applied where present; resized and re-encoded as JPEG; EXIF metadata removed.",
+    "barcode": null,
+    "us_msrp": null
+  },
+  {
+    "sku": "DC1788-029",
+    "brand": "Jordan",
+    "model": "Air Jordan 1 Retro High OG CO.JP",
+    "colorway": "Tokyo / Neutral Grey and Metallic Silver (2020)",
+    "credit": "HI 622",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/Air_Jordan_1_Retro_High_OG_CO._Japan_silver.jpg",
+    "original_sha256": "b29915f89c6124e03ae0923046372d5c4948791ff50338332afec8231159c149",
+    "original_size": [
+      5152,
+      3864
+    ],
+    "source_url": "https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_1_Retro_High_OG_CO._Japan_silver.jpg&oldid=1035723243",
+    "metadata_url": "https://www.nike.com/vn/launch/t/air-jordan-1-retro-hi-tokyo",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "prepared_file": "DC1788-029.jpg",
+    "prepared_sha256": "acf929a597facbb23c556474e246ebbd8310ca9fe778c5b19b93cf2057d41afc",
+    "prepared_bytes": 96453,
+    "modification": "EXIF orientation applied where present; resized and re-encoded as JPEG; EXIF metadata removed.",
+    "barcode": null,
+    "us_msrp": null
+  }
+]

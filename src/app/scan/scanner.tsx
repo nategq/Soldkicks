@@ -14,6 +14,8 @@ import {approvedScanReference} from './reference-photo';
 import {recentScanMatches} from './recent-match';
 import {SmartScanVisionConsent,useSmartScanVision} from './vision-consent';
 import SmartScanCameraView from '@/components/SmartScanCameraView';
+import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
+import {referencePhotoCredit} from '@/lib/reference-photo-credit';
 
 type Confidence='exact'|'possible'|null;
 type Selected={match:Match;confidence:Confidence;token?:string};
@@ -524,8 +526,6 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   const correctionReady=[scanResult?.verificationToken,searchResult?.verificationToken,selected?.token]
     .some(value=>value&&value!==consumedProof);
   const reviewedReference=referenceUrl(current);
-  const referenceCredit=reviewedReference?.endsWith('/BLUNDSTONE-990-0-shoe.jpg')?'Blundstone_BL_990.jpg':
-    reviewedReference?.endsWith('/THOROGOOD-804-4200-0-shoe.jpg')?'Thorogood_american_heritage_804_4200_work_boots.jpg':null;
   const review=(<>
     {(fromCamera||scanComplete)&&<h2 className="!text-base">Is this the sneaker or boot?</h2>}
     <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
@@ -537,11 +537,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
         <h2 className="!text-sm sm:!text-xl">Catalog result</h2>
         <Snapshot src={reviewedReference} alt={current?displayName(current)+' reference':'Catalog reference'}
           fallback={editingUnmatched?'Select an approved catalog result to preview its reference photo.':current?'No approved reference photo available':scanComplete?'No catalog match':'A match will appear here'}/>
-          {referenceCredit&&<p className="text-xs">
-            Photo © <a className="underline" href="https://bestformyfeet.com/" target="_blank" rel="noreferrer">Victor Adrian</a> ·{' '}
-            <a className="underline" href={'https://commons.wikimedia.org/wiki/File:'+referenceCredit} target="_blank" rel="noreferrer">Source</a> ·{' '}
-            <a className="underline" href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a> · Cropped
-          </p>}
+          {referencePhotoCredit(reviewedReference)&&<p className="text-xs"><ReferencePhotoCredit path={reviewedReference}/></p>}
         {current&&<>
           <p className="inline-block rounded-full border border-[#F58426]/50 px-2 py-1 text-xs font-bold text-[#F58426]">
             {confirmState==='confirmed'?'Match confirmed':selected?.confidence==='exact'?'Exact catalog match':current.source==='gemini'?'AI suggestion, not verified':'Possible match'}

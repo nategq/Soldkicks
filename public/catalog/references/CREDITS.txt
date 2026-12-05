@@ -1,0 +1,18 @@
+SoldKicks Approved Preview Reference Photographs
+
+ref-DD1391-101.jpg: Nike Dunk Low Retro "Varsity Green" by Doge24190.
+Source: https://commons.wikimedia.org/w/index.php?title=File:Nike_Dunk_Low_Retro_%22Varsity_Green%22.jpg&oldid=874931121
+
+ref-DN3707-100.jpg: Air Jordan III White Cement Reimagined by HI 622.
+Source: https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_III_White_Cement_Reimagined.jpg&oldid=1035723305
+
+ref-DX2454-106.jpg: Air Jordan 2 "Chicago" by HI 622.
+Source: https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_2_%22Chicago%22.jpg&oldid=1121041273
+
+ref-DC1788-029.jpg: Air Jordan 1 Retro High OG CO. Japan silver by HI 622.
+Source: https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_1_Retro_High_OG_CO._Japan_silver.jpg&oldid=1035723243
+
+All four JPEGs are adaptations distributed under CC BY-SA 4.0:
+https://creativecommons.org/licenses/by-sa/4.0/
+Changes: applied the embedded orientation where present; resized and re-encoded the JPEG; removed EXIF metadata.
+Brand names are product identifiers and are not endorsements.

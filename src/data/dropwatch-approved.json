@@ -460,5 +460,38 @@
     "release_at": null,
     "source_url": "https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-x-aim-leon-dore-6-inch-waterproof-boot-TB0A427P09H",
     "revision": 1
+  },
+  {
+    "brand": "PUMA",
+    "model_name": "HYBRID RCN HYROX NITRO ELITE Camo (Women's)",
+    "colorway": "PUMA Black / Blazing Yellow / PUMA White",
+    "style_code_sku": "315572_01",
+    "retail_price_cents": 27500,
+    "release_date": "2026-12-05",
+    "source_url": "https://us.puma.com/us/en/pd/hybrid-rcn-hyrox-nitro-elite-womens-camo-training-shoes/315572?swatch=01",
+    "release_at": null,
+    "revision": 1
+  },
+  {
+    "brand": "Timberland",
+    "model_name": "Aimé Leon Dore 6-Inch Waterproof Boot",
+    "colorway": "Black Suede Embossed",
+    "style_code_sku": "TB0A427P09I",
+    "retail_price_cents": 26000,
+    "release_date": "2026-11-28",
+    "source_url": "https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-x-aim-leon-dore-6-inch-waterproof-boot-TB0A427P09I",
+    "release_at": null,
+    "revision": 1
+  },
+  {
+    "brand": "Timberland",
+    "model_name": "Peanuts 6-Inch Waterproof Boot",
+    "colorway": "Black Nubuck With Red",
+    "style_code_sku": "TB0A5RNWEKW",
+    "retail_price_cents": 25000,
+    "release_date": "2026-11-05",
+    "source_url": "https://www.timberland.com/en-us/p/timberland-x-peanuts-121456/mens-timberland-x-peanuts-6-inch-waterproof-boot-TB0A5RNWEKW",
+    "release_at": null,
+    "revision": 1
   }
 ]

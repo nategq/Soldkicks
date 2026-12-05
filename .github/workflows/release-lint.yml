@@ -41,5 +41,6 @@ jobs:
       - run: node --test tests/smartscan-catalog-preview.test.mjs
 
       - run: node --test tests/smartscan-community-learning.test.mjs tests/smartscan-admin-learning.test.mjs
-      - run: node --test tests/footwear-library-ui.test.mjs tests/footwear-library-boundaries.test.mjs
+      - run: node --test tests/footwear-library-ui.test.mjs tests/footwear-library-boundaries.test.mjs tests/sandbox-reference-photos.test.mjs
       - run: node --test tests/buyer-feed.test.mjs
+      - run: node --test tests/official-variant-sandbox-route.test.mjs

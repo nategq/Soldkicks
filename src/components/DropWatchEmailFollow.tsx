@@ -4,7 +4,7 @@ import {useId,useRef,useState,type FormEvent} from 'react';
 
 const fieldClass='!mt-1 !block !w-full !rounded-lg !border !border-blue-300/40 !bg-[#081c31] !px-3 !py-2 !text-base !text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]';
 
-export default function DropWatchEmailFollow({releaseId}:{releaseId:string}){
+export default function DropWatchEmailFollow({releaseId,enabled,timed}:{releaseId:string;enabled:boolean;timed:boolean}){
   const id=useId();
   const inFlight=useRef(false);
   const [state,setState]=useState<'idle'|'pending'|'success'|'error'>('idle');
@@ -12,7 +12,7 @@ export default function DropWatchEmailFollow({releaseId}:{releaseId:string}){
 
   async function subscribe(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(inFlight.current||state==='success')return;
+    if(!enabled||inFlight.current||state==='success')return;
     const data=new FormData(event.currentTarget);
     const email=String(data.get('email')??'').trim();
     const zip=String(data.get('zip')??'').trim();
@@ -48,7 +48,9 @@ export default function DropWatchEmailFollow({releaseId}:{releaseId:string}){
 
   return <details className="rounded-xl border border-blue-300/35 bg-[#0b233b] p-4 text-blue-100">
     <summary className="cursor-pointer rounded-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F58426]">Follow Release</summary>
-    {state==='success'
+    {!enabled
+      ?<p className="mt-3 text-sm">Email sign-up is unavailable on this version. You can still browse the calendar.</p>
+      :state==='success'
       ?<p role="status" className="mt-3 text-sm">If confirmation is needed, check your inbox for a SoldKicks email and confirm to get alerts for this release.</p>
       :<form onSubmit={subscribe} className="mt-3 space-y-3">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
@@ -62,7 +64,7 @@ export default function DropWatchEmailFollow({releaseId}:{releaseId:string}){
         <p id={id+'-zip-note'} className="text-xs text-blue-100">Your ZIP is saved privately and used only for store finder links.</p>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="consent" required className="!mt-0.5 !size-4 !shrink-0 accent-[#F58426]"/>
-          <span>Send me a confirmation email and up to two reminders for this release: one on drop day and one an hour before launch. I can unsubscribe anytime.</span>
+          <span>Send me a confirmation email and {timed?'up to two reminders for this release: one on drop day and one an hour before launch':'a drop-day reminder for this release'}. I can unsubscribe anytime.</span>
         </label>
         <button type="submit" disabled={state==='pending'} className="rounded-lg bg-[#006BB6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005b9d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] disabled:opacity-60">
           {state==='pending'?'Requesting alert…':'Email me about this drop'}

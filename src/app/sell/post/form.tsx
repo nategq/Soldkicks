@@ -11,6 +11,7 @@ import {browserDb} from '@/lib/browser';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
 import SmartScan from '@/components/SmartScan';
+import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import type {SmartScanResult,SneakerDetails} from '@/lib/smartscan';
 import AuctionTimingFields from './AuctionTimingFields';
 import {readAuctionTiming} from './auction-timing';
@@ -107,7 +108,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   }
 
   async function addReference(){
-    if(!detected?.referencePhotoUrl||referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max)return;
+    if(!detected?.referencePhotoUrl||detected.referencePhotoUrl.startsWith('/catalog/references/')||referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max)return;
     setReferenceBusy(true);
     try{
       const response=await fetch(detected.referencePhotoUrl);
@@ -219,7 +220,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Your Captured Photo</p>{previews[0]?<Image unoptimized src={previews[0]} width={240} height={180} alt="Your sneaker photo" className="aspect-[4/3] w-full object-contain"/>:<p className="muted text-xs">No photo selected</p>}</div>
         <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Matched Reference Sneaker</p>{detected.referencePhotoUrl?<Image unoptimized src={detected.referencePhotoUrl} width={240} height={180} alt="Catalog reference photo" className="aspect-[4/3] w-full object-contain"/>:<div className="space-y-1 p-2 text-xs"><p className="muted">Reference photo not yet available</p><strong>{detected.brand} {detected.model}</strong><p>{detected.colorway}</p><p>{detected.styleCode}</p>{detected.retailPrice!=null&&<p>MSRP: ${detected.retailPrice.toFixed(2)}</p>}</div>}</div>
       </div>
-      {detected.referencePhotoUrl&&(condition==='Deadstock'||mode==='live_auction')&&<button type="button" disabled={referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max} onClick={()=>void addReference()}>{referenceAdded?'Reference photo added':referenceBusy?'Adding…':'Use Reference Photo'}</button>}
+      {detected.referencePhotoUrl?.startsWith('/catalog/references/')&&<p className="text-xs"><ReferencePhotoCredit path={detected.referencePhotoUrl}/> · Reference only; upload your own listing photo.</p>}
+      {detected.referencePhotoUrl&&!detected.referencePhotoUrl.startsWith('/catalog/references/')&&(condition==='Deadstock'||mode==='live_auction')&&<button type="button" disabled={referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max} onClick={()=>void addReference()}>{referenceAdded?'Reference photo added':referenceBusy?'Adding…':'Use Reference Photo'}</button>}
       {detected.colorway&&<p>Detected colorway: {detected.colorway}</p>}
       {detected.retailPrice!==null&&<p>Detected retail price: {new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(detected.retailPrice)}</p>}
     </div>}
