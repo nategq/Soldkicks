@@ -7,6 +7,7 @@ import {send} from '@/lib/market';
 import {clipEmbedding} from '@/lib/smartscan-local';
 import {maxScanImageBytes,scanImageTypes,styleCodePattern,type SmartScanResult} from '@/lib/smartscan';
 import SmartScanCameraView from './SmartScanCameraView';
+import {openSmartScanStream} from '@/app/scan/camera-access';
 import {startLiveScan} from '@/app/scan/live-camera';
 import {fetchScanCatalog,inspectAutomaticScan,type ScanMatch} from '@/app/scan/live-lookup';
 import {SmartScanVisionConsent,useSmartScanVision} from '@/app/scan/vision-consent';
@@ -101,7 +102,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       view.showModal();
       setLive(true);
       setNote('Allow camera access, then point at a sneaker or label.');
-      const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280}}});
+      const media=await openSmartScanStream(control.signal);
       if(!current()){media.getTracks().forEach(track=>track.stop());return;}
       stream.current=media;
       const preview=video.current;

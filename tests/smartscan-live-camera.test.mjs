@@ -70,3 +70,25 @@ test('the seller and public camera share the scanner and dialog while Live Studi
   assert.match(sellerSource,/<SmartScanVisionConsent/);
   assert.match(publicSource,/<SmartScanVisionConsent/);
 });
+
+test('shared camera retries only unavailable device constraints, without requesting sound',async()=>{
+ const {openSmartScanStream}=await import('../src/app/scan/camera-access.ts');
+ const media=Object.getOwnPropertyDescriptor(navigator,'mediaDevices');
+ const calls=[];
+ let failure='OverconstrainedError';
+ Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async constraints=>{
+   calls.push(constraints);
+   if(constraints.video!==true)throw {name:failure};
+   return 'synthetic-stream';
+ }}});
+ try{
+   assert.equal(await openSmartScanStream(new AbortController().signal),'synthetic-stream');
+   assert.deepEqual(calls[1],{audio:false,video:true});
+   failure='NotAllowedError';
+   calls.length=0;
+   await assert.rejects(openSmartScanStream(new AbortController().signal),{name:'NotAllowedError'});
+   assert.equal(calls.length,1);
+ }finally{
+   if(media)Object.defineProperty(navigator,'mediaDevices',media);else delete navigator.mediaDevices;
+ }
+});

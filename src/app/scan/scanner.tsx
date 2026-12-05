@@ -5,6 +5,7 @@ import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes} from '@/lib/smartscan';
 import {clipEmbedding} from '@/lib/smartscan-local';
+import {openSmartScanStream} from './camera-access';
 import {readLocalBarcode,readLocalLabelDetails,validLocalSneakerPhoto} from './local-camera';
 import {startLiveScan} from './live-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
@@ -269,9 +270,7 @@ export default function PublicScanner(){
       setCamera(true);
       setNote('');
       setCameraMessage('Allow camera access to start.');
-      const media=await navigator.mediaDevices.getUserMedia({
-        audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280}},
-      });
+      const media=await openSmartScanStream(control.signal);
       if(!current()){media.getTracks().forEach(track=>track.stop());return;}
       stream.current=media;
       const video=preview.current;
