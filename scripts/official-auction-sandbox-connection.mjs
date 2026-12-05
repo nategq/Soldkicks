@@ -51,3 +51,85 @@ if(env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF===branch&&env.OFFICIAL_
     if(failed)process.exitCode=1;
   }
 }
+
+// Manual, expiring one-shot on the dedicated Sandbox branch only.
+if (!process.exitCode) {
+  // Temporary, explicit Preview-only diagnostic. Never use for live accounts.
+  const env = process.env;
+  const branch = 'soldkicks-official-auctions-sandbox-foundation';
+  const run = 'express-20261205-1';
+  const platformId = 'acct_1UhOA1LgC2aFSiLC';
+  const database = 'uorfkmptxsgwdkezacyc';
+  const deadline = Date.parse('2026-12-05T01:20:00Z');
+
+  const redact = value => String(value ?? '')
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[url]')
+    .replace(/\b[\w.+%-]+@[\w.-]+\.[a-z]{2,}\b/gi, '[email]')
+    .replace(/\b(?:Bearer|Basic)\s+\S+/gi, '[authorization]')
+    .replace(/\b(?:sk|rk|pk|whsec|acct|cus|pi|pm|seti|tok|btoken|ba|card|link|cs|req|prod|dp|in|tr|txn|po|price|evt|secret|client_secret)_[a-z0-9_-]{6,}\b/gi, '[identifier]')
+    .replace(/\b\d{9,}\b/g, '[number]')
+    .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
+    .slice(0, 800);
+  const tag = value => /^[A-Za-z_][A-Za-z0-9_.\[\]-]{0,140}$/.test(value ?? '') ? redact(value) : null;
+
+  if (env.SOLDKICKS_EXPRESS_DIAGNOSTIC === run && Date.now() < deadline) {
+    const key = env.OFFICIAL_AUCTION_SANDBOX_STRIPE_KEY;
+    if (env.VERCEL_ENV !== 'preview' || env.VERCEL_GIT_COMMIT_REF !== branch ||
+        env.STRIPE_MODE !== 'test' || env.OFFICIAL_AUCTION_SANDBOX !== 'enabled' ||
+        env.OFFICIAL_AUCTION_SANDBOX_DATABASE_REF !== database ||
+        env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') !== 'https://' + database + '.supabase.co' ||
+        env.OFFICIAL_AUCTION_SANDBOX_STRIPE_PLATFORM !== platformId ||
+        !/^[rs]k_test_[A-Za-z0-9]{8,}$/.test(key ?? '')) {
+      throw new Error('Sandbox Express diagnostic refused: Preview boundary validation failed.');
+    }
+
+    const { default: Stripe } = await import('stripe');
+    const stripe = new Stripe(key, { timeout: 15_000, maxNetworkRetries: 0 });
+    const provider = await Promise.allSettled([stripe.accounts.retrieve(null), stripe.balance.retrieve()]);
+    if (provider[0].status !== 'fulfilled' || provider[1].status !== 'fulfilled' ||
+        provider[0].value.id !== platformId || provider[1].value.livemode !== false) {
+      throw new Error('Sandbox Express diagnostic refused: Stripe account or test mode could not be verified.');
+    }
+
+    let account;
+    try {
+      account = await stripe.accounts.create({
+        country: 'US',
+        controller: {
+          stripe_dashboard: { type: 'express' },
+          fees: { payer: 'application' },
+          losses: { payments: 'application' },
+          requirement_collection: 'stripe',
+        },
+        capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+        metadata: { soldkicks_sandbox_qa: run },
+      }, { idempotencyKey: 'soldkicks_' + run + '_connect_us' });
+    } catch (error) {
+      const msg = error?.raw?.message ?? error?.message;
+      const id = error?.requestId ?? error?.raw?.requestId;
+      console.log('SANDBOX_EXPRESS_DIAGNOSTIC', JSON.stringify({
+        status: Number(error?.statusCode) || null,
+        code: tag(error?.raw?.code ?? error?.code),
+        param: tag(error?.raw?.param ?? error?.param),
+        requestId: /^req_[A-Za-z0-9]+$/.test(id ?? '') ? id : null,
+        message: redact(msg),
+      }));
+    }
+    if (account) {
+      if (account.metadata?.soldkicks_sandbox_qa !== run ||
+          account.country !== 'US' || !/^acct_[A-Za-z0-9]+$/.test(account.id ?? '') ||
+          account.charges_enabled !== false || account.payouts_enabled !== false) {
+        throw new Error('Sandbox diagnostic created an unexpected account; no cleanup performed.');
+      }
+      try {
+        const deleted = await stripe.accounts.del(account.id, {
+          idempotencyKey: 'soldkicks_' + run + '_cleanup',
+        });
+        if (deleted.deleted !== true) throw new Error('not deleted');
+      } catch {
+        throw new Error('Sandbox diagnostic account was created but cleanup needs review.');
+      }
+      console.log('SANDBOX_EXPRESS_DIAGNOSTIC {"status":200,"result":"Synthetic US Express account created and deleted"}');
+    }
+  }
+}
