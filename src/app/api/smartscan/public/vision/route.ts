@@ -1,0 +1,50 @@
+import {createHmac} from 'node:crypto';
+import {z} from 'zod';
+import {endpoint,RequestError} from '@/lib/server';
+import {issueScanToken,readScanToken} from '@/lib/public-smartscan';
+import {publicScanRequest} from '@/lib/public-smartscan-request';
+import {scanCatalogFields,showScanEntry} from '@/lib/public-smartscan-entry';
+import {findDropWatchRelease} from '@/lib/dropwatch-matches';
+import {recognize} from '@/lib/smartscan-gemini';
+import {guestVisionEnabled,validVisionFrame,visionMaxBytes,visionModels} from '@/lib/smartscan-vision-policy';
+
+const maxBase64=Math.ceil(visionMaxBytes/3)*4;
+const input=z.object({
+  token:z.string().min(10).max(1000),
+  consent:z.literal('us-adult-shoe-only-v1'),
+  frame:z.string().max(maxBase64).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+}).strict();
+
+export const POST=endpoint(async request=>{
+  if(!guestVisionEnabled(request))throw new RequestError('Optional AI is unavailable. Keep scanning or search the catalog.',503);
+  const {client,key,secret,payload}=await publicScanRequest(request,'lookup',maxBase64+2048);
+  const {token,frame}=input.parse(payload);
+  const session=readScanToken(secret,token,key);
+  if(!session||session.catalogId||session.exact)throw new RequestError('This scan expired. Reopen the camera.',409);
+  if(!validVisionFrame(frame))throw new RequestError('The camera frame could not be read.',400);
+  const hash=createHmac('sha256',secret).update(Buffer.from(frame,'base64')).digest('base64url');
+  const admit=await client.rpc('public_smartscan_vision_admit',{p_client:key,p_session:session.id,p_frame:hash});
+  if(admit.error)throw new RequestError('Optional AI is temporarily unavailable.',503);
+  if(admit.data!==true)throw new RequestError('Optional AI reached its limit. Local scanning is still available.',429);
+  const proof=issueScanToken(secret,key,null,false);
+  try{
+    const suggestion=await recognize({image:{mimeType:'image/jpeg',data:frame}},process.env.SMARTSCAN_PREVIEW_GEMINI_KEY!,
+      {models:visionModels,signal:AbortSignal.any([request.signal,AbortSignal.timeout(11_000)])});
+    if(!suggestion?.model)return {matches:[],verificationToken:proof};
+    if(suggestion.styleCode){
+      const {data}=await client.from('sneaker_catalog').select(scanCatalogFields).eq('review_status','approved')
+        .ilike('style_code',suggestion.styleCode.replaceAll('_','\\_')).limit(2);
+      if(data?.length===1){
+        const row=data[0];
+        const releaseId=await findDropWatchRelease(client,row.brand,row.style_code).catch(()=>undefined);
+        return {matches:[{...showScanEntry(client,row),...(releaseId?{releaseId}:{})}],confidence:'possible',
+          verificationToken:issueScanToken(secret,key,row.id,false)};
+      }
+    }
+    // Do not treat AI prose, guessed identifiers, or guessed prices as catalog facts.
+    return {matches:[{id:session.id,brand:suggestion.brand,model:suggestion.model,colorway:suggestion.colorway,
+      styleCode:null,retailPrice:null,description:null,source:'gemini'}],confidence:'possible',verificationToken:proof};
+  }catch{
+    throw new RequestError('Optional AI could not check this frame. Local scanning is still available.',503);
+  }
+},true);

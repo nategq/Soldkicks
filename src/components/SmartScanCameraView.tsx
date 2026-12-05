@@ -15,6 +15,7 @@ export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,
       {message&&<p role="status">{message}</p>}
       <div className="flex flex-wrap justify-center gap-2">
         {children}
+        <button type="button" className="min-h-11" onClick={onClose}>← Back</button>
         <button type="button" className="min-h-11" onClick={onClose}>Close Camera</button>
       </div>
     </div>

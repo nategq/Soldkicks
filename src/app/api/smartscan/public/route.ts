@@ -1,8 +1,10 @@
+import {guestVisionEnabled} from '@/lib/smartscan-vision-policy';
+import {scanCatalogFields,showScanEntry,type Entry} from '@/lib/public-smartscan-entry';
 import {z} from 'zod';
 import {endpoint} from '@/lib/server';
-import {issueScanToken,normalizeScanVector,safeReferencePath,scanMatchQuery} from '@/lib/public-smartscan';
+import {issueScanToken,normalizeScanVector,scanMatchQuery} from '@/lib/public-smartscan';
 import {publicScanRequest} from '@/lib/public-smartscan-request';
-import {styleCodePattern} from '@/lib/smartscan';
+import {scanStyleAliases,styleCodePattern} from '@/lib/smartscan';
 import {findDropWatchRelease} from '@/lib/dropwatch-matches';
 
 const input=z.object({
@@ -10,19 +12,13 @@ const input=z.object({
   query:z.string().trim().min(2).max(64).optional(),
   embedding:z.array(z.number().finite()).length(512).optional(),
 }).strict();
-const fields='id,brand,model,colorway,style_code,retail_price_cents,description,reference_photo_path';
-type Entry={id:string;brand:string;model:string;colorway:string|null;style_code:string;retail_price_cents:number|null;description:string|null;reference_photo_path:string|null};
-
 export const POST=endpoint(async request=>{
   const {client,key,secret,payload}=await publicScanRequest(request,'lookup',16000);
   const {query,code,embedding}=input.parse(payload);
-  const catalog=()=>client.from('sneaker_catalog').select(fields).eq('review_status','approved');
-  const show=(row:Entry)=>({id:row.id,brand:row.brand,model:row.model,colorway:row.colorway,styleCode:row.style_code,
-    retailPrice:row.retail_price_cents===null?null:row.retail_price_cents/100,description:row.description?.slice(0,360)??null,
-    source:'catalog' as const,...(safeReferencePath(row.reference_photo_path)?
-      {referencePhotoUrl:client.storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}:{})});
+  const catalog=()=>client.from('sneaker_catalog').select(scanCatalogFields).eq('review_status','approved');
+  const show=(row:Entry)=>showScanEntry(client,row);
   if(query){
-    const term=scanMatchQuery(query);
+    const term=scanMatchQuery(query.replace(/^(\d{6})_(\d{2})$/,'$1-$2'));
     if(term.length<2)return {matches:[]};
     const {data,error}=await catalog().or('style_code.ilike.%'+term+'%,model.ilike.%'+term+'%,brand.ilike.%'+term+'%')
       .order('model').order('id').limit(6);
@@ -37,7 +33,7 @@ export const POST=endpoint(async request=>{
   }
   if(!code&&!embedding){
     const {data,error}=await catalog().not('image_embedding','is',null).limit(1);
-    return {matches:[],confidence:null,visualAvailable:!error&&Boolean(data?.length),
+    return {matches:[],confidence:null,visualAvailable:!error&&Boolean(data?.length),visionAvailable:guestVisionEnabled(request),
       verificationToken:issueScanToken(secret,key,null,false)};
   }
   let matched:Entry|null=null;
@@ -50,9 +46,11 @@ export const POST=endpoint(async request=>{
       matched=found.data;
     }
     if(!matched&&styleCodePattern.test(code)){
-      const found=await catalog().ilike('style_code',code.replaceAll('_','\\_')).limit(2);
-      if(found.error)throw found.error;
-      if(found.data.length===1)matched=found.data[0];
+      const found=await Promise.all(scanStyleAliases(code).map(value=>
+        catalog().ilike('style_code',value.replaceAll('_','\\_')).limit(2)));
+      for(const result of found)if(result.error)throw result.error;
+      const rows=found.flatMap(result=>result.data??[]);
+      if(rows.length===1)matched=rows[0];
     }
   }
   const exact=Boolean(matched);

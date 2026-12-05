@@ -1,0 +1,10 @@
+import type {admin} from './server';
+import {safeReferencePath} from './public-smartscan';
+
+export const scanCatalogFields='id,brand,model,colorway,style_code,retail_price_cents,description,reference_photo_path';
+export type Entry={id:string;brand:string;model:string;colorway:string|null;style_code:string;retail_price_cents:number|null;description:string|null;reference_photo_path:string|null};
+
+export const showScanEntry=(client:ReturnType<typeof admin>,row:Entry)=>({id:row.id,brand:row.brand,model:row.model,colorway:row.colorway,styleCode:row.style_code,
+    retailPrice:row.retail_price_cents===null?null:row.retail_price_cents/100,description:row.description?.slice(0,360)??null,
+    source:'catalog' as const,...(safeReferencePath(row.reference_photo_path)?
+      {referencePhotoUrl:client.storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}:{})});

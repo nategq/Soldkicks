@@ -8,7 +8,8 @@ import {clipEmbedding} from '@/lib/smartscan-local';
 import {readLocalBarcode,readLocalLabelDetails,validLocalSneakerPhoto} from './local-camera';
 import {startLiveScan} from './live-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
-import {fetchScanCatalog,inspectLiveScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
+import {fetchScanCatalog,inspectAutomaticScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
+import {SmartScanVisionConsent,useSmartScanVision} from './vision-consent';
 import SmartScanCameraView from '@/components/SmartScanCameraView';
 
 type Confidence='exact'|'possible'|null;
@@ -55,6 +56,7 @@ function MatchList({matches,onSelect,label}:{matches:Match[];onSelect:(match:Mat
 }
 
 export default function PublicScanner(){
+  const vision=useSmartScanVision();
   const [camera,setCamera]=useState(false);
   const [cameraMessage,setCameraMessage]=useState('');
   const [photoUrl,setPhotoUrl]=useState<string>();
@@ -286,9 +288,9 @@ export default function PublicScanner(){
         const signal=scanDeadline(control.signal,25_000);
         setCameraMessage(candidate.code?'Checking the barcode…':'Checking this view. Hold steady…');
         try{
-          const {result,size,code}=await inspectLiveScan(photo,candidate,catalog,signal);
+          const {result,size,code}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision);
           if(!current())return;
-          if(signal.aborted){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
+          if(signal.aborted&&!result?.matches.length){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
           if(result?.matches.length){showCameraResult(photo,result,candidate,size);return;}
           if(result?.verificationToken)lastCameraMiss.current={photo,result,candidate,size,code};
           setCameraMessage('No match yet. Move closer to the inside style tag or box barcode.');
@@ -355,22 +357,24 @@ export default function PublicScanner(){
         .find(value=>value&&value!==consumedProof)
       :selected?.token;
     if(!token||feedbackPending)return;
-    const model=editModel.trim(),styleCode=editStyleCode.trim();
+    const model=action==='approve'?selected?.match.model??'':editModel.trim();
+    const styleCode=action==='approve'?'':editStyleCode.trim();
     const sizeTag=action==='edit'?normalizeScanSizeTag(editSize):'';
     if(sizeTag&&!scanSizeTagPattern.test(sizeTag)){
       setFeedbackNote('Enter the size exactly as printed, like US 10.5, EU 42 2/3, or leave it blank.');
       return;
     }
     if(action==='edit'&&!model&&!styleCode){setFeedbackNote('Enter a model name or style code to suggest a correction.');return;}
-    const useCatalog=selected&&model===(selected.match.model??'')&&styleCode===(selected.match.styleCode??'');
+    const aiSuggestion=selected?.match.source==='gemini';
+    const useCatalog=!aiSuggestion&&selected&&model===(selected.match.model??'')&&styleCode===(selected.match.styleCode??'');
     setFeedbackPending(true);
     setFeedbackNote('');
     const version=selectionVersion.current;
     try{
       const result=await post<{status:'confirmed'|'queued'}>('/feedback',{
-        token,action,...(selected&&(action==='approve'||useCatalog)?{catalogId:selected.match.id}:{}),
+        token,action:aiSuggestion?'edit':action,...(selected&&!aiSuggestion&&(action==='approve'||useCatalog)?{catalogId:selected.match.id}:{}),
         ...(sizeTag?{sizeTag}:{}),
-        ...(action==='edit'&&!useCatalog?{...(model?{model}:{}),...(styleCode?{styleCode}:{})}:{}),
+        ...((action==='edit'||aiSuggestion)&&!useCatalog?{...(model?{model}:{}),...(styleCode?{styleCode}:{})}:{}),
       });
       if(mounted.current&&version===selectionVersion.current){
         setConsumedProof(token);
@@ -393,7 +397,7 @@ export default function PublicScanner(){
   return <div className="min-w-0 space-y-4">
     <section className="space-y-3" aria-label="Scanner controls">
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="primary min-h-11" aria-haspopup="dialog" disabled={busy||camera||feedbackPending} onClick={()=>void openCamera()}>Open Camera</button>
+        <button type="button" className="primary min-h-11" aria-haspopup="dialog" disabled={busy||camera||feedbackPending} onClick={()=>{vision.reset();void openCamera();}}>Open Camera</button>
         <input ref={fileInput} type="file" accept={scanImageTypes.join(',')} className="hidden" aria-label="Sneaker photo" disabled={busy} onChange={event=>{
           const file=event.currentTarget.files?.[0];event.currentTarget.value='';
           if(file)void scanPhoto(file);
@@ -401,12 +405,13 @@ export default function PublicScanner(){
         <button type="button" className="min-h-11" disabled={busy} onClick={()=>fileInput.current?.click()}>Choose Photo</button>
         {(photoUrl||current)&&<button type="button" className="min-h-11" onClick={()=>clear()}>Clear Scan</button>}
       </div>
-      <p className="text-xs text-[#e1edf8] sm:text-sm">Camera frames stay on this device. Confirming or correcting a match helps the catalog; it never creates a listing. SmartScan does not authenticate sneakers.</p>
+      <p className="text-xs text-[#e1edf8] sm:text-sm">Camera frames stay on this device unless you choose to share a frame with Google Gemini. Confirming or correcting a match helps the catalog; it never creates a listing. SmartScan does not authenticate sneakers.</p>
       {note&&<p role="status" className="text-sm font-medium text-[#f7efe6]">{note}</p>}
     </section>
 
     <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={cameraMessage} onClose={closeCamera}>
       <button type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Match</button>
+      <SmartScanVisionConsent offer={vision.offer}/>
     </SmartScanCameraView>
 
     <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
@@ -420,7 +425,7 @@ export default function PublicScanner(){
           fallback={current?'Reference photo not available':scanComplete?'No catalog match':'A match will appear here'}/>
         {current&&<>
           <p className="inline-block rounded-full border border-[#F58426]/50 px-2 py-1 text-xs font-bold text-[#F58426]">
-            {confirmState==='confirmed'?'Match confirmed':selected?.confidence==='exact'?'Exact catalog match':'Possible match'}
+            {confirmState==='confirmed'?'Match confirmed':selected?.confidence==='exact'?'Exact catalog match':current.source==='gemini'?'AI suggestion, not verified':'Possible match'}
           </p>
           <h3 className="wrap-break-word font-bold">{displayName(current)}</h3>
           {current.colorway&&<p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">{current.colorway}</p>}

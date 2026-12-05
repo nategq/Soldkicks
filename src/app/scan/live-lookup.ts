@@ -7,7 +7,7 @@ export type ScanMatch={
   description:string|null;referencePhotoUrl?:string;releaseId?:string;source:string;verificationToken?:string;
 };
 export type ScanLookup={
-  matches:ScanMatch[];confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;
+  matches:ScanMatch[];confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;
 };
 type LookupRequest=(body:object,signal:AbortSignal)=>Promise<ScanLookup>;
 
@@ -37,4 +37,15 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
     if(embedding&&!signal.aborted)result=await lookup({embedding},signal);
   }
   return {result:result??await catalog,code,size,embedding};
+}
+
+// Both full-screen cameras use this waterfall. Legacy uploaded stills and the
+// Live Studio snapshot keep their existing authenticated route.
+export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
+  localSignal:AbortSignal,cameraSignal:AbortSignal,
+  tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>){
+  const result=await inspectLiveScan(photo,candidate,catalog,localSignal);
+  if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.code||result.size)return result;
+  const vision=await tryVision(photo,await catalog,cameraSignal);
+  return vision?.matches.length?{...result,result:vision}:result;
 }

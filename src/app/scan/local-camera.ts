@@ -45,7 +45,7 @@ export function catalogStyleFromLabel(text:string){
   const named=label.match(/\b(?:STYLE(?:\s*(?:CODE|NO\.?))?|SKU|ART(?:ICLE)?\.?|MODEL)\s*[:#]?\s*([A-Z0-9][A-Z0-9._-]{2,29})/);
   if(named&&/\d/.test(named[1])) return catalogBarcode(named[1]);
   // Common compact product styles. Do not send the raw OCR text or phone/QR links.
-  const compact=label.match(/\b(?:[A-Z]{1,4}\d{4,7}(?:-\d{3})?|\d{6}-\d{3})\b/);
+  const compact=label.match(/\b(?:[A-Z]{1,4}\d{4,7}(?:-\d{3})?|\d{6}-\d{3}|[A-Z]{1,3}\d{3,5}[A-Z]{1,4})\b/);
   return compact?catalogBarcode(compact[0]):undefined;
 }
 

@@ -1,22 +1,57 @@
 'use client';
-import {useState} from 'react';
+
+import {useRef,useState} from 'react';
+import {clipEmbedding} from '@/lib/smartscan-local';
+
 export default function CatalogReferenceInput(){
  const [note,setNote]=useState('');
- return <label>Reference photo (authorized images only)<input name="reference_photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
- const input=e.currentTarget;const file=input.files?.[0];if(!file)return;
- input.setCustomValidity('Wait for photo compression.');setNote('Compressing…');
- let bitmap:ImageBitmap|undefined;
- try{
- if(file.size>8388608)throw new Error('Choose an image under 8 MB.');
- bitmap=await createImageBitmap(file);
- const canvas=document.createElement('canvas');const scale=Math.min(1,800/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
- const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Image compression unavailable.');
- ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
- let blob:Blob|null=null;
- for(const quality of [.8,.65,.5,.35]){blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));if(blob&&blob.size<=100000)break;}
- if(!blob||blob.size>750000)throw new Error('Choose a smaller image.');
- if(input.files?.[0]!==file)return;
- const transfer=new DataTransfer();transfer.items.add(new File([blob],'reference.jpg',{type:'image/jpeg'}));input.files=transfer.files;setNote('Compressed to '+Math.round(blob.size/1000)+' KB.');
- }catch(error){if(input.files?.[0]===file){input.value='';setNote(error instanceof Error?error.message:'Compression failed.');}}finally{bitmap?.close();input.setCustomValidity('');}
- }}/><span role="status" className="muted text-xs">{note}</span></label>;
+ const [vector,setVector]=useState('');
+ const attempt=useRef(0);
+ return <div className="grid gap-1">
+  <label>Reference photo (authorized images only)<input name="reference_photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
+    const input=e.currentTarget;
+    const version=++attempt.current;
+    const file=input.files?.[0];
+    setVector('');
+    input.setCustomValidity('');
+    if(!file){setNote('');return;}
+    input.setCustomValidity('Wait for the reference photo to finish processing.');
+    setNote('Compressing…');
+    let bitmap:ImageBitmap|undefined;
+    let deadline:number|undefined;
+    try{
+      if(file.size>8388608)throw new Error('Choose an image under 8 MB.');
+      bitmap=await createImageBitmap(file);
+      const canvas=document.createElement('canvas');
+      const scale=Math.min(1,800/Math.max(bitmap.width,bitmap.height));
+      canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Image compression unavailable.');
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      let blob:Blob|null=null;
+      for(const quality of [.8,.65,.5,.35]){
+        blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+        if(blob&&blob.size<=100000)break;
+      }
+      if(!blob||blob.size>750000)throw new Error('Choose a smaller image.');
+      if(version!==attempt.current)return;
+      const photo=new File([blob],'reference.jpg',{type:'image/jpeg'});
+      const transfer=new DataTransfer();transfer.items.add(photo);input.files=transfer.files;
+      setNote('Preparing visual matching on this device…');
+      const result=await Promise.race([
+        clipEmbedding(photo),new Promise<undefined>(resolve=>{deadline=window.setTimeout(resolve,30_000);}),
+      ]);
+      if(version!==attempt.current)return;
+      if(result){
+        setVector(JSON.stringify(result));setNote('Ready for visual matching after you save and approve.');
+      }else setNote('Reference photo is ready, but visual indexing did not finish. You can save the photo or try uploading it again.');
+    }catch(error){
+      if(version===attempt.current){input.value='';setNote(error instanceof Error?error.message:'Reference photo processing failed.');}
+    }finally{
+      bitmap?.close();if(deadline!==undefined)window.clearTimeout(deadline);
+      if(version===attempt.current)input.setCustomValidity('');
+    }
+  }}/></label>
+  <input type="hidden" name="reference_vector" value={vector}/>
+  <span role="status" className="muted text-xs">{note}</span>
+ </div>;
 }

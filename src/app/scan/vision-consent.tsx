@@ -1,0 +1,57 @@
+'use client';
+
+import Image from 'next/image';
+import {useRef,useState} from 'react';
+import type {ScanLookup} from './live-lookup';
+import {scanDeadline} from './live-scan-gate';
+
+type Offer={url:string;answer:(allow:boolean)=>void};
+
+export function useSmartScanVision(){
+  const used=useRef(false);
+  const [offer,setOffer]=useState<Offer|null>(null);
+  async function tryVision(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal){
+    if(!catalog?.visionAvailable||!catalog.verificationToken||used.current||signal.aborted)return;
+    // The captured JPEG is generated from canvas, without file metadata.
+    if(photo.type!=='image/jpeg'||photo.size>240*1024)return;
+    const url=URL.createObjectURL(photo);
+    try{
+      const approved=await new Promise<boolean>(resolve=>{
+        const finish=(value:boolean)=>{signal.removeEventListener('abort',cancel);resolve(value);};
+        const cancel=()=>finish(false);
+        signal.addEventListener('abort',cancel,{once:true});
+        setOffer({url,answer:finish});
+      });
+      if(signal.aborted)return;
+      used.current=true; // once per user-started session; never reset when returning from results
+      if(!approved)return;
+      const bytes=new Uint8Array(await photo.arrayBuffer());
+      const parts:string[]=[];
+      for(let i=0;i<bytes.length;i+=8192)parts.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
+      if(signal.aborted)return;
+      const response=await fetch('/api/smartscan/public/vision',{method:'POST',
+        headers:{'Content-Type':'application/json'},signal:scanDeadline(signal,14_000),
+        body:JSON.stringify({token:catalog.verificationToken,consent:'us-adult-shoe-only-v1',frame:btoa(parts.join(''))}),
+      });
+      if(!response.ok)throw new Error('Optional AI is unavailable. Keep scanning or try the label.');
+      return await response.json() as ScanLookup;
+    }finally{
+      URL.revokeObjectURL(url);
+      setOffer(current=>current?.url===url?null:current);
+    }
+  }
+  return {offer,tryVision,reset:()=>{used.current=false;}};
+}
+
+export function SmartScanVisionConsent({offer}:{offer:Offer|null}){
+  if(!offer)return null;
+  return <section className="mx-auto max-w-sm rounded-xl bg-zinc-950 p-2 text-center text-white" aria-label="Optional Google Gemini scan">
+    <Image unoptimized src={offer.url} width={96} height={72} alt="The exact frame proposed for sharing" className="mx-auto max-h-20 w-auto object-contain"/>
+    <p>Send this one frame to Google Gemini to look for the sneaker? SoldKicks does not save the frame. Google may review it or use it to improve its services. Only share a shoe image with no people or private details.</p>
+    <p><a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">How Google uses the frame</a></p>
+    <div className="flex flex-wrap justify-center gap-2">
+      <button type="button" className="min-h-11" onClick={()=>offer.answer(true)}>I’m 18+. Send This Frame</button>
+      <button type="button" className="min-h-11" onClick={()=>offer.answer(false)}>Keep It On My Device</button>
+    </div>
+  </section>;
+}

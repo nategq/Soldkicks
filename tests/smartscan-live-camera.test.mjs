@@ -64,8 +64,9 @@ test('the seller and public camera share the scanner and dialog while Live Studi
   const sellerSource=readFileSync(new URL('../src/components/SmartScan.tsx',import.meta.url),'utf8');
   for(const source of [publicSource,sellerSource]){
     assert.match(source,/<SmartScanCameraView/);
-    assert.match(source,/await inspectLiveScan\(/);
+    assert.match(source,/await inspectAutomaticScan\(/);
   }
   assert.match(sellerSource,/studio&&snapshot.*scan\(snapshot\)/);
-  assert.match(sellerSource,/allowAi&&!triedAi/);
+  assert.match(sellerSource,/<SmartScanVisionConsent/);
+  assert.match(publicSource,/<SmartScanVisionConsent/);
 });
