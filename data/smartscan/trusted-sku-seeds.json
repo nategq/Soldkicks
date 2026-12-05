@@ -56,5 +56,15 @@
   {"brand":"Vans","model":"Sk8-Hi","style_code":"VN000D5IB8C","colorway":"Black / Black / White","source_url":"https://www.vans.com/en-us/p/shoes/icons/sk8-hi-5325/sk8-hi-shoe-VN000D5IB8C"},
   {"brand":"Jordan","model":"Air Jordan 6 White Infrared","style_code":"CT8529-105","colorway":"White / Light Crimson","retail_price_cents":21500,"source_url":"https://www.nike.com/launch/t/air-jordan-6-white-infrared-white-and-light-crimson"},
   {"brand":"New Balance","model":"2002R","style_code":"M2002RBK","colorway":"Black / Phantom / Gunmetal","source_url":"https://www.newbalance.com/pd/2002r/M2002RBK-D-105.html"},
-  {"brand":"adidas","model":"Superstar II","style_code":"JI0079","colorway":"Black","source_url":"https://www.adidas.com/us/superstar-ii-shoes/JI0079.html"}
+  {"brand":"adidas","model":"Superstar II","style_code":"JI0079","colorway":"Black","source_url":"https://www.adidas.com/us/superstar-ii-shoes/JI0079.html"},
+  {"brand":"Converse","model":"Chuck Taylor All Star High Top","style_code":"M9160","colorway":"Black","source_url":"https://www.converse.com/shop/p/chuck-taylor-all-star-canvas-unisex-high-top-shoe/M9160.html"},
+  {"brand":"Nike","model":"Air Max 270","style_code":"AH8050-002","colorway":"Black / White / Solar Red / Anthracite","source_url":"https://www.nike.com/t/air-max-270-mens-shoes-KkLcGR/AH8050-002"},
+  {"brand":"Nike","model":"Air Max 97 Silver Bullet","style_code":"DM0028-002","colorway":"Metallic Silver","source_url":"https://www.nike.com/sg/launch/t/air-max-97-silver-bullet"},
+  {"brand":"Nike","model":"G.T. Future Galaxy","style_code":"IR0150-001","retail_price_cents":21000,"source_url":"https://www.nike.com/launch/t/g-t-future-galaxy"},
+  {"brand":"adidas","model":"SL 72 RS","style_code":"IG2132","colorway":"Blue / Cloud White / Better Scarlet","source_url":"https://www.adidas.com/kw/en/sl-72-rs-shoes/IG2132.html"},
+  {"brand":"ASICS","model":"GEL-NYC","style_code":"1203A383-004","colorway":"Black / Piedmont Grey","source_url":"https://www.asics.com/ph/en-ph/gel-nyc/p/1203A383-004.html"},
+  {"brand":"New Balance","model":"1906R","style_code":"M1906RER","colorway":"Silver Metallic / White / Sea Salt","source_url":"https://www.newbalance.com/pd/1906r/M1906RER-D-15.html"},
+  {"brand":"Reebok","model":"Club C 85 Vintage","style_code":"100228109","colorway":"Black / Washed Black / Trek Grey","source_url":"https://www.reebok.eu/en-gr/products/club-c-85-vintage-unisex-sneaker-100228109-2600"},
+  {"brand":"Timberland","model":"Waterproof Field Boot","style_code":"TB0A18RI231","colorway":"Wheat Nubuck","source_url":"https://www.timberland.com/en-us/p/men/footwear-10039/mens-waterproof-field-boot-TB0A18RI231"},
+  {"brand":"Thorogood","model":"American Heritage 6-inch Tobacco Safety Toe Moc Toe","style_code":"804-4200","colorway":"Tobacco","source_url":"https://thorogoodusa.com/american-heritage-6-tobacco-safety-toe-moc-toe-maxwear-wedge-804-4200/"}
 ]

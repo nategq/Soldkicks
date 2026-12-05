@@ -11,3 +11,9 @@ Both camera surfaces use the same live barcode/QR -> device OCR -> device CLIP -
 - Use only rights-cleared approved reference images/CLIP vectors. Missing references are displayed honestly. Do not train on shopper frames or generate reference photos for a product identity.
 
 Provider references: [Gemini API Terms](https://ai.google.dev/gemini-api/terms), [supported models](https://ai.google.dev/gemini-api/docs/models).
+
+## Optional Google fallback is not a launch dependency
+
+Keep the Vercel public fallback flag unset for general-access SoldKicks. Google’s current terms apply eligibility to the API client, not just the person pressing a consent button, and restrict unpaid availability in the EEA, Switzerland and the UK. A checkbox or IP allowlist alone does not establish permission to expose Gemini on a global marketplace open to minors. Keep the on-device model, local code and label readers, and catalog lookup available independent of Google. The safest next use is a separately access-controlled, documented adult operator QA client in an eligible region, with an unbilled project, synthetic or licensed non-personal images only, deliberate one-frame consent and existing server-side limits. Do not open it to marketplace users without confirmation from Google that the proposed separation is allowed.
+
+Sandbox feedback is never included in a production payload or export, even if an approved catalog identity is shared. Migrate only reviewed product metadata and a signed list of approved assets and compatible vectors, not feedback rows, review jobs, test accounts, submissions or fingerprints. Source QA feedback fixtures are not production migrations.

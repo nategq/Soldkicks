@@ -2,7 +2,7 @@ const sourceHosts=new Map(Object.entries({
   nike:['www.nike.com'],'jordan':['www.nike.com'],adidas:['www.adidas.com'],
   'new balance':['www.newbalance.com'],converse:['www.converse.com'],
   vans:['www.vans.com'],timberland:['www.timberland.com'],asics:['www.asics.com'],
-  puma:['us.puma.com','www.puma.com'],reebok:['www.reebok.com','www.reebok.eu'],
+  puma:['us.puma.com','www.puma.com'],reebok:['www.reebok.com','www.reebok.eu'],thorogood:['thorogoodusa.com'],
 }));
 export const catalogMetadataText=(input,max)=>{
   if(typeof input!=='string'||input.length>max||/[<>\u0000-\u001F]/u.test(input))return '';
@@ -23,7 +23,8 @@ export function verifiedProductUrl(brand,value,sku,{allowEditorialLaunch=true}={
     const verifiedSwatch=pumaStyle&&/^\/us\/en\/pd\/[a-z0-9-]+\/\d{6}\/?$/i.test(link.pathname)
       &&link.pathname.replace(/\/$/,'').endsWith('/'+pumaStyle[1])
       &&link.searchParams.getAll('swatch').length===1&&link.searchParams.get('swatch')===pumaStyle[2];
-    if(!regionalAdidas&&!reebokProduct&&!/\/(?:t|pd|p|shop\/p|launch\/t|us|us\/en-us|en-gb\/p|en-us\/p)\/.+/i.test(link.pathname))return '';
+    const thorogoodProduct=brand.toLowerCase()==='thorogood'&&/^\/[a-z0-9-]+-\d{3}-\d{4}\/$/i.test(link.pathname);
+    if(!regionalAdidas&&!reebokProduct&&!thorogoodProduct&&!/\/(?:t|pd|p|shop\/p|launch\/t|us|us\/en-us|en-gb\/p|en-us\/p)\/.+/i.test(link.pathname))return '';
     // Exact SKU in a manufacturer's product URL, or an exact SNKRS product announcement
     // already editorially verified in our seed data/approved DropWatch release.
     const exactSku=new RegExp('(?:^|[^A-Z0-9])'+sku+'(?:[^A-Z0-9]|$)');

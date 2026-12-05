@@ -523,6 +523,9 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   const canCorrect=Boolean(selected?.token??scanResult?.verificationToken??searchResult?.verificationToken);
   const correctionReady=[scanResult?.verificationToken,searchResult?.verificationToken,selected?.token]
     .some(value=>value&&value!==consumedProof);
+  const reviewedReference=referenceUrl(current);
+  const referenceCredit=reviewedReference?.endsWith('/BLUNDSTONE-990-0-shoe.jpg')?'Blundstone_BL_990.jpg':
+    reviewedReference?.endsWith('/THOROGOOD-804-4200-0-shoe.jpg')?'Thorogood_american_heritage_804_4200_work_boots.jpg':null;
   const review=(<>
     {(fromCamera||scanComplete)&&<h2 className="!text-base">Is this the sneaker or boot?</h2>}
     <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
@@ -532,12 +535,11 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       </div>
       <div className="min-w-0 space-y-2 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-2 sm:p-3">
         <h2 className="!text-sm sm:!text-xl">Catalog result</h2>
-        <Snapshot src={referenceUrl(current)} alt={current?displayName(current)+' reference':'Catalog reference'}
+        <Snapshot src={reviewedReference} alt={current?displayName(current)+' reference':'Catalog reference'}
           fallback={editingUnmatched?'Select an approved catalog result to preview its reference photo.':current?'No approved reference photo available':scanComplete?'No catalog match':'A match will appear here'}/>
-          {current&&current.brand?.toLowerCase()==='blundstone'&&current.styleCode==='990'
-            &&referenceUrl(current)?.endsWith('/BLUNDSTONE-990-0-shoe.jpg')&&<p className="text-xs">
+          {referenceCredit&&<p className="text-xs">
             Photo © <a className="underline" href="https://bestformyfeet.com/" target="_blank" rel="noreferrer">Victor Adrian</a> ·{' '}
-            <a className="underline" href="https://commons.wikimedia.org/wiki/File:Blundstone_BL_990.jpg" target="_blank" rel="noreferrer">Source</a> ·{' '}
+            <a className="underline" href={'https://commons.wikimedia.org/wiki/File:'+referenceCredit} target="_blank" rel="noreferrer">Source</a> ·{' '}
             <a className="underline" href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a> · Cropped
           </p>}
         {current&&<>
