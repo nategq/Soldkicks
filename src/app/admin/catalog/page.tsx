@@ -1,3 +1,5 @@
+import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
+import {footwearLibraryCheckoutMode} from '@/lib/footwear-library';
 import {admin,viewer} from '@/lib/server';
 import {revalidatePath} from 'next/cache';
 import {redirect} from 'next/navigation';
@@ -229,12 +231,78 @@ async function CommunityLearning(){
  </section>;
 }
 
-export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string}>}){
+async function reviewLibrarySuggestion(form:FormData){
+ 'use server';
+ await authorize();
+ if(!footwearLibraryEnabled())throw new Error('The library sandbox is unavailable.');
+ const id=z.uuid().parse(form.get('id'));
+ const decision=z.enum(['verified-elsewhere','declined']).parse(form.get('decision'));
+ const {error}=await admin().from('footwear_library_suggestions')
+  .update({decision,reviewed_at:new Date().toISOString()}).eq('id',id).is('reviewed_at',null);
+ if(error)throw new Error('Unable to review this library suggestion.');
+ revalidatePath('/admin/catalog');
+}
+
+async function LibrarySuggestions(){
+ const {data,error}=await admin().from('footwear_library_suggestions')
+  .select('id,brand,model,style_code').is('reviewed_at',null).order('created_at').limit(20);
+ if(error)return <p role="status">Library suggestions are temporarily unavailable.</p>;
+ return <details className="space-y-2">
+   <summary className="cursor-pointer">Footwear identity suggestions ({data?.length??0} shown)</summary>
+   <p className="muted text-sm">Verify identity, then stage it with the existing catalog editor. Closing a suggestion does not publish or change any product.</p>
+   {(data??[]).map(row=><form className="rounded border border-zinc-700 p-2" key={row.id} action={reviewLibrarySuggestion}>
+    <input name="id" type="hidden" value={row.id}/>
+    <p>{row.brand} {row.model}{row.style_code?' · '+row.style_code:''}</p>
+    <button name="decision" value="verified-elsewhere">Mark verified separately</button>{' '}
+    <button name="decision" value="declined">Reject</button>
+   </form>)}
+ </details>;
+}
+
+// Existing admin authorization runs before this summary or any search.
+async function FootwearLibraryAdmin({query}:{query:string}){
+ const client=admin();
+ const mode=footwearLibraryCheckoutMode();
+ const [{data,error},{data:audit,error:auditError}]=await Promise.all([
+   client.rpc('footwear_library_brands',{p_checkout_mode:mode}),
+   client.rpc('footwear_library_inventory_audit',{p_checkout_mode:mode}),
+ ]);
+ const discrepancies=Array.isArray(audit)?audit[0]:null;
+ const rows=Array.isArray(data)?data as {brand:string;available_quantity:number}[]:[];
+ const available=rows.reduce((sum,row)=>sum+(Number.isSafeInteger(Number(row.available_quantity))?Number(row.available_quantity):0),0);
+ return <section id="footwear-library-admin" className="panel space-y-3" aria-labelledby="footwear-library-admin-title">
+   <div className="flex flex-wrap items-center gap-3"><h2 id="footwear-library-admin-title">Footwear Library™ Management</h2><Link href={footwearLibraryPath} className="underline">Open public library</Link></div>
+   <form action="/admin/catalog#footwear-library-admin" className="flex flex-wrap items-end gap-2">
+     <label className="min-w-0">Search catalog records<input name="q" type="search" maxLength={64} defaultValue={query} placeholder="Brand, model, colorway or SKU"/></label>
+     <button type="submit">Search</button>{query&&<Link href="/admin/catalog#footwear-library-admin" className="underline">Clear</Link>}
+   </form>
+   <p className="muted text-sm">Inventory reflects eligible fixed-price listings, not scans or identity corrections.</p>
+   {error?<p role="status">Inventory totals are temporarily unavailable.</p>:
+    <details className="space-y-2"><summary className="cursor-pointer">{available.toLocaleString('en-US')} purchasable pairs across {rows.filter(row=>Number(row.available_quantity)>0).length} brands</summary>
+      <ul className="space-y-1">{rows.filter(row=>Number(row.available_quantity)>0).map(row=><li key={row.brand} className="flex flex-wrap justify-between gap-2">
+        <Link href={footwearLibraryPath+'?brand='+encodeURIComponent(row.brand)+'&stock=1'} className="underline">{row.brand}</Link>
+        <span>{Number(row.available_quantity).toLocaleString('en-US')}</span>
+      </li>)}</ul>
+    </details>}
+   {auditError?<p role="status">Inventory reconciliation is temporarily unavailable.</p>:discrepancies&&<details className="space-y-1">
+    <summary className="cursor-pointer">Inventory reconciliation</summary>
+    <p>{Number(discrepancies.matched_purchasable_rows)} matched purchasable listings out of {Number(discrepancies.candidate_rows)} fixed-price candidates.</p>
+    <p>Missing style code: {Number(discrepancies.missing_sku_rows)} · Unmatched: {Number(discrepancies.unmatched_sku_rows)} · Ambiguous: {Number(discrepancies.ambiguous_sku_rows)}</p>
+   </details>}
+   <LibrarySuggestions/>
+ </section>;
+}
+export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string;q?:string}>}){
  await authorize();
  const params=await searchParams;
  const page=Math.max(1,Math.min(Math.floor(Number.MAX_SAFE_INTEGER/25),Number.parseInt(params.page??'1',10)||1));
  const {data:capacity}=await admin().rpc(learningSandbox()?'smartscan_sandbox_capacity':'smartscan_capacity');
- const {data,error}=await admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,embedding_model,retail_price_cents,reference_photo_path').order('review_status',{ascending:false}).order('id').range((page-1)*25,page*25-1);
+ const library=footwearLibraryEnabled();
+ const q=library?(params.q??'').slice(0,64).replace(/[^\p{L}\p{N} -]/gu,' ').trim():'';
+ const pageHref=(target:number)=>'?'+new URLSearchParams({page:String(target),...(q?{q}:{})});
+ let records=admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,embedding_model,retail_price_cents,reference_photo_path');
+ if(q)records=records.or(['brand','model','colorway','style_code'].map(field=>field+'.ilike.*'+q+'*').join(','));
+ const {data,error}=await records.order('review_status',{ascending:false}).order('id').range((page-1)*25,page*25-1);
  if(error)throw new Error('Catalog unavailable');
  const inspected=z.uuid().safeParse(params.inspect);
  const inspectedRow=inspected.success&&data.some(row=>row.id===inspected.data)
@@ -242,8 +310,8 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{page
  const vector=catalogVector(inspectedRow?.data?.image_embedding);
  const usage=capacity as {database_bytes:number;storage_bytes:number;total:number;approved:number;pending:number}|null;
  const meters=usage?[{label:'Database',used:Number(usage.database_bytes),limit:500000000},{label:'File storage',used:Number(usage.storage_bytes),limit:1000000000}]:[];
- return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p><section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={'?page='+(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={'?page='+(page+1)}>Next</Link>}</nav>{learningSandbox()&&<CommunityLearning/>}<PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{data.map(row=><form key={row.id} action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
+ return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{library&&<FootwearLibraryAdmin query={q}/>}<section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={pageHref(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={pageHref(page+1)}>Next</Link>}</nav>{learningSandbox()&&<CommunityLearning/>}<PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{data.map(row=><form key={row.id} action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
    <p>Visual embedding model: <code>{row.embedding_model}</code></p>
-   {params.inspect===row.id?(vector?<details><summary>Stored reference vector ({vector.length} dimensions)</summary><code className="break-all text-xs">{JSON.stringify(vector)}</code></details>:<p>No readable reference vector.</p>):<Link href={'?page='+page+'&inspect='+row.id}>Inspect reference vector</Link>}
+   {params.inspect===row.id?(vector?<details><summary>Stored reference vector ({vector.length} dimensions)</summary><code className="break-all text-xs">{JSON.stringify(vector)}</code></details>:<p>No readable reference vector.</p>):<Link href={pageHref(page)+'&inspect='+row.id}>Inspect reference vector</Link>}
   </div>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button>{!learningSandbox()&&<button name="action" value="delete">Delete permanently</button>}</div></form>)}</main>;
 }

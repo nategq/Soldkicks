@@ -1,3 +1,4 @@
+import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import {restrictionScopes,scopeLabels,type RestrictionState} from '@/lib/moderation-notice-policy';
 import ModerationNotices from './ModerationNotices';
 import {loadDropWatchAlerts} from '@/lib/dropwatch-alerts';
@@ -49,6 +50,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
         <DashboardMailLink/>
+        {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="button min-h-11">Footwear Library™</Link>}
         <DashboardDrawer items={[...views.map(({key,label,href})=>key==='seller'&&role?.seller_verified
           ?{label:'Seller Dashboard',href:'/sell'}:{label:key==='seller'&&!independentSellerOnboardingEnabled(process.env)?'Seller Onboarding (Coming Soon)':label,href}),{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
       </div>

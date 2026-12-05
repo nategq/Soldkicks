@@ -3,6 +3,7 @@ import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
 import DropWatch from '@/components/DropWatch';
 import Link from 'next/link';
+import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
@@ -38,6 +39,7 @@ export default async function Home(){
         <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
         <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">SoldKicks SmartScan™ (Free)</Link>
       </div>
+      {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">Footwear Library™</Link>}
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
           See what you can do on SoldKicks
