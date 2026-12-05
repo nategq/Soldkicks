@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import assert from 'node:assert/strict';
 import {normalizeCatalogSku} from '../src/lib/smartscan-manufacturer.mjs';
 import test from 'node:test';
@@ -111,4 +112,22 @@ test('boot batch keeps similar footwear variants as distinct catalog identities'
  }
  assert.notEqual(plan.get('VN000Y623N1').model,plan.get('VN000D5IB8C').model);
  assert.notEqual(plan.get('IV7693-001').model,plan.get('865031-009').model);
+});
+
+test('licensed Thorogood fixture belongs to one exact code and its 512-dimensional reference checksum matches',()=>{
+ const code='804-4200';
+ const plan=planCatalog(seeds).filter(row=>row.style_code===code);
+ assert.equal(plan.length,1);
+ const source='https://thorogoodusa.com/american-heritage-6-tobacco-safety-toe-moc-toe-maxwear-wedge-804-4200/';
+ assert.equal(verifiedProductUrl('Thorogood',source,code),source);
+ assert.equal(verifiedProductUrl('Thorogood',source,'804-4201'),'');
+ assert.equal(verifiedProductUrl('Thorogood','https://thorogoodusa.com.evil.example/boot-804-4200/',code),'');
+
+ const base=new URL('../data/smartscan/references/',import.meta.url);
+ const file=readFileSync(new URL('THOROGOOD-804-4200-0-shoe.jpg',base));
+ const entry=JSON.parse(readFileSync(new URL('thorogood-804-4200.json',base),'utf8'));
+ assert.equal(createHash('sha256').update(file).digest('hex'),entry.sha256);
+ assert.equal(entry.embedding.length,512);
+ assert.ok(entry.embedding.every(Number.isFinite));
+ assert.ok(Math.hypot(...entry.embedding)>0.01);
 });
