@@ -58,3 +58,10 @@ The independent library suggestion queue is append-only for public requests, rat
 distinct from both catalog identities and camera evidence. Staff mark suggestions reviewed without
 publishing or editing a catalog row. Use the existing trusted-source catalog editor separately to
 approve a new identity and any reference. Suggesting a model does not create inventory or visual votes.
+
+The Sandbox fixture scripts validate the live database functions with rolled-back synthetic rows.
+They exercise two listing owners contributing 3+2 units to the same approved style, an excluded
+auction, brand totals, format/condition filters, simulated hold/release, price edits, sellout,
+disabling an offer, and out-of-stock still searchable. There is no external Stripe payment/order.
+Separate suggestion QA checks idempotency and unchanged catalog, listings and camera vote counts.
+The staff-only candidate queue shows unmatched listing identities without company costs or account data.

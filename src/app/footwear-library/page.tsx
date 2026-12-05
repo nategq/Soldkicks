@@ -123,7 +123,7 @@ function BrandMenu({brands,brandHref}:{brands:LibraryBrand[]|null;brandHref:(bra
 function StyleCard({style,href}:{style:LibraryStyle;href:string}){
   return <article id={'style-'+style.id} className="panel min-w-0 scroll-mt-24 space-y-2">
     <ProductPhoto path={style.reference_photo_path} alt={[style.brand,style.model,style.colorway].filter(Boolean).join(' ')+' approved reference'}/>
-    <h2 className="!text-base"><Link prefetch={false} href={href} className="break-words underline decoration-[#F58426]">{style.brand} {style.model}</Link></h2>
+    <h2 className="!text-base"><Link prefetch={false} href={href} className="break-words underline decoration-[#F58426]">{[style.brand,style.model].filter(Boolean).join(' ')}</Link></h2>
     {style.colorway&&<p className="break-words text-sm">{style.colorway}</p>}
     <p className="text-sm">Original U.S. retail: {retailPrice(style.retail_price_cents)}</p>
     <p className="text-sm font-semibold text-[#F58426]">{inventoryCount(style.available_quantity)}</p>

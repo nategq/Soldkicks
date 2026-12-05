@@ -263,9 +263,10 @@ async function LibrarySuggestions(){
 async function FootwearLibraryAdmin({query}:{query:string}){
  const client=admin();
  const mode=footwearLibraryCheckoutMode();
- const [{data,error},{data:audit,error:auditError}]=await Promise.all([
+ const [{data,error},{data:audit,error:auditError},{data:listingReview,error:listingReviewError}]=await Promise.all([
    client.rpc('footwear_library_brands',{p_checkout_mode:mode}),
    client.rpc('footwear_library_inventory_audit',{p_checkout_mode:mode}),
+   client.rpc('footwear_library_listing_review',{p_limit:20}),
  ]);
  const discrepancies=Array.isArray(audit)?audit[0]:null;
  const rows=Array.isArray(data)?data as {brand:string;available_quantity:number}[]:[];
@@ -288,6 +289,11 @@ async function FootwearLibraryAdmin({query}:{query:string}){
     <summary className="cursor-pointer">Inventory reconciliation</summary>
     <p>{Number(discrepancies.matched_purchasable_rows)} matched purchasable listings out of {Number(discrepancies.candidate_rows)} fixed-price candidates.</p>
     <p>Missing style code: {Number(discrepancies.missing_sku_rows)} · Unmatched: {Number(discrepancies.unmatched_sku_rows)} · Ambiguous: {Number(discrepancies.ambiguous_sku_rows)}</p>
+   </details>}
+   {listingReviewError?<p role="status">Listing review candidates are temporarily unavailable.</p>:<details className="space-y-2">
+    <summary className="cursor-pointer">Unmatched listing identities ({listingReview?.length??0} shown)</summary>
+    <p className="muted text-sm">This queue follows active listings. Verify the exact style independently before staging it. Missing or ambiguous codes never add stock to a library card.</p>
+    <ul className="space-y-1">{(listingReview??[]).map((row:{brand:string;model:string;style_code:string|null;reason:string;listing_count:number})=><li key={JSON.stringify([row.brand,row.model,row.style_code])}>{row.brand} {row.model} · {row.style_code??'No style code'} · {row.reason.replaceAll('_',' ')} · {row.listing_count} listing(s)</li>)}</ul>
    </details>}
    <LibrarySuggestions/>
  </section>;
