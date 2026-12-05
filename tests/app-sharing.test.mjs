@@ -51,7 +51,7 @@ test('the homepage footer mounts one signature share control; the invite keeps b
   assert.match(control,/<svg aria-hidden="true"/);
   assert.match(control,/onClick=\{share\}/);
   const experience=readFileSync(new URL('../src/app/get-app/InstallExperience.tsx',import.meta.url),'utf8');
-  assert.match(experience,/<Link href="\/marketplace"/);
+  assert.match(experience,/<Link href="\/"[^>]*>[\s\S]*?Continue Without Installing/);
   assert.match(experience,/Continue Without Installing/);
   assert.match(experience,/Install SoldKicks App/);
   assert.match(experience,/className=\{actionStyles\.signature\}/);

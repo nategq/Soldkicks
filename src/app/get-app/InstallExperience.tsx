@@ -50,7 +50,7 @@ export default function InstallExperience(){
         Install SoldKicks App
       </button>}
       {/* A normal same-origin link gives browsers that support app link handling a chance to open the PWA. */}
-      <Link href="/marketplace" className={installed?actionStyles.signature:'button min-h-11'}
+      <Link href="/" className={installed?actionStyles.signature:'button min-h-11'}
         onClick={installed?undefined:()=>{setManual(false);dismissInstall();}}>
         {installed?'Continue to SoldKicks':'Continue Without Installing'}
       </Link>
