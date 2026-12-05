@@ -349,6 +349,13 @@ export default function PublicScanner(){
     setPhotoUrl(undefined);
   }
 
+  function skipLiveMatch(){
+    const last=cameraMatch.current;
+    if(!last||feedbackPending)return;
+    clear();
+    void openCamera(last);
+  }
+
   function changeQuery(value:string){
     setQuery(value);
     setSearchResult(undefined);
@@ -470,6 +477,9 @@ export default function PublicScanner(){
       <div className="flex flex-wrap gap-2">
         {selected?.token&&confirmState!=='confirmed'&&confirmState!=='queued'&&
           <button type="button" className="min-h-11" onClick={()=>void sendFeedback('approve')} disabled={feedbackPending}>✓ Approve Match</button>}
+        {scanComplete&&cameraMatch.current&&<button type="button" className="min-h-11" disabled={feedbackPending} onClick={skipLiveMatch}>
+          {current?'Not This Sneaker':'Keep Scanning'}
+        </button>}
         {canCorrect&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
           {correction?'Hide Correction':'Edit Match'}
         </button>}

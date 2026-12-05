@@ -39,6 +39,8 @@ test('public camera has no capture button and feedback only reaches the scanner 
   assert.match(source,/post<{status:'confirmed'\|'queued'}>\('\/feedback'/);
   assert.match(source,/if\(last\)\{clear\(\);await openCamera\(last,message\);\}/);
   assert.match(source,/>Close Camera</);
+  assert.match(source,/Not This Sneaker/);
+  assert.match(source,/function skipLiveMatch\(\)[\s\S]*?clear\(\);\s*void openCamera\(last\);/);
 });
 
 test('camera shutdown cancels recognition deadlines, including child label checks',async()=>{
