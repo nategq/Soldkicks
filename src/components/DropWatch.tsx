@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listHomepageDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {easternCalendarDay,groupUpcomingDrops,officialBrandRelease,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
+import {easternCalendarDay,homepageReleaseHasLaunched,officialBrandRelease,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
@@ -41,7 +41,7 @@ export function ReleaseTiming({drop,retail}:{drop:PublicDrop;retail?:ReactNode})
   </div>;
 }
 
-type ReleaseCardDrop=DisplayDrop&{sharedSizing?:true};
+type ReleaseCardDrop=DisplayDrop&{sharedSizing?:true;homepageReleaseLabel?:string};
 
 function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;keepLaunchDay?:boolean}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
@@ -59,7 +59,8 @@ function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;kee
         <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
         {price&&<span>{price}</span>}
       </div>
-      {drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact releasedLabel={keepLaunchDay?'Released today':undefined}/>}
+      {drop.homepageReleaseLabel?<p className="text-[11px] font-semibold text-blue-200">{drop.homepageReleaseLabel}</p>:
+        drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact releasedLabel={keepLaunchDay?'Released today':undefined}/>}
     </div>
   </Link>;
 }
@@ -94,18 +95,19 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
 export default async function DropWatch(){
   const now=new Date();
   const {drops:published,error}=await listHomepageDrops(now);
-  const drops=selectPublishedHomepageDrops(published);
-  const groups=groupUpcomingDrops(drops).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
+  const today=easternCalendarDay(now);
+  const groups=selectPublishedHomepageDrops(published,now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <DropWatchCalendarRefresh initialDay={easternCalendarDay(now)}/>
     <DropWatchDisclosure calendarLink={<Link href="/releases" className="inline-flex min-h-11 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>}>
-    {!error||drops.length>0?<div className="space-y-5">
+    {!error||published.length>0?<div className="space-y-5">
       {groups.map(group=><section key={group.slug||group.label} className="space-y-2" aria-label={group.label+' New Releases'}>
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-base font-extrabold sm:text-lg">{group.label} New Releases</h3>
           {group.slug&&<Link className="text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm" href={'/releases/'+group.slug}>View calendar</Link>}
         </div>
-        {group.drops.length?<ReleaseGrid drops={group.drops} compact keepLaunchDay/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
+        {group.drops.length?<ReleaseGrid drops={group.drops.map(drop=>homepageReleaseHasLaunched(drop,now)
+          ?{...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}:drop)} compact keepLaunchDay/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
       </section>)}
       {error&&<p className="text-sm text-zinc-300">Some releases could not load. Try the full release calendar.</p>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}

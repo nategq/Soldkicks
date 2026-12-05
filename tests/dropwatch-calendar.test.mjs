@@ -118,13 +118,27 @@ test('homepage gives the matching women’s and men’s release one card and fil
   assert.deepEqual(selectMonthlyHomepageDrops([womens,{...mens,rssPhotoUrl:null}],new Date('2026-12-04T22:57:00Z')).visible.map(x=>x.id),['a']);
 });
 
-test('homepage keeps Jordan and Nike first and retains every distinct published release across months',()=>{
-  const drop=(id,brand,release_date)=>({id,brand,release_date,release_at:null,imageUrl:null,rssPhotoUrl:null});
-  const releases=[...Array.from({length:40},(_,i)=>drop('nb-'+i,'New Balance','2026-12-31')),
-    drop('jordan-today','Jordan','2026-12-05'),drop('jordan-next','Jordan','2027-01-01'),
-    drop('nike','Nike','2026-12-09')];
-  const groups=groupUpcomingDrops(selectPublishedHomepageDrops(releases));
+const homepageNow=new Date('2026-12-05T21:00:00Z');
+const liveDrop=(id,brand,release_date,status='confirmed',release_at=null)=>({id,brand,release_date,release_at,imageUrl:null,rssPhotoUrl:null,status});
+test('homepage keeps Jordan and Nike first and all upcoming releases across months',()=>{
+  const releases=[...Array.from({length:40},(_,i)=>liveDrop('nb-'+i,'New Balance','2026-12-31')),
+    liveDrop('jordan-today','Jordan','2026-12-05'),liveDrop('jordan-next','Jordan','2027-01-01'),
+    liveDrop('nike','Nike','2026-12-09')];
+  const groups=selectPublishedHomepageDrops(releases,homepageNow);
   assert.deepEqual(groups.slice(0,2).map(g=>g.slug),['jordan','nike']);
   assert.deepEqual(groups[0].drops.map(d=>d.id),['jordan-today','jordan-next']);
   assert.equal(groups.flatMap(g=>g.drops).length,43);
+});
+
+test('quiet brands fill to four with the most recent confirmed week and newer drops displace them',()=>{
+  const row=(id,date,status,release_at)=>liveDrop(id,'Jordan',date,status,release_at);
+  const older=[row('expired','2026-11-28'),row('week edge','2026-11-29'),row('fourth','2026-12-01'),
+    row('third','2026-12-02'),row('second','2026-12-04'),row('rumor','2026-12-05','rumored','2026-12-05T14:00:00Z'),
+    row('today','2026-12-05','confirmed','2026-12-05T15:00:00Z')];
+  const ids=rows=>selectPublishedHomepageDrops(rows,homepageNow)[0].drops.map(d=>d.id);
+  assert.deepEqual(ids(older),['today','second','third','fourth']);
+  assert.deepEqual(ids([...older,row('new','2026-12-12')]),['new','today','second','third']);
+  assert.deepEqual(ids(older.filter(d=>d.id==='expired'||d.id==='week edge')),['week edge']);
+  assert.deepEqual(ids([...older,...Array.from({length:5},(_,i)=>row('upcoming-'+i,'2026-12-12'))]),
+    ['upcoming-0','upcoming-1','upcoming-2','upcoming-3','upcoming-4']);
 });

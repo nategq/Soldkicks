@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {configured,db} from '@/lib/server';
 import {rapidApiPhotosLicensed,licensedRssPublishers,stockXPhotosLicensed} from './dropwatch-photo-rights';
-import {calendarDateRange,easternCalendarDay,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
+import {calendarDateRange,easternCalendarDay,homepageRecentStart,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
 
 export type PublicDrop={
   id:string; brand:string; model_name:string; colorway:string|null; style_code_sku:string;
@@ -48,7 +48,7 @@ async function withOptionalPhoto<T extends {error:{code?:string}|null}>(query:(f
   return missing(previous)?await query(columns):previous;
 }
 
-export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey='',includeReleaseDay=false,now=new Date()}={}){
+export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey='',includeRecentReleases=false,now=new Date()}={}){
   if(!configured())return {drops:[],error:false,more:false};
   try {
     const client=await db();
@@ -56,7 +56,7 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
     const iso=now.toISOString();
     const dates=past
       ? 'release_at.lte.'+iso+',and(release_at.is.null,release_date.lt.'+date+')'
-      : (includeReleaseDay?'release_date.eq.'+date+',':'')+'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
+      : (includeRecentReleases?'release_date.gte.'+homepageRecentStart(now)+',':'')+'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
     const {data,error}=await withOptionalPhoto(fields=>{
       const query=client.from('releases').select(fields).eq('published',true).or(dates);
       if(brandKey)query.eq('brand_key',brandKey);
@@ -74,13 +74,13 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
   }
 }
 
-// Page through published releases rather than hiding older launch-day cards
+// Page through published releases including candidates to fill quiet brands
 // or truncating the homepage by month or by the number of approved photos.
 export async function listHomepageDrops(now:Date){
   const pageSize=100;
   const drops:DisplayDrop[]=[];
   for(let offset=0;;offset+=pageSize){
-    const page=await listPublicDrops({includeReleaseDay:true,offset,limit:pageSize,now});
+    const page=await listPublicDrops({includeRecentReleases:true,offset,limit:pageSize,now});
     if(page.error)return {drops,error:true};
     drops.push(...page.drops);
     if(!page.more)return {drops,error:false};

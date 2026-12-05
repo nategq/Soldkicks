@@ -187,8 +187,29 @@ function oneHomepageCardPerRelease<T extends HomepageDrop>(drops:readonly T[]):(
   return result.filter((_,index)=>!discard.has(index));
 }
 
-export function selectPublishedHomepageDrops<T extends HomepageDrop>(drops:readonly T[]){
-  return oneHomepageCardPerRelease(drops);
+export function homepageRecentStart(now:Date){
+  const start=new Date(easternCalendarDay(now)+'T00:00:00Z');
+  start.setUTCDate(start.getUTCDate()-6);
+  return start.toISOString().slice(0,10);
+}
+
+export function homepageReleaseHasLaunched(drop:ReleaseSizeIdentity,now:Date){
+  if(drop.release_at){
+    const launch=Date.parse(drop.release_at);
+    return Number.isFinite(launch)&&launch<=now.getTime();
+  }
+  return drop.release_date!==null&&drop.release_date<easternCalendarDay(now);
+}
+
+export function selectPublishedHomepageDrops<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored'}>(drops:readonly T[],now:Date){
+  const start=homepageRecentStart(now);
+  const today=easternCalendarDay(now);
+  return groupUpcomingDrops(oneHomepageCardPerRelease(drops)).map(group=>{
+    const upcoming=group.drops.filter(drop=>!homepageReleaseHasLaunched(drop,now));
+    const recent=group.drops.filter(drop=>drop.status==='confirmed'&&drop.release_date!==null
+      &&drop.release_date>=start&&drop.release_date<=today&&homepageReleaseHasLaunched(drop,now));
+    return {...group,drops:[...upcoming,...recent.reverse().slice(0,Math.max(0,4-upcoming.length))]};
+  });
 }
 
 export function selectMonthlyHomepageDrops<T extends HomepageDrop>(drops:readonly T[],now:Date=new Date()){
