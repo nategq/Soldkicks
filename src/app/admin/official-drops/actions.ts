@@ -7,7 +7,8 @@ import {notifyOrder} from '@/lib/email';
 import {listingDetails} from '@/lib/listing-input';
 import {dropshipInput} from '@/lib/dropship-input';
 import {listingPhotoCount} from '@/lib/listing-photos';
-import {sizeRanges} from '@/lib/market';
+import {readAdditionalListingVariants,validateListingVariants} from '@/lib/listing-variant-input';
+import {isListingFootwearCategory,postedFootwearRange} from '@/lib/listing-footwear-category';
 import {shippingCarriers} from '@/lib/orders';
 import {admin} from '@/lib/server';
 
@@ -35,15 +36,18 @@ export async function saveInventory(listingId:string|null,form:FormData) {
   try{
     const id=listingId===null?null:uuid.parse(listingId);
     const sizing=field(form,'footwear_sizing');
-    if(!id&&!sizing) throw new Error('Choose men’s or women’s sizing.');
+    const selectedCategory=field(form,'footwear_category');
+    if((!id||designation)&&!isListingFootwearCategory(selectedCategory))throw new Error('Choose a sneaker category.');
+    if(selectedCategory==='kids'?Boolean(sizing):(!id||designation)&&!sizing)throw new Error('Choose the sizing printed on the shoe label.');
     const item=officialListing.parse({
       brand:field(form,'brand'),model_name:field(form,'model_name'),style_code_sku:field(form,'style_code_sku'),
       size_system:field(form,'size_system'),us_size:Number(field(form,'us_size')),main_color:field(form,'main_color')||null,
-      ...(sizing?{footwear_sizing:sizing}:{}),
+      ...(sizing?{footwear_sizing:sizing}:selectedCategory==='kids'?{footwear_sizing:null}:{}),
+      ...(selectedCategory?{footwear_category:selectedCategory}:{}),
       condition:field(form,'condition'),box_status:field(form,'box_status'),description:field(form,'description'),
       price_cents:money(form,'price'),
     });
-    const range=sizeRanges[item.size_system];
+    const range=postedFootwearRange(item.size_system,item.footwear_category==='kids'?'youth':item.footwear_sizing);
     if(item.us_size<range.min || item.us_size>range.max || form.get('authentic')!=='on') throw new Error('Invalid listing');
     const client=admin();
     const bucket=client.storage.from('sneaker-photos');
@@ -75,14 +79,34 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       p_units:z.coerce.number().int().min(id?-10000:0).max(10000).parse(field(form,'units')),
       p_enabled:form.get('enabled')==='on',
     };
-    const {error}=metadata
-      ?await client.rpc('soldkicks_create_official_dropship',{p_admin:user.id,p_item:{...item,photo_urls:photos},
-        p_supplier:metadata,p_details:{approved_supplier:options.p_supplier,reference:options.p_reference,shipping:options.p_shipping,
-          fulfillment:options.p_fulfillment,units:options.p_units,enabled:options.p_enabled}})
-      :await client.rpc('save_official_inventory',{p_admin:user.id,p_listing:id,p_item:{...item,photo_urls:photos},
-        ...options,p_wholesale:money(form,'wholesale')});
-    if(error) throw error;
+    const additional=readAdditionalListingVariants(form,{system:item.size_system,footwear:item.footwear_sizing});
+    const p_item={...item,photo_urls:photos};
+    const p_wholesale=metadata?0:money(form,'wholesale');
+    const variantsEnabled=process.env.LISTING_VARIANTS_ENABLED==='true';
+    const groupedSingleSize=variantsEnabled&&!id&&!useDropship&&!options.p_supplier&&options.p_units>1;
+    if(additional.length||groupedSingleSize){
+      if(!variantsEnabled)throw new Error('variants-unavailable');
+      if(id||useDropship||options.p_supplier)throw new Error('Additional sizes require a new in-hand listing with SoldKicks fulfillment.');
+      const p_variants=validateListingVariants([
+        {us_size:item.us_size,size_system:item.size_system,footwear_sizing:item.footwear_sizing,price_cents:item.price_cents,available_units:options.p_units},
+        ...additional,
+      ],{mustHaveStock:options.p_enabled,category:item.footwear_category,brand:item.brand});
+      const {error}=await client.rpc('save_official_inventory_variants',{
+        p_admin:user.id,p_item,p_variants,p_wholesale,p_reference:options.p_reference,
+        p_shipping:options.p_shipping,p_fulfillment:options.p_fulfillment,p_enabled:options.p_enabled,
+      });
+      if(error?.code==='PGRST202'||error?.code==='42883')throw new Error('variants-unavailable');
+      if(error) throw error;
+    }else{
+      const {error}=metadata
+        ?await client.rpc('soldkicks_create_official_dropship',{p_admin:user.id,p_item,
+          p_supplier:metadata,p_details:{approved_supplier:options.p_supplier,reference:options.p_reference,shipping:options.p_shipping,
+            fulfillment:options.p_fulfillment,units:options.p_units,enabled:options.p_enabled}})
+        :await client.rpc('save_official_inventory',{p_admin:user.id,p_listing:id,p_item,...options,p_wholesale});
+      if(error) throw error;
+    }
   }catch(error){
+    if(error instanceof Error&&error.message==='variants-unavailable')redirect(base+'?result=variants-unavailable');
     console.error('Official listing could not be saved',error instanceof Error?error.name:'database');
     redirect(base+'?result=inventory-error');
   }

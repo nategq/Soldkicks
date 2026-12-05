@@ -66,6 +66,7 @@ export function sellerOnboardingRoute({
 // Live enrollment needs its own approved Connect flow. Public production
 // never launches the older test/single-account onboarding path.
 export function independentSellerOnboardingEnabled(env:Record<string,string|undefined>){
+  if(env.VERCEL_ENV==='preview'&&env.BUYER_DASHBOARD_SANDBOX_ONLY==='enabled')return false;
   return env.STRIPE_MODE==='test'&&(env.VERCEL_ENV==='preview'||
     (env.VERCEL_ENV!=='production'&&env.NODE_ENV!=='production'));
 }

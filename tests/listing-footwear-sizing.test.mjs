@@ -37,6 +37,9 @@ const hooks=registerHooks({resolve(spec,ctx,next){
   if(spec==='@/lib/server')return next(serverFixture,ctx);
   if(spec.startsWith('@/lib/'))return next(new URL(spec.slice(6)+'.ts',libRoot).href,ctx);
   if(spec==='./market'&&ctx.parentURL?.startsWith(libRoot.href))return next(new URL('market.ts',libRoot).href,ctx);
+  if(spec==='./footwear-sizing'&&ctx.parentURL?.startsWith(libRoot.href))return next(new URL('footwear-sizing.ts',libRoot).href,ctx);
+  if(spec==='./listing-footwear-category'&&ctx.parentURL?.includes('/src/lib/'))return next('./listing-footwear-category.ts',ctx);
+  if(spec==='./localized-footwear'&&ctx.parentURL?.includes('/src/lib/'))return next('./localized-footwear.ts',ctx);
   return next(spec,ctx);
 }});
 let POST,PATCH;
@@ -49,16 +52,16 @@ const request=(method,data)=>new Request('https://soldkicks.test/api/listings',{
 
 test('new sneaker keeps the exact labeled US number and selected women’s or men’s sizing',async()=>{
   for(const footwear_sizing of ['womens','mens']){
-    const result=await POST(request('POST',{...create,footwear_sizing}));
+    const result=await POST(request('POST',{...create,footwear_sizing,footwear_category:footwear_sizing==='womens'?'women':'men'}));
     assert.equal(result.status,200);
     assert.equal(state.writes.at(-1).footwear_sizing,footwear_sizing);
+    assert.equal(state.writes.at(-1).footwear_category,footwear_sizing==='womens'?'women':'men');
     assert.equal(state.writes.at(-1).us_size,9.5);
   }
 });
-test('legacy request does not invent a sizing designation and invalid values do not write',async()=>{
-  assert.equal((await POST(request('POST',create))).status,200);
-  assert.ok(!Object.hasOwn(state.writes.at(-1),'footwear_sizing'));
+test('new requests require a category and invalid values do not write',async()=>{
   const before=state.writes.length;
+  assert.equal((await POST(request('POST',create))).status,400);
   assert.equal((await POST(request('POST',{...create,footwear_sizing:'female'}))).status,400);
   assert.equal(state.writes.length,before);
 });
@@ -71,7 +74,7 @@ test('editing a sneaker keeps the seller ownership restriction and preserves omi
 });
 
 test('supplier-backed sneaker sends the sizing label in the atomic listing RPC',async()=>{
-  const result=await POST(request('POST',{...create,footwear_sizing:'womens',dropship:{
+  const result=await POST(request('POST',{...create,footwear_sizing:'womens',footwear_category:'women',dropship:{
     supplier_name:'Fixture Supplier',supplier_url:'https://supplier.example',supplier_sku:'W-95',
     supplier_cost_cents:8900,shipping_min_days:2,shipping_max_days:5,
   }}));
@@ -80,4 +83,16 @@ test('supplier-backed sneaker sends the sizing label in the atomic listing RPC',
   assert.equal(mutation.name,'soldkicks_create_dropship_listing');
   assert.equal(mutation.p_item.footwear_sizing,'womens');
   assert.equal(mutation.p_item.us_size,9.5);
+});
+
+
+test('Kids saves the exact grade-school size but refuses an adult label or out-of-range number',async()=>{
+  assert.equal((await POST(request('POST',{...create,footwear_category:'kids',footwear_sizing:null,us_size:6.5}))).status,200);
+  assert.equal(state.writes.at(-1).us_size,6.5);
+  assert.equal(state.writes.at(-1).footwear_category,'kids');
+  assert.equal(state.writes.at(-1).footwear_sizing,null);
+  const before=state.writes.length;
+  assert.equal((await POST(request('POST',{...create,footwear_category:'kids',footwear_sizing:'mens',us_size:6.5}))).status,400);
+  assert.equal((await POST(request('POST',{...create,footwear_category:'kids',footwear_sizing:null,us_size:9.5}))).status,400);
+  assert.equal(state.writes.length,before);
 });

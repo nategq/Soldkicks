@@ -1,6 +1,7 @@
 import {orderStatusLabel,paidOrderStatuses} from '@/lib/orders';
 import Link from 'next/link';
 import OrderTracking from '@/components/OrderTracking';
+import OrderSneaker from '@/components/OrderSneaker';
 import {notFound, redirect} from 'next/navigation';
 import {db, viewer} from '@/lib/server';
 import {dollars} from '@/lib/market';
@@ -14,7 +15,7 @@ export default async function OrderHelp({params,searchParams}: {
   const user=await viewer();
   if (!user) redirect('/login');
   const client=await db();
-  const {data:order,error}=await client.from('orders').select('id,buyer_id,seller_id,amount_cents,status,shipping_carrier,tracking_number')
+  const {data:order,error}=await client.from('orders').select('id,buyer_id,seller_id,amount_cents,quantity,status,shipping_carrier,tracking_number,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_footwear_category,sneaker_photo,listing_apparel_size')
     .eq('id',id).in('status',paidOrderStatuses).maybeSingle();
   if (error) throw error;
   if (!order || (order.buyer_id!==user.id && order.seller_id!==user.id)) notFound();
@@ -29,7 +30,8 @@ export default async function OrderHelp({params,searchParams}: {
   const feedback=await searchParams;
   return <article className="mx-auto max-w-2xl space-y-5">
     <Link href="/profile">← Orders</Link><h1>Order help</h1>
-    <p>Order {id.slice(0,8)} · {dollars(order.amount_cents)}</p>
+    <OrderSneaker item={order}/>
+    <p>Order {id.slice(0,8)} · {dollars(order.amount_cents)}{order.quantity>1?' · '+order.quantity+' pairs':''}</p>
     <section aria-label="Order tracking" className="panel space-y-2"><h2>Order tracking</h2>
       <p>{orderStatusLabel(order.status)}</p>
       {order.shipping_carrier&&order.tracking_number&&<OrderTracking carrier={order.shipping_carrier} tracking={order.tracking_number}/>}

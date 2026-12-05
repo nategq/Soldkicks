@@ -1,11 +1,13 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {listingFields,type Listing} from './market';
+import {prioritizeBuyerFeed,type FeedPreference} from './buyer-feed';
+import type {LocalizedFootwearItem} from './localized-footwear';
 
 export const homePageSize=20;
 export const homeIndependentLimit=50;
-export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'|'footwear_sizing'> & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
+export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'listing_group_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'|'footwear_sizing'|'footwear_category'> & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
 
-export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
+async function homeFeedCards(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
   if(!official){
     const query=client.rpc('home_independent_sneakers',{p_limit:Math.min(homeIndependentLimit,count+1)});
     const {data,error}=await (signal?query.abortSignal(signal):query);
@@ -28,6 +30,27 @@ export async function homeSneakers(client:SupabaseClient,official:boolean,count:
     seen.add(key);
     return true;
   });
+}
+
+
+export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal,preference?:FeedPreference){
+  const pool=preference?.category?Math.max(count,official?79:homeIndependentLimit):count;
+  const items=await homeFeedCards(client,official,pool,signal);
+  if(!preference?.category) return items;
+  const groups=preference.size===null?[]:Array.from(new Set(items.flatMap(item=>item.listing_group_id?[item.listing_group_id]:[])));
+  const variants=new Map<string,LocalizedFootwearItem[]>();
+  for(let start=0;start<groups.length;start+=40){
+    const query=client.from('sneaker_listings').select('listing_group_id,brand,us_size,size_system,product_category,footwear_sizing,footwear_category')
+      .in('listing_group_id',groups.slice(start,start+40)).eq('is_official',official).eq('status','active').eq('listing_type','buy_now')
+      .gt('variant_quantity',0);
+    const result=await (signal?query.abortSignal(signal):query).overrideTypes<(LocalizedFootwearItem & {listing_group_id:string})[],{merge:false}>();
+    for(const variant of result.data??[]){
+      const group=variants.get(variant.listing_group_id)??[];
+      group.push(variant);
+      variants.set(variant.listing_group_id,group);
+    }
+  }
+  return prioritizeBuyerFeed(items,preference,variants).slice(0,count+1);
 }
 
 export const marketPageSize=24;

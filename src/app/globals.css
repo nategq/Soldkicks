@@ -111,6 +111,8 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 .browse-seller-menu { display: none; }
 body:has(> main [data-browse-page]) .browse-direct-go-live { display: none; }
 body:has(> main [data-browse-page]) .browse-seller-menu { display: block; }
+/* Keep seller actions out of the buyer dashboard header, not out of the public homepage. */
+body:has(> main [data-buyer-dashboard]) :is(.buyer-dashboard-seller-action, .browse-seller-menu) { display: none; }
 .browse-seller-menu summary:focus-visible { outline: 2px solid #F58426; outline-offset: 2px; }
 @media (max-width: 767px) {
   .browse-seller-menu summary { width: 100%; min-height: 2.75rem; padding-inline: .25rem; gap: .25rem; font-size: .8125rem; text-align: center; }

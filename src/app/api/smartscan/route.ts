@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {isListingFootwearCategory,suggestListingFootwearCategory} from '@/lib/listing-footwear-category';
 import {findDropWatchRelease} from '@/lib/dropwatch-matches';
 import {account,admin,endpoint,RequestError} from '@/lib/server';
 import {maxScanImageBytes,scanImageTypes,styleCodePattern,type SmartScanResult,type SneakerDetails} from '@/lib/smartscan';
@@ -29,7 +30,7 @@ function catalogDetails(row:Record<string,unknown>):SmartScanResult{
   return {...details.parse({
     brand:row.brand,model:row.model??row.model_name,colorway:row.colorway,
     styleCode:row.style_code,retailPrice:price,description:row.description,
-  }),source:'catalog',...(typeof row.reference_photo_path==='string'?{referencePhotoUrl:admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}:{})};
+  }),footwearCategory:isListingFootwearCategory(row.footwear_category)?row.footwear_category:null,source:'catalog',...(typeof row.reference_photo_path==='string'?{referencePhotoUrl:admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}:{})};
 }
 
 function catalogRow(data:unknown,error:{code:string;message:string}|null){
@@ -127,6 +128,7 @@ export const POST=endpoint(async request=>{
   if(payload.image&&!validImage(payload.image)) throw new RequestError('Choose a valid JPG, PNG, or WebP image.');
   const client=admin();
   async function matched(result:SmartScanResult){
+    result={...result,footwearCategory:result.footwearCategory??suggestListingFootwearCategory(result.model,payload.label)};
     try {
       const releaseId=await findDropWatchRelease(client,result.brand,result.styleCode);
       return {result:releaseId?{...result,releaseId}:result};

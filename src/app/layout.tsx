@@ -45,7 +45,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
       <div className="seller-and-auction-rail mx-1 rounded-2xl border border-[#006BB6] bg-[linear-gradient(112deg,#081c31,#103e64_70%,#006BB6)] relative isolate overflow-hidden before:pointer-events-none before:absolute before:inset-y-0 before:right-0 before:w-[35%] before:-z-10 before:bg-[repeating-linear-gradient(120deg,transparent_0_13px,#f5842626_14px_16px)] before:[mask-image:linear-gradient(to_right,transparent,black)]">
       <nav aria-label="Seller and auction navigation" className="shell main-navigation">
         <Link href="/auctions">Auctions</Link><Link href="/releases">Upcoming Releases</Link>
-        <Link className="button" href="/sell/post">+ Post Sneakers</Link><Link className="button primary browse-direct-go-live" href="/sell/studio">Go Live</Link>
+        <Link className="button buyer-dashboard-seller-action" href="/sell/post">+ Post Sneakers</Link><Link className="button primary browse-direct-go-live buyer-dashboard-seller-action" href="/sell/studio">Go Live</Link>
         {user&&<Suspense fallback={null}><BrowseSellerMenu/></Suspense>}
         {user&&<Link href="/profile">Profile</Link>}
       </nav>

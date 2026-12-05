@@ -5,10 +5,14 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {DropshipFields,DropshipMargin} from '@/components/DropshipFields';
 import FootwearSizingField from '@/components/FootwearSizingField';
+import ListingFootwearCategoryField from '@/components/ListingFootwearCategoryField';
+import {isListingFootwearCategory,postedFootwearRange,suggestListingFootwearCategory,type ListingFootwearCategory} from '@/lib/listing-footwear-category';
 import PhotoLibrary from '@/components/PhotoLibrary';
+import ListingVariantRows from '@/components/ListingVariantRows';
+import {readAdditionalListingVariants,validateListingVariants,type ListingVariantInput} from '@/lib/listing-variant-input';
 import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
-import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
+import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeSystems,type SizeSystem} from '@/lib/market';
 
 import SmartScan from '@/components/SmartScan';
 import type {SmartScanResult,SneakerDetails} from '@/lib/smartscan';
@@ -23,7 +27,7 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false}:{sellerId:string;variantsEnabled?:boolean;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails}){
   const suggestedBrand=initialMatch?.brand
     ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
     :'';
@@ -52,8 +56,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [condition,setCondition]=useState('');
   const [referenceBusy,setReferenceBusy]=useState(false);
   const [referenceAdded,setReferenceAdded]=useState(false);
+  const [category,setCategory]=useState<ListingFootwearCategory|null>(null);
+  const categorySuggestion=detected?.footwearCategory??initialMatch?.footwearCategory??suggestListingFootwearCategory(model);
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
-  const {min,max}=sizeRanges[sizeSystem];
+  const {min,max}=postedFootwearRange(sizeSystem,category==='kids'?'youth':null);
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
   const [destination,setDestination]=useState('marketplace');
   const [marketMode,setMarketMode]=useState<'buy_now'|'timed_auction'>('buy_now');
@@ -85,7 +91,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     setNote('');
   }
   function applyScan(result:SmartScanResult,photo?:File){
-    setDetected(result);setReferenceAdded(false);
+    setDetected(result);setCategory(null);setReferenceAdded(false);
     setShowForm(true);
     if(result.brand){
       const normalized=result.brand.trim().toLowerCase().replace(/^air jordan$|^nike jordan$/,'jordan');
@@ -130,6 +136,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
     const cents=(key:string)=>Math.round(Number(text(key))*100);
+    const selectedCategory=text('footwear_category');
+    if(!savedId&&!isListingFootwearCategory(selectedCategory)){setNote('Choose a sneaker category before posting.');return;}
+    const postedSizing=selectedCategory==='kids'?null:text('footwear_sizing');
     const timing=mode==='timed_auction'?readAuctionTiming(form):null;
     if(timing?.error){
       setNote(timing.error);
@@ -139,6 +148,16 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     if(supplierListing&&Number(text('shipping_min_days'))>Number(text('shipping_max_days'))){
       setNote('The minimum shipping time cannot exceed the maximum.');
       return;
+    }
+    let variants:ListingVariantInput[]|undefined;
+    if(mode==='buy_now'&&!supplierListing&&variantsEnabled){
+      try{
+        const additional=readAdditionalListingVariants(form,{system:sizeSystem,footwear:postedSizing});
+        const units=Number(text('available_units')||'1');
+        if(additional.length||units!==1)variants=validateListingVariants([
+          {us_size:Number(text('size')),size_system:sizeSystem,footwear_sizing:postedSizing,price_cents:cents('price'),available_units:units},...additional,
+        ],{mustHaveStock:true,category:isListingFootwearCategory(selectedCategory)?selectedCategory:null,brand:brand==='Other Sneaker'?customBrand:brand});
+      }catch(error){setNote((error as Error).message);return;}
     }
     setBusy(true);
     setNote('');
@@ -157,10 +176,11 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         const created=await send('listings',{
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
-          size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:text('footwear_sizing'),main_color:text('color'),
+          size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:postedSizing,footwear_category:selectedCategory,main_color:text('color'),
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
+          ...(variants?{variants}:{}),
           ...(supplierListing?{dropship:{
             supplier_name:text('supplier_name').trim(),
             supplier_url:text('supplier_url').trim()||undefined,
@@ -204,7 +224,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       disabled={busy||Boolean(savedId)}/>
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
       <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
-        setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
+        setCategory(null);setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
     </div>}
     {showForm&&!pinned&&<form ref={formRef} onSubmit={submit} className="panel">
     <fieldset disabled={busy||Boolean(savedId)} className="grid min-w-0 grid-cols-1 gap-2 sm:gap-4 sm:grid-cols-2">
@@ -224,14 +244,15 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     </select></label>
     {brand==='Other Sneaker'&&<label>Brand name<input name="custom_brand" value={customBrand} onChange={e=>setCustomBrand(e.target.value)} maxLength={64} required pattern={'.*\\S.*'}/></label>}
     <div className="sm:col-span-2 space-y-2">
-      <FootwearSizingField required brand={brand==='Other Sneaker'?customBrand:brand}/>
+      <ListingFootwearCategoryField value={category} suggestion={categorySuggestion} onChange={setCategory}/>
+      {category==='kids'?<p className="muted text-xs">Choose the grade-school size printed on the label. US youth sizes use the Y suffix.</p>:<FootwearSizingField required brand={brand==='Other Sneaker'?customBrand:brand}/>}
       <div className="mb-2 flex gap-2" role="group" aria-label="Sizing system">
         {sizeSystems.map(system=><button type="button" key={system} aria-pressed={sizeSystem===system}
           className={sizeSystem===system?'primary':''} onClick={()=>setSizeSystem(system)}>{system}</button>)}
       </div>
-      <label>{sizeSystem} size<select key={sizeSystem} name="size" defaultValue="" required>
+      <label>{sizeSystem} size<select key={sizeSystem+':'+(category==='kids'?'kids':'adult')} name="size" defaultValue="" required>
         <option value="">Select size</option>
-        {sizes.map(size=><option key={size} value={size}>{size}</option>)}
+        {sizes.map(size=><option key={size} value={size}>{size}{category==='kids'&&sizeSystem==='US'?'Y':''}</option>)}
       </select></label>
     </div>
     <label>Main Color<select name="color" value={mainColor} onChange={e=>setMainColor(e.target.value)} required>
@@ -270,6 +291,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         onChange={event=>setDropship(event.currentTarget.checked)}/> Dropship Item</label>
       {dropship&&<><DropshipFields supplierCost={supplierCost} onCost={setSupplierCost}/>
         <DropshipMargin price={salePrice} cost={supplierCost}/></>}
+      {!dropship&&variantsEnabled&&<>
+        <label>Quantity for selected size<input name="available_units" type="number" min={0} max={10000} required defaultValue={1}/></label>
+        <ListingVariantRows key={category==='kids'?'kids':'adult'} youthOnly={category==='kids'}/>
+      </>}
     </div>}
     <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full resize-y !min-h-0" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={2}/></label>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>

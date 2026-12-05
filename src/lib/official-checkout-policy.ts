@@ -7,6 +7,7 @@ export function officialLiveCheckoutEnabled(env:Env){
 
 export function checkoutRoute(env:Env,item:{is_official:boolean;listing_type:string}|null,roomId?:string){
   if(!item)return 'unavailable';
+  if(env.VERCEL_ENV==='preview'&&env.BUYER_DASHBOARD_SANDBOX_ONLY==='enabled')return 'preview';
   if(item.is_official){
     if(roomId||item.listing_type!=='buy_now')return 'unavailable';
     if(officialLiveCheckoutEnabled(env))return 'official-live';

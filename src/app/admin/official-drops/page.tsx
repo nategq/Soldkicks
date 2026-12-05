@@ -1,10 +1,12 @@
 import {officialLiveCheckoutEnabled} from '@/lib/official-checkout-policy';
 import Link from 'next/link';
 import {OfficialPriceFields} from '@/components/DropshipFields';
-import FootwearSizingField from '@/components/FootwearSizingField';
+import OfficialFootwearFields from './OfficialFootwearFields';
+import {listingFootwearCategoryLabels,type ListingFootwearCategory} from '@/lib/listing-footwear-category';
+import {footwearSizingLabels} from '@/lib/footwear-sizing';
 import OrderAddress from '@/components/OrderAddress';
 import {requireAdministrator} from '@/lib/administrator';
-import {boxes,brands,colors,conditions,dollars,sizeSystems,type Listing} from '@/lib/market';
+import {boxes,brands,colors,conditions,dollars,listingSize,sizeSystems,type Listing} from '@/lib/market';
 import {paidOrderStatuses,shippingCarriers} from '@/lib/orders';
 import {admin} from '@/lib/server';
 import {fulfillOrder,saveInventory,saveSupplier} from './actions';
@@ -13,17 +15,18 @@ import MarketPriceEstimator from './MarketPriceEstimator';
 
 const base='/admin/official-drops';
 const pageSize=24;
-const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,footwear_sizing,product_category,condition,box_status,main_color,description,price_cents,status,is_official,is_dropship';
-type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'footwear_sizing'|'product_category'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>&{is_dropship:boolean};
+const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,footwear_sizing,footwear_category,product_category,condition,box_status,main_color,description,price_cents,status,is_official,is_dropship,listing_group_id';
+type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'footwear_sizing'|'product_category'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>&{is_dropship:boolean;listing_group_id:string|null;footwear_category:ListingFootwearCategory|null};
 type Supplier={id:string;name:string;contact:string;approved:boolean;active:boolean};
 type Costs={supplier_id:string|null;wholesale_cents:number;shipping_cents:number;fulfillment_cents:number};
 type Inventory=Costs&{listing_id:string;sourcing_reference:string;available_units:number;enabled:boolean};
 type OrderCosts=Costs&{processing_fee_cents:number|null;refunded_cents:number;assigned_at:string|null};
-type Order={id:string;status:string;amount_cents:number;payment_livemode:boolean;is_dropship:boolean;sneaker_title:string;
+type Order={id:string;status:string;amount_cents:number;quantity:number|null;unit_price_cents:number|null;payment_livemode:boolean;is_dropship:boolean;sneaker_title:string;
   shipping:Parameters<typeof OrderAddress>[0]['shipping']|null;shipping_carrier:string|null;tracking_number:string|null;
   detail:OrderCosts};
 const feedback:Record<string,string>={
   saved:'Changes saved.',
+  'variants-unavailable':'Size inventory is not enabled. No listing was saved.',
   'inventory-error':'Listing could not be saved. Check listing fields, photo uploads, stock and supplier approval.',
   'supplier-error':'Supplier could not be saved.',
   'fulfillment-error':'Order could not be updated. Check payment status, shipping address, tracking and supplier approval.',
@@ -59,12 +62,15 @@ function InventoryForm({item,inventory,suppliers,userId}:{item?:Item;inventory?:
     {inventory&&<p>Available stock {inventory.available_units} · {inventory.enabled?'Published':'Unpublished'} ·
       {' '}Estimated gross profit {dollars(estimate)} ({(100*estimate/price).toFixed(1)}%) before payment fees and refunds</p>}
     <div className="grid gap-3 sm:grid-cols-2">
-      <label>Brand<input name="brand" list="official-brands" required maxLength={64} defaultValue={item?.brand}/></label>
-      <label>Sneaker name<input name="model_name" required maxLength={100} defaultValue={item?.model_name}/></label>
-      <label>Style code<input name="style_code_sku" maxLength={64} defaultValue={item?.style_code_sku}/></label>
-      {item?.product_category!=='streetwear'&&<FootwearSizingField value={item?.footwear_sizing} brand={item?.brand} required={!item||Boolean(item.footwear_sizing)}/>}
-      <label>Size system<select name="size_system" defaultValue={item?.size_system??'US'}>{sizeSystems.map(value=><option key={value}>{value}</option>)}</select></label>
-      <label>Size<input name="us_size" type="number" required min={4} max={51} step="0.5" defaultValue={item?.us_size}/></label>
+      <label>Brand<input name="brand" list="official-brands" required maxLength={64} defaultValue={item?.brand} readOnly={Boolean(item?.listing_group_id)}/></label>
+      <label>Sneaker name<input name="model_name" required maxLength={100} defaultValue={item?.model_name} readOnly={Boolean(item?.listing_group_id)}/></label>
+      <label>Style code<input name="style_code_sku" maxLength={64} defaultValue={item?.style_code_sku} readOnly={Boolean(item?.listing_group_id)}/></label>
+      {item?.product_category!=='streetwear'&&(item?.listing_group_id
+        ?<div><input name="footwear_category" type="hidden" value={item.footwear_category??''}/><p>{item.footwear_category?listingFootwearCategoryLabels[item.footwear_category]:'Category not specified'}</p><label>Footwear sizing<input name="footwear_sizing" type="hidden" value={item.footwear_sizing??''}/><span className="block">{item.footwear_sizing?footwearSizingLabels[item.footwear_sizing]:item.footwear_category==='kids'?'GS / Kids':'Unspecified'}</span></label></div>
+        :<OfficialFootwearFields initial={item?.footwear_category} size={item?.footwear_sizing} brand={item?.brand} model={item?.model_name} required={!item||!item.is_official}/>)}
+      {item?.listing_group_id?<label>Size system<input name="size_system" value={item.size_system??'US'} readOnly/></label>
+        :<label>Size system<select name="size_system" defaultValue={item?.size_system??'US'}>{sizeSystems.map(value=><option key={value}>{value}</option>)}</select></label>}
+      <label>Size<input name="us_size" type="number" required min={4} max={51} step="0.5" defaultValue={item?.us_size} readOnly={Boolean(item?.listing_group_id)}/></label>
       <label>Condition<select name="condition" required defaultValue={item?.condition==='Not specified'?'':item?.condition??''}>
         <option value="">Choose condition</option>{conditions.slice(1).map(value=><option key={value}>{value}</option>)}
       </select></label>
@@ -72,11 +78,12 @@ function InventoryForm({item,inventory,suppliers,userId}:{item?:Item;inventory?:
       <label>Color<select name="main_color" defaultValue={item?.main_color??''}><option value="">Choose color</option>
         {colors.map(value=><option key={value}>{value}</option>)}</select></label>
       {item?<CostField name="price" label="Retail selling price ($)" cents={item.price_cents}/>
-        :<OfficialPriceFields defaultPrice="5.00"/>}
+        :<OfficialPriceFields defaultPrice="5.00" allowVariants={process.env.LISTING_VARIANTS_ENABLED==='true'}/>}
       <CostField name="wholesale" label="Wholesale cost per pair ($)" cents={inventory?.wholesale_cents??0}/>
       <CostField name="shipping" label="Shipping cost per pair ($)" cents={inventory?.shipping_cents??0}/>
       <CostField name="fulfillment" label="Fulfillment cost per pair ($)" cents={inventory?.fulfillment_cents??0}/>
-      <label>Supplier<select name="supplier" defaultValue={inventory?.supplier_id??''}><SupplierOptions suppliers={suppliers}/></select></label>
+      {item?.listing_group_id?<label>Supplier<input value="SoldKicks fulfills" readOnly/></label>
+        :<label>Supplier<select name="supplier" defaultValue={inventory?.supplier_id??''}><SupplierOptions suppliers={suppliers}/></select></label>}
       <label>{inventory?'Change available stock (positive or negative units)':'Available stock'}
         <input type="number" name="units" required min={inventory?-10000:0} max={10000} defaultValue={inventory?0:1}/>
       </label>
@@ -97,7 +104,7 @@ function OrderRow({order,suppliers}:{order:Order;suppliers:Supplier[]}){
     revenue-costs.processing_fee_cents-costs.wholesale_cents-costs.shipping_cents-costs.fulfillment_cents;
   const supplier=suppliers.find(item=>item.id===costs.supplier_id);
   return <details className="panel">
-    <summary>{order.sneaker_title||'Sneakers'} · {order.id.slice(0,8)} · {order.status}{order.is_dropship?' · Dropship order':''}</summary>
+    <summary>{order.sneaker_title||'Sneakers'} · {order.id.slice(0,8)} · {order.status}{order.unit_price_cents!=null&&(order.quantity??1)>1?' · '+order.quantity+' pairs':''}{order.is_dropship?' · Dropship order':''}</summary>
     {paid&&<p>{order.payment_livemode?'Live':'Test'} net sales {dollars(revenue)} · refunds {dollars(costs.refunded_cents)} ·
       {' '}processing fee {costs.processing_fee_cents===null?'pending':dollars(costs.processing_fee_cents)} ·
       {' '}realized profit {profit===null?'pending processing fee':dollars(profit)}</p>}
@@ -128,13 +135,13 @@ export default async function OfficialDrops({searchParams}:{searchParams:Promise
   if(view==='suppliers') supplierQuery.range(from,from+pageSize);
   const inventoryQuery=client.from('sneaker_listings').select(listingColumns).order('created_at',{ascending:false})
     .order('id',{ascending:false}).range(from,from+pageSize);
-  if(view==='designate') inventoryQuery.eq('is_official',false).eq('seller_id',user.id).eq('status','active').eq('listing_type','buy_now');
+  if(view==='designate') inventoryQuery.is('listing_group_id',null).eq('is_official',false).eq('seller_id',user.id).eq('status','active').eq('listing_type','buy_now');
   else inventoryQuery.eq('is_official',true);
   const [supplierResult,itemResult,orderResult]=await Promise.all([
     supplierQuery,
     view==='inventory'||view==='designate'?inventoryQuery:null,
     view==='orders'?client.from('orders')
-      .select('id,status,amount_cents,payment_livemode,is_dropship,sneaker_title,shipping,shipping_carrier,tracking_number,detail:official_order_details!inner(supplier_id,wholesale_cents,shipping_cents,fulfillment_cents,processing_fee_cents,refunded_cents,assigned_at)')
+      .select('id,status,amount_cents,quantity,unit_price_cents,payment_livemode,is_dropship,sneaker_title,shipping,shipping_carrier,tracking_number,detail:official_order_details!inner(supplier_id,wholesale_cents,shipping_cents,fulfillment_cents,processing_fee_cents,refunded_cents,assigned_at)')
       .eq('is_official',true).eq('payment_livemode',mode==='live').order('created_at',{ascending:false}).order('id',{ascending:false})
       .range(from,from+pageSize):null,
   ]);
@@ -162,11 +169,13 @@ export default async function OfficialDrops({searchParams}:{searchParams:Promise
       ?'Live Buy Now checkout goes directly to SoldKicks for published, in-stock Official Drops, including approved supplier-fulfilled inventory. Independent seller checkout, storefront bids, and live auctions remain in Preview.'
       :'Official Drops are in preview. You can prepare inventory before checkout is enabled.'}</p>
     <Link className="button" href="/admin/dropship-suppliers">Dropship Suppliers</Link>
-    {view==='inventory'&&<MarketPriceEstimator/>}
     <datalist id="official-brands">{brands.map(brand=><option key={brand} value={brand}/>)}</datalist>
-    {view==='inventory'&&<details className="panel"><summary>Create official listing</summary><InventoryForm suppliers={suppliers} userId={user.id}/></details>}
+    {view==='inventory'&&<>
+      <MarketPriceEstimator/>
+      <details className="panel"><summary>Create official listing</summary><InventoryForm suppliers={suppliers} userId={user.id}/></details>
+    </>}
     {(view==='inventory'||view==='designate')&&items.slice(0,pageSize).map(item=><details key={item.id} className="panel">
-      <summary>{item.brand} {item.model_name} · {dollars(item.price_cents)}{item.is_dropship?' · Dropship Item':''}</summary>
+      <summary>{item.brand} {item.model_name}{item.listing_group_id?' · '+listingSize(item):''} · {dollars(item.price_cents)}{item.is_dropship?' · Dropship Item':''}</summary>
       <InventoryForm item={item} inventory={details.get(item.id)} suppliers={suppliers} userId={user.id}/>
     </details>)}
     {view==='suppliers'&&<>

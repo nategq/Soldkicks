@@ -5,7 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {liveDirectoryPageSize,liveFeedPageSize,marketplaceLivePreviewSize,loadLiveFeed,loadLiveFeedRoom,reloadLiveFeedRooms,type LiveFeedCursor,type LiveFeedPage,type LiveFeedRoom} from '@/lib/live-feed';
-import {dollars,listingSize} from '@/lib/market';
+import {dollars} from '@/lib/market';
+import LocalizedFootwear from './LocalizedFootwear';
 import AdminRemoveListing from './AdminListingModeration';
 import LiveSwipeFeed from './LiveSwipeFeed';
 
@@ -31,7 +32,7 @@ function LiveRoomCard({room,spotlight}:{room:LiveFeedRoom;spotlight:boolean}){
       {sneaker.photo_urls[0]&&<Image unoptimized width={72} height={72} src={sneaker.photo_urls[0]}
         alt={sneaker.brand+' '+sneaker.model_name} className="size-14 shrink-0 rounded-lg object-cover sm:size-16" loading="lazy"/>}
       <div className="min-w-0">
-        <p className="muted text-sm">{listingSize(sneaker)}</p>
+        <div className="muted text-sm"><LocalizedFootwear item={sneaker} interactive={false}/></div>
         <p className="wrap-break-word font-bold tabular-nums">{dollars(sneaker.high_bid_cents??sneaker.price_cents)}</p>
       </div>
     </div>}

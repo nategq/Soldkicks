@@ -35,5 +35,12 @@ jobs:
       - run: node --test tests/dropwatch-email.test.mjs
       - run: node --test tests/direct-official-checkout-route.test.mjs
       - run: node --test tests/footwear-size-guide.test.mjs tests/listing-footwear-sizing.test.mjs
+      - run: node --test tests/official-market-pricing.test.mjs tests/listing-variant-input.test.mjs tests/listing-variant-seller-route.test.mjs tests/buyer-listing-variants.test.mjs
       - run: node --test tests/home-navigation.test.mjs
       - run: node --test tests/seller-catalog-navigation.test.mjs tests/storefront-swipe.test.mjs
+      - run: node --test tests/official-auction-sandbox*test.mjs tests/storefront-footwear-filters.test.mjs
+      - run: node --test tests/localized-footwear.test.mjs tests/listing-footwear-category.test.mjs
+      - run: node --test tests/buyer-feed.test.mjs
+      - run: node --test tests/official-variant-sandbox-route.test.mjs
+      - run: node --test tests/buyer-dashboard-preview-gate.test.mjs
+      - run: node --test tests/seller-dashboard-access.test.mjs

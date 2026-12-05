@@ -1,6 +1,7 @@
 'use client';
 
 import {useCallback,useSyncExternalStore} from 'react';
+import type {Listing} from '@/lib/market';
 
 export type SavedListing = {
   id:string;
@@ -8,6 +9,7 @@ export type SavedListing = {
   title:string;
   priceCents:number;
   photoUrl?:string;
+  sizeSnapshot?:Pick<Listing,'brand'|'us_size'|'size_system'|'product_category'|'apparel_size'|'footwear_sizing'|'footwear_category'>;
 };
 
 const empty:SavedListing[]=[];
@@ -21,6 +23,14 @@ function safeRelative(url:string){
 function isSavedListing(entry:unknown):entry is SavedListing {
   if(!entry||typeof entry!=='object') return false;
   const record=entry as Partial<SavedListing>;
+  const size=record.sizeSnapshot;
+  if(size!==undefined&&(!size||typeof size!=='object'||typeof size.brand!=='string'
+    ||!Number.isFinite(size.us_size)||size.us_size<=0
+    ||(size.size_system!==undefined&&!['US','EU'].includes(size.size_system))
+    ||(size.footwear_sizing!=null&&!['mens','womens'].includes(size.footwear_sizing))
+    ||(size.footwear_category!=null&&!['men','women','unisex','kids'].includes(size.footwear_category))
+    ||(size.product_category!=null&&!['sneakers','streetwear'].includes(size.product_category))
+    ||(size.apparel_size!=null&&typeof size.apparel_size!=='string')))return false;
   return typeof record.id==='string'&&typeof record.href==='string'&&safeRelative(record.href)&&
     typeof record.title==='string'&&Number.isSafeInteger(record.priceCents)&&Number(record.priceCents)>=0&&
     (record.photoUrl===undefined||(typeof record.photoUrl==='string'&&

@@ -4,7 +4,8 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
-import {dollars,listingSize} from '@/lib/market';
+import {dollars} from '@/lib/market';
+import LocalizedFootwear from './LocalizedFootwear';
 import AdminRemoveListing from './AdminListingModeration';
 import type {LiveFeedRoom} from '@/lib/live-feed';
 
@@ -56,7 +57,7 @@ export default function LiveSwipeFeed({rooms,more}:{rooms:LiveFeedRoom[];more:Re
       <div className="pointer-events-none absolute inset-x-0 bottom-0 space-y-1 bg-linear-to-t from-black via-black/80 to-transparent p-4 pt-8">
         <h3 className="wrap-break-word font-bold">{room.title}</h3>
         {room.host&&<p className="text-sm">@{room.host.username}</p>}
-        {room.pinned&&<p className="text-sm">{room.pinned.brand} {room.pinned.model_name} · {listingSize(room.pinned)} · {dollars(room.pinned.high_bid_cents??room.pinned.price_cents)}</p>}
+        {room.pinned&&<div className="text-sm"><p>{room.pinned.brand} {room.pinned.model_name} · {dollars(room.pinned.high_bid_cents??room.pinned.price_cents)}</p><div className="pointer-events-auto w-fit"><LocalizedFootwear item={room.pinned}/></div></div>}
         <Link className="button pointer-events-auto" href={'/live/'+room.id} prefetch={false}>Join live room</Link>
         {room.pinned&&<AdminRemoveListing listingId={room.pinned.id} compact/>}
       </div>
