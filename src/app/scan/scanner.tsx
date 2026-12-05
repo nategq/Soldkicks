@@ -9,7 +9,7 @@ import {openSmartScanStream} from './camera-access';
 import {readLocalBarcode,readLocalLabelDetails,validLocalSneakerPhoto} from './local-camera';
 import {startLiveScan} from './live-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
-import {fetchScanCatalog,inspectAutomaticScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
+import {loadLiveScanCatalog,inspectAutomaticScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
 import {SmartScanVisionConsent,useSmartScanVision} from './vision-consent';
 import SmartScanCameraView from '@/components/SmartScanCameraView';
 
@@ -280,7 +280,7 @@ export default function PublicScanner(){
       if(!current())return;
       setCameraMessage(next?(saved??'Ready.')+' Point at the next sneaker or box label.':'Scanning automatically. Hold the sneaker or label steady.');
       // Only use the local visual model when there is approved reference data.
-      const catalog=fetchScanCatalog({},scanDeadline(control.signal,8000)).catch(()=>undefined);
+      const catalog=loadLiveScanCatalog(control.signal);
       let pauseUntil=0;
       startLiveScan(video,control.signal,async(photo,candidate)=>{
         if(!current()||Date.now()<pauseUntil)return;

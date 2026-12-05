@@ -1,4 +1,4 @@
-import {clipEmbedding} from '@/lib/smartscan-local';
+import {clipEmbedding,primeClip} from '@/lib/smartscan-local';
 import {readLocalLabelDetails,whileScanning} from './local-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
 
@@ -17,6 +17,13 @@ export async function fetchScanCatalog(body:object,signal:AbortSignal):Promise<S
   if(!response.ok||!data)throw new Error(response.status===429?'Too many lookups right now. Please try again in a few minutes.':
     typeof data?.error==='string'?data.error:'SmartScan could not finish that lookup. Try again.');
   return data;
+}
+
+export function loadLiveScanCatalog(signal:AbortSignal){
+  return fetchScanCatalog({},scanDeadline(signal,8000)).then(catalog=>{
+    if(catalog.visualAvailable&&!signal.aborted)primeClip();
+    return catalog;
+  }).catch(()=>undefined);
 }
 
 export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,

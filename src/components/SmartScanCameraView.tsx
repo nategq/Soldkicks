@@ -11,7 +11,7 @@ export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,
   }}>
     <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview"/>
     <div className="smartscan-camera-controls">
-      <p>Move closer for the tag, or step back to fit the whole shoe or boot.</p>
+      <p>Center the whole shoe or boot. Try a well-lit side view, or move closer to the tag.</p>
       {message&&<p role="status">{message}</p>}
       <div className="flex flex-wrap justify-center gap-2">
         {children}

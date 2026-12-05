@@ -9,7 +9,7 @@ import {maxScanImageBytes,scanImageTypes,styleCodePattern,type SmartScanResult} 
 import SmartScanCameraView from './SmartScanCameraView';
 import {openSmartScanStream} from '@/app/scan/camera-access';
 import {startLiveScan} from '@/app/scan/live-camera';
-import {fetchScanCatalog,inspectAutomaticScan,type ScanMatch} from '@/app/scan/live-lookup';
+import {loadLiveScanCatalog,inspectAutomaticScan,type ScanMatch} from '@/app/scan/live-lookup';
 import {SmartScanVisionConsent,useSmartScanVision} from '@/app/scan/vision-consent';
 import {scanDeadline,type LiveScanCandidate} from '@/app/scan/live-scan-gate';
 
@@ -111,7 +111,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       await preview.play();
       if(!current())return;
       setNote('Scanning automatically. Hold the sneaker or label steady.');
-      const catalog=fetchScanCatalog({},scanDeadline(control.signal,8000)).catch(()=>undefined);
+      const catalog=loadLiveScanCatalog(control.signal);
       startLiveScan(preview,control.signal,async(photo,candidate)=>{
         if(!current())return;
         const signal=scanDeadline(control.signal,25_000);

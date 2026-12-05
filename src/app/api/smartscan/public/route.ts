@@ -1,3 +1,4 @@
+import {selectVisualCatalogMatch,visualSearchFloor} from '@/lib/smartscan-visual-policy';
 import {guestVisionEnabled} from '@/lib/smartscan-vision-policy';
 import {scanCatalogFields,showScanEntry,type Entry} from '@/lib/public-smartscan-entry';
 import {z} from 'zod';
@@ -56,10 +57,13 @@ export const POST=endpoint(async request=>{
   const exact=Boolean(matched);
   const vector=embedding?normalizeScanVector(embedding):null;
   if(!matched&&vector){
-    const {data,error}=await client.rpc('smartscan_visual_matches',{query_embedding:JSON.stringify(vector),min_similarity:0.90});
+    const {data,error}=await client.rpc('smartscan_visual_matches',{query_embedding:JSON.stringify(vector),min_similarity:visualSearchFloor});
     if(error)throw error;
-    if(data?.length&&(data.length===1||data[0].similarity-data[1].similarity>=0.04)){
-      const found=await catalog().eq('id',data[0].catalog_id).maybeSingle();
+    const preview=process.env.VERCEL_ENV==='preview'
+      && process.env.NEXT_PUBLIC_SUPABASE_URL==='https://uorfkmptxsgwdkezacyc.supabase.co';
+    const candidate=selectVisualCatalogMatch(data??[],preview);
+    if(candidate){
+      const found=await catalog().eq('id',candidate).maybeSingle();
       if(found.error)throw found.error;
       matched=found.data;
     }

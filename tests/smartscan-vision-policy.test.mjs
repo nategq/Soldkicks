@@ -81,3 +81,15 @@ test('provider retries a single availability error and stops at a 429',async()=>
     assert.equal(throttled,1);
   }finally{resolver.deregister();}
 });
+
+test('Preview appearance accepts clear held-out side views but rejects close or low scores',async()=>{
+  const {selectVisualCatalogMatch,visualSearchFloor}=await import('../src/lib/smartscan-visual-policy.ts');
+  const rows=(a,b)=>[ {catalog_id:'candidate',similarity:a},{catalog_id:'other',similarity:b} ];
+  assert.equal(visualSearchFloor,0.85);
+  assert.equal(selectVisualCatalogMatch(rows(.8925,.7290),true),'candidate');
+  assert.equal(selectVisualCatalogMatch(rows(.8826,.8068),true),'candidate');
+  assert.equal(selectVisualCatalogMatch(rows(.9083,.8565),true),'candidate');
+  assert.equal(selectVisualCatalogMatch(rows(.9083,.878),true),null);
+  assert.equal(selectVisualCatalogMatch(rows(.845,.835),true),null);
+  assert.equal(selectVisualCatalogMatch(rows(.8925,.729),false),null);
+});

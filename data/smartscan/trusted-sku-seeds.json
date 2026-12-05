@@ -39,5 +39,13 @@
   {"brand":"Reebok","model":"Classic Leather","style_code":"100008491","source_url":"https://www.reebok.eu/products/classic-leather-unisex-sneaker-100008491-1074"},
   {"brand":"Jordan","model":"Air Jordan 10","style_code":"HJ6779-002","colorway":"Black / Dark Concord","retail_price_cents":21500,"source_url":"https://www.nike.com/launch/t/air-jordan-10-black-and-dark-concord"},
   {"brand":"Nike","model":"Kobe 6 Protro","style_code":"IO6261-001","colorway":"Black / Venom Green","retail_price_cents":19000,"source_url":"https://www.nike.com/launch/t/kobe-6-protro-black-and-venom-green"},
-  {"brand":"Nike","model":"Caitlin 1 Christmas","style_code":"JA4289-300","colorway":"Electric Green / Metallic Silver","source_url":"https://www.nike.com/launch/t/caitlin-1-christmas-electric-green-and-metallic-silver"}
+  {"brand":"Nike","model":"Caitlin 1 Christmas","style_code":"JA4289-300","colorway":"Electric Green / Metallic Silver","source_url":"https://www.nike.com/launch/t/caitlin-1-christmas-electric-green-and-metallic-silver"},
+  {"brand":"Nike","model":"Air Max 95 Big Bubble","style_code":"IR1944-102","colorway":"Sport Green / Safety Orange","retail_price_cents":19000,"source_url":"https://www.nike.com/launch/t/air-max-95-big-bubble-sport-green-and-safety-orange"},
+  {"brand":"Nike","model":"SB Dunk Low Pro","style_code":"IQ0431-300","colorway":"Black Spruce / Metallic Gold","source_url":"https://www.nike.com/gb/launch/t/nike-sb-dunk-low-pro-black-spruce-and-metallic-gold"},
+  {"brand":"adidas","model":"Anthony Edwards 3 Marvel Doctor Doom","style_code":"HP4158","colorway":"Silver","source_url":"https://www.adidas.com/us/anthony-edwards-3-marvel-doctor-doom/HP4158.html"},
+  {"brand":"adidas","model":"Anthony Edwards 3 Marvel Ant-Man","style_code":"HP4712","colorway":"Black","source_url":"https://www.adidas.com/us/anthony-edwards-3-marvel-ant-man/HP4712.html"},
+  {"brand":"ASICS","model":"Sneaker Politics x GEL-KAYANO 12.1 Shell","style_code":"1203B348-020","colorway":"Phantom / Acai","retail_price_cents":19000,"source_url":"https://www.asics.com/us/en-us/sneaker-politics-x-gel-kayano-12.1/p/ANA_1203B348-020.html"},
+  {"brand":"ASICS","model":"Sneaker Politics x GEL-CUMULUS 16 Pearl","style_code":"1203B346-100","colorway":"Cream / Mist","retail_price_cents":18000,"source_url":"https://www.asics.com/us/en-us/sneaker-politics-x-gel-cumulus-16/p/ANA_1203B346-100.html"},
+  {"brand":"ASICS","model":"DIME x GEL-SD LYTE","style_code":"1203B167-001","colorway":"Black / Carbon","retail_price_cents":19000,"source_url":"https://www.asics.com/us/en-us/dime-x-gel-sd-lyte/p/ANA_1203B167-001.html"},
+  {"brand":"ASICS","model":"DIME x GEL-SD LYTE","style_code":"1203B167-020","colorway":"Glacier Grey / Pure Silver","retail_price_cents":19000,"source_url":"https://www.asics.com/us/en-us/dime-x-gel-sd-lyte/p/ANA_1203B167-020.html"}
 ]

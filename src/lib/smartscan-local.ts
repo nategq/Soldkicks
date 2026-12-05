@@ -1,11 +1,8 @@
 // Load the quantized vision-only model lazily, with one inference at a time.
 let clipLoader:Promise<{run:(file:File)=>Promise<number[]>}>|undefined;
 let busy=false;
-export async function clipEmbedding(file:File,signal?:AbortSignal):Promise<number[]|undefined>{
-  if(busy||signal?.aborted)return undefined;
-  busy=true;
-  try{
-    if(!clipLoader)clipLoader=(async()=>{
+function loadClip(){
+  if(!clipLoader)clipLoader=(async()=>{
       const {CLIPVisionModelWithProjection,AutoProcessor,RawImage,env}=await import('@huggingface/transformers');
       env.allowLocalModels=false;
       env.backends.onnx.wasm!.numThreads=1;
@@ -20,11 +17,23 @@ export async function clipEmbedding(file:File,signal?:AbortSignal):Promise<numbe
           return Array.from(output.image_embeds.data as Float32Array);
         }finally{URL.revokeObjectURL(url);}
       }};
-    })();
-    const runner=await clipLoader;
+  })().catch(error=>{clipLoader=undefined;throw error;});
+  return clipLoader;
+}
+
+export function primeClip(){
+  // Fetch model assets only, never a camera frame, while the first view settles.
+  void loadClip().catch(()=>{});
+}
+
+export async function clipEmbedding(file:File,signal?:AbortSignal):Promise<number[]|undefined>{
+  if(busy||signal?.aborted)return undefined;
+  busy=true;
+  try{
+    const runner=await loadClip();
     if(signal?.aborted)return undefined;
     const vector=await runner.run(file);
     return vector.length===512&&vector.every(Number.isFinite)?vector:undefined;
-  }catch{clipLoader=undefined;return undefined;}
+  }catch{return undefined;}
   finally{busy=false;}
 }

@@ -14,3 +14,16 @@ Buyers, sellers using the public scanner, and guests can confirm or suggest a co
 Run `node scripts/smartscan-catalog-preview.mjs --summary` to count curated identities by brand and see how many have first-party U.S. MSRP. As reviewed December 5, 2026, the file contains 41 identities across 10 brands, adding five ASICS styles, two Reebok styles, a PUMA Speedcat OG colorway, and three official Nike/Jordan releases. U.S. price is omitted when only a non-U.S. price or an unverified storefront price is available. PUMA product codes with a color suffix retain that exact official swatch in the citation. No dropship or resale pricing is seeded.
 
 For the actual Sandbox database (not the seed plan), run `node scripts/smartscan-catalog-preview.mjs --sandbox-reference-status` with the dedicated Sandbox variables. This issues read-only aggregate requests: existing total, approved identity, approved photo, CLIP-compatible embedding, and both photo and CLIP-compatible embedding. It reads no photo, guest scans, or listings. A manually reviewed seed may use a Nike SNKRS release slug after its exact on-page SKU has been checked. Automated DropWatch imports require product URLs with an exact SKU (including a validated PUMA swatch); an announcement slug alone is not proof of the SKU. Add new hand-verified launch sources here when the SKU cannot be read from the URL.
+
+### Recent release batch, verified December 5, 2026
+Eight more identities bring the curated file to 49 (not a database row count). Release dates describe the market/channel specified by the official source, not global availability. For all eight the seed contains metadata only; the sources do not grant photo reuse or certify possession/authenticity.
+
+| Official launch source | Launch as stated | Exact identity |
+| --- | --- | --- |
+| [Nike SNKRS US calendar](https://www.nike.com/launch/upcoming) | December 4, 2026 (U.S.) | IR1944-102 Air Max 95 Big Bubble |
+| [Nike SNKRS GB calendar](https://www.nike.com/gb/launch/upcoming?cp=76060516106_aff_TnL5HPStwNw) | December 2, 2026 (Great Britain) | IQ0431-300 SB Dunk Low Pro |
+| [adidas announcement](https://news.adidas.com/basketball/adidas-basketball-assembles-the-anthony-edwards-3-for-a-countdown-to-marvel-studios--avengers--dooms/s/0bd6138f-a128-4750-8014-4ee18b3a5774) | November 30, 2026 (Ant-Man) and December 4, 2026 (Doctor Doom) | HP4712 and HP4158 Anthony Edwards 3 |
+| [Sneaker Politics collaboration](https://sneakerpolitics.com/blogs/editorial/built-from-whats-left) | November 20, 2026 (partner stores), November 21, 2026 (partner online) | 1203B348-020 GEL-KAYANO 12.1 Shell and 1203B346-100 GEL-CUMULUS 16 Pearl |
+| [DIME collaboration](https://dimemtl.com/blogs/projects/dime-asics-gel-sd-lyte) | November 21, 2026 (collaboration partner) | 1203B167-001 and 1203B167-020 GEL-SD LYTE |
+
+No U.S. MSRP is set for the GB-only evidence or for the two adidas styles: adidas's launch announcement lists $130 and its U.S. storefront lists $150. Each identity links to the exact manufacturer product page.

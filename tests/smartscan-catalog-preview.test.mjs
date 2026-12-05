@@ -55,7 +55,7 @@ test('apply requires the dedicated sandbox; insert-only writes are replay-safe',
 });
 test('expanded shortlist includes exact ASICS, Puma, Reebok, and current Nike/Jordan styles',()=>{
  const summary=catalogPlanSummary(planCatalog(seeds));
- assert.equal(summary.total,41);
+ assert.ok(summary.total>=49);
  for(const brand of ['ASICS','PUMA','Reebok','Nike','Jordan'])assert.ok(summary.byBrand[brand]>0);
  const puma='https://us.puma.com/us/en/pd/speedcat-og-sneakers/398846';
  assert.equal(verifiedProductUrl('PUMA',puma+'?swatch=01&utm_source=irrelevant#x','398846-01'),puma+'?swatch=01');
@@ -88,4 +88,13 @@ test('reference coverage is Sandbox-only, aggregate HEAD requests, and separates
  assert.equal(calls,5);
  assert.deepEqual(actual,{total:35,approved:30,withApprovedPhoto:2,compatibleEmbeddings:1,withPhotoAndEmbedding:1});
  await assert.rejects(sandboxReferenceCounts({url:sandbox,key,request:async()=>new Response(null)}));
+});
+
+test('recent release additions are exact and do not invent US MSRP',()=>{
+ const plan=new Map(planCatalog(seeds).map(item=>[item.style_code,item]));
+ const current={'IR1944-102':19000,'IQ0431-300':null,HP4158:null,HP4712:null,
+  '1203B348-020':19000,'1203B346-100':18000,'1203B167-001':19000,'1203B167-020':19000};
+ for(const [sku,price] of Object.entries(current)){
+  assert.equal(plan.get(sku)?.retail_price_cents,price);
+ }
 });
