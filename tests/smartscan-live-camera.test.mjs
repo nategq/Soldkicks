@@ -37,7 +37,7 @@ test('public camera has no capture button and feedback only reaches the scanner 
   assert.doesNotMatch(source,/Capture Photo|\/api\/listings/);
   assert.match(source,/startLiveScan\(video,control.signal/);
   assert.match(source,/post<{status:'confirmed'\|'queued'}>\('\/feedback'/);
-  assert.match(source,/if\(last\)\{clear\(\);await openCamera\(last,message\);\}/);
+  assert.match(source,/clear\(\);await openCamera\(last,message\);/);
   assert.match(source,/<SmartScanCameraView/);
   const shell=readFileSync(new URL('../src/components/SmartScanCameraView.tsx',import.meta.url),'utf8');
   assert.match(shell,/>Close Camera</);
@@ -62,13 +62,12 @@ test('camera shutdown cancels recognition deadlines, including child label check
 test('the seller and public camera share the scanner and dialog while Live Studio remains one tap',()=>{
   const publicSource=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
   const sellerSource=readFileSync(new URL('../src/components/SmartScan.tsx',import.meta.url),'utf8');
-  for(const source of [publicSource,sellerSource]){
-    assert.match(source,/<SmartScanCameraView/);
-    assert.match(source,/await inspectAutomaticScan\(/);
-  }
-  assert.match(sellerSource,/studio&&snapshot.*scan\(snapshot\)/);
-  assert.match(sellerSource,/<SmartScanVisionConsent/);
+  assert.match(publicSource,/<SmartScanCameraView/);
+  assert.match(publicSource,/await inspectAutomaticScan\(/);
   assert.match(publicSource,/<SmartScanVisionConsent/);
+  assert.match(sellerSource,/<SharedScanner /);
+  assert.match(sellerSource,/studio&&snapshot.*scan\(snapshot\)/);
+  assert.doesNotMatch(sellerSource,/<SmartScanCameraView|Confirm Sneaker|Edit Sneaker/);
 });
 
 test('shared camera retries only unavailable device constraints, without requesting sound',async()=>{
@@ -91,4 +90,35 @@ test('shared camera retries only unavailable device constraints, without request
  }finally{
    if(media)Object.defineProperty(navigator,'mediaDevices',media);else delete navigator.mediaDevices;
  }
+});
+
+test('a different SKU can scan immediately; the just-reviewed SKU waits even across a new angle',async()=>{
+ const {recentScanMatches}=await import('../src/app/scan/recent-match.ts');
+ const guard=recentScanMatches();
+ const shoe={id:'1',source:'catalog',styleCode:'KI6822',brand:'adidas',model:'Spiritain 2000'};
+ guard.remember(shoe,1_000);
+ assert.equal(guard.has({...shoe,id:'new-result',styleCode:'ki6822'},2_000),true);
+ assert.equal(guard.has({...shoe,styleCode:'KJ3051'},2_000),false);
+ assert.equal(guard.has(shoe,13_001),false);
+});
+
+test('compare only approved catalog storage images, never generated or unrelated image URLs',async()=>{
+ const {approvedScanReference}=await import('../src/app/scan/reference-photo.ts');
+ const store='https://soldkicks-test.supabase.co';
+ const good=store+'/storage/v1/object/public/sneaker-photos/catalog/KI6822.jpg';
+ const catalog=url=>({source:'catalog',referencePhotoUrl:url});
+ assert.equal(approvedScanReference(catalog(good),store),good);
+ assert.equal(approvedScanReference({source:'gemini',referencePhotoUrl:good},store),undefined);
+ assert.equal(approvedScanReference(catalog('https://unrelated.example/KI6822.jpg'),store),undefined);
+ assert.equal(approvedScanReference(catalog(good.replace('/catalog/','/listing/')),store),undefined);
+ assert.equal(approvedScanReference(catalog(good+'?fallback=other'),store),undefined);
+ assert.equal(approvedScanReference(catalog(good.replace('KI6822','..%2fprivate')),store),undefined);
+});
+
+test('the shared review presents identical controls and never posts a listing',()=>{
+ const publicSource=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+ for(const label of ['Confirm Sneaker','Not This Sneaker','Edit Sneaker','No approved reference photo available'])
+   assert.ok(publicSource.includes(label));
+ assert.match(publicSource,/if\(onDraftMatch&&!access.current\)/);
+ assert.doesNotMatch(publicSource,/\/api\/listings|Camera Shutter|Take Photo/);
 });
