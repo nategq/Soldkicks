@@ -8,10 +8,24 @@ const locked=JSON.parse(readFileSync(new URL('./approved-appearance.json',import
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('approved SoldKicks logo, colors, homepage, shared drawers and camera presentation stay fixed',()=>{
  for(const [path,hash] of Object.entries(locked)){
-   if(path.endsWith('#site-header'))continue;
+   if(path.includes('#')||path==='src/app/page.tsx')continue;
    assert.equal(digest(read(path)),hash,path+' needs explicit visual approval before updating the baseline');
  }
 });
+test('only the approved Footwear Library section is added between DropWatch and News',()=>{
+ const path='src/app/page.tsx';
+ const home=read(path).toString('utf8');
+ const approved=/^    \{\/\* Approved homepage Footwear Library section: start \*\/\}\n[\s\S]*?^    \{\/\* Approved homepage Footwear Library section: end \*\/\}\n/gm;
+ const blocks=[...home.matchAll(approved)];
+ assert.equal(blocks.length,1,'Exactly one approved homepage section');
+ const [section]=blocks;
+ assert.equal(digest(section[0]),locked[path+'#footwear-library'],'Preserve the approved Footwear Library section');
+ assert.equal(digest(home.replace(approved,'')),locked[path],'Everything else on the homepage must remain unchanged');
+ assert.ok(home.lastIndexOf('<DropWatch',section.index)>=0,'Library must follow DropWatch');
+ assert.ok(home.slice(section.index+section[0].length).startsWith('    <Suspense fallback={null}><DropNews/></Suspense>'),'Library must directly precede News');
+ assert.match(section[0],/footwearLibraryEnabled\(\)&&/);
+});
+
 test('the approved navigation header stays fixed while nonvisual layout wiring can evolve',()=>{
  const layout=read('src/app/layout.tsx').toString('utf8');
  const match=/<header\b[\s\S]*?<\/header>/.exec(layout);

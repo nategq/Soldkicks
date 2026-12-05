@@ -76,6 +76,15 @@ export default async function Home(){
     </section>}
     <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
     <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
+    {/* Approved homepage Footwear Library section: start */}
+    {footwearLibraryEnabled()&&<section id="footwear-library" aria-labelledby="footwear-library-heading" className="space-y-3">
+      <h2 id="footwear-library-heading">Footwear Library™</h2>
+      <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
+        <p className="muted text-sm">Explore verified footwear by brand, model, or style code.</p>
+        <Link href={footwearLibraryPath} className="button min-h-11">Explore Footwear Library <span aria-hidden="true">↗</span></Link>
+      </div>
+    </section>}
+    {/* Approved homepage Footwear Library section: end */}
     <Suspense fallback={null}><DropNews/></Suspense>
   </div>;
 }

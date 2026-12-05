@@ -11,5 +11,6 @@
   "src/components/InfoDrawer.module.css": "2231ccdfdd64a375a29b7c0aa60059a0162cc65ef78cddd4a7b8dccbf23789df",
   "src/components/SmartScanCameraView.module.css": "c40f712ed7b68cac274447b81864389dca099f4c0c4d391bcbf4a119d12d7bd1",
   "src/components/SmartScanCameraView.tsx": "5b51c289d1b975e1c5048f43c892f9b8a7be7112a0a7537466ac0bdfdb5f4eca",
-  "src/app/layout.tsx#site-header": "6207d82e701ac7bebe1fff1ff2be7cc1327b6cbbaf6144e6aad65ff36335fab5"
+  "src/app/layout.tsx#site-header": "6207d82e701ac7bebe1fff1ff2be7cc1327b6cbbaf6144e6aad65ff36335fab5",
+  "src/app/page.tsx#footwear-library": "3424937cad1709a41a272ee20b1f95353733f57fd2b1dd6d565af2401e76da4c"
 }
