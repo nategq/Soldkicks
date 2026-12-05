@@ -6,9 +6,9 @@ import {browserDb} from '@/lib/browser';
 import {sellerCountryOptions} from '@/lib/seller-country';
 
 export default function ProfileActions({
-  mode,verified=false,sellerSandbox=false,buyerSandbox=false,linkedSeller=false,linkedCountry=null,previewCountry=null,
+  mode,verified=false,sellerSandbox=false,buyerSandbox=false,checkoutDisabled=false,linkedSeller=false,linkedCountry=null,previewCountry=null,
 }:{
-  mode:'seller'|'settings';verified?:boolean;sellerSandbox?:boolean;buyerSandbox?:boolean;linkedSeller?:boolean;
+  mode:'seller'|'settings';verified?:boolean;sellerSandbox?:boolean;buyerSandbox?:boolean;checkoutDisabled?:boolean;linkedSeller?:boolean;
   linkedCountry?:string|null;previewCountry?:string|null;
 }){
   const {session}=useBroadcast();
@@ -53,7 +53,7 @@ export default function ProfileActions({
   </section>}
   <div className="flex flex-wrap gap-2">
     {mode==='settings'&&<>
-      <button type="button" disabled={busy} onClick={()=>act('card')}>{buyerSandbox?'Save a test card for Preview bidding':'Save a card'}</button>
+      {!checkoutDisabled&&<button type="button" disabled={busy} onClick={()=>act('card')}>{buyerSandbox?'Save a test card for Preview bidding':'Save a card'}</button>}
       <button type="button" disabled={busy} onClick={()=>act('logout')}>Sign out</button>
     </>}
     {mode==='seller'&&verified&&<button type="button" disabled={busy} onClick={()=>act('payouts')}>Manage Payouts</button>}

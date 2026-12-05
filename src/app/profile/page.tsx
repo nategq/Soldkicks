@@ -25,6 +25,8 @@ import BuyerDashboardSurface from './BuyerDashboardSurface';
 import LocalizedFootwear from '@/components/LocalizedFootwear';
 import type {LocalizedFootwearItem} from '@/lib/localized-footwear';
 
+const buyerOnly=()=>process.env.VERCEL_ENV==='preview'&&process.env.BUYER_DASHBOARD_SANDBOX_ONLY==='enabled';
+
 type ActiveBid = {
   amount_cents: number;
   listing: LocalizedFootwearItem & {id:string;model_name:string};
@@ -42,6 +44,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
+  if(params.view==='seller'&&buyerOnly()) redirect('/profile?view=settings');
   if(params.view==='seller') return <section className="space-y-4" aria-label="Seller account">
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
     <h1>Seller account</h1><SellerTools userId={user.id}/>
@@ -139,6 +142,7 @@ async function AccountSettings({result}:{result?:string}){
     client.rpc('my_marketplace_profile').single<{username:string;has_payment_method:boolean}>(),
     loadBuyerFeedPreference(client),
   ]);
+  const checkoutDisabled=buyerOnly();
   return <><BuyerFeedSettings initial={preference} unavailable={unavailable}/><section className="panel space-y-3">
     <h2>Account Settings</h2>
     {profileError||!profile?<p role="alert">Your profile is temporarily unavailable.</p>:<>
@@ -150,14 +154,14 @@ async function AccountSettings({result}:{result?:string}){
           {result&&<p role="status">{result==='saved'?'Username saved.':result==='taken'?'That username is already taken. Try another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
         </form>
       </details>
-      <p>{process.env.VERCEL_ENV==='preview'&&process.env.OFFICIAL_AUCTION_SANDBOX==='enabled'
+      <p>{checkoutDisabled?'This Buyer Dashboard Preview does not connect to Stripe. Card setup and checkout are disabled.':process.env.VERCEL_ENV==='preview'&&process.env.OFFICIAL_AUCTION_SANDBOX==='enabled'
         ?'This Preview uses Stripe Sandbox. Use test cards only.'
         :process.env.STRIPE_MODE==='test'
           ?'SoldKicks Official Drops collect your card through live Stripe Checkout. Only use Stripe test cards for Preview bidding.'
         :profile.has_payment_method?'Card saved.':'Browsing and watching are free.'}</p>
     </>}
     <div><Link href="/profile/mail" className="button">SoldKicks Mail</Link></div>
-    <ProfileActions mode="settings" buyerSandbox={process.env.STRIPE_MODE==='test'}/>
+    <ProfileActions mode="settings" checkoutDisabled={checkoutDisabled} buyerSandbox={process.env.STRIPE_MODE==='test'}/>
   </section></>;
 }
 
