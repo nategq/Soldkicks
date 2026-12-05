@@ -42,3 +42,4 @@ jobs:
       - run: node --test tests/localized-footwear.test.mjs tests/listing-footwear-category.test.mjs
       - run: node --test tests/buyer-feed.test.mjs
       - run: node --test tests/official-variant-sandbox-route.test.mjs
+      - run: node --test tests/buyer-dashboard-preview-gate.test.mjs

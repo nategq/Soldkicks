@@ -3,7 +3,52 @@
 const env=process.env;
 const previewBranches=new Set(['soldkicks-official-auctions-sandbox-foundation','soldkicks-category-preview']);
 const productionRef='aloahvgxogdhyflipppr';
-if(env.VERCEL_ENV==='preview'&&previewBranches.has(env.VERCEL_GIT_COMMIT_REF)&&env.OFFICIAL_AUCTION_SANDBOX==='enabled'){
+const categoryPreview='soldkicks-category-preview';
+const buyerDatabaseRef='uorfkmptxsgwdkezacyc';
+const disabled=(value)=>!value||['disabled','false','off'].includes(value);
+
+async function read(endpoint,headers){
+  const r=await fetch(endpoint,{method:'GET',headers,redirect:'error',signal:AbortSignal.timeout(12_000)});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}
+async function buyerDashboardOnly(){
+  const switches=[
+    'OFFICIAL_CHECKOUT_ENABLED','OFFICIAL_LIVE_CHECKOUT_ENABLED','LIVE_AUCTION_AUTOPAY_ENABLED',
+    'STOREFRONT_SETTLEMENT_PREVIEW_ENABLED','MARKETPLACE_PREVIEW_TRANSFERS',
+    'MARKETPLACE_PREVIEW_ALLOW_SCHEDULE_CONFIGURATION','MARKETPLACE_PREVIEW_CARRIER_RELEASE',
+  ];
+  const secrets=Object.entries(env).filter(([key,value])=>value?.trim()&&/(?:^STRIPE_|_STRIPE_).*(?:API|SECRET|KEY)/.test(key));
+  const ref=env.OFFICIAL_AUCTION_SANDBOX_DATABASE_REF;
+  const url=env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'');
+  const anonymous=env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const service=env.SUPABASE_SERVICE_ROLE_KEY;
+  if(env.VERCEL_GIT_COMMIT_REF!==categoryPreview||env.STRIPE_MODE!=='test'||
+    env.OFFICIAL_AUCTION_SANDBOX!=='disabled'||env.OFFICIAL_AUCTION_SANDBOX_SMOKE_CONFIRM||
+    env.OFFICIAL_AUCTION_SANDBOX_WORKER_KEY||env.CONNECT_PREVIEW_CRON_SECRET||
+    !switches.every(name=>disabled(env[name]))||secrets.length||
+    ref!==buyerDatabaseRef||url!=='https://'+buyerDatabaseRef+'.supabase.co'||
+    !anonymous?.startsWith('sb_publishable_')||!service?.startsWith('sb_secret_')){
+    console.error('Buyer Dashboard Sandbox blocked: expected the dedicated Preview database with payment features and Stripe credentials disabled.');
+    process.exitCode=1;
+    return;
+  }
+  try{
+    const [open,dashboard]=await Promise.all([
+      read(url+'/rest/v1/rpc/official_storefront_grouped_listing_ids?p_excluded=00000000-0000-0000-0000-000000000000&p_limit=1&p_offset=0',{apikey:anonymous}),
+      read(url+'/rest/v1/buyer_feed_preferences?select=buyer_id&limit=0',{apikey:service}),
+    ]);
+    if(!Array.isArray(open)||!Array.isArray(dashboard)||dashboard.length!==0)throw new Error('unexpected schema response');
+    console.log('PASS Buyer Dashboard Supabase Sandbox connection (read-only, Stripe disabled).');
+  }catch{
+    console.error('FAIL Buyer Dashboard Supabase Sandbox connection.');
+    process.exitCode=1;
+  }
+}
+
+if(env.VERCEL_ENV==='preview'&&env.BUYER_DASHBOARD_SANDBOX_ONLY==='enabled'){
+  await buyerDashboardOnly();
+}else if(env.VERCEL_ENV==='preview'&&previewBranches.has(env.VERCEL_GIT_COMMIT_REF)&&env.OFFICIAL_AUCTION_SANDBOX==='enabled'){
   const ref=env.OFFICIAL_AUCTION_SANDBOX_DATABASE_REF;
   const url=env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'');
   const publishable=env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -16,11 +61,6 @@ if(env.VERCEL_ENV==='preview'&&previewBranches.has(env.VERCEL_GIT_COMMIT_REF)&&e
     console.error('Sandbox connection check blocked: test-only scope or credentials are incomplete.');
     process.exitCode=1;
   }else{
-    const read=async (endpoint,headers)=>{
-      const r=await fetch(endpoint,{method:'GET',headers,redirect:'error',signal:AbortSignal.timeout(12_000)});
-      if(!r.ok)throw new Error('HTTP '+r.status);
-      return r.json();
-    };
     const checks=await Promise.allSettled([
       (async()=>{
         const [open,guarded]=await Promise.all([
