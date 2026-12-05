@@ -1,6 +1,27 @@
 type BrowserInstallPrompt=Event & {prompt:()=>Promise<{outcome:'accepted'|'dismissed'}>};
 let available:BrowserInstallPrompt|null=null;
 const mainManifest='/manifest.json';
+const listeners=new Set<()=>void>();
+
+function notify(){listeners.forEach(listener=>listener());}
+
+export function isAppStandalone(){
+  return window.matchMedia('(display-mode: standalone)').matches||
+    (typeof navigator!=='undefined'&&(navigator as Navigator & {standalone?:boolean}).standalone===true);
+}
+
+export function getAppInstallState(){
+  if(!isMainApp())return 'separate' as const;
+  if(isAppStandalone())return 'installed' as const;
+  return available?'prompt' as const:'guide' as const;
+}
+
+export function subscribeToAppInstallState(listener:()=>void){
+  const display=window.matchMedia('(display-mode: standalone)');
+  listeners.add(listener);
+  display.addEventListener?.('change',listener);
+  return ()=>{listeners.delete(listener);display.removeEventListener?.('change',listener);};
+}
 
 function isMainApp(){
   const manifest=document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
@@ -12,9 +33,9 @@ export function listenForInstallPrompt(){
     if(!isMainApp())return; // Leave the separate SoldKicks Mail installation alone.
     event.preventDefault(); // Never present a site-controlled prompt on page load.
     const candidate=event as BrowserInstallPrompt;
-    if(typeof candidate.prompt==='function')available=candidate;
+    if(typeof candidate.prompt==='function'){available=candidate;notify();}
   }
-  function onInstalled(){available=null;}
+  function onInstalled(){available=null;notify();}
   window.addEventListener('beforeinstallprompt',onPrompt);
   window.addEventListener('appinstalled',onInstalled);
   return ()=>{
@@ -25,9 +46,9 @@ export function listenForInstallPrompt(){
 }
 
 export function promptToInstall(){
-  if(!available||!isMainApp()||window.matchMedia('(display-mode: standalone)').matches)return null;
+  if(!available||!isMainApp()||isAppStandalone())return null;
   const event=available;
   available=null; // Chromium permits each event to be used only once.
   // Call synchronously while the tap's browser activation is still available.
-  return event.prompt();
+  try{return event.prompt();}finally{notify();}
 }
