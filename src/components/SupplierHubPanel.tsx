@@ -58,7 +58,7 @@ function ImportCard({scope,item,supplier,canImport}:{scope:Scope;item:Item;suppl
         {scope==='official'&&<label>Available units<input name="stock" type="number" required min="1" max={item.stock??10000} defaultValue="1"/></label>}
         {item.stock===0&&<p role="status" className="text-sm text-orange-300">Supplier reports no stock for this variant.</p>}
         <div className="rounded-lg border border-[#103e64] bg-[#081c31] p-3 text-sm">
-          <p>SoldKicks marketplace fee {scope==='official'?'(Official: 0%)':'(5.9%)'}: {quote===null?'—':dollars(quote.platformFeeCents)}</p>
+          <p>SoldKicks marketplace fee {scope==='official'?'(Official: 0%)':'(7%)'}: {quote===null?'—':dollars(quote.platformFeeCents)}</p>
           <p>Estimated standard U.S. card processing (2.9% + $0.30): {quote===null?'—':dollars(quote.estimatedProcessingCents)}</p>
           <p className={profit!==null&&profit<0?'font-semibold text-orange-300':'font-semibold'}>Estimated margin after listed costs: {profit===null?'—':dollars(profit)}
             {profit!==null&&retail? ' ('+(100*profit/retail).toFixed(1)+'%)':''}</p>

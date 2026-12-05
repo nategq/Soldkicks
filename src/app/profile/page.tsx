@@ -140,7 +140,7 @@ async function SellerTools({userId}:{userId:string}){
     {!onboardingOpen&&<section className="panel space-y-2" aria-labelledby="seller-coming-soon">
       <h2 id="seller-coming-soon">Seller onboarding coming soon</h2>
       <p>Independent seller sign-up and checkout will open after Stripe Connect approval. SoldKicks Official Drops have separate direct checkout.</p>
-      <p>Planned independent seller fee: 5.9% to SoldKicks, plus payment processing. Stripe’s standard US domestic online card rate is 2.9% + $0.30; actual processing may vary.</p>
+      <p>Planned independent seller fee: 7% to SoldKicks, plus payment processing. Stripe’s standard US domestic online card rate is 2.9% + $0.30; actual processing may vary.</p>
       <Link href="/seller-guide" className="underline">Read the Seller Guide</Link>
     </section>}
     {onboardingOpen&&!seller.seller_verified&&<ProfileActions mode="seller"
