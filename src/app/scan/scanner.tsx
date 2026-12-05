@@ -7,7 +7,7 @@ import {scanImageTypes} from '@/lib/smartscan';
 import {clipEmbedding} from '@/lib/smartscan-local';
 import {readLocalBarcode,readLocalLabelDetails,validLocalSneakerPhoto,whileScanning} from './local-camera';
 import {startLiveScan} from './live-camera';
-import type {LiveScanCandidate} from './live-scan-gate';
+import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
 
 type Match={
   id:string;brand:string|null;model:string|null;colorway:string|null;styleCode:string|null;retailPrice:number|null;
@@ -278,18 +278,18 @@ export default function PublicScanner(){
       if(!current())return;
       setCameraMessage(next?(saved??'Ready.')+' Point at the next sneaker or box label.':'Scanning automatically. Hold the sneaker or label steady.');
       // Only use the local visual model when there is approved reference data.
-      const catalog=post<Lookup>('',{},AbortSignal.any([control.signal,AbortSignal.timeout(8000)])).catch(()=>undefined);
+      const catalog=post<Lookup>('',{},scanDeadline(control.signal,8000)).catch(()=>undefined);
       let pauseUntil=0;
       startLiveScan(video,control.signal,async(photo,candidate)=>{
         if(!current()||Date.now()<pauseUntil)return;
-        const signal=AbortSignal.any([control.signal,AbortSignal.timeout(25_000)]);
+        const signal=scanDeadline(control.signal,25_000);
         setCameraMessage(candidate.code?'Checking the barcode…':'Checking this view. Hold steady…');
         try{
           let code=candidate.code;
           let size:string|undefined;
           let result:Lookup|undefined;
           if(!code){
-            const labelSignal=AbortSignal.any([signal,AbortSignal.timeout(8000)]);
+            const labelSignal=scanDeadline(signal,8000);
             const label=await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
             code=label?.styleCode;
             size=label?.sizeTag;

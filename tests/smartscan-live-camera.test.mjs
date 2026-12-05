@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {liveScanGate} from '../src/app/scan/live-scan-gate.ts';
+import {liveScanGate,scanDeadline} from '../src/app/scan/live-scan-gate.ts';
 const shoe=Array.from({length:64},(_,i)=>i%2?58:138);
 const another=shoe.map(x=>x+40);
 test('detects usable live frames without a barcode or shutter',()=>{
@@ -39,4 +39,18 @@ test('public camera has no capture button and feedback only reaches the scanner 
   assert.match(source,/post<{status:'confirmed'\|'queued'}>\('\/feedback'/);
   assert.match(source,/if\(last\)\{clear\(\);await openCamera\(last,message\);\}/);
   assert.match(source,/>Close Camera</);
+});
+
+test('camera shutdown cancels recognition deadlines, including child label checks',async()=>{
+ const camera=new AbortController();
+ const frame=scanDeadline(camera.signal,2000);
+ const label=scanDeadline(frame,2000);
+ camera.abort();
+ assert.equal(frame.aborted,true);
+ assert.equal(label.aborted,true);
+ const pending=new AbortController();
+ const short=scanDeadline(pending.signal,5);
+ await new Promise(resolve=>short.addEventListener('abort',resolve,{once:true}));
+ assert.equal(short.reason.name,'TimeoutError');
+ assert.equal(pending.signal.aborted,false);
 });

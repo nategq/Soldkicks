@@ -38,3 +38,17 @@ export function liveScanGate(previous?:LiveScanCandidate){
     return true;
   };
 }
+
+// Link camera shutdown and a deadline without relying on the newer AbortSignal.any API.
+export function scanDeadline(parent:AbortSignal,ms:number):AbortSignal{
+  if(parent.aborted)return parent;
+  const controller=new AbortController();
+  const cancel=()=>controller.abort(parent.reason);
+  const timer=setTimeout(()=>controller.abort(new DOMException('Scan took too long','TimeoutError')),ms);
+  controller.signal.addEventListener('abort',()=>{
+    clearTimeout(timer);
+    parent.removeEventListener('abort',cancel);
+  },{once:true});
+  parent.addEventListener('abort',cancel,{once:true});
+  return controller.signal;
+}
