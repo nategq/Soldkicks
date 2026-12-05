@@ -42,6 +42,7 @@ export default function InstallExperience(){
       <h2>Install from your browser</h2>
       <p className="text-sm">Look for an install icon in the address bar or an install option in your browser menu. On a phone, open this page in Safari or Chrome for device-specific instructions.</p>
     </section>}
+    <p className="text-sm">Already installed? If this link opened in your browser, tap the SoldKicks icon on your Home Screen to open the app.</p>
     <details className="text-sm">
       <summary className="cursor-pointer underline underline-offset-2">Remove it anytime</summary>
       <p className="mt-2">Press and hold the SoldKicks Home Screen icon and choose Remove, Delete or Uninstall. This doesn’t delete your account.</p>

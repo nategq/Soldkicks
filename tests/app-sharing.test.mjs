@@ -39,3 +39,17 @@ test('brand image matches link-preview dimensions and uses same-origin assets',(
   assert.match(page,/app-icons\/soldkicks-app-qr\.svg/);
   assert.match(page,/canonical:appInstallUrl/);
 });
+
+test('the homepage footer mounts one signature share control; the invite keeps browsing public',()=>{
+  const footer=readFileSync(new URL('../src/components/Install.tsx',import.meta.url),'utf8');
+  const control=readFileSync(new URL('../src/components/AppShare.tsx',import.meta.url),'utf8');
+  const page=readFileSync(new URL('../src/app/get-app/content.tsx',import.meta.url),'utf8');
+  assert.equal([...footer.matchAll(/<AppShare\b/g)].length,1);
+  assert.match(footer,/<AppShare signature\/>/);
+  assert.doesNotMatch(footer,/Share Sold Kicks|window\.location\.origin/);
+  assert.match(control,/bg-\[#F58426\]/);
+  assert.match(control,/<svg aria-hidden="true"/);
+  assert.match(control,/onClick=\{share\}/);
+  assert.match(page,/<Link href="\/marketplace"[^>]*>Browse SoldKicks<\/Link>/);
+  assert.match(page,/No account or installation is needed to browse/);
+});

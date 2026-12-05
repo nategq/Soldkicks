@@ -1,6 +1,6 @@
 export const appInstallUrl = 'https://soldkicks.com/get-app';
 export const appShareTitle = 'Buy, Sell & Bid on Sneakers';
-export const appShareInvitation = 'Join me on SoldKicks. Add the free app to your Home Screen, no app store download needed.';
+export const appShareInvitation = 'Join me on SoldKicks. Browse right away or add the free app to your Home Screen. No app store download needed.';
 
 export function appDevice(userAgent: string, platform: string, touchPoints: number) {
   if (/iPhone|iPad|iPod/i.test(userAgent) || (/Mac/i.test(platform) && touchPoints > 1)) {
