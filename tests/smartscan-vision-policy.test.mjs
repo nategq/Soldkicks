@@ -12,6 +12,9 @@ test('optional AI fails closed outside the explicit credentialed US Preview',()=
     process.env.VERCEL_ENV='production';
     assert.equal(guestVisionEnabled(req('US')),false);
     process.env.VERCEL_ENV='preview';
+    process.env.NEXT_PUBLIC_SUPABASE_URL='https://aloahvgxogdhyflipppr.supabase.co';
+    assert.equal(guestVisionEnabled(req('US')),false);
+    process.env.NEXT_PUBLIC_SUPABASE_URL='https://uorfkmptxsgwdkezacyc.supabase.co';
     assert.equal(guestVisionEnabled(req('US')),true);
     assert.equal(guestVisionEnabled(req('GB')),false);
     assert.equal(guestVisionEnabled(req()),false);
@@ -19,7 +22,7 @@ test('optional AI fails closed outside the explicit credentialed US Preview',()=
     process.env.GEMINI_API_KEY='seller-key';
     assert.equal(guestVisionEnabled(req('US')),false);
   }finally{
-    for(const name of ['VERCEL_ENV','SMARTSCAN_VISION_US_ADULT_PILOT','SMARTSCAN_PREVIEW_GEMINI_KEY','GEMINI_API_KEY']){
+    for(const name of ['VERCEL_ENV','SMARTSCAN_VISION_US_ADULT_PILOT','SMARTSCAN_PREVIEW_GEMINI_KEY','GEMINI_API_KEY','NEXT_PUBLIC_SUPABASE_URL']){
       if(saved[name]===undefined)delete process.env[name];else process.env[name]=saved[name];
     }
   }
@@ -39,7 +42,7 @@ test('no frame request before consent, unverified provider results carry no SKU,
   assert.match(client,/if\(!approved\)return;[\s\S]*fetch\('\/api\/smartscan\/public\/vision'/);
   assert.match(client,/used.current=true/);
   assert.match(route,/z.literal\('us-adult-shoe-only-v1'\)/);
-  assert.match(route,/readScanToken[\s\S]*public_smartscan_vision_admit[\s\S]*await recognize/);
+  assert.match(route,/readScanToken[\s\S]*smartscan_vision_cached_result[\s\S]*public_smartscan_vision_admit[\s\S]*await recognize/);
   assert.match(route,/styleCode:null,retailPrice:null,description:null,source:'gemini'/);
   assert.match(route,/issueScanToken\(secret,key,row.id,false\)/);
   assert.doesNotMatch(route,/\.insert\(|\.upsert\(|console\./);
@@ -92,4 +95,13 @@ test('Preview appearance accepts clear held-out side views but rejects close or 
   assert.equal(selectVisualCatalogMatch(rows(.9083,.878),true),null);
   assert.equal(selectVisualCatalogMatch(rows(.845,.835),true),null);
   assert.equal(selectVisualCatalogMatch(rows(.8925,.729),false),null);
+});
+
+test('the retry cache holds only bounded per-session catalog IDs, not footage',()=>{
+  const migration=read('supabase/sandbox-migrations/20261205120500_smartscan_vision_result_cache.sql');
+  assert.match(migration,/session_id uuid primary key references public.public_smartscan_vision_permits/);
+  assert.match(migration,/p.client_key=p_client and p.frame_key=p_frame/);
+  assert.match(migration,/interval '24 hours'/);
+  assert.match(migration,/from public,anon,authenticated,service_role/);
+  assert.doesNotMatch(migration,/bytea|truncate|delete from/i);
 });

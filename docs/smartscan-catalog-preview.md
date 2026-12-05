@@ -27,3 +27,10 @@ Eight more identities bring the curated file to 49 (not a database row count). R
 | [DIME collaboration](https://dimemtl.com/blogs/projects/dime-asics-gel-sd-lyte) | November 21, 2026 (collaboration partner) | 1203B167-001 and 1203B167-020 GEL-SD LYTE |
 
 No U.S. MSRP is set for the GB-only evidence or for the two adidas styles: adidas's launch announcement lists $130 and its U.S. storefront lists $150. Each identity links to the exact manufacturer product page.
+
+### Boot and core-family identities (December 5, 2026)
+Nine additional manufacturer identities raise the reviewed seed plan to 58. This is deliberately metadata-only, not a claim that these styles are visually recognized:
+- Boots: Timberland wheat **TB110061713** and black nubuck **TB010073001**, Nike Air Max Goadome **865031-009** and ACG Zoom Gaiadome **DD2858-200**, and Vans Sk8-Hi Waterproof Insulated **VN000Y623N1**.
+- Core and lookalike sneaker families: Vans Sk8-Hi **VN000D5IB8C**, Jordan 6 White Infrared **CT8529-105**, New Balance 2002R **M2002RBK**, and adidas Superstar II **JI0079**.
+- Timberland separately lists legacy wheat **TB010061713** and current wheat **TB110061713**. A redirect or identical color family does not make them interchangeable; the previously stored identity remains untouched. Similarly, standard Sk8-Hi must not be associated to Waterproof Insulated, nor tall Air Max Goadome to Goadome Low Foam.
+- Each new style preserves its exact manufacturer source URL. The White Infrared uses its official U.S. SNKRS launch MSRP. No other new style has MSRP seeded from a mutable store price or non-U.S. launch source. The manufacturer's pictures are identification evidence, not permission to download or reuse.

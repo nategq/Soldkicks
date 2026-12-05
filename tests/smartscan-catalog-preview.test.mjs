@@ -98,3 +98,17 @@ test('recent release additions are exact and do not invent US MSRP',()=>{
   assert.equal(plan.get(sku)?.retail_price_cents,price);
  }
 });
+
+test('boot batch keeps similar footwear variants as distinct catalog identities',()=>{
+ const plan=new Map(planCatalog(seeds).map(item=>[item.style_code,item]));
+ assert.ok(plan.size>=58);
+ const skus=['TB010061713','TB110061713','TB010073001','IV7693-001','865031-009','DD2858-200',
+  'VN000Y623N1','VN000D5IB8C','CT8529-105','M2002RBK','JI0079'];
+ for(const sku of skus){
+  assert.equal(plan.get(sku)?.style_code,sku);
+  assert.equal(plan.get(sku)?.retail_price_cents,sku==='CT8529-105'?21500:sku==='IV7693-001'?20000:null);
+  assert.ok(!('reference_photo_path' in plan.get(sku)));
+ }
+ assert.notEqual(plan.get('VN000Y623N1').model,plan.get('VN000D5IB8C').model);
+ assert.notEqual(plan.get('IV7693-001').model,plan.get('865031-009').model);
+});

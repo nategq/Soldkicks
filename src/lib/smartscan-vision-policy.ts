@@ -2,6 +2,7 @@
 // Never reuse the authenticated seller key or enable billing to make this available.
 export function guestVisionEnabled(request:Request){
   return process.env.VERCEL_ENV==='preview'
+    && process.env.NEXT_PUBLIC_SUPABASE_URL==='https://uorfkmptxsgwdkezacyc.supabase.co'
     && process.env.SMARTSCAN_VISION_US_ADULT_PILOT==='verified-free'
     && request.headers.get('x-vercel-ip-country')==='US'
     && Boolean(process.env.SMARTSCAN_PREVIEW_GEMINI_KEY);

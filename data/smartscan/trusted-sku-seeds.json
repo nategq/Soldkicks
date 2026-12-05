@@ -47,5 +47,14 @@
   {"brand":"ASICS","model":"Sneaker Politics x GEL-KAYANO 12.1 Shell","style_code":"1203B348-020","colorway":"Phantom / Acai","retail_price_cents":19000,"source_url":"https://www.asics.com/us/en-us/sneaker-politics-x-gel-kayano-12.1/p/ANA_1203B348-020.html"},
   {"brand":"ASICS","model":"Sneaker Politics x GEL-CUMULUS 16 Pearl","style_code":"1203B346-100","colorway":"Cream / Mist","retail_price_cents":18000,"source_url":"https://www.asics.com/us/en-us/sneaker-politics-x-gel-cumulus-16/p/ANA_1203B346-100.html"},
   {"brand":"ASICS","model":"DIME x GEL-SD LYTE","style_code":"1203B167-001","colorway":"Black / Carbon","retail_price_cents":19000,"source_url":"https://www.asics.com/us/en-us/dime-x-gel-sd-lyte/p/ANA_1203B167-001.html"},
-  {"brand":"ASICS","model":"DIME x GEL-SD LYTE","style_code":"1203B167-020","colorway":"Glacier Grey / Pure Silver","retail_price_cents":19000,"source_url":"https://www.asics.com/us/en-us/dime-x-gel-sd-lyte/p/ANA_1203B167-020.html"}
+  {"brand":"ASICS","model":"DIME x GEL-SD LYTE","style_code":"1203B167-020","colorway":"Glacier Grey / Pure Silver","retail_price_cents":19000,"source_url":"https://www.asics.com/us/en-us/dime-x-gel-sd-lyte/p/ANA_1203B167-020.html"},
+  {"brand":"Timberland","model":"Premium 6-Inch Waterproof Boot","style_code":"TB110061713","colorway":"Wheat","source_url":"https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-premium-6-inch-waterproof-boot-TB110061713"},
+  {"brand":"Timberland","model":"Premium 6-Inch Waterproof Boot","style_code":"TB010073001","colorway":"Black Nubuck","source_url":"https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-premium-6-inch-waterproof-boot-TB010073001"},
+  {"brand":"Nike","model":"Air Max Goadome","style_code":"865031-009","colorway":"Black / Black / Black","source_url":"https://www.nike.com/t/air-max-goadome-mens-boots-yHeANMZ7/865031-009"},
+  {"brand":"Nike","model":"ACG Zoom Gaiadome GORE-TEX","style_code":"DD2858-200","colorway":"Trails End Brown","source_url":"https://www.nike.com/sg/launch/t/acg-zoom-gaiadome-gore-tex-trails-end-brown"},
+  {"brand":"Vans","model":"Sk8-Hi Waterproof Insulated","style_code":"VN000Y623N1","colorway":"Demitasse Brown","source_url":"https://www.vans.com/en-us/p/shoes/icons/sk8-hi-5325/sk8-hi-waterproof-insulated-mte-VN000Y623N1"},
+  {"brand":"Vans","model":"Sk8-Hi","style_code":"VN000D5IB8C","colorway":"Black / Black / White","source_url":"https://www.vans.com/en-us/p/shoes/icons/sk8-hi-5325/sk8-hi-shoe-VN000D5IB8C"},
+  {"brand":"Jordan","model":"Air Jordan 6 White Infrared","style_code":"CT8529-105","colorway":"White / Light Crimson","retail_price_cents":21500,"source_url":"https://www.nike.com/launch/t/air-jordan-6-white-infrared-white-and-light-crimson"},
+  {"brand":"New Balance","model":"2002R","style_code":"M2002RBK","colorway":"Black / Phantom / Gunmetal","source_url":"https://www.newbalance.com/pd/2002r/M2002RBK-D-105.html"},
+  {"brand":"adidas","model":"Superstar II","style_code":"JI0079","colorway":"Black","source_url":"https://www.adidas.com/us/superstar-ii-shoes/JI0079.html"}
 ]
