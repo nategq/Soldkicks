@@ -25,7 +25,8 @@ export function VariantConnectionCheck({problems}:{problems:string[]}){
     {status&&<p role="status">{status}</p>}
   </section>;
 }
-export function VariantSandboxCheckout({initialOrder,options}:{initialOrder:string;options:QaSizeOption[]}){
+export function VariantSandboxCheckout({initialOrder,options,flow='variant'}:{initialOrder:string;options:QaSizeOption[];flow?:'variant'|'grouped'}){
+  const api=flow==='grouped'?'/api/official-grouped-sandbox':'/api/official-variant-sandbox';
   const [listingId,setListingId]=useState(options[0]?.id??'');
   const selected=options.find(item=>item.id===listingId);
   const max=selected?Math.min(selected.quantity,Math.floor(1_000_000/selected.priceCents)):1;
@@ -37,15 +38,18 @@ export function VariantSandboxCheckout({initialOrder,options}:{initialOrder:stri
     setPending(true);
     setResult('');
     try{
-      const response=await fetch('/api/official-variant-sandbox',{
+      const response=await fetch(api,{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(action==='start'?{action,listingId,quantity}:{action,orderId}),
       });
       const body=await response.json();
       if(!response.ok)throw new Error(body.error??'Test checkout failed.');
       if(action==='start'){
+        const destination=new URL(body.url);
+        if(destination.origin!=='https://checkout.stripe.com'||destination.username||destination.password)
+          throw new Error('Stripe Sandbox checkout is unavailable.');
         setOrderId(body.orderId);
-        window.location.assign(body.url);
+        window.location.assign(destination.href);
         return;
       }
       setResult(`Test order: ${body.status}. ${body.quantity} pairs, ${(body.amountCents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})}.`);

@@ -5,6 +5,7 @@ import {notFound} from 'next/navigation';
 import {z} from 'zod';
 import {admin,viewer} from '@/lib/server';
 import {isOfficialVariantQaBuyer,mayViewOfficialVariantQa,officialVariantQaConnection} from '@/lib/official-variant-qa-environment';
+import {isolatedOfficialGroupedQa,officialGroupedQaPath} from '@/lib/official-grouped-qa-environment';
 import {VariantConnectionCheck,VariantSandboxCheckout,type QaSizeOption} from './variant-sandbox-checkout';
 
 export const metadata:Metadata={title:'Official Drops: Sandbox checkout QA',robots:{index:false,follow:false}};
@@ -15,7 +16,8 @@ export default async function OfficialVariantSandboxPage({searchParams}:{
   searchParams:Promise<{order?:string}>;
 }){
   const requestHeaders=await headers();
-  const connection=officialVariantQaConnection(process.env,'https://'+requestHeaders.get('host'));
+  const origin='https://'+requestHeaders.get('host');
+  const connection=officialVariantQaConnection(process.env,origin);
   if(connection.state==='outside')notFound();
   const user=await viewer();
   if(!user||!mayViewOfficialVariantQa(process.env,user.email,Boolean(user.email_confirmed_at)))notFound();
@@ -36,6 +38,7 @@ export default async function OfficialVariantSandboxPage({searchParams}:{
     <Link href="/profile" className="button min-h-11">← Back to Buyer Dashboard</Link>
     <h1 className="text-2xl font-bold">Official Drops: Sandbox Checkout</h1>
     <p>Quality assurance only. Enter only fixture details and Stripe Sandbox test cards, never real payment or personal information.</p>
+    {buyer&&isolatedOfficialGroupedQa(process.env,origin)&&<Link href={officialGroupedQaPath} className="button min-h-11">Open grouped stock test</Link>}
     <VariantConnectionCheck problems={connection.state==='blocked'?connection.problems:[]}/>
     {!buyer&&<p>Sign in as a confirmed synthetic Sandbox buyer to open the test checkout controls.</p>}
     {fixture?.error&&<p role="alert">Test sizes could not load. You can still verify an existing test order below.</p>}
