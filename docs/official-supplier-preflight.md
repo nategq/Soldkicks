@@ -1,0 +1,15 @@
+# Official Drops: reviewed supplier CSV preflight
+
+This is a **private, read-only check**, not a supplier API or publication command. No secrets are needed; the tool does not contact Supabase or a supplier. Its output contains private costs and supplier IDs. Do not put real input or output in GitHub, public logs, or product pages.
+
+1. Obtain authorized access to the supplier store, a current supplier export or feed specification, and written answers covering authentication, US delivery/processing and returns, any account/minimum-order costs, and permission to republish the specific product photos. Confirm allocated or reservable inventory if offering automatic checkout. Do not assume that a team login or a product catalogue establishes this access.
+2. Map the actual export into the [SoldKicks Supplier Hub template](../public/supplier-catalog-template.csv), one row per size, without guessing Tradegrid's native format. The current Hub needs an explicit US or EU size, real USD MSRP, distinct supplier variant ID and permitted HTTPS photos. Add the operator-reviewed columns `sourcing_fees`, `sourcing_tax` (USD, explicit 0 only if verified) and `market_segment` (`men`, `women`, `unisex`, or `kids`), plus `size_scale` (`mens`, `womens`, or `youth`, matching the verified size labels). Enter actual size-level stock and shipping quotes/windows. Avoid mixing US and EU presentations of the same physical unit in one batch. Remove matches to the existing Official Drops by SKU before checking the new-product batch.
+3. With Node 22+ and the repository dependencies already installed, run:
+
+   ```sh
+   node scripts/official-supplier-preflight.mjs reviewed.csv
+   node --test tests/official-supplier-preflight.test.mjs tests/supplier-catalog.test.mjs tests/official-market-pricing.test.mjs
+   ```
+
+   The report requires at least 10 distinct in-stock brand/style-code pairs, rejects ambiguous/duplicate inputs, and recommends the whole-dollar Official Drops price based on landed cost and modeled domestic Stripe processing. MSRP is separate from the listing asking price. If an optional `publish_price` column is supplied, its value must match the modeled asking price. The estimated contribution excludes returns, buyer-tax processing, and unexpected costs. Positive stock in a file does not establish live availability. Multiple sizes do not count as separate styles.
+4. Once authorized and verified, stage the normalized, mapped CSV privately through [Admin → Supplier Hub](/admin/dropship-suppliers) in the approved SoldKicks project only (`aloahvgxogdhyflipppr` for production). Do not use the CSV report as a publish command. The Hub does not save the extra preflight columns, automatically submit supplier orders, update public listing stock after feed refresh, or merge separate variant records into one multi-size listing. Use separate tested workflows for storefront grouping, category labels, stock freshness/oversell prevention, paid-order routing, and tracking. Do not publish while these launch requirements or supplier terms remain unresolved.
