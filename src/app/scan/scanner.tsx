@@ -5,11 +5,11 @@ import {useCallback,useEffect,useEffectEvent,useId,useRef,useState,type FormEven
 import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
 import {wideFrameBudget} from '@/lib/smartscan-full-frame';
-import {openSmartScanStream,waitForSmartScanPlayback} from './camera-access';
-import {readLocalBarcode,validLocalSneakerPhoto,whileScanning} from './local-camera';
+import {openSmartScanStream,preferSmartScanContinuousFocus,waitForSmartScanPlayback,waitForSmartScanSource} from './camera-access';
+import {prepareVisionPhoto,readLocalBarcode,validLocalSneakerPhoto,whileScanning} from './local-camera';
 import {startLiveScan} from './live-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
-import {loadLiveScanCatalog,inspectAutomaticScan,inspectLiveScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
+import {loadLiveScanCatalog,inspectAutomaticScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
 import {approvedScanReference} from './reference-photo';
 import {recentScanMatches} from './recent-match';
 import {SmartScanVisionConsent,useSmartScanVision} from './vision-consent';
@@ -54,8 +54,8 @@ function MatchList({matches,onSelect,label}:{matches:Match[];onSelect:(match:Mat
   </ul>;
 }
 
-export default function SharedScanner({disabled=false,onDraftMatch,getVideoSource,submitContextActions,mode='automatic',autoStart=false}:{
-  mode?:'automatic'|'photo';autoStart?:boolean;
+export default function SharedScanner({disabled=false,onDraftMatch,getVideoSource,submitContextActions,onCameraClose,mode='automatic',autoStart=false}:{
+  mode?:'automatic'|'photo';autoStart?:boolean;onCameraClose?:()=>void;
   disabled?:boolean;onDraftMatch?:(result:SmartScanResult,photo?:File)=>void;
   getVideoSource?:()=>HTMLVideoElement|undefined|null;
   submitContextActions?:(result:SmartScanResult,photo:File|undefined,close:()=>void)=>ReactNode;
@@ -224,7 +224,12 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       const barcode=await whileScanning(readLocalBarcode(photo),scanDeadline(request.signal,5000));
       if(!current())return;
       setNote(barcode?'Checking the catalog code…':'Checking the label and comparing the photo on this device…');
-      const {result:lookup,code,size,embedding}=await inspectLiveScan(photo,{code:barcode,signature:[]},probe,scanDeadline(request.signal,30_000));
+      const {result:lookup,code,size,embedding}=await inspectAutomaticScan(photo,{code:barcode,signature:[]},
+        probe,scanDeadline(request.signal,30_000),request.signal,async(file,catalog,signal)=>{
+          if(!catalog?.visionAvailable||!catalog.verificationToken)return;
+          const sanitized=await prepareVisionPhoto(file,scanDeadline(signal,4000));
+          if(sanitized&&!signal.aborted)return vision.tryVision(sanitized,catalog,signal).catch(()=>undefined);
+        },wideFrameBudget());
       if(!current())return;
       const result=lookup??{matches:[],confidence:null};
       setSuggestedSize(size);
@@ -313,15 +318,18 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       setCameraMessage(getVideoSource?'Opening broadcast camera…':'Allow camera access to start.');
       let media:MediaStream;
       if(getVideoSource){
-        const source=getVideoSource();
-        const shared=source?.srcObject;
-        if(!(shared instanceof MediaStream))throw new Error('Start your broadcast camera before opening SmartScan.');
-        const tracks=shared.getVideoTracks().filter(track=>track.readyState==='live');
-        if(!tracks.length)throw new Error('Start your broadcast camera before opening SmartScan.');
+        const tracks=await waitForSmartScanSource(()=>{
+          const source=getVideoSource();
+          const shared=source?.srcObject;
+          if(!(shared instanceof MediaStream))return;
+          const live=shared.getVideoTracks().filter(track=>track.readyState==='live');
+          return live.length?live:undefined;
+        },session.signal);
         // Borrow video only. Never stop tracks owned by the live broadcast.
         media=new MediaStream(tracks);
       }else{
         media=await openSmartScanStream(session.signal);
+        void preferSmartScanContinuousFocus(media,session.signal);
         if(!current()){media.getTracks().forEach(track=>track.stop());return;}
         ownedStream.current=media;
       }
@@ -351,7 +359,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           try{
             const {result,size,code,embedding}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision,takeFullFramePass);
             if(!current()||control.signal.aborted)return;
-            if(signal.aborted&&!result?.matches.length){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
+            if(signal.aborted&&!result?.matches.length){setCameraMessage('Still scanning. Try a well-lit side view of the whole shoe.');return;}
             if(result?.matches.length){
               if(recent.current.has(result.matches[0])){
                 setCameraMessage('Already reviewed. Point at the next sneaker, or choose Scan Again.');
@@ -385,10 +393,10 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     void openCamera();
   });
   useEffect(()=>{
-    if(!autoStart||disabled||mode!=='automatic'||getVideoSource)return;
+    if(!autoStart||disabled||mode!=='automatic')return;
     const timer=window.setTimeout(()=>startFromEntry(),0);
     return ()=>window.clearTimeout(timer);
-  },[autoStart,disabled,mode,getVideoSource]);
+  },[autoStart,disabled,mode]);
 
   const clear=useCallback(()=>{
     cameraMatch.current=undefined;
@@ -643,7 +651,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     </section>
 
     <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={cameraMessage}
-      onClose={()=>{closeCamera();if(fromCamera)clear();}}
+      onClose={()=>{closeCamera();if(fromCamera)clear();onCameraClose?.();}}
       onCollapseResult={collapseCameraResult}
       result={fromCamera?review:undefined}>
       <button ref={searchOrEditButton} type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Sneaker</button>
@@ -653,8 +661,9 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
         setCameraMessage('Ready. Hold the sneaker or boot steady.');
         restartRecognition.current?.();
       }}>Scan Again</button>
-      <SmartScanVisionConsent offer={vision.offer}/>
+      {mode==='automatic'&&<SmartScanVisionConsent offer={vision.offer}/>}
     </SmartScanCameraView>
+    {mode==='photo'&&<SmartScanVisionConsent offer={vision.offer}/>}
     {!camera&&review}
   </div>;
 }

@@ -31,6 +31,35 @@ export async function takeSneakerPhoto(canvas:HTMLCanvasElement){
   return new File([photo],'soldkicks-scan.jpg',{type:'image/jpeg'});
 }
 
+// Optional photo identification can share an explicitly approved image only
+// after exporting pixels locally. Original metadata and file names never leave.
+export async function prepareVisionPhoto(photo:File,signal:AbortSignal){
+  if(signal.aborted)return;
+  const url=URL.createObjectURL(photo);
+  const image=new Image();
+  try{
+    image.src=url;
+    const ready=await whileScanning(image.decode().then(()=>true),signal);
+    if(!ready||!image.naturalWidth||!image.naturalHeight)return;
+    const scale=Math.min(1,768/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const context=canvas.getContext('2d');
+    if(!context)return;
+    context.fillStyle='#ffffff';
+    context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    for(const quality of [.82,.68]){
+      if(signal.aborted)return;
+      const blob=await whileScanning(new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality)),signal);
+      if(blob?.type==='image/jpeg'&&blob.size>0&&blob.size<=240*1024)
+        return new File([blob],'soldkicks-scan.jpg',{type:'image/jpeg'});
+    }
+  }catch{return;}
+  finally{URL.revokeObjectURL(url);}
+}
+
 export async function readLocalBarcode(photo:File){
   const url=URL.createObjectURL(photo);
   try{

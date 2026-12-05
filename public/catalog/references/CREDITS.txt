@@ -12,7 +12,27 @@ Source: https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_2_%22Chi
 ref-DC1788-029.jpg: Air Jordan 1 Retro High OG CO. Japan silver by HI 622.
 Source: https://commons.wikimedia.org/w/index.php?title=File:Air_Jordan_1_Retro_High_OG_CO._Japan_silver.jpg&oldid=1035723243
 
-All four JPEGs are adaptations distributed under CC BY-SA 4.0:
+The four sneaker JPEGs above are adaptations distributed under CC BY-SA 4.0:
 https://creativecommons.org/licenses/by-sa/4.0/
 Changes: applied the embedded orientation where present; resized and re-encoded the JPEG; removed EXIF metadata.
 Brand names are product identifiers and are not endorsements.
+
+
+ref-ARIZONA-ESD.jpg: Birkenstock Arizona ESD sandals in black, by Phiarc.
+Source: https://commons.wikimedia.org/wiki/File:Birkenstock_Arizona_ESD.jpg
+License: https://creativecommons.org/licenses/by-sa/4.0/
+Changes: applied orientation, resized/re-encoded JPEG, and removed metadata.
+Model family reference only; it does not identify an individual width SKU.
+
+ref-DR-MARTENS-1461-MIE.jpg: Dr. Martens Made in England 1461 three-eye shoes, by Nick-D.
+Source: https://commons.wikimedia.org/wiki/File:Unlaced_Dr_Martens_Oxblood_Made_in_England_1461_shoes.jpg
+License: https://creativecommons.org/licenses/by-sa/4.0/
+
+ref-ARGYLL-FULL-KNEE.jpg: Argyll full-knee Wellington boots by Duncanwarwick.
+Source and public-domain release: https://commons.wikimedia.org/wiki/File:Argyllwellies.jpg#Licensing
+
+ref-RED-WING-IRON-RANGER.jpg: Red Wing Iron Ranger boots, by Steven Walling.
+Source: https://commons.wikimedia.org/wiki/File:Red_Wing_Iron_Rangers.jpg
+License: https://creativecommons.org/licenses/by-sa/3.0/
+Changes to these three photographs: applied orientation as needed, resized, re-encoded JPEG and removed metadata.
+These references identify the model family only; modern SKU, material, outlet, and price are not inferred.

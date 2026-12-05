@@ -34,3 +34,26 @@ test('listing mode switches remount only the scanner and only automatic scanning
   assert.match(listing,/photoFits=Boolean\(photo&&extensions\[photo\.type\]&&photo\.size>0&&photo\.size<=8388608\)/);
   assert.match(listing,/photo&&photoFits&&photoCount<listingPhotoCount\.max/);
 });
+
+test('photo lookup shares the full recognition waterfall and only offers a re-encoded image to optional Vision',()=>{
+  const scanner=source('src/app/scan/scanner.tsx');
+  const camera=source('src/app/scan/local-camera.ts');
+  const photo=scanner.split('async function scanPhoto(')[1].split('function showCameraResult(')[0];
+  assert.match(photo,/await inspectAutomaticScan\(photo/);
+  assert.match(photo,/if\(!catalog\?\.visionAvailable\|\|!catalog.verificationToken\)return/);
+  assert.match(photo,/await prepareVisionPhoto\(file,scanDeadline\(signal,4000\)\)/);
+  assert.match(photo,/vision.tryVision\(sanitized,catalog,signal\)/);
+  assert.doesNotMatch(photo,/vision.tryVision\((photo|file),/);
+  assert.match(camera,/async function prepareVisionPhoto[\s\S]*?canvas.toBlob\(resolve,'image\/jpeg',quality\)/);
+  assert.match(scanner,/{mode==='photo'&&<SmartScanVisionConsent offer=\{vision.offer\}\/>}/);
+});
+
+test('borrowed autostart opens shared scanner and Back notifies its host without owning tracks',()=>{
+  const scanner=source('src/app/scan/scanner.tsx');
+  const borrow=scanner.split('if(getVideoSource){')[1].split('}else{')[0];
+  assert.match(borrow,/const shared=source\?\.srcObject/);
+  assert.match(borrow,/media=new MediaStream\(tracks\)/);
+  assert.doesNotMatch(borrow,/ownedStream|\.stop\(|openSmartScanStream|getUserMedia/);
+  assert.equal((scanner.match(/onCameraClose\?\.\(\)/g)||[]).length,1);
+  assert.match(scanner,/onClose=\{\(\)=>\{closeCamera\(\);if\(fromCamera\)clear\(\);onCameraClose\?\.\(\);\}\}/);
+});

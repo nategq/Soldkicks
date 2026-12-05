@@ -11,6 +11,19 @@ export async function openSmartScanStream(signal:AbortSignal){
   }
 }
 
+// Only an owned scan camera is eligible. A borrowed broadcast track is
+// deliberately never reconfigured, as that could interrupt the livestream.
+export async function preferSmartScanContinuousFocus(stream:MediaStream,signal:AbortSignal){
+  if(signal.aborted)return;
+  try{
+    const track=stream.getVideoTracks()[0];
+    const caps=track?.getCapabilities?.() as (MediaTrackCapabilities&{focusMode?:string[]})|undefined;
+    if(signal.aborted||!track||!caps?.focusMode?.includes('continuous'))return;
+    const mode={focusMode:'continuous'} as MediaTrackConstraintSet;
+    await track.applyConstraints({advanced:[mode]});
+  }catch{/* An unsupported autofocus preference must not prevent scanning. */}
+}
+
 // Do not wait indefinitely on Safari's play() promise: a usable frame may
 // arrive through autoplay even if the promise has not resolved yet.
 export function waitForSmartScanPlayback(video:HTMLVideoElement,signal:AbortSignal,timeoutMs=8000):Promise<void>{
@@ -44,5 +57,31 @@ export function waitForSmartScanPlayback(video:HTMLVideoElement,signal:AbortSign
         if(typeof error==='object'&&error&&'name' in error&&error.name==='NotAllowedError')finish(error);
       });
     }catch(error){finish(error);}
+  });
+}
+
+// The broadcast SDK can attach its existing video after the Studio control is
+// enabled. Wait only for that source; never open an additional device camera.
+export function waitForSmartScanSource<T>(read:()=>T|undefined,signal:AbortSignal,timeoutMs=5000,pollMs=100):Promise<T>{
+  return new Promise((resolve,reject)=>{
+    const expire=setTimeout(()=>finish(new Error('The broadcast camera is not ready. Tap Open Camera to retry.')),timeoutMs);
+    let retry:ReturnType<typeof setTimeout>|undefined;
+    const abort=()=>finish(signal.reason??new DOMException('Camera closed','AbortError'));
+    function finish(error:unknown,value?:T){
+      clearTimeout(expire);
+      clearTimeout(retry);
+      signal.removeEventListener('abort',abort);
+      if(error||value===undefined)reject(error);else resolve(value);
+    }
+    function check(){
+      if(signal.aborted){abort();return;}
+      try{
+        const found=read();
+        if(found!==undefined){finish(null,found);return;}
+        retry=setTimeout(check,pollMs);
+      }catch(error){finish(error);}
+    }
+    signal.addEventListener('abort',abort,{once:true});
+    check();
   });
 }

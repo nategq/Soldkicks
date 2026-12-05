@@ -90,5 +90,101 @@
     "modification": "EXIF orientation applied where present; resized and re-encoded as JPEG; EXIF metadata removed.",
     "barcode": null,
     "us_msrp": null
+  },
+  {
+    "sku": "Arizona ESD",
+    "identity_scope": "manufacturer model family; no individual width SKU",
+    "brand": "Birkenstock",
+    "model": "Arizona ESD",
+    "colorway": "Black",
+    "credit": "Phiarc",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Birkenstock_Arizona_ESD.jpg",
+    "original_sha256": "c5fb2e4b8ca33b6fa83acf63868ae24450dbde6bdb90870bacd5bd2c890410fa",
+    "original_size": [
+      4000,
+      2663
+    ],
+    "source_url": "https://commons.wikimedia.org/wiki/File:Birkenstock_Arizona_ESD.jpg",
+    "metadata_url": "https://www.birkenstock.com/on/demandware.static/-/Library-Sites-Birkenstock/default/dw0e9098a3/documents/conformity/Arizona%20_ESD.pdf",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "prepared_file": "ARIZONA-ESD.jpg",
+    "prepared_sha256": "a8409b448beab9dd6bdb77779ba11e43dfd0ef0372615c63540b2e57bae89aab",
+    "prepared_bytes": 48575,
+    "modification": "Applied embedded orientation, resized and re-encoded as JPEG, removed metadata.",
+    "barcode": null,
+    "us_msrp": null
+  },
+  {
+    "sku": "1461 Made in England",
+    "identity_scope": "Manufacturer model family; exact variant and SKU not asserted.",
+    "brand": "Dr. Martens",
+    "model": "1461 Made in England",
+    "colorway": "Burgundy",
+    "credit": "Nick-D",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/8/88/Unlaced_Dr_Martens_Oxblood_Made_in_England_1461_shoes.jpg",
+    "original_sha256": "e4edd78c8f4880bde3bf1313cb3a8ee9c38eeccd101274ca26748dd2f97d46e7",
+    "original_size": [
+      3577,
+      2690
+    ],
+    "source_url": "https://commons.wikimedia.org/wiki/File:Unlaced_Dr_Martens_Oxblood_Made_in_England_1461_shoes.jpg",
+    "metadata_url": "https://www.drmartens.com/us/en/1461-vintage-made-in-england-oxford-shoes-red/p/12877601",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "prepared_file": "DR-MARTENS-1461-MIE.jpg",
+    "prepared_sha256": "c4c886f09536619ffbbe2a47a2c2622d44ba3e5606629c3ec53ad4a8f479be5c",
+    "prepared_bytes": 184182,
+    "modification": "Applied embedded orientation, resized, re-encoded as JPEG, removed metadata.",
+    "barcode": null,
+    "us_msrp": null
+  },
+  {
+    "sku": "Argyll Full Knee Wellington",
+    "identity_scope": "Manufacturer model family; exact variant and SKU not asserted.",
+    "brand": "Argyll",
+    "model": "Argyll Full Knee Wellington",
+    "colorway": "Black / Red trim",
+    "credit": "Duncanwarwick",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/1/18/Argyllwellies.jpg",
+    "original_sha256": "ea2efdd66629ca80c15bb958d6dab040e131a7d1d7f26f1e7d8c81e6f0befc83",
+    "original_size": [
+      1024,
+      939
+    ],
+    "source_url": "https://commons.wikimedia.org/wiki/File:Argyllwellies.jpg",
+    "metadata_url": "https://hunterboots.co.uk/products/argyll-full-knee-wellington-boot-uft4008rma-blk",
+    "license": "Public domain (author release)",
+    "license_url": "https://commons.wikimedia.org/wiki/File:Argyllwellies.jpg#Licensing",
+    "prepared_file": "ARGYLL-FULL-KNEE.jpg",
+    "prepared_sha256": "b86ece29da1281cb65ab5ca450405d9b4ddfd9696c8039a13df50b5a04183a35",
+    "prepared_bytes": 193693,
+    "modification": "Applied embedded orientation, resized, re-encoded as JPEG, removed metadata.",
+    "barcode": null,
+    "us_msrp": null
+  },
+  {
+    "sku": "Iron Ranger",
+    "identity_scope": "Manufacturer model family; exact variant and SKU not asserted.",
+    "brand": "Red Wing",
+    "model": "Iron Ranger",
+    "colorway": "Brown",
+    "credit": "Steven Walling",
+    "original_url": "https://upload.wikimedia.org/wikipedia/commons/3/35/Red_Wing_Iron_Rangers.jpg",
+    "original_sha256": "d8de3a8813c3f00a58183411b79e9f65436d1bd19ead07fc78efbe2d23faf56d",
+    "original_size": [
+      2432,
+      2392
+    ],
+    "source_url": "https://commons.wikimedia.org/wiki/File:Red_Wing_Iron_Rangers.jpg",
+    "metadata_url": "https://www.redwingshoes.com/mens/heritage/iron-ranger/iron-ranger-08111.html",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "prepared_file": "RED-WING-IRON-RANGER.jpg",
+    "prepared_sha256": "82bfb57336e217a6e819c88e0f1006fc9a29f63faf8ab86e66f478e4ffb1a16d",
+    "prepared_bytes": 140919,
+    "modification": "Applied embedded orientation, resized, re-encoded as JPEG, removed metadata.",
+    "barcode": null,
+    "us_msrp": null
   }
 ]

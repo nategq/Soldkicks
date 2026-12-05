@@ -13,6 +13,7 @@ import {browserDb} from '@/lib/browser';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
 import SmartScan from '@/components/SmartScan';
+import SharedScanner from '@/app/scan/scanner';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import type {SmartScanResult,SneakerDetails} from '@/lib/smartscan';
 import AuctionTimingFields from './AuctionTimingFields';
@@ -22,6 +23,7 @@ const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','im
 
 type StudioOptions={
   getVideoSource?:()=>HTMLVideoElement|null;
+  onScannerClose:()=>void;
   auctionAction?:(match:SmartScanResult,close:()=>void)=>ReactNode;
   canPin:boolean;
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
@@ -219,8 +221,15 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
 
   return <div className="space-y-4">
     {initialMatch&&<p className="panel text-sm">Catalog details filled from your scan. Check the details and add your own listing photos, size, condition, and price.</p>}
-    <SmartScan onMatch={applyScan} onManual={manualEntry} studio={Boolean(studio)} getVideoSource={studio?.getVideoSource} auctionAction={studio?.auctionAction}
-      disabled={busy||Boolean(savedId)}/>
+    {!studio?<SmartScan onMatch={applyScan} onManual={manualEntry} disabled={busy||Boolean(savedId)}/>:<>
+      {studio.getVideoSource&&<SharedScanner autoStart getVideoSource={studio.getVideoSource}
+        onCameraClose={studio.onScannerClose} submitContextActions={(match,photo)=><>
+          <button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)}
+            onClick={()=>{applyScan(match,photo);studio.onScannerClose();}}>Use for Live Queue</button>
+          {studio.auctionAction?.(match,studio.onScannerClose)}
+        </>}/>}
+      <button type="button" disabled={busy||Boolean(savedId)} onClick={()=>manualEntry()}>Manual Entry</button>
+    </>}
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
       <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
         setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>

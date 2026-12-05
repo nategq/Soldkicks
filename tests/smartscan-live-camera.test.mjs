@@ -174,10 +174,10 @@ test('rejected or confirmed footwear stays quiet when held in view, even past th
 test('public autostart, separate photo controls, and independent local visual and OCR paths remain wired',()=>{
  const view=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
- assert.match(view,/!autoStart\|\|disabled\|\|mode!=='automatic'\|\|getVideoSource/);
+ assert.match(view,/if\(!autoStart\|\|disabled\|\|mode!=='automatic'\)return/);
  assert.match(view,/await waitForSmartScanPlayback\(video,session.signal\)/);
  assert.match(view,/mode==='photo'&&!getVideoSource/);
- assert.match(view,/await inspectLiveScan\(photo/);
+ assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
  assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
  assert.match(lookup,/if\(result\?\.matches.length\)return/);
@@ -227,4 +227,34 @@ test('full-frame fallback keeps original CLIP first, and budgets are scoped to o
  assert.match(library,/clipEmbedding\(photo\)/);
  const global=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');
  assert.match(global,/\.smartscan-camera-view video\s*\{[^}]*object-fit: contain/);
+});
+
+test('borrowed camera waits briefly for an SDK-owned source and stops waiting on close',async()=>{
+ const {waitForSmartScanSource}=await import('../src/app/scan/camera-access.ts');
+ const ongoing=new AbortController();
+ let polls=0;
+ const tracks=[{id:'sdk-owned'}];
+ assert.equal(await waitForSmartScanSource(()=>++polls>=3?tracks:undefined,ongoing.signal,100,2),tracks);
+ const close=new AbortController();
+ const waiting=waitForSmartScanSource(()=>undefined,close.signal,100,5);
+ close.abort();
+ await assert.rejects(waiting,{name:'AbortError'});
+ await assert.rejects(waitForSmartScanSource(()=>undefined,ongoing.signal,10,5),/camera is not ready/i);
+});
+
+test('continuous focus is optional and never changes a borrowed broadcast camera',async()=>{
+  const {preferSmartScanContinuousFocus}=await import('../src/app/scan/camera-access.ts');
+  let applied=0;
+  const source={getVideoTracks:()=>[{
+    getCapabilities:()=>({focusMode:['continuous']}),
+    applyConstraints:async options=>{assert.deepEqual(options,{advanced:[{focusMode:'continuous'}]});applied++;}
+  }]};
+  const active=new AbortController();
+  await preferSmartScanContinuousFocus(source,active.signal);
+  active.abort();
+  await preferSmartScanContinuousFocus(source,active.signal);
+  await preferSmartScanContinuousFocus({getVideoTracks:()=>[{}]},new AbortController().signal);
+  assert.equal(applied,1);
+  const component=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+  assert.ok(component.includes('media=await openSmartScanStream(session.signal);\n        void preferSmartScanContinuousFocus(media,session.signal);'));
 });
