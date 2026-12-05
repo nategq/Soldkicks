@@ -47,14 +47,14 @@ test('the homepage footer mounts one signature share control; the invite keeps b
   assert.equal([...footer.matchAll(/<AppShare\b/g)].length,1);
   assert.match(footer,/<AppShare signature\/>/);
   assert.doesNotMatch(footer,/Share Sold Kicks|window\.location\.origin/);
-  assert.match(control,/bg-\[#F58426\]/);
+  assert.match(control,/actionStyles\.signature/);
   assert.match(control,/<svg aria-hidden="true"/);
   assert.match(control,/onClick=\{share\}/);
   const experience=readFileSync(new URL('../src/app/get-app/InstallExperience.tsx',import.meta.url),'utf8');
   assert.match(experience,/<Link href="\/marketplace"/);
   assert.match(experience,/Continue Without Installing/);
   assert.match(experience,/Install SoldKicks App/);
-  assert.match(experience,/bg-\[#F58426\]/);
+  assert.match(experience,/className=\{actionStyles\.signature\}/);
   assert.match(page,/No account or installation is needed to browse/);
 });
 
@@ -105,4 +105,20 @@ test('declining the welcome saves a local preference and notifies the UI', async
     assert.equal(hasDismissedInstall(),true);
     assert.equal(updates,1);
   } finally {stop();delete globalThis.window;}
+});
+
+
+test('signature action colors override the global button layer with readable contrast',()=>{
+  const css=readFileSync(new URL('../src/components/KnicksAction.module.css',import.meta.url),'utf8');
+  assert.doesNotMatch(css,/@layer/);
+  const base=css.match(/\.signature \{([^}]+)\}/)[1];
+  const background=base.match(/background-color:\s*(#[0-9a-f]{6});/i)[1];
+  const foreground=base.match(/\n\s+color:\s*(#[0-9a-f]{6});/i)[1];
+  assert.equal(background,'#F58426');
+  function luminance(hex){
+    return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
+      .map(v=>v<=0.04045?v/12.92:((v+.055)/1.055)**2.4)
+      .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+  }
+  assert.ok((luminance(background)+.05)/(luminance(foreground)+.05)>=4.5);
 });

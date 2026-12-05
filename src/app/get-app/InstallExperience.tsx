@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import actionStyles from '@/components/KnicksAction.module.css';
 import {useRef,useState,useSyncExternalStore} from 'react';
 import {promptToInstall} from '@/lib/app-install';
 import {dismissInstall,hasDismissedInstall,subscribeToInstallChoice} from '@/lib/app-install-choice';
@@ -11,7 +12,6 @@ const noSubscription=()=>()=>{};
 const serverDevice=()=> 'other' as const;
 const currentDevice=()=>appDevice(navigator.userAgent,navigator.platform,navigator.maxTouchPoints);
 const serverChoice=()=>false;
-const orangeButton='inline-flex min-h-11 items-center justify-center rounded-lg border border-[#F58426] bg-[#F58426] px-4 py-2 font-bold text-[#111318] hover:bg-[#ffa653] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] disabled:opacity-60';
 
 export default function InstallExperience(){
   const state=useAppInstallState();
@@ -45,12 +45,12 @@ export default function InstallExperience(){
   return <div className="space-y-3">
     {installed&&<p className="text-sm">SoldKicks is ready to open. If you’re already in the app, keep browsing here.</p>}
     <div className="flex flex-wrap gap-2">
-      {!installed&&showInstall&&<button type="button" className={orangeButton} onClick={install} disabled={busy}
+      {!installed&&showInstall&&<button type="button" className={actionStyles.signature} onClick={install} disabled={busy}
         {...(state!=='prompt'?{'aria-controls':'soldkicks-install-steps','aria-expanded':manual}:{})}>
         Install SoldKicks App
       </button>}
       {/* A normal same-origin link gives browsers that support app link handling a chance to open the PWA. */}
-      <Link href="/marketplace" className={installed?orangeButton:'button min-h-11'}
+      <Link href="/marketplace" className={installed?actionStyles.signature:'button min-h-11'}
         onClick={installed?undefined:()=>{setManual(false);dismissInstall();}}>
         {installed?'Continue to SoldKicks':'Continue Without Installing'}
       </Link>
