@@ -1,0 +1,11 @@
+# SmartScan identity catalog expansion (Preview)
+`node scripts/smartscan-catalog-preview.mjs` lists the hand-verified starting SKUs offline. The ordering is an editorial starting point for popular families, not claims about current sales rankings. Each SKU is backed by its first-party manufacturer product page. No UPC/GTIN is inferred, and no third-party imagery is imported or reused.
+
+Only the dedicated free SoldKicks Sandbox can run the two remote modes:
+- `--sandbox-plan` includes eligible new releases already present in the Sandbox DropWatch calendar. It is read-only.
+- `--apply` inserts the reviewed manufacturer identity-only shortlist and recent confirmed, published, first-party DropWatch product rows (maximum 150 DropWatch candidates checked per run). Set `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` using the dedicated Sandbox secret. The exact project URL is pinned in the script, redirects are blocked, and conflicting SKUs (including rejected existing records) are never overwritten. No listings, prices, checkout, storage, or production database are touched. Product identity provenance is saved alongside the metadata.
+
+### Visual recognition is a separate job
+SKU metadata supports exact printed-style lookup. It does not create visual matches. For each SKU to be visually searchable, catalog admins must verify the exact colorway, select an owned or licensed reference photo, and check the rights attestation. SmartScan computes the reference embedding on the admin's device. Verify the admin row shows a reference photo and the visual reference indicator, then approve. If processing fails, the photo can still display but cannot power visual matches; reselect and upload it again to generate visual data. Do not use stale recognized categories or scraped supplier images.
+
+Buyers, sellers using the public scanner, and guests can confirm or suggest a correction; it never creates a listing. Existing trusted exact confirmations help rank results. Possible matches and edits remain in the existing Saved Candidates Review Queue. Verify each suggested identity independently before approving it, and never silently train on guest camera frames or infer product authenticity from recognition.

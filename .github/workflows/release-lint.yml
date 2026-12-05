@@ -37,3 +37,4 @@ jobs:
       - run: node --test tests/footwear-size-guide.test.mjs tests/listing-footwear-sizing.test.mjs
       - run: node --test tests/home-navigation.test.mjs
       - run: node --test tests/seller-catalog-navigation.test.mjs tests/storefront-swipe.test.mjs
+      - run: node --test tests/smartscan-catalog-preview.test.mjs
