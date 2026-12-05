@@ -1,6 +1,7 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
-import {admin,RequestError,viewer} from './server';
+import {admin,db,RequestError,viewer} from './server';
+import {sellerDashboardAccess} from './seller-dashboard-access';
 import type {SupplierProvider,SupplierScope,SupplierVariant} from './supplier-catalog';
 
 export type CatalogConnection={id:string;name:string;provider:SupplierProvider;scope:SupplierScope;shared:boolean;approved:boolean;official_supplier_id:string|null;owned:boolean};
@@ -14,6 +15,8 @@ export async function supplierHubViewer(scope:SupplierScope){
   const adminEmail=process.env.ADMIN_EMAIL?.trim().toLowerCase();
   if(scope==='official'&&(!adminEmail||!user.email_confirmed_at||user.email?.toLowerCase()!==adminEmail))
     throw new RequestError('Official Drops requires administrator access.',403);
+  if(scope==='seller'&&await sellerDashboardAccess(await db(),user.id,false)!=='verified')
+    throw new RequestError('Complete seller verification to open the Supplier Hub.',403);
   return user;
 }
 

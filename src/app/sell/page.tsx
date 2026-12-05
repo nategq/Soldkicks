@@ -16,6 +16,7 @@ import OrderTracking from '@/components/OrderTracking';
 import {markAsShipped} from '@/app/orders/[id]/fulfillment';
 import {dollars} from '@/lib/market';
 import {orderStatusLabel, paidOrderStatuses, shippingCarriers} from '@/lib/orders';
+import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
 import {db, viewer} from '@/lib/server';
 
 export const metadata = {title: 'Seller Dashboard'};
@@ -31,12 +32,16 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   if (!user) redirect('/login');
 
   const client = await db();
+  const access=await sellerDashboardAccess(client,user.id);
+  if(access==='buyer')redirect('/profile?view=seller');
+  const canTrade=access==='verified';
+  const paymentsDisabled=process.env.VERCEL_ENV==='preview'&&process.env.BUYER_DASHBOARD_SANDBOX_ONLY==='enabled';
   const {shipping,view}=await searchParams;
   if(view==='listings'&&!shipping){
     const [listings,dropNotices,suppressed]=await Promise.all([loadInventory(client,user.id,false,true),readStorefrontDropInbox().catch(()=>[]),loadSuppressedStorefrontStarts(client)]);
     return <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings" canTrade={canTrade}/><h1>My Listings</h1></div>
         <DashboardMailLink/>
       </div>
       <StorefrontDropInbox initial={dropNotices}/>
@@ -44,12 +49,11 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
       <PostedSneakers listings={listings} suppressedIds={suppressed} variantsEnabled={process.env.LISTING_VARIANTS_ENABLED==='true'}/>
     </section>;
   }
-  const [{data: orders, error}, addresses, stats, sellerProfile] = await Promise.all([
+  const [{data: orders, error}, addresses, stats] = await Promise.all([
     client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_footwear_category,sneaker_photo,listing_apparel_size,is_dropship,shipping_carrier,tracking_number,shipped_at')
       .eq('seller_id', user.id).eq('is_official',false).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
     client.rpc('seller_order_addresses'),
     client.rpc('my_storefront_stats').maybeSingle<{visiting_sessions:number;paid_sales:number}>(),
-    client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
   ]);
   const supplierRecords=await loadSupplierOrders(user.id,false,(orders??[]).filter(o=>o.is_dropship).map(o=>o.id));
   const addressByOrder = new Map<string, Parameters<typeof OrderAddress>[0]['shipping']>(
@@ -58,7 +62,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
 
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell"/><h1>Orders &amp; Payouts</h1></div>
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell" canTrade={canTrade}/><h1>Orders &amp; Payouts</h1></div>
       <DashboardMailLink/>
     </div>
     {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">
@@ -69,7 +73,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
     <section id="orders-shipping" className="panel space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2>My Orders &amp; Shipping</h2>
-        {sellerProfile.data?.seller_verified?<PayoutButton/>:<Link href="/profile?view=seller" className="underline">Set up seller payouts</Link>}
+        {!paymentsDisabled&&(canTrade?<PayoutButton/>:<Link href="/profile?view=seller" className="underline">Set up seller payouts</Link>)}
       </div>
       {shipping && Object.hasOwn(feedback, shipping) && <p role="status">{feedback[shipping]}</p>}
       {(error || addresses.error) && <p role="alert">Some order information is temporarily unavailable.</p>}

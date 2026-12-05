@@ -53,7 +53,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const now=new Date().toISOString();
   const renderedAt=Date.parse(now);
   const ownsStore=user?.id===id;
-  const profile=ownsStore&&(view==='settings'||!selected)&&seller.customizable
+  const profile=ownsStore&&seller.customizable
     ?await client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>()
     :null;
   const canEdit=Boolean(profile?.data?.seller_verified);
@@ -61,7 +61,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     .select('favorite_since').eq('seller_id',id).maybeSingle<{favorite_since:string|null}>():null;
   if(view==='settings'&&ownsStore){
     return <section data-browse-page="storefront" className="space-y-5">
-      <div className="flex items-center gap-3"><SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/><h1>Storefront Settings</h1></div>
+      <div className="flex items-center gap-3">{canEdit&&<SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/>}<h1>Storefront Settings</h1></div>
       {canEdit
         ?<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop} livePosition={position} layoutAvailable={!layout.error} officialPreview={from==='official'}/>
         :<p className="panel">{!seller.customizable||profile?.error?'Storefront settings are temporarily unavailable.':<Link href="/profile?view=seller" className="underline">Complete seller verification to customize your storefront.</Link>}</p>}
@@ -126,7 +126,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     banner={banner} ownsStore={ownsStore} currentHref={currentHref} userId={user?.id??null} renderedAt={renderedAt}
     previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/>;
   return <div data-browse-page="storefront" className="min-w-0 space-y-6">
-    {ownsStore&&<div className="flex flex-wrap items-center gap-3">
+    {canEdit&&<div className="flex flex-wrap items-center gap-3">
       <SellerDrawer sellerId={id} active="" hideStudio/>
       {!handleRoute&&<Link className="underline" href={publicHref}>Open public storefront link</Link>}
     </div>}
