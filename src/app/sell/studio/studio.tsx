@@ -14,13 +14,14 @@ import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
 function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
-  const {session,connect,markLive,disconnect,snapshot}=useBroadcast();
+  const {session,connect,markLive,disconnect}=useBroadcast();
   const activeSession=session?.roomId===room.id?session:null;
   const video=useRef<HTMLVideoElement>(null);
   const attachVideo=useCallback((element:HTMLVideoElement|null)=>{video.current=element;},[]);
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [selection,setSelection]=useState('');
+  const auctionForm=useRef<HTMLFormElement>(null);
   const [duration,setDuration]=useState('30');
   const [promo,setPromo]=useState(room.auction_promo??'');
   const now=useClock();
@@ -110,7 +111,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
         {!flashOpen&&pinned.status==='active'&&pinned.high_bid_cents===null&&
           <button disabled={busy} onClick={()=>act('end_flash')}>Return sneaker to queue</button>}
       </section>}
-      <form onSubmit={event=>{event.preventDefault();void act('start_flash',new FormData(event.currentTarget));}}>
+      <form ref={auctionForm} onSubmit={event=>{event.preventDefault();void act('start_flash',new FormData(event.currentTarget));}}>
         <fieldset disabled={busy||flashOpen} className="grid gap-3">
           <label>Live queue<select value={listing?.id??''} onChange={e=>setSelection(e.target.value)} required><option value="">Select a sneaker</option>
             {candidates.map(item=><option key={item.id} value={item.id}>{item.brand} {item.model_name}</option>)}
@@ -126,7 +127,21 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     </>}
     <p role="status">{note}</p>
   </div>
-    <ListingForm sellerId={sellerId} studio={{snapshot:activeSession?()=>snapshot(video.current):undefined,canPin:room.status==='live'&&!flashOpen&&!busy,pin:pinScan}}/>
+    <ListingForm sellerId={sellerId} studio={{
+      getVideoSource:activeSession?()=>video.current:undefined,
+      canPin:room.status==='live'&&!flashOpen&&!busy,
+      pin:pinScan,
+      auctionAction:(match,close)=>{
+        if(room.status!=='live'||flashOpen||busy||!match.styleCode)return null;
+        const matches=candidates.filter(item=>item.style_code_sku?.toUpperCase()===match.styleCode?.toUpperCase());
+        // A SKU may have several eligible sizes. Do not silently pick a variant.
+        if(matches.length!==1)return null;
+        return <button type="button" className="button min-h-11" onClick={()=>{
+          setSelection(matches[0].id);close();
+          requestAnimationFrame(()=>auctionForm.current?.scrollIntoView({block:'center'}));
+        }}>Prepare Live Auction</button>;
+      },
+    }}/>
   </div>;
 }
 

@@ -2,6 +2,12 @@ begin;
 
 -- One permit covers one JPEG and at most two provider POSTs, including retries.
 -- No image, IP, recognition result, or Google request identifier is retained.
+-- Retain only opaque quota records. Fail closed at the lifetime budget; no pruning.
+create table public.public_smartscan_vision_lifetime(
+  singleton boolean primary key check(singleton),
+  permits integer not null check(permits between 1 and 3660)
+);
+alter table public.public_smartscan_vision_lifetime enable row level security;
 create table public.public_smartscan_vision_daily(
   quota_day date not null,
   client_key text not null,
@@ -17,7 +23,7 @@ create table public.public_smartscan_vision_permits(
 );
 alter table public.public_smartscan_vision_daily enable row level security;
 alter table public.public_smartscan_vision_permits enable row level security;
-revoke all on table public.public_smartscan_vision_daily, public.public_smartscan_vision_permits
+revoke all on table public.public_smartscan_vision_lifetime, public.public_smartscan_vision_daily, public.public_smartscan_vision_permits
   from public,anon,authenticated,service_role;
 
 create function public.public_smartscan_vision_admit(p_client text,p_session uuid,p_frame text)
@@ -30,16 +36,15 @@ begin
     then return false;
   end if;
 
-  -- Indexed pruning. Retain yesterday's session IDs to prevent replay across UTC midnight.
-  delete from public.public_smartscan_vision_permits where quota_day<use_day-1;
-  delete from public.public_smartscan_vision_daily where quota_day<use_day-1;
-
   -- One atomic reservation: denied requests do not consume either counter.
   -- The shared daily row serializes reservations across all app instances.
   begin
+    insert into public.public_smartscan_vision_lifetime as t values(true,1)
+      on conflict(singleton) do update set permits=t.permits+1 where t.permits<3660;
+    if not found then return false; end if;
     insert into public.public_smartscan_vision_daily as d values(use_day,'global',1)
       on conflict(quota_day,client_key) do update set hits=d.hits+1 where d.hits<10;
-    if not found then return false; end if;
+    if not found then raise sqlstate 'SK002' using message='SmartScan daily global limit'; end if;
 
     insert into public.public_smartscan_vision_daily as d values(use_day,p_client,1)
       on conflict(quota_day,client_key) do update set hits=d.hits+1 where d.hits<2;

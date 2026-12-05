@@ -37,12 +37,22 @@ test('public camera has no capture button and feedback only reaches the scanner 
   assert.doesNotMatch(source,/Capture Photo|\/api\/listings/);
   assert.match(source,/startLiveScan\(video,control.signal/);
   assert.match(source,/post<{status:'confirmed'\|'queued'}>\('\/feedback'/);
-  assert.match(source,/clear\(\);await openCamera\(last,message\);/);
+  assert.match(source,/resumeLiveMatch\(message\)/);
+  const resume=source.slice(source.indexOf('function resumeLiveMatch'),source.indexOf('function skipLiveMatch'));
+  assert.match(resume,/restartRecognition\.current\?\.\(last\)/);
+  assert.doesNotMatch(resume,/closeCamera|openCamera|getUserMedia|stop\(/);
   assert.match(source,/<SmartScanCameraView/);
   const shell=readFileSync(new URL('../src/components/SmartScanCameraView.tsx',import.meta.url),'utf8');
   assert.match(shell,/>Close Camera</);
   assert.match(source,/Not This Sneaker/);
-  assert.match(source,/function skipLiveMatch\(\)[\s\S]*?clear\(\);\s*void openCamera\(last\);/);
+  assert.match(source,/function skipLiveMatch\(\)[\s\S]*?resumeLiveMatch\(\);[\s\S]*?action:'reject'/);
+  assert.match(shell,/data-shown=\{Boolean\(result\)\}/);
+  assert.match(shell,/SoldKicks SmartScan™/);
+  assert.match(shell,/Scan\. Identify\. Discover\./);
+  const show=source.slice(source.indexOf('function showCameraResult'),source.indexOf('function reviewCameraMiss'));
+  assert.match(show,/recognition\.current\?\.abort\(\)/);
+  assert.doesNotMatch(show,/closeCamera|openCamera|getUserMedia|stop\(/);
+  assert.match(source,/result=\{fromCamera\?review:undefined\}/);
 });
 
 test('camera shutdown cancels recognition deadlines, including child label checks',async()=>{
@@ -59,14 +69,16 @@ test('camera shutdown cancels recognition deadlines, including child label check
  assert.equal(pending.signal.aborted,false);
 });
 
-test('the seller and public camera share the scanner and dialog while Live Studio remains one tap',()=>{
+test('the seller and public camera share the scanner and dialog and the host can borrow video',()=>{
   const publicSource=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
   const sellerSource=readFileSync(new URL('../src/components/SmartScan.tsx',import.meta.url),'utf8');
   assert.match(publicSource,/<SmartScanCameraView/);
   assert.match(publicSource,/await inspectAutomaticScan\(/);
   assert.match(publicSource,/<SmartScanVisionConsent/);
   assert.match(sellerSource,/<SharedScanner /);
-  assert.match(sellerSource,/studio&&snapshot.*scan\(snapshot\)/);
+  assert.match(publicSource,/getVideoSource/);
+  assert.match(publicSource,/new MediaStream\(tracks\)/);
+  assert.match(publicSource,/ownedStream\.current\?\.getTracks\(\)/);
   assert.doesNotMatch(sellerSource,/<SmartScanCameraView|Confirm Sneaker|Edit Sneaker/);
 });
 
@@ -119,6 +131,6 @@ test('the shared review presents identical controls and never posts a listing',(
  const publicSource=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  for(const label of ['Confirm Sneaker','Not This Sneaker','Edit Sneaker','No approved reference photo available'])
    assert.ok(publicSource.includes(label));
- assert.match(publicSource,/if\(onDraftMatch&&!access.current\)/);
+ assert.match(publicSource,/if\(onDraftMatch&&!submitContextActions&&!access.current\)/);
  assert.doesNotMatch(publicSource,/\/api\/listings|Camera Shutter|Take Photo/);
 });

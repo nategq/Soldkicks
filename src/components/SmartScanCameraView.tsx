@@ -1,23 +1,34 @@
 'use client';
 
 import type {ReactNode,Ref} from 'react';
+import styles from './SmartScanCameraView.module.css';
 
-export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,children}:{
-  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;children?:ReactNode;
+export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,result,children}:{
+  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;result?:ReactNode;children?:ReactNode;
 }){
-  return <dialog ref={dialogRef} aria-label="SmartScan camera" className="smartscan-camera-view" onCancel={event=>{
+  return <dialog ref={dialogRef} aria-label="SoldKicks SmartScan™ camera" className={`smartscan-camera-view ${styles.camera}`} onCancel={event=>{
     event.preventDefault();
     onClose();
   }}>
     <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview"/>
-    <div className="smartscan-camera-controls">
-      <p>Center the whole shoe or boot. Try a well-lit side view, or move closer to the tag.</p>
-      {message&&<p role="status">{message}</p>}
-      <div className="flex flex-wrap justify-center gap-2">
-        {children}
+    <header className={styles.header}>
+      <div className={styles.brand}>
+        <strong>SoldKicks SmartScan™</strong>
+        <span>Scan. Identify. Discover.</span>
+      </div>
+      <div className={styles.navigation}>
         <button type="button" className="min-h-11" onClick={onClose}>← Back</button>
         <button type="button" className="min-h-11" onClick={onClose}>Close Camera</button>
       </div>
+    </header>
+    <div className="smartscan-camera-controls" inert={Boolean(result)} aria-hidden={Boolean(result)}>
+      <p>Center the whole sneaker or boot. Try a well-lit side view, or move closer to the tag.</p>
+      {message&&<p role="status">{message}</p>}
+      <div className="flex flex-wrap justify-center gap-2">{children}</div>
     </div>
+    <section aria-label="SoldKicks SmartScan™ identification" className={styles.sheet} data-shown={Boolean(result)} inert={!result} aria-hidden={!result}>
+      <div className={styles.handle} aria-hidden="true"/>
+      <div className={styles.sheetContent}>{result}</div>
+    </section>
   </dialog>;
 }

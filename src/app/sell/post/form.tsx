@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState,useEffect,type FormEvent} from 'react';
+import {useRef,useState,useEffect,type FormEvent,type ReactNode} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -18,7 +18,8 @@ import {readAuctionTiming} from './auction-timing';
 const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 
 type StudioOptions={
-  snapshot?:()=>Promise<File>;
+  getVideoSource?:()=>HTMLVideoElement|null;
+  auctionAction?:(match:SmartScanResult,close:()=>void)=>ReactNode;
   canPin:boolean;
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
@@ -126,7 +127,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       setNote(`Choose ${listingPhotoCount.min}–${listingPhotoCount.max} photos.`);
       return;
     }
-    if(busy||referenceBusy||pinned||studio&&!studio.canPin)return;
+    const queueOnly=Boolean(studio&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='save-live-queue');
+    if(busy||referenceBusy||pinned||studio&&!queueOnly&&!studio.canPin)return;
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
     const cents=(key:string)=>Math.round(Number(text(key))*100);
@@ -175,7 +177,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         id=created.id as string;
         if(studio)setSavedId(id);
       }
-      if(studio){
+      if(studio&&queueOnly){
+        setPinned(true);
+        setNote('Sneaker saved to your live queue. Select it in Studio when you are ready to pin it.');
+      }else if(studio){
         await studio.pin(id,cents('price'),duration==='open'?null:Number(duration));
         setPinned(true);
         setNote('Sneaker pinned and flash bid started.');
@@ -200,7 +205,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
 
   return <div className="space-y-4">
     {initialMatch&&<p className="panel text-sm">Catalog details filled from your scan. Check the details and add your own listing photos, size, condition, and price.</p>}
-    <SmartScan onMatch={applyScan} onManual={manualEntry} studio={Boolean(studio)} snapshot={studio?.snapshot}
+    <SmartScan onMatch={applyScan} onManual={manualEntry} studio={Boolean(studio)} getVideoSource={studio?.getVideoSource} auctionAction={studio?.auctionAction}
       disabled={busy||Boolean(savedId)}/>
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
       <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
@@ -307,7 +312,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       {!studio.canPin&&<p className="sm:col-span-2">Start the broadcast and finish any active flash bid before pinning.</p>}
       {savedId&&<p className="sm:col-span-2">The sneaker is in your live queue. You can retry pinning it here.</p>}
     </>}
-    <button disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
+    {studio&&!savedId&&<button type="submit" value="save-live-queue" className="sm:col-span-2" disabled={busy}>Save to Live Queue</button>}
+    <button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
     <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
   </fieldset></form>}
   </div>;

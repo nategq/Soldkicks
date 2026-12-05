@@ -36,7 +36,7 @@ export default async function Home(){
       <p>Buy, sell, and bid on sneakers in real-time live rooms, peer-to-peer storefronts, and SoldKicks Official Drops.</p>
       <div className="flex flex-wrap justify-center gap-2">
         <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
-        <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">Scan Sneakers (Free)</Link>
+        <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">SoldKicks SmartScan™ (Free)</Link>
       </div>
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
@@ -44,7 +44,7 @@ export default async function Home(){
         </summary>
         <ul className="mb-0 mt-2 list-disc space-y-1.5 pl-5 marker:text-[#F58426]">
           <li><strong>Marketplace &amp; live rooms:</strong> Shop listings, watch auctions, or sell your own pairs.</li>
-          <li><strong>SmartScan™:</strong> Identify a sneaker or its box label for free, no account needed.</li>
+          <li><strong>SoldKicks SmartScan™:</strong> Scan. Identify. Discover. Identify sneakers and boots with your camera, no account needed.</li>
           <li><strong>DropWatch™:</strong> Browse upcoming releases and follow drops for email reminders.</li>
           <li><strong>SoldKicks Mail:</strong> After signup, claim an optional @soldkicks.com address. Use your dashboard inbox or forward copies to your personal email.</li>
         </ul>

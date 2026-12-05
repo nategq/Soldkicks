@@ -39,3 +39,5 @@ jobs:
       - run: node --test tests/seller-catalog-navigation.test.mjs tests/storefront-swipe.test.mjs
       - run: node --test tests/smartscan-live-camera.test.mjs tests/smartscan-vision-policy.test.mjs
       - run: node --test tests/smartscan-catalog-preview.test.mjs
+
+      - run: node --test tests/smartscan-community-learning.test.mjs tests/smartscan-admin-learning.test.mjs

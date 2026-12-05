@@ -46,8 +46,7 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   return {result:result??await catalog,code,size,embedding};
 }
 
-// Both full-screen cameras use this waterfall. Legacy uploaded stills and the
-// Live Studio snapshot keep their existing authenticated route.
+// All roles, including Studio on a borrowed broadcast feed, use this waterfall.
 export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
   localSignal:AbortSignal,cameraSignal:AbortSignal,
   tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>){

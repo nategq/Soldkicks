@@ -32,7 +32,7 @@ export async function recognize(payload:{code?:string;label?:string;image?:{mime
   let response=await generate(configured);
   if(retryable(response.status)){
     if(guest){
-      for(const model of guest.models.slice(1,3)){
+      for(const model of guest.models.slice(1,2)){
         if(guest.signal.aborted||response.status===429)break;
         await new Promise(resolve=>setTimeout(resolve,500));
         if(guest.signal.aborted)break;

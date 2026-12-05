@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
 import {clipEmbedding} from '@/lib/smartscan-local';
@@ -17,15 +17,16 @@ import SmartScanCameraView from '@/components/SmartScanCameraView';
 
 type Confidence='exact'|'possible'|null;
 type Selected={match:Match;confidence:Confidence;token?:string};
+type Captured={photo:File;initial?:Match;code?:string;size?:string;embedding?:number[]};
 
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const displayName=(match:Match)=>[match.brand,match.model].filter(Boolean).join(' ')||'Unknown model';
 
 const referenceUrl=(match?:Match)=>approvedScanReference(match,process.env.NEXT_PUBLIC_SUPABASE_URL);
 
-async function post<T>(path:string,body:object,signal?:AbortSignal):Promise<T>{
+async function post<T>(path:string,body:object,signal?:AbortSignal,keepalive=false):Promise<T>{
   const result=await fetch('/api/smartscan/public'+path,{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,keepalive,
   });
   const data=await result.json().catch(()=>null);
   if(!result.ok||!data) throw new Error(result.status===429?'Too many lookups right now. Please try again in a few minutes.':
@@ -36,8 +37,8 @@ async function post<T>(path:string,body:object,signal?:AbortSignal):Promise<T>{
 function Snapshot({src,alt,fallback}:{src?:string;alt:string;fallback:string}){
   const [failed,setFailed]=useState<string>();
   return src&&failed!==src?<Image src={src} unoptimized width={384} height={384} alt={alt}
-    onError={()=>setFailed(src)} className="aspect-square w-full rounded-lg bg-black object-contain"/>:
-    <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-[#006BB6]/55 bg-black/60 p-2 text-center text-xs text-[#dce8f4] sm:text-sm">{fallback}</div>;
+    onError={()=>setFailed(src)} className="aspect-[4/3] w-full max-h-48 rounded-lg bg-black object-contain"/>:
+    <div className="flex aspect-[4/3] max-h-48 items-center justify-center rounded-lg border border-dashed border-[#006BB6]/55 bg-black/60 p-2 text-center text-xs text-[#dce8f4] sm:text-sm">{fallback}</div>;
 }
 
 function MatchList({matches,onSelect,label}:{matches:Match[];onSelect:(match:Match)=>void;label:string}){
@@ -51,15 +52,19 @@ function MatchList({matches,onSelect,label}:{matches:Match[];onSelect:(match:Mat
   </ul>;
 }
 
-export default function SharedScanner({disabled=false,onDraftMatch}:{
+export default function SharedScanner({disabled=false,onDraftMatch,getVideoSource,submitContextActions}:{
   disabled?:boolean;onDraftMatch?:(result:SmartScanResult,photo?:File)=>void;
+  getVideoSource?:()=>HTMLVideoElement|undefined|null;
+  submitContextActions?:(result:SmartScanResult,photo:File|undefined,close:()=>void)=>ReactNode;
 }){
   const recent=useRef(recentScanMatches());
-  const capture=useRef<{photo:File;initial?:Match;code?:string;size?:string;embedding?:number[]}|undefined>(undefined);
+  const capture=useRef<Captured|undefined>(undefined);
+  const [sheetCapture,setSheetCapture]=useState<Captured>();
 
   const vision=useSmartScanVision();
   const access=useRef(false);
   const [camera,setCamera]=useState(false);
+  const [contextCloseRequested,requestContextClose]=useState(false);
   const [cameraMessage,setCameraMessage]=useState('');
   const [photoUrl,setPhotoUrl]=useState<string>();
   const [busy,setBusy]=useState(false);
@@ -85,6 +90,9 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
   const cameraView=useRef<HTMLDialogElement>(null);
   const comparison=useRef<HTMLElement>(null);
   const cameraRequest=useRef<AbortController|null>(null);
+  const recognition=useRef<AbortController|null>(null);
+  const restartRecognition=useRef<((previous?:LiveScanCandidate)=>void)|null>(null);
+  const ownedStream=useRef<MediaStream|null>(null);
   const cameraMatch=useRef<LiveScanCandidate|undefined>(undefined);
   const lastCameraMiss=useRef<{photo:File;result:Lookup;candidate:LiveScanCandidate;size?:string;code?:string}|null>(null);
   const preview=useRef<HTMLVideoElement>(null);
@@ -106,7 +114,7 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
       scanVersion.current=-1;
       activeRequest.current?.abort();
       cameraRequest.current?.abort();
-      stream.current?.getTracks().forEach(track=>track.stop());
+      ownedStream.current?.getTracks().forEach(track=>track.stop());
       if(photoObjectUrl.current)URL.revokeObjectURL(photoObjectUrl.current);
       photoObjectUrl.current=null;
     };
@@ -119,11 +127,15 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
       cameraVersion.current++;
       cameraRequest.current?.abort();
       cameraRequest.current=null;
-      stream.current?.getTracks().forEach(track=>track.stop());
+      restartRecognition.current=null;
+      ownedStream.current?.getTracks().forEach(track=>track.stop());
+      ownedStream.current=null;
       stream.current=null;
       if(preview.current)preview.current.srcObject=null;
       if(cameraView.current?.open)cameraView.current.close();
       setCamera(false);
+      setFromCamera(false);
+      setSheetCapture(undefined);
     },0);
     return ()=>window.clearTimeout(timeout);
   },[disabled]);
@@ -146,16 +158,18 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
     return ()=>{window.clearTimeout(timeout);control.abort();};
   },[query]);
 
-  function closeCamera(){
+  const closeCamera=useCallback(()=>{
     cameraVersion.current++;
     cameraRequest.current?.abort();
     cameraRequest.current=null;
-    stream.current?.getTracks().forEach(track=>track.stop());
+    restartRecognition.current=null;
+    ownedStream.current?.getTracks().forEach(track=>track.stop());
+    ownedStream.current=null;
     stream.current=null;
     if(preview.current)preview.current.srcObject=null;
     if(cameraView.current?.open)cameraView.current.close();
     setCamera(false);
-  }
+  },[]);
 
   function select(match:Match,result:Lookup){
     selectionVersion.current++;
@@ -174,6 +188,7 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
     }
     cameraMatch.current=undefined;
     capture.current=undefined;
+    setSheetCapture(undefined);
     setFromCamera(false);
     closeCamera();
     activeRequest.current?.abort();
@@ -200,13 +215,16 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
 
     try{
       let code=await readLocalBarcode(photo);
+      let size:string|undefined;
+      let embedding:number[]|undefined;
       if(!current())return;
       if(!code){
         setNote('Reading the box label on this device…');
         const label=await readLocalLabelDetails(photo,request.signal);
         if(!current())return;
         code=label?.styleCode;
-        setSuggestedSize(label?.sizeTag);
+        size=label?.sizeTag;
+        setSuggestedSize(size);
       }
       if(!current())return;
       let result:Lookup={matches:[],confidence:null};
@@ -216,12 +234,13 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
       }
       if(!result.matches.length){
         setNote('Comparing the photo on this device…');
-        const embedding=await clipEmbedding(photo);
+        embedding=await clipEmbedding(photo);
         if(!current())return;
         if(embedding)result=await post<Lookup>('',{...(code?{code}:{}),embedding},request.signal);
         else if(!code)result=await post<Lookup>('',{},request.signal);
       }
       if(!current())return;
+      setSheetCapture({photo,initial:result.matches[0],code,size,embedding});
       setScanResult(result);
       setScanComplete(true);
       if(result.matches[0]&&selectionAtStart===selectionVersion.current)select(result.matches[0],result);
@@ -239,15 +258,17 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
     }
   }
 
-  function showCameraResult(photo:File,result:Lookup,candidate:LiveScanCandidate,size?:string,code?:string,embedding?:number[]){
+  function showCameraResult(photo:File|undefined,result:Lookup,candidate:LiveScanCandidate,size?:string,code?:string,embedding?:number[]){
     if(!cameraView.current?.open)return;
     cameraMatch.current=candidate;
-    capture.current={photo,initial:result.matches[0],code,size,embedding};
+    const captured=photo?{photo,initial:result.matches[0],code,size,embedding}:undefined;
+    capture.current=captured;
+    setSheetCapture(captured);
+    recognition.current?.abort();
     setFromCamera(true);
-    closeCamera();
     if(photoObjectUrl.current)URL.revokeObjectURL(photoObjectUrl.current);
-    photoObjectUrl.current=URL.createObjectURL(photo);
-    setPhotoUrl(photoObjectUrl.current);
+    photoObjectUrl.current=photo?URL.createObjectURL(photo):null;
+    setPhotoUrl(photoObjectUrl.current??undefined);
     setScanResult(result);
     setScanComplete(true);
     setSuggestedSize(size);
@@ -265,77 +286,111 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
     requestAnimationFrame(()=>{
       if(!mounted.current)return;
       comparison.current?.focus({preventScroll:true});
-      comparison.current?.scrollIntoView({block:'start',behavior:'instant'});
     });
   }
 
   function reviewCameraMiss(){
     const last=lastCameraMiss.current;
     if(last)showCameraResult(last.photo,last.result,last.candidate,last.size,last.code);
-    else {closeCamera();setNote('Search by model or style code below.');}
+    else {
+      const video=preview.current;
+      if(!video?.videoWidth||!video.videoHeight){
+        setCameraMessage('Wait for the camera before searching.');
+        return;
+      }
+      const session=cameraRequest.current;
+      showCameraResult(undefined,{matches:[]},{signature:[]});
+      if(session)void post<Lookup>('',{},scanDeadline(session.signal,6000)).then(result=>{
+        if(cameraRequest.current===session&&cameraMatch.current?.signature.length===0)setScanResult(result);
+      }).catch(()=>{});
+    }
   }
 
-  async function openCamera(next?:LiveScanCandidate,saved?:string){
+  async function openCamera(){
     const view=cameraView.current;
     if(disabled||access.current||camera||view?.open||processing.current||stream.current)return;
     const version=++cameraVersion.current;
-    const control=new AbortController();
-    cameraRequest.current=control;
+    const session=new AbortController();
+    cameraRequest.current=session;
+    const current=()=>mounted.current&&version===cameraVersion.current&&!session.signal.aborted;
     lastCameraMiss.current=null;
-    const current=()=>mounted.current&&version===cameraVersion.current&&!control.signal.aborted;
     try{
-      if(!view?.showModal||!navigator.mediaDevices?.getUserMedia)throw new Error('This browser cannot open the camera.');
+      if(!view?.showModal||(!getVideoSource&&!navigator.mediaDevices?.getUserMedia))throw new Error('This browser cannot open the camera.');
       view.showModal();
       setCamera(true);
+      setFromCamera(false);
       setNote('');
-      setCameraMessage('Allow camera access to start.');
-      const media=await openSmartScanStream(control.signal);
-      if(!current()){media.getTracks().forEach(track=>track.stop());return;}
+      setCameraMessage(getVideoSource?'Opening broadcast camera…':'Allow camera access to start.');
+      let media:MediaStream;
+      if(getVideoSource){
+        const source=getVideoSource();
+        const shared=source?.srcObject;
+        if(!(shared instanceof MediaStream))throw new Error('Start your broadcast camera before opening SmartScan.');
+        const tracks=shared.getVideoTracks().filter(track=>track.readyState==='live');
+        if(!tracks.length)throw new Error('Start your broadcast camera before opening SmartScan.');
+        // Borrow video only. Never stop tracks owned by the live broadcast.
+        media=new MediaStream(tracks);
+      }else{
+        media=await openSmartScanStream(session.signal);
+        if(!current()){media.getTracks().forEach(track=>track.stop());return;}
+        ownedStream.current=media;
+      }
+      if(!current())return;
       stream.current=media;
       const video=preview.current;
       if(!video)throw new Error('Camera preview unavailable.');
       video.srcObject=media;
       await video.play();
       if(!current())return;
-      setCameraMessage(next?(saved??'Ready.')+' Point at the next sneaker or box label.':'Scanning automatically. Hold the sneaker or label steady.');
-      // Only use the local visual model when there is approved reference data.
-      const catalog=loadLiveScanCatalog(control.signal);
+      setCameraMessage('Scanning automatically. Hold the sneaker or label steady.');
+      const catalog=loadLiveScanCatalog(session.signal);
       let pauseUntil=0;
-      startLiveScan(video,control.signal,async(photo,candidate)=>{
-        if(!current()||Date.now()<pauseUntil)return;
-        const signal=scanDeadline(control.signal,25_000);
-        setCameraMessage(candidate.code?'Checking the barcode…':'Checking this view. Hold steady…');
-        try{
-          const {result,size,code,embedding}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision);
-          if(!current())return;
-          if(signal.aborted&&!result?.matches.length){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
-          if(result?.matches.length){
-            if(recent.current.has(result.matches[0])){
-              setCameraMessage('Already reviewed. Point at the next sneaker.');
+      restartRecognition.current=(previous?:LiveScanCandidate)=>{
+        if(!current())return;
+        recognition.current?.abort();
+        const control=new AbortController();
+        recognition.current=control;
+        const stop=()=>control.abort();
+        session.signal.addEventListener('abort',stop,{once:true});
+        control.signal.addEventListener('abort',()=>session.signal.removeEventListener('abort',stop),{once:true});
+        startLiveScan(video,control.signal,async(photo,candidate)=>{
+          if(!current()||control.signal.aborted||Date.now()<pauseUntil)return;
+          const signal=scanDeadline(control.signal,25_000);
+          setCameraMessage(candidate.code?'Checking the barcode…':'Checking this view. Hold steady…');
+          try{
+            const {result,size,code,embedding}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision);
+            if(!current()||control.signal.aborted)return;
+            if(signal.aborted&&!result?.matches.length){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
+            if(result?.matches.length){
+              if(recent.current.has(result.matches[0])){
+                setCameraMessage('Already reviewed. Point at the next sneaker, or choose Scan Again.');
+                return;
+              }
+              showCameraResult(photo,result,candidate,size,code,embedding);
               return;
             }
-            showCameraResult(photo,result,candidate,size,code,embedding);
-            return;
+            if(result?.verificationToken)lastCameraMiss.current={photo,result,candidate,size,code};
+            setCameraMessage('No match yet. Try a different angle, the inside style tag, or a box barcode.');
+          }catch(error){
+            if(!current()||control.signal.aborted)return;
+            pauseUntil=Date.now()+15_000;
+            setCameraMessage(error instanceof Error?error.message:'Scan paused. Try again shortly or search by model.');
           }
-          if(result?.verificationToken)lastCameraMiss.current={photo,result,candidate,size,code};
-          setCameraMessage('No match yet. Move closer to the inside style tag or box barcode.');
-        }catch(error){
-          if(!current())return;
-          pauseUntil=Date.now()+15_000;
-          setCameraMessage(error instanceof Error?error.message:'Scan paused. Try again shortly or search by model.');
-        }
-      },next);
-    }catch{
+        },previous);
+      };
+      restartRecognition.current();
+    }catch(error){
       if(current()){
         closeCamera();
-        setNote('Camera unavailable. Check camera permission or search by model or style code.');
+        setNote(error instanceof Error&&getVideoSource?error.message:'Camera unavailable. Check camera permission or search by model or style code.');
       }
     }
   }
 
-  function clear(){
+  const clear=useCallback(()=>{
     cameraMatch.current=undefined;
     capture.current=undefined;
+    setSheetCapture(undefined);
     setFromCamera(false);
     lastCameraMiss.current=null;
     activeRequest.current?.abort();
@@ -361,15 +416,41 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
     if(photoObjectUrl.current)URL.revokeObjectURL(photoObjectUrl.current);
     photoObjectUrl.current=null;
     setPhotoUrl(undefined);
-  }
+  },[]);
+  useEffect(()=>{
+    if(!contextCloseRequested)return;
+    const timer=window.setTimeout(()=>{
+      closeCamera();
+      clear();
+      requestContextClose(false);
+    },0);
+    return ()=>window.clearTimeout(timer);
+  },[contextCloseRequested,closeCamera,clear]);
 
-  function skipLiveMatch(){
+  function resumeLiveMatch(message?:string){
     const last=cameraMatch.current;
-    if(!last||feedbackPending||disabled)return;
     recent.current.remember(capture.current?.initial);
     recent.current.remember(selected?.match);
     clear();
-    void openCamera(last);
+    setCameraMessage(message?(message+' Point at the next sneaker or boot.'):'Ready. Point at the next sneaker or boot.');
+    restartRecognition.current?.(last);
+  }
+
+  function skipLiveMatch(){
+    if(!cameraMatch.current||feedbackPending||disabled)return;
+    const rejected=selected?.match??capture.current?.initial;
+    const token=selected?.token??rejected?.verificationToken??scanResult?.verificationToken;
+    resumeLiveMatch();
+    if(rejected?.source==='catalog'&&token){
+      // Rejection never traps a visitor in the result panel when feedback is unavailable.
+      const session=cameraRequest.current;
+      void post('/feedback',{token,action:'reject',catalogId:rejected.id},
+        scanDeadline(new AbortController().signal,6000),true).catch(()=>{
+          // Do not replace newer recognition guidance with an obsolete error.
+          if(session&&cameraRequest.current===session&&!cameraMatch.current)
+            setCameraMessage(message=>message.startsWith('Ready.')?'Ready. That rejection was not saved. Point at the next sneaker or boot.':message);
+        });
+    }
   }
 
   function changeQuery(value:string){
@@ -403,7 +484,7 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
         token,action:aiSuggestion?'edit':action,...(selected&&!aiSuggestion&&(action==='approve'||useCatalog)?{catalogId:selected.match.id}:{}),
         ...(sizeTag?{sizeTag}:{}),
         ...((action==='edit'||aiSuggestion)&&!useCatalog?{...(model?{model}:{}),...(styleCode?{styleCode}:{})}:{}),
-      });
+      },cameraRequest.current?scanDeadline(cameraRequest.current.signal,8000):undefined);
       if(mounted.current&&version===selectionVersion.current){
         setConsumedProof(token);
         setConfirmState(result.status);
@@ -414,7 +495,7 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
           const match=selected?.match;
           recent.current.remember(frame?.initial);
           recent.current.remember(match);
-          if(onDraftMatch&&!access.current){
+          if(onDraftMatch&&!submitContextActions&&!access.current){
             const catalog=action==='approve'||useCatalog?match:undefined;
             onDraftMatch({
               brand:catalog?.brand??null,model:catalog?.model??(model||null),colorway:catalog?.colorway??null,
@@ -425,7 +506,7 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
               releaseId:catalog?.releaseId,
             },frame&&!frame.code&&!frame.size?frame.photo:undefined);
           }
-          clear();await openCamera(last,message);
+          resumeLiveMatch(message);
         }
         else setFeedbackNote(message);
       }
@@ -442,37 +523,23 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
   const canCorrect=Boolean(selected?.token??scanResult?.verificationToken??searchResult?.verificationToken);
   const correctionReady=[scanResult?.verificationToken,searchResult?.verificationToken,selected?.token]
     .some(value=>value&&value!==consumedProof);
-  return <div className="min-w-0 space-y-4">
-    <section className="space-y-3" aria-label="Scanner controls">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="primary min-h-11" aria-haspopup="dialog" disabled={disabled||busy||camera||feedbackPending} onClick={()=>{vision.reset();void openCamera();}}>Open Camera</button>
-        {!onDraftMatch&&<>
-        <input ref={fileInput} type="file" accept={scanImageTypes.join(',')} className="hidden" aria-label="Sneaker photo" disabled={busy} onChange={event=>{
-          const file=event.currentTarget.files?.[0];event.currentTarget.value='';
-          if(file)void scanPhoto(file);
-        }}/>
-        <button type="button" className="min-h-11" disabled={busy} onClick={()=>fileInput.current?.click()}>Choose Existing Photo</button>
-        </>}
-        {(photoUrl||current)&&<button type="button" className="min-h-11" onClick={()=>clear()}>Clear Scan</button>}
-      </div>
-      <p className="text-xs text-[#e1edf8] sm:text-sm">Camera frames stay on this device unless you choose to share a frame with Google Gemini. {onDraftMatch?'Confirming or correcting can fill your draft. Review it before publishing.':'Confirming or correcting helps the catalog; it never creates a listing.'} SmartScan does not authenticate sneakers.</p>
-      {note&&<p role="status" className="text-sm font-medium text-[#f7efe6]">{note}</p>}
-    </section>
-
-    <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={cameraMessage} onClose={closeCamera}>
-      <button type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Sneaker</button>
-      <SmartScanVisionConsent offer={vision.offer}/>
-    </SmartScanCameraView>
-
+  const review=(<>
+    {(fromCamera||scanComplete)&&<h2 className="!text-base">Is this the sneaker or boot?</h2>}
     <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
       <div className="min-w-0 space-y-2 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-2 sm:p-3">
         <h2 className="!text-sm sm:!text-xl">Your scan</h2>
-        <Snapshot src={photoUrl} alt={fromCamera?'Current live scan of the sneaker or tag':'Your selected sneaker or box photo'} fallback="Open the camera to scan, or choose a photo"/>
+        <Snapshot src={photoUrl} alt={fromCamera?'Current live scan of the sneaker or tag':'Your selected sneaker or box photo'} fallback={fromCamera?'Live camera is visible behind this panel.':'Open the camera to scan, or choose a photo'}/>
       </div>
       <div className="min-w-0 space-y-2 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-2 sm:p-3">
         <h2 className="!text-sm sm:!text-xl">Catalog result</h2>
         <Snapshot src={referenceUrl(current)} alt={current?displayName(current)+' reference':'Catalog reference'}
           fallback={editingUnmatched?'Select an approved catalog result to preview its reference photo.':current?'No approved reference photo available':scanComplete?'No catalog match':'A match will appear here'}/>
+          {current&&current.brand?.toLowerCase()==='blundstone'&&current.styleCode==='990'
+            &&referenceUrl(current)?.endsWith('/BLUNDSTONE-990-0-shoe.jpg')&&<p className="text-xs">
+            Photo © <a className="underline" href="https://bestformyfeet.com/" target="_blank" rel="noreferrer">Victor Adrian</a> ·{' '}
+            <a className="underline" href="https://commons.wikimedia.org/wiki/File:Blundstone_BL_990.jpg" target="_blank" rel="noreferrer">Source</a> ·{' '}
+            <a className="underline" href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a> · Cropped
+          </p>}
         {current&&<>
           <p className="inline-block rounded-full border border-[#F58426]/50 px-2 py-1 text-xs font-bold text-[#F58426]">
             {confirmState==='confirmed'?'Match confirmed':selected?.confidence==='exact'?'Exact catalog match':current.source==='gemini'?'AI suggestion, not verified':'Possible match'}
@@ -487,7 +554,6 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
       </div>
     </section>
 
-    {(current||scanComplete)&&<h2 className="!text-lg">Is this the sneaker?</h2>}
     {scanComplete&&!chosen&&<p className="text-sm text-[#e1edf8]">No verified reference was found. Try a box label or enter the model or SKU under Edit Sneaker.</p>}
     {current?.description&&<p className="wrap-break-word text-sm text-[#e1edf8]">{current.description}</p>}
     {scanResult&&scanResult.matches.length>1&&<section aria-label="Other scan matches" className="space-y-2">
@@ -496,6 +562,7 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
     </section>}
 
     <section aria-label="Search or correct the match" className="space-y-3 rounded-xl border border-[#006BB6]/45 bg-zinc-950/85 p-3 sm:p-4">
+      {(!fromCamera||correction)&&<>
       <label htmlFor={searchId}>Search the catalog by model or style code</label>
       <input id={searchId} value={query} type="search" autoComplete="off" maxLength={64} placeholder="e.g. Dunk Low or DD1391-100"
         onChange={event=>changeQuery(event.currentTarget.value)}/>
@@ -504,17 +571,18 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
       {searchState==='done'&&searchResult&&(searchResult.matches.length?
         <MatchList matches={searchResult.matches} label="Catalog search results" onSelect={match=>select(match,searchResult)}/>:
         <p role="status" className="text-sm">No catalog matches yet. Try a shorter model name or the exact style code from the box.</p>)}
+      </>}
       <div className="flex flex-wrap gap-2">
         {current&&selected?.token&&confirmState!=='confirmed'&&confirmState!=='queued'&&
           <button type="button" className="min-h-11" onClick={()=>void sendFeedback('approve')} disabled={disabled||feedbackPending}>Confirm Sneaker</button>}
         {scanComplete&&fromCamera&&<button type="button" className="min-h-11" disabled={disabled||feedbackPending} onClick={skipLiveMatch}>
           {chosen?'Not This Sneaker':'Keep Scanning'}
         </button>}
-        {canCorrect&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
+        {(canCorrect||fromCamera)&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
           {correction?'Close Edit':'Edit Sneaker'}
         </button>}
       </div>
-      {correction&&canCorrect&&confirmState!=='queued'&&<form aria-label="Edit Sneaker" className="grid gap-2 rounded-lg border border-[#006BB6]/60 p-3 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
+      {correction&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<form aria-label="Edit Sneaker" className="grid gap-2 rounded-lg border border-[#006BB6]/60 p-3 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
         <label>Correct model<input value={editModel} maxLength={100} onChange={event=>{setEditModel(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
         <label>Correct style code<input value={editStyleCode} maxLength={64} onChange={event=>{setEditStyleCode(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
         <label>Sneaker size (optional)<input value={editSize} maxLength={20} autoComplete="off" placeholder="e.g. US 10.5 or EU 42"
@@ -523,8 +591,46 @@ export default function SharedScanner({disabled=false,onDraftMatch}:{
         <p className="text-xs text-[#e1edf8] sm:col-span-2">Only share the size printed on the shoe or box tag. It’s reviewed separately and never changes the model match.</p>
         <button type="submit" className="min-h-11 justify-self-start sm:col-span-2" disabled={disabled||feedbackPending||!correctionReady}>Send for Review</button>
       </form>}
+      {current&&submitContextActions&&sheetCapture&&!feedbackPending&&submitContextActions({
+        brand:current.brand,model:current.model,colorway:current.colorway,styleCode:current.styleCode,
+        retailPrice:current.retailPrice,description:current.description,referencePhotoUrl:referenceUrl(current),
+        source:current.source==='catalog'?'catalog':current.source==='gemini'?'gemini':'label',
+        embedding:current.source==='catalog'&&current.id===sheetCapture.initial?.id?sheetCapture.embedding:undefined,
+        releaseId:current.releaseId,
+      },!sheetCapture.code&&!sheetCapture.size?sheetCapture.photo:undefined,()=>requestContextClose(true))}
       {feedbackNote&&<p role="status" className="text-sm">{feedbackNote}</p>}
     </section>
 
+  </>);
+  return <div className="min-w-0 space-y-4">
+    <section className="space-y-3" aria-label="Scanner controls">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="primary min-h-11" aria-haspopup="dialog" disabled={disabled||busy||camera||feedbackPending} onClick={()=>{vision.reset();void openCamera();}}>Open Camera</button>
+        {!getVideoSource&&<>
+        <input ref={fileInput} type="file" accept={scanImageTypes.join(',')} className="hidden" aria-label="Sneaker photo" disabled={busy} onChange={event=>{
+          const file=event.currentTarget.files?.[0];event.currentTarget.value='';
+          if(file)void scanPhoto(file);
+        }}/>
+        <button type="button" className="min-h-11" disabled={busy} onClick={()=>fileInput.current?.click()}>Choose Existing Photo</button>
+        </>}
+        {(photoUrl||current)&&<button type="button" className="min-h-11" onClick={()=>clear()}>Clear Scan</button>}
+      </div>
+      <p className="text-xs text-[#e1edf8] sm:text-sm">Camera frames stay on this device unless you choose to share a frame with Google Gemini. {onDraftMatch&&!submitContextActions?'Confirming or correcting can fill your draft. Review it before publishing.':'Confirming or correcting helps the catalog; it never creates a listing.'} SmartScan does not authenticate sneakers.</p>
+      {note&&<p role="status" className="text-sm font-medium text-[#f7efe6]">{note}</p>}
+    </section>
+
+    <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={cameraMessage}
+      onClose={()=>{closeCamera();if(fromCamera)clear();}}
+      result={fromCamera?review:undefined}>
+      <button type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Sneaker</button>
+      <button type="button" className="min-h-11" onClick={()=>{
+        recent.current=recentScanMatches();
+        clear();
+        setCameraMessage('Ready. Hold the sneaker or boot steady.');
+        restartRecognition.current?.();
+      }}>Scan Again</button>
+      <SmartScanVisionConsent offer={vision.offer}/>
+    </SmartScanCameraView>
+    {!camera&&review}
   </div>;
 }
