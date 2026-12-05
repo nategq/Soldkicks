@@ -182,3 +182,16 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
  assert.match(lookup,/if\(result\?\.matches.length\)return/);
 });
+
+test('camera Search or Edit sheet has a fixed Back to Scan action that does not reject the shoe',()=>{
+  const view=readFileSync(new URL('../src/components/SmartScanCameraView.tsx',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../src/components/SmartScanCameraView.module.css',import.meta.url),'utf8');
+  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+  assert.ok(view.indexOf('Back to Scan')<view.indexOf('className={styles.sheetContent}'));
+  assert.match(view,/if\(result\)onCollapseResult\(\);else onClose\(\)/);
+  assert.match(css,/\.sheetActions\s*\{\s*flex:\s*0 0 auto/);
+  const close=scanner.split('function collapseCameraResult(){')[1]?.split('function skipLiveMatch(){')[0]??'';
+  assert.match(close,/focused\.blur\(\)/);
+  assert.match(close,/resumeLiveMatch\(\)/);
+  assert.doesNotMatch(close,/post\(|closeCamera\(|skipLiveMatch\(/);
+});

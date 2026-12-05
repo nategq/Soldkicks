@@ -3,12 +3,12 @@
 import type {ReactNode,Ref} from 'react';
 import styles from './SmartScanCameraView.module.css';
 
-export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,result,children}:{
-  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;result?:ReactNode;children?:ReactNode;
+export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,onCollapseResult,result,children}:{
+  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;onCollapseResult:()=>void;result?:ReactNode;children?:ReactNode;
 }){
   return <dialog ref={dialogRef} aria-label="SoldKicks SmartScan™ camera" className={`smartscan-camera-view ${styles.camera}`} onCancel={event=>{
     event.preventDefault();
-    onClose();
+    if(result)onCollapseResult();else onClose();
   }}>
     <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview"/>
     <header className={styles.header}>
@@ -28,6 +28,9 @@ export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,
     </div>
     <section aria-label="SoldKicks SmartScan™ identification" className={styles.sheet} data-shown={Boolean(result)} inert={!result} aria-hidden={!result}>
       <div className={styles.handle} aria-hidden="true"/>
+      <div className={styles.sheetActions}>
+        {result&&<button type="button" className="min-h-11" onClick={onCollapseResult}><span aria-hidden="true">▼ </span>Back to Scan</button>}
+      </div>
       <div className={styles.sheetContent}>{result}</div>
     </section>
   </dialog>;

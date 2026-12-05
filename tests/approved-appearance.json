@@ -9,8 +9,8 @@
   "src/app/page.tsx": "13b32998d72c6c7248a229fc27fda84c6f66cb92f6e4b73fe377c5120b553bd9",
   "src/components/DashboardDrawer.module.css": "b61adbc57153be88ddb04e335fa9a0d839973fe069aa25c827417e69b59afa05",
   "src/components/InfoDrawer.module.css": "2231ccdfdd64a375a29b7c0aa60059a0162cc65ef78cddd4a7b8dccbf23789df",
-  "src/components/SmartScanCameraView.module.css": "c40f712ed7b68cac274447b81864389dca099f4c0c4d391bcbf4a119d12d7bd1",
-  "src/components/SmartScanCameraView.tsx": "5b51c289d1b975e1c5048f43c892f9b8a7be7112a0a7537466ac0bdfdb5f4eca",
+  "src/components/SmartScanCameraView.module.css": "72c8cd090248b3cc989d473d37d2ebd0c59df8f7cc948c9926fc271e0652d630",
+  "src/components/SmartScanCameraView.tsx": "942a80c8d243093eaa4117a880daba6a5d04fb70f64183bba8e8631a91633b70",
   "src/app/layout.tsx#site-header": "6207d82e701ac7bebe1fff1ff2be7cc1327b6cbbaf6144e6aad65ff36335fab5",
   "src/app/page.tsx#footwear-library": "3424937cad1709a41a272ee20b1f95353733f57fd2b1dd6d565af2401e76da4c"
 }

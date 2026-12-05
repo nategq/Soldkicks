@@ -92,6 +92,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   const cameraPhotoInput=useRef<HTMLInputElement>(null);
   const autoAttempted=useRef(false);
   const cameraView=useRef<HTMLDialogElement>(null);
+  const searchOrEditButton=useRef<HTMLButtonElement>(null);
   const comparison=useRef<HTMLElement>(null);
   const cameraRequest=useRef<AbortController|null>(null);
   const recognition=useRef<AbortController|null>(null);
@@ -437,6 +438,17 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     restartRecognition.current?.(last);
   }
 
+  function collapseCameraResult(){
+    if(!cameraView.current?.open||!fromCamera)return;
+    const focused=document.activeElement;
+    if(focused instanceof HTMLElement&&cameraView.current.contains(focused))focused.blur();
+    resumeLiveMatch();
+    // Restore focus outside the hidden sheet after React removes inert.
+    requestAnimationFrame(()=>{
+      if(cameraView.current?.open&&!cameraMatch.current)searchOrEditButton.current?.focus({preventScroll:true});
+    });
+  }
+
   function skipLiveMatch(){
     if(!cameraMatch.current||feedbackPending||disabled)return;
     const rejected=selected?.match??capture.current?.initial;
@@ -630,8 +642,9 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
 
     <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={cameraMessage}
       onClose={()=>{closeCamera();if(fromCamera)clear();}}
+      onCollapseResult={collapseCameraResult}
       result={fromCamera?review:undefined}>
-      <button type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Sneaker</button>
+      <button ref={searchOrEditButton} type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Sneaker</button>
       <button type="button" className="min-h-11" onClick={()=>{
         recent.current=recentScanMatches();
         clear();

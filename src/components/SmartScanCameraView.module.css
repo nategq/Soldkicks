@@ -56,6 +56,13 @@
   border-radius: 999px;
   background: #f58426;
 }
+.sheetActions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: max(.65rem, env(safe-area-inset-left, 0px)) max(.65rem, env(safe-area-inset-right, 0px));
+}
+.sheetActions button { padding-inline: .65rem; font-size: .8rem; }
 .sheetContent {
   padding: .4rem calc(.65rem + env(safe-area-inset-right, 0px)) calc(.6rem + env(safe-area-inset-bottom, 0px)) calc(.65rem + env(safe-area-inset-left, 0px));
   overflow-y: auto;
