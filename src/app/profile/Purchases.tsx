@@ -3,7 +3,7 @@ import Link from 'next/link';
 import OrderSneaker from '@/components/OrderSneaker';
 import OrderTracking from '@/components/OrderTracking';
 import {paidOrderStatuses, orderStatusLabel} from '@/lib/orders';
-import {dollars} from '@/lib/market';
+import {dollars,type FootwearCategory} from '@/lib/market';
 import {confirmDelivery} from '@/app/orders/[id]/fulfillment';
 import {OrderPayment} from './actions';
 
@@ -19,6 +19,7 @@ type Purchase = {
   sneaker_size: number | null;
   sneaker_size_system: string | null;
   sneaker_footwear_sizing?: FootwearSizing | null;
+  sneaker_footwear_category?: FootwearCategory | null;
   sneaker_photo: string | null;
   listing_apparel_size?: string | null;
   shipping_carrier: string | null;

@@ -1,7 +1,8 @@
 'use client';
 import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
-import ShoeSizeGuide from './ShoeSizeGuide';
+import LocalizedFootwear,{useFootwearLocales} from './LocalizedFootwear';
+import {localizedFootwear} from '@/lib/localized-footwear';
 import Image from 'next/image';
 import {useSavedItems} from '@/app/profile/saved-store';
 import AdminRemoveListing from './AdminListingModeration';
@@ -12,7 +13,7 @@ import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment
 import {storefrontPreviewNotice,storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {stripeHostedTestCheckoutUrl} from '@/lib/storefront-preview-policy';
 import {availableQuantity,buyableVariants,maximumVariantQuantity,selectedVariant,type BuyableVariant} from '@/lib/buyer-listing-variants';
-import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
+import {boxLabels,conditionLabels,dollars,send,type Listing} from '@/lib/market';
 
 export function useClock(){
   const [now,setNow]=useState<number|null>(null);
@@ -27,6 +28,7 @@ export function useClock(){
 
 export default function ListingCard({item,userId,now,compact=false,roomId,liveOffer=false,hideLiveCountdown=false,saveHref}:{item:Listing;userId:string|null;now:number|null;compact?:boolean;roomId?:string;liveOffer?:boolean;hideLiveCountdown?:boolean;saveHref?:string}){
   const router=useRouter();
+  const locales=useFootwearLocales();
   const availability=useContext(CheckoutAvailability);
   const storefrontBid=item.listing_type==='timed_auction'&&item.storefront_duration_seconds!=null;
   const testSettlement=storefrontBid&&availability.storefrontSettlement;
@@ -134,8 +136,8 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':storefrontBid?'Open for Bids':item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
-      <p className="muted text-sm">{[groupId?null:listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
-      {!compact&&item.product_category!=='streetwear'&&<ShoeSizeGuide brand={item.brand}/>}
+      {(!groupId||!variant)&&<LocalizedFootwear item={item} showSize={!groupId}/>}
+      <p className="muted text-sm">{[item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
       <p className="muted text-sm">Sold by {item.is_official?<Link className="underline" href="/marketplace?shop=official">SoldKicks Official</Link>:item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
       {groupId?<div className="space-y-2">
@@ -146,7 +148,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
             <label className="min-w-24">Size
               <select value={variant.listing_id} disabled={busy} onChange={event=>setVariantSelection({listingId:item.id,variantId:event.target.value,quantity:1})}>
                 {stock.options.map(option=><option key={option.listing_id} value={option.listing_id}>
-                  {listingSize(option)} · {dollars(option.price_cents)}
+                  {localizedFootwear({...option,brand:item.brand,footwear_category:option.footwear_category??item.footwear_category},locales).label} · {dollars(option.price_cents)}
                 </option>)}
               </select>
             </label>
@@ -155,6 +157,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
                 onChange={event=>setVariantSelection({listingId:item.id,variantId:variant.listing_id,quantity:availableQuantity(event.currentTarget.valueAsNumber,variant)})}/>
             </label>
           </div>
+          <LocalizedFootwear item={{...variant,brand:item.brand,footwear_category:variant.footwear_category??item.footwear_category}}/>
           <p className="muted text-sm">{variant.available_units} in stock{maximumVariantQuantity(variant)<variant.available_units?' · '+maximumVariantQuantity(variant)+' per order':''}</p>
           <p className="font-bold tabular-nums" aria-live="polite">{dollars(variant.price_cents*quantity)}{quantity>1&&<small className="muted"> · {dollars(variant.price_cents)} each</small>}</p>
         </>}
@@ -173,7 +176,13 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
       <div className="flex flex-wrap gap-2">
         {userId&&userId!==item.seller_id&&saveHref&&<button type="button" aria-pressed={isSaved}
           onClick={()=>{
-            if(!toggle({id:item.id,href:saveHref,title:item.brand+' '+item.model_name,priceCents:item.price_cents,photoUrl:item.photo_urls[0]}))
+            const sizeSource=groupId?variant:item;
+            const sizeSnapshot=sizeSource?{
+              brand:item.brand,us_size:sizeSource.us_size,size_system:sizeSource.size_system,
+              footwear_sizing:sizeSource.footwear_sizing,footwear_category:sizeSource.footwear_category??item.footwear_category,
+              product_category:item.product_category,apparel_size:item.apparel_size,
+            }:undefined;
+            if(!toggle({id:item.id,href:saveHref,title:item.brand+' '+item.model_name,priceCents:variant?.price_cents??item.price_cents,photoUrl:item.photo_urls[0],sizeSnapshot}))
               setNote('This browser could not update Saved Items.');
           }}>
           {isSaved?'Saved':'Save'}

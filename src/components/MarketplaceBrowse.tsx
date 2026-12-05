@@ -10,17 +10,19 @@ import OfficialShopHome from './OfficialShopHome';
 import Link from 'next/link';
 import {listingFields,type Listing} from '@/lib/market';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow} from '@/lib/seller-catalog-navigation';
+import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow,sellerCatalogOptions,sellerCategoryFilter,type SellerCategoryFilter} from '@/lib/seller-catalog-navigation';
 
 const stillAvailable=(end:string|null)=>!end||Date.parse(end)>Date.now();
 
-async function officialShopCatalog(client:SupabaseClient|null,selected:string|null,start:number,end:number){
+async function officialShopCatalog(client:SupabaseClient|null,selected:string|null,start:number,end:number,filter:SellerCategoryFilter){
   if(!client)return {catalog:[] as Listing[],failed:true};
   const browse=()=>client.from('sneaker_listings').select(listingFields)
     .eq('is_official',true).eq('status','active').eq('listing_type','buy_now').is('moderated_at',null);
   const grouped=await client.rpc('official_storefront_grouped_listing_ids',{
     p_excluded:selected,p_limit:end-start+1,p_offset:start,
+    ...(filter==='all'?{}:{p_footwear_filter:filter}),
   });
+  if(filter!=='all'&&grouped.error)return {catalog:[] as Listing[],failed:true};
   if(grouped.error?.code==='PGRST202'||grouped.error?.code==='42883'){
     // Legacy releases remain browseable before the grouped inventory migration.
     const legacy=browse().order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,end);
@@ -36,8 +38,10 @@ async function officialShopCatalog(client:SupabaseClient|null,selected:string|nu
   return {catalog:ids.flatMap(id=>entries.get(id)??[]),failed:Boolean(error)};
 }
 
-export default async function MarketplaceBrowse({params,view}:{params:MarketParams;view:'shop'|'auctions'}){
+export default async function MarketplaceBrowse({params,view}:{params:MarketParams & {footwear?:string;swipe?:string};view:'shop'|'auctions'}){
   const enabled=configured();
+  const filter=sellerCategoryFilter(params.footwear);
+  const autoSwipe=params.swipe==='1';
   const user=await viewer();
   const selected=z.uuid().safeParse(params.listing);
   const query:MarketQuery={
@@ -57,24 +61,24 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
   if(view==='shop'){
     const item=query.selected?items[0]:undefined;
     if(item?.seller?.username&&item.is_official===false&&stillAvailable(item.ends_at)){
-      redirect(sellerCatalogHref(storefrontHref(item.seller.username),item.id,1,'featured'));
+      redirect(sellerCatalogOptions(sellerCatalogHref(storefrontHref(item.seller.username),item.id,1,'featured'),filter,autoSwipe));
     }
     if(allOfficial||client&&item?.is_official&&item.listing_type==='buy_now'){
       const page=sellerCatalogPage(params.page);
       const {start,end}=sellerCatalogWindow(page);
-      const {catalog,failed}=await officialShopCatalog(client,item?.id??null,start,end);
+      const {catalog,failed}=await officialShopCatalog(client,item?.id??null,start,end,filter);
       const cards=catalog.slice(0,sellerCatalogPageSize).map(row=>({...row,managed:false}));
       const pageHref=allOfficial?'/marketplace?shop=official':'/marketplace';
-      const href=(next:number)=>sellerCatalogHref(pageHref,item?.id,next,'catalog');
+      const href=(next:number)=>sellerCatalogOptions(sellerCatalogHref(pageHref,item?.id,next,'catalog'),filter);
       const email=process.env.ADMIN_EMAIL?.trim().toLowerCase();
       const administratorId=email&&user?.email_confirmed_at&&user.email?.toLowerCase()===email?user.id:null;
-      const catalogView=<StorefrontCatalog official items={cards} featured={item} selected={Boolean(item)} ownsStore={false} currentHref="/marketplace" banner={null}
+      const catalogView=<StorefrontCatalog key={[page,filter,autoSwipe,item?.id].join(':')} filter={filter} autoSwipe={autoSwipe} official items={cards} featured={item} selected={Boolean(item)} ownsStore={false} currentHref={pageHref} banner={null}
         userId={user?.id??null} renderedAt={Date.parse(new Date().toISOString())} inventoryFailed={failed}
         previousHref={page>1?href(page-1):null} nextHref={catalog.length>sellerCatalogPageSize?href(page+1):null}/>;
       return <div className="space-y-5">
         <nav aria-label="Shop navigation" className="flex flex-wrap items-center gap-x-4">
           <Link href="/marketplace" className="inline-flex min-h-11 items-center underline">Browse all listings</Link>
-          {item&&<Link href="/marketplace?shop=official" className="inline-flex min-h-11 items-center underline">SoldKicks Official shop</Link>}
+          {item&&<Link href={sellerCatalogOptions('/marketplace?shop=official',filter)} className="inline-flex min-h-11 items-center underline">SoldKicks Official shop</Link>}
         </nav>
         {allOfficial
           ?<OfficialShopHome client={client} administratorId={administratorId}>{catalogView}</OfficialShopHome>

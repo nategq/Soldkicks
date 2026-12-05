@@ -7,6 +7,7 @@ import {hashSupplierFeedToken,readSupplierBody,saveSupplierCatalog,supplierHubVi
 
 const connect=z.object({
   action:z.literal('connect').optional(),scope:supplierScopes,provider:supplierProviders,name:supplierName,
+  officialSupplierId:z.uuid().optional(),
   csv:z.string().max(175000).optional(),token:z.string().trim().min(8).max(512).regex(/^[A-Za-z0-9._~+/=-]+$/).optional(),
   sourceId:z.string().trim().regex(/^[A-Za-z0-9_-]{1,60}$/).optional(),storeId:z.string().trim().regex(/^\d{1,20}$/).optional(),
   category:z.enum(['sneakers','streetwear']).optional(),sizeSystem:z.enum(['US','EU']).optional(),
@@ -23,7 +24,7 @@ export const POST=endpoint(async request=>{
   if(input.action==='share'){
     if(input.shared&&!input.officialSupplierId)throw new RequestError('Select an approved supplier before sharing.',409);
     if(input.shared){
-      const {data,error}=await db.from('official_suppliers').select('id').eq('id',input.officialSupplierId!).eq('active',true).eq('approved',true).maybeSingle();
+      const {data,error}=await db.rpc('soldkicks_verified_supplier',{p_supplier:input.officialSupplierId!});
       if(error)throw error;
       if(!data)throw new RequestError('That supplier is not approved and active.',409);
     }
@@ -33,6 +34,12 @@ export const POST=endpoint(async request=>{
     if(!data)throw new RequestError('Supplier catalog not found.',404);
     return {connectionId:data.id,shared:input.shared};
   }
+  // A CSV, webhook or vendor API is not itself proof of sourcing rights.
+  // Seller accounts can browse and import shared, approved catalogs only.
+  if(input.scope!=='official'||!input.officialSupplierId)
+    throw new RequestError('Connect a supplier only after SoldKicks has verified its sourcing terms.',409);
+  const {data:verified,error:verificationError}=await db.rpc('soldkicks_verified_supplier',{p_supplier:input.officialSupplierId});
+  if(verificationError||verified!==true)throw new RequestError('This supplier is not verified for SoldKicks.',409);
   const {data:prior,error:priorError}=await db.from('supplier_catalog_connections').select('id')
     .eq('owner_id',user.id).eq('scope',input.scope).eq('provider',input.provider).eq('name',input.name).maybeSingle();
   if(priorError)throw priorError;
@@ -57,7 +64,7 @@ export const POST=endpoint(async request=>{
   })();
   const webhookToken=input.provider==='webhook'?randomBytes(32).toString('base64url'):undefined;
   const {data,error}=await db.from('supplier_catalog_connections').upsert({
-    owner_id:user.id,scope:input.scope,provider:input.provider,name:input.name,
+    owner_id:user.id,scope:input.scope,provider:input.provider,name:input.name,official_supplier_id:input.officialSupplierId,
     ...(webhookToken?{feed_token_hash:hashSupplierFeedToken(webhookToken)}:{}),
   },{onConflict:'owner_id,scope,provider,name'}).select('id').single();
   if(error)throw error;

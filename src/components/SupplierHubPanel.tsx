@@ -91,7 +91,7 @@ export default function SupplierHubPanel({scope,connections,items,officialSuppli
     try{
       const csv=data.get('file');
       if(csv instanceof File&&csv.size>175_000)throw new Error('Use a CSV under 175 KB.');
-      const body={scope,provider,name:text(data,'name'),
+      const body={scope,provider,name:text(data,'name'),officialSupplierId:text(data,'sourceSupplier'),
         ...(provider==='csv'?{csv:csv instanceof File&&csv.size?await csv.text():text(data,'csv')}:{}) ,
         ...(provider==='printful'||provider==='cj'?{token:text(data,'token'),sourceId:text(data,'sourceId'),
           category:text(data,'category'),
@@ -124,8 +124,9 @@ export default function SupplierHubPanel({scope,connections,items,officialSuppli
   return <>
     <section className="panel space-y-3">
       <h2>Connect a supplier catalog</h2>
-      <p className="muted text-sm">Connected catalogs start private. Only Admin can share an approved supplier catalog. Connecting a feed does not publish anything or transmit buyer details.</p>
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={connect}>
+      <p className="muted text-sm">Only sources verified for authenticity, domestic U.S. fulfillment, seller eligibility, and catalog rights can connect. Connecting a feed does not publish anything or send buyer details.</p>
+      {scope==='official'&&officialSuppliers.length>0?<form className="grid gap-3 sm:grid-cols-2" onSubmit={connect}>
+        <label>Verified supplier<select name="sourceSupplier" required defaultValue=""><option value="" disabled>Choose a verified source</option>{officialSuppliers.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
         <label>Supplier name<input name="name" required maxLength={100}/></label>
         <label>Source<select name="provider" value={provider} onChange={e=>setProvider(e.target.value as Provider)}>
           {Object.entries(providerLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
@@ -148,17 +149,17 @@ export default function SupplierHubPanel({scope,connections,items,officialSuppli
           <p className="muted text-xs sm:col-span-2">Supplier credentials are used for this lookup only, not saved or shared.</p>
         </>}
         <button className="primary min-h-11 justify-self-start" type="submit" disabled={busy}>{busy?'Loading catalog…':provider==='webhook'?'Create catalog webhook':'Load catalog'}</button>
-      </form>
+      </form>:<p className="muted text-sm">{scope==='official'?'No supplier has current verification. In-hand listings are unaffected.':'Sellers can import from verified catalogs shared by SoldKicks.'}</p>}
       {notice&&<p role="status" className="break-words text-sm">{notice}</p>}
       {webhook&&<div className="space-y-2 rounded-lg border border-[#006BB6] p-3 text-sm">
-        <p>Catalog endpoint: <code className="break-all">https://soldkicks.com/api/supplier-hub/feed</code></p>
+        <p>Catalog endpoint: <code className="break-all">{typeof window!=='undefined'?window.location.origin:''}/api/supplier-hub/feed</code></p>
         <label>Private Bearer token (shown once)<input value={webhook} readOnly autoComplete="off" onFocus={e=>e.currentTarget.select()}/></label>
         <button type="button" onClick={()=>setWebhook('')}>Hide token</button>
       </div>}
     </section>
     <section className="panel space-y-3">
       <h2>Approved &amp; connected catalogs</h2>
-      {!connections.length&&<p className="muted text-sm">No supplier catalogs yet. Connect one above to get started.</p>}
+      {!connections.length&&<p className="muted text-sm">No verified supplier catalogs are available yet.</p>}
       <ul className="divide-y divide-zinc-800">{connections.map(connection=><li key={connection.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
         <span className="min-w-0 break-words">{connection.name} <small className="muted">· {providerLabels[connection.provider]} · {connection.shared?'Approved shared catalog':'Private catalog'}</small></span>
         {scope==='official'&&connection.owned!==false&&<form onSubmit={event=>changeSharing(event,connection)} className="flex max-w-full flex-wrap items-end gap-2">

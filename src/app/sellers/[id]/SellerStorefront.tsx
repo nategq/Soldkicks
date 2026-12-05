@@ -11,10 +11,10 @@ import StorefrontBrand,{StorefrontHomeGrid} from './StorefrontBrand';
 import StorefrontVisit from './StorefrontVisit';
 import StorefrontEditor from './StorefrontEditor';
 import {storefrontHref,storefrontLivePosition,type StorefrontSettings} from '@/lib/storefront';
-import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow} from '@/lib/seller-catalog-navigation';
+import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow,sellerCatalogOptions,sellerCategoryFilter} from '@/lib/seller-catalog-navigation';
 import SellerDrawer from '@/components/SellerDrawer';
 
-export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string};
+export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string;footwear?:string;swipe?:string};
 
 export default async function SellerStorefront({id,search,handleRoute=false}:{
   id:string;
@@ -66,6 +66,8 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     </section>;
   }
   const page=sellerCatalogPage(pageParam);
+  const filter=sellerCategoryFilter(search.footwear);
+  const autoSwipe=search.swipe==='1';
   const {start,end}=sellerCatalogWindow(page);
   const inventory=()=>client.from('sneaker_listings').select(listingFields)
     .eq('seller_id',id).eq('is_official',false).eq('status','active').in('listing_type',['buy_now','timed_auction'])
@@ -87,9 +89,14 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const excluded=highlighted?.id??requested;
   const grouped=await client.rpc('seller_storefront_grouped_listing_ids',{
     p_seller:id,p_excluded:excluded,p_limit:sellerCatalogPageSize+1,p_offset:start,
+    ...(filter==='all'?{}:{p_footwear_filter:filter}),
   });
   let items:StorefrontFeatured[];
-  if(grouped.error?.code==='PGRST202'||grouped.error?.code==='42883'){
+  let inventoryFailed=false;
+  if(filter!=='all'&&grouped.error){
+    items=[];
+    inventoryFailed=true;
+  }else if(grouped.error?.code==='PGRST202'||grouped.error?.code==='42883'){
     const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
     if(excluded) browse.neq('id',excluded);
     const results=await browse.range(start,end);
@@ -107,12 +114,12 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const others=items.slice(0,sellerCatalogPageSize).map(item=>({
     id:item.id,brand:item.brand,model_name:item.model_name,photo_urls:item.photo_urls,
     listing_group_id:item.listing_group_id,listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
-    product_category:item.product_category,footwear_sizing:item.footwear_sizing,apparel_size:item.apparel_size,price_cents:item.price_cents,
+    product_category:item.product_category,footwear_sizing:item.footwear_sizing,footwear_category:item.footwear_category,apparel_size:item.apparel_size,price_cents:item.price_cents,
     high_bid_cents:item.high_bid_cents,condition:item.condition,style_code_sku:item.style_code_sku,managed:item.storefront_duration_seconds!=null,
   }));
-  const pageLink=(next:number)=>sellerCatalogHref(currentHref,highlighted?.id??requested,next,'catalog');
+  const pageLink=(next:number)=>sellerCatalogOptions(sellerCatalogHref(currentHref,highlighted?.id??requested,next,'catalog'),filter);
   const reviews=summary.data?.review_count??0;
-  const catalog=<StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
+  const catalog=<StorefrontCatalog key={[page,filter,autoSwipe,highlighted?.id??requested].join(':')} filter={filter} autoSwipe={autoSwipe} inventoryFailed={inventoryFailed} items={others} featured={highlighted} selected={Boolean(selected)}
     banner={banner} ownsStore={ownsStore} currentHref={currentHref} userId={user?.id??null} renderedAt={renderedAt}
     previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/>;
   return <div data-browse-page="storefront" className="min-w-0 space-y-6">
@@ -122,7 +129,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     </div>}
     {!ownsStore&&<StorefrontVisit sellerId={id}/>}
     {selected?<>
-      <Link className="button min-h-11" href={publicHref}>Back to {shop.store_name||'@'+shop.username} storefront</Link>
+      <Link className="button min-h-11" href={sellerCatalogOptions(publicHref,filter)}>Back to {shop.store_name||'@'+shop.username} storefront</Link>
       {catalog}
     </>:<>
       <StorefrontBrand shop={shop} username={shop.username} banner={banner}>

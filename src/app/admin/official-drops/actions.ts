@@ -8,7 +8,7 @@ import {listingDetails} from '@/lib/listing-input';
 import {dropshipInput} from '@/lib/dropship-input';
 import {listingPhotoCount} from '@/lib/listing-photos';
 import {readAdditionalListingVariants,validateListingVariants} from '@/lib/listing-variant-input';
-import {sizeRanges} from '@/lib/market';
+import {isListingFootwearCategory,postedFootwearRange} from '@/lib/listing-footwear-category';
 import {shippingCarriers} from '@/lib/orders';
 import {admin} from '@/lib/server';
 
@@ -36,15 +36,18 @@ export async function saveInventory(listingId:string|null,form:FormData) {
   try{
     const id=listingId===null?null:uuid.parse(listingId);
     const sizing=field(form,'footwear_sizing');
-    if(!id&&!sizing) throw new Error('Choose men’s or women’s sizing.');
+    const selectedCategory=field(form,'footwear_category');
+    if((!id||designation)&&!isListingFootwearCategory(selectedCategory))throw new Error('Choose a sneaker category.');
+    if(selectedCategory==='kids'?Boolean(sizing):(!id||designation)&&!sizing)throw new Error('Choose the sizing printed on the shoe label.');
     const item=officialListing.parse({
       brand:field(form,'brand'),model_name:field(form,'model_name'),style_code_sku:field(form,'style_code_sku'),
       size_system:field(form,'size_system'),us_size:Number(field(form,'us_size')),main_color:field(form,'main_color')||null,
-      ...(sizing?{footwear_sizing:sizing}:{}),
+      ...(sizing?{footwear_sizing:sizing}:selectedCategory==='kids'?{footwear_sizing:null}:{}),
+      ...(selectedCategory?{footwear_category:selectedCategory}:{}),
       condition:field(form,'condition'),box_status:field(form,'box_status'),description:field(form,'description'),
       price_cents:money(form,'price'),
     });
-    const range=sizeRanges[item.size_system];
+    const range=postedFootwearRange(item.size_system,item.footwear_category==='kids'?'youth':item.footwear_sizing);
     if(item.us_size<range.min || item.us_size>range.max || form.get('authentic')!=='on') throw new Error('Invalid listing');
     const client=admin();
     const bucket=client.storage.from('sneaker-photos');
@@ -87,7 +90,7 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       const p_variants=validateListingVariants([
         {us_size:item.us_size,size_system:item.size_system,footwear_sizing:item.footwear_sizing,price_cents:item.price_cents,available_units:options.p_units},
         ...additional,
-      ],{mustHaveStock:options.p_enabled});
+      ],{mustHaveStock:options.p_enabled,category:item.footwear_category,brand:item.brand});
       const {error}=await client.rpc('save_official_inventory_variants',{
         p_admin:user.id,p_item,p_variants,p_wholesale,p_reference:options.p_reference,
         p_shipping:options.p_shipping,p_fulfillment:options.p_fulfillment,p_enabled:options.p_enabled,

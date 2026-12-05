@@ -4,7 +4,7 @@
   "description": "Sneakers-only live auctions and marketplace",
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/stripe-production-boundary.mjs && node scripts/stripe-live-preflight.mjs && node scripts/stripe-official-live-preflight.mjs && next build",
+    "build": "node scripts/stripe-production-boundary.mjs && node scripts/stripe-live-preflight.mjs && node scripts/stripe-official-live-preflight.mjs && node scripts/official-auction-sandbox-connection.mjs && next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint ."

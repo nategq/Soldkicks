@@ -7,7 +7,8 @@ import {browserDb} from '@/lib/browser';
 import {
   loadMarketplaceCards,marketplaceHref,marketplacePreviewSize,marketplaceResultsSize,type BrowseItem,type BrowseOptions,
 } from '@/lib/marketplace-browse';
-import {dollars,listingSize} from '@/lib/market';
+import {dollars} from '@/lib/market';
+import LocalizedFootwear from './LocalizedFootwear';
 import {storefrontHref} from '@/lib/storefront';
 import AdminRemoveListing from './AdminListingModeration';
 import useRealtimeRefresh from './useRealtimeRefresh';
@@ -71,7 +72,8 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
               className="aspect-square w-full object-cover" loading="lazy"/>:<div aria-hidden="true" className="aspect-square bg-zinc-800"/>}
             <div className="space-y-1 px-2.5 pt-2.5">
               <h3 className="wrap-break-word text-sm font-bold leading-snug">{item.brand} {item.model_name}</h3>
-              <p className="muted text-xs">{item.listing_group_id?'Select size':listingSize(item)}{item.listing_type==='timed_auction'?' · Timed auction':''}</p>
+              {(item.listing_group_id||item.listing_type==='timed_auction')&&<p className="muted text-xs">{[item.listing_group_id?'Select size':null,item.listing_type==='timed_auction'?'Timed auction':null].filter(Boolean).join(' · ')}</p>}
+              <LocalizedFootwear item={item} showSize={!item.listing_group_id} interactive={false}/>
               <p className="font-black tabular-nums text-[#F58426]">{item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
             </div>
           </Link>

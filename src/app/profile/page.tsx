@@ -19,6 +19,13 @@ import {redirect} from 'next/navigation';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import ProfileActions,{OrderPayment} from './actions';
 import BuyerDashboardSurface from './BuyerDashboardSurface';
+import LocalizedFootwear from '@/components/LocalizedFootwear';
+import type {LocalizedFootwearItem} from '@/lib/localized-footwear';
+
+type ActiveBid = {
+  amount_cents: number;
+  listing: LocalizedFootwearItem & {id:string;model_name:string};
+};
 
 const views = [
   {key:'purchases',label:'My Purchases',href:'/profile?view=purchases'},
@@ -74,19 +81,33 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
 
 async function BuyerPurchases({userId,delivery}:{userId:string;delivery?:string}){
   const client=await db();
-  const [{data:orders,error},{data:wins,error:winError}]=await Promise.all([
-    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,quantity,unit_price_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_photo,listing_apparel_size,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',userId).order('created_at',{ascending:false}),
-    client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',userId)
-      .eq('status','active').is('storefront_duration_seconds',null).lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}),
+  const now=new Date().toISOString();
+  const [{data:orders,error},{data:wins,error:winError},{data:recentActiveBids,error:activeBidError}]=await Promise.all([
+    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,quantity,unit_price_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_footwear_category,sneaker_photo,listing_apparel_size,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',userId).order('created_at',{ascending:false}),
+    client.from('sneaker_listings').select('id,brand,model_name,high_bid_cents,us_size,size_system,product_category,apparel_size,footwear_sizing,footwear_category').eq('high_bidder_id',userId)
+      .eq('status','active').is('storefront_duration_seconds',null).lte('ends_at',now).order('ends_at',{ascending:false}),
+    client.from('bids').select('amount_cents,listing:sneaker_listings!inner(id,brand,model_name,us_size,size_system,product_category,apparel_size,footwear_sizing,footwear_category)')
+      .eq('bidder_id',userId).eq('listing.status','active')
+      .or('ends_at.is.null,ends_at.gt.'+now,{referencedTable:'listing'})
+      .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100).overrideTypes<ActiveBid[],{merge:false}>(),
   ]);
+  const activeBids=new Map<string,ActiveBid>();
+  for(const bid of recentActiveBids??[])if(!activeBids.has(bid.listing.id))activeBids.set(bid.listing.id,bid);
   const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
   return <>
     <StorefrontPreviewInbox/>
+    {(activeBidError||activeBids.size>0)&&<div className="panel"><h2>Recent active bids</h2>
+      {activeBidError&&<p role="alert">Active bids are temporarily unavailable.</p>}
+      <ul>{Array.from(activeBids.values(),({listing,amount_cents})=><li key={listing.id} className="space-y-1 py-3">
+        <p><Link className="underline" href={'/marketplace?listing='+encodeURIComponent(listing.id)}>{listing.model_name}</Link> · Your last bid: {dollars(amount_cents)}</p>
+        <LocalizedFootwear item={listing}/>
+      </li>)}</ul>
+    </div>}
     {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
       {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
       <ul>{unpaid?.map(item=><li key={item.id} className="py-3">
-        {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
+        <p>{item.model_name} · {dollars(item.high_bid_cents)}</p><LocalizedFootwear item={item}/><OrderPayment listingId={item.id} label="Pay winning bid"/>
       </li>)}</ul>
     </div>}
     <Purchases orders={orders} unavailable={Boolean(error)} delivery={delivery}/>

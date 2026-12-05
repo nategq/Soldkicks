@@ -42,3 +42,10 @@ test('keeps the same number in both footwear ladders and does not convert EU siz
   assert.deepEqual(options,[men,european,women]);
   assert.equal(selectedVariant(options,women.listing_id,men.listing_id),women);
 });
+
+test('keeps valid Preview category metadata and supports an older response without it',()=>{
+  const kids=item({us_size:6,footwear_category:'kids'});
+  const legacy=item({listing_id:id('02'),us_size:9});
+  const unknown=item({listing_id:id('03'),us_size:10,footwear_category:'invented'});
+  assert.deepEqual(buyableVariants([legacy,unknown,kids],id('09')),[kids,legacy]);
+});

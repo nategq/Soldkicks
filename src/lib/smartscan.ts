@@ -1,3 +1,5 @@
+import type {ListingFootwearCategory} from './listing-footwear-category';
+
 export type SneakerDetails = {
   brand: string | null;
   model: string | null;
@@ -5,6 +7,7 @@ export type SneakerDetails = {
   styleCode: string | null;
   retailPrice: number | null;
   description: string | null;
+  footwearCategory?: ListingFootwearCategory|null;
 };
 
 export type SmartScanResult = SneakerDetails & {source: 'catalog' | 'gemini' | 'label'; embedding?: number[]; referencePhotoUrl?: string; releaseId?: string};

@@ -1,4 +1,5 @@
 import type {FootwearSizing} from './footwear-sizing';
+import type {FootwearCategory} from './market';
 
 export type BuyableVariant={
   listing_id:string;
@@ -6,6 +7,7 @@ export type BuyableVariant={
   us_size:number;
   size_system:'US'|'EU';
   footwear_sizing:FootwearSizing;
+  footwear_category?:FootwearCategory|null;
   price_cents:number;
   available_units:number;
 };
@@ -23,6 +25,7 @@ export function buyableVariants(data:unknown, group:string):BuyableVariant[]{
     if(it.listing_group_id!==group||!it.listing_id||ids.has(it.listing_id)||
       it.us_size===undefined||!Number.isFinite(it.us_size)||it.us_size%0.5!==0||sizes.has(slot)||
       (it.size_system!=='US'&&it.size_system!=='EU')||
+      (it.footwear_category!=null&&!['men','women','unisex','kids'].includes(it.footwear_category))||
       (it.footwear_sizing!=='mens'&&it.footwear_sizing!=='womens')||
       (it.size_system==='US'?(it.us_size<4||it.us_size>16):(it.us_size<36||it.us_size>51))||
       it.price_cents===undefined||!Number.isSafeInteger(it.price_cents)||(it.price_cents<500||it.price_cents>1_000_000)||

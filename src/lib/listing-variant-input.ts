@@ -1,27 +1,36 @@
 import {z} from 'zod';
-import {sizeRanges,sizeSystems} from './market';
+import {sizeSystems} from './market';
+import {postedFootwearRange,type ListingFootwearCategory} from './listing-footwear-category';
 import {footwearSizingValues} from './footwear-sizing';
+import {localizedFootwear} from './localized-footwear';
 
 export const maxListingVariants=16;
 export const listingVariantInput=z.object({
   us_size:z.number().finite().multipleOf(.5),
   size_system:z.enum(sizeSystems),
-  footwear_sizing:z.enum(footwearSizingValues),
+  footwear_sizing:z.enum(footwearSizingValues).nullable(),
   price_cents:z.number().int().min(500).max(1000000),
   available_units:z.number().int().min(0).max(10000),
 }).strict();
 export const listingVariantsInput=z.array(listingVariantInput).min(1).max(maxListingVariants);
 export type ListingVariantInput=z.infer<typeof listingVariantInput>;
 
-export function validateListingVariants(rows:unknown,{mustHaveStock=false}:{mustHaveStock?:boolean}={}){
+export function validateListingVariants(rows:unknown,{mustHaveStock=false,category,brand}:{mustHaveStock?:boolean;category?:ListingFootwearCategory|null;brand?:string}={}){
   const result=listingVariantsInput.safeParse(rows);
   if(!result.success)throw new Error('Enter valid half sizes, prices from $5 to $10,000, and whole quantities from 0 to 10,000.');
   const parsed=result.data;
   for(const row of parsed){
-    const {min,max}=sizeRanges[row.size_system];
+    if(category==='kids'?row.footwear_sizing!==null:row.footwear_sizing===null)throw new Error('Use the correct footwear sizing for each stock row.');
+    const {min,max}=postedFootwearRange(row.size_system,category==='kids'?'youth':row.footwear_sizing);
     if(row.us_size<min||row.us_size>max)throw new Error(`Choose ${row.size_system} sizes from ${min} to ${max}.`);
   }
-  if(new Set(parsed.map(row=>`${row.footwear_sizing}:${row.size_system}:${row.us_size}`)).size!==parsed.length)throw new Error('Use each footwear sizing, size system and number combination only once.');
+  const stockKeys=parsed.map(row=>{
+    // Locale only changes display; two proven equivalent labels must not
+    // create two stock rows for the same physical size on a single SKU.
+    const exact=category&&brand?localizedFootwear({...row,brand,footwear_category:category},['en-US']).equivalents.US:null;
+    return exact??'/'+row.footwear_sizing+':'+row.size_system+':'+row.us_size;
+  });
+  if(new Set(stockKeys).size!==parsed.length)throw new Error('Use each physical size only once, even if it has multiple regional labels.');
   if(mustHaveStock&&!parsed.some(row=>row.available_units>0))throw new Error('Add stock in at least one size before publishing.');
   return parsed;
 }

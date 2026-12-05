@@ -5,6 +5,8 @@ import test from 'node:test';
 const hooks=registerHooks({resolve(spec,ctx,next){
   if(spec==='./footwear-sizing'&&ctx.parentURL?.includes('/src/lib/'))return next('./footwear-sizing.ts',ctx);
   if(spec==='./market'&&ctx.parentURL?.includes('/src/lib/'))return next('./market.ts',ctx);
+  if(spec==='./listing-footwear-category'&&ctx.parentURL?.includes('/src/lib/'))return next('./listing-footwear-category.ts',ctx);
+  if(spec==='./localized-footwear'&&ctx.parentURL?.includes('/src/lib/'))return next('./localized-footwear.ts',ctx);
   return next(spec,ctx);
 }});
 const {readAdditionalListingVariants,validateListingVariants}=await import('../src/lib/listing-variant-input.ts');
@@ -53,4 +55,10 @@ test('the same exact number in men’s and women’s ladders is valid and never 
   const mixed=[row(10,7000,2),row(10,8300,1,'womens'),row(42.5,15000,2,'womens','EU')];
   assert.deepEqual(validateListingVariants(mixed,{mustHaveStock:true}),mixed);
   assert.throws(()=>validateListingVariants([row(10,7000,1,'unisex')]));
+});
+
+test('one physical Nike size cannot be stocked twice under US and EU aliases',()=>{
+  const rows=[row(9,5000,1,'mens','US'),row(42.5,5100,1,'mens','EU')];
+  assert.throws(()=>validateListingVariants(rows,{brand:'Nike',category:'men'}),/physical size only once/);
+  assert.deepEqual(validateListingVariants(rows,{brand:'Unknown',category:'men'}),rows);
 });

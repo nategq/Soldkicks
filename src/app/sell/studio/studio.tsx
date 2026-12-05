@@ -10,7 +10,8 @@ import LiveAuctionPayment from '@/components/LiveAuctionPayment';
 import LiveChat from '@/components/LiveChat';
 import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
-import {dollars,listingSize,send,type Room} from '@/lib/market';
+import {dollars,send,type Room} from '@/lib/market';
+import LocalizedFootwear from '@/components/LocalizedFootwear';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
 function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
@@ -102,6 +103,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     {room.status==='live'&&<>
       {pinned&&<section className="space-y-2">
         <h3 className="font-bold">{pinned.brand} {pinned.model_name}</h3>
+        <LocalizedFootwear item={pinned}/>
         <p>{pinned.status==='sold'?'Sold':flashOpen?(remaining===null?'Open · No Timer':remaining+' seconds remaining')
           :pinned.high_bid_cents!==null?(pinned.live_auto_payment?'Auction closed':'Winner awarded · Awaiting payment'):'Flash bid ended'}
           {pinned.high_bid_cents!==null&&' · '+dollars(pinned.high_bid_cents)}</p>
@@ -206,7 +208,8 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
                 <Image unoptimized width={320} height={320} src={url} alt={item.model_name+' photo '+(index+1)} loading="lazy" className="aspect-square w-full rounded-lg object-cover"/>
               </a>)}
             </div>
-            <p className="muted">{item.main_color??'Color unspecified'} · {listingSize(item)}</p>
+            <p className="muted">{item.main_color??'Color unspecified'}</p>
+            <LocalizedFootwear item={item}/>
             <p>{item.status!=='queued'&&dollars(item.high_bid_cents??item.price_cents)+' · '}<span className="capitalize">{item.status.replaceAll('_',' ')}</span></p>
             {pinned&&<p className="font-bold text-emerald-400">Pinned live</p>}
           </li>;

@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import {useState} from 'react';
+import LocalizedFootwear from '@/components/LocalizedFootwear';
 import {dollars} from '@/lib/market';
 import {useSavedItems} from './saved-store';
 
@@ -23,6 +24,7 @@ export default function SavedItems({userId}:{userId:string}){
           <div><p className="break-words font-semibold">{item.title}</p>
           <p className="muted text-sm">{dollars(item.priceCents)} when saved</p></div>
         </Link>
+        {item.sizeSnapshot&&<LocalizedFootwear item={item.sizeSnapshot}/>}
         <button type="button" className="button" aria-label={'Remove '+item.title+' from saved items'} onClick={()=>{
           setNote(remove(item.id)?'Removed from Saved Items.':'Could not update Saved Items in this browser.');
         }}>Remove</button>

@@ -1,5 +1,6 @@
 'use client';
 
+import LocalizedFootwear from '@/components/LocalizedFootwear';
 import {useRef,useState,type FormEvent} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -128,7 +129,8 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
       {item.photo_urls[0]&&<Image unoptimized width={64} height={64} src={item.photo_urls[0]} alt="" className="size-16 rounded-lg object-cover"/>}
       <div className="min-w-0 flex-1">
         <p className="wrap-break-word font-bold">{item.brand} {item.model_name}</p>
-        <p className="muted text-sm">{listingSize(item)} · {dollars(item.price_cents)} · {managed?'Storefront bid':modes[item.listing_type]} · <span className="capitalize">{label}</span></p>
+        <LocalizedFootwear item={item}/>
+        <p className="muted text-sm">{dollars(item.price_cents)} · {managed?'Storefront bid':modes[item.listing_type]} · <span className="capitalize">{label}</span></p>
         {hasStock&&<p className="muted text-sm">{item.variant_quantity} available in this size</p>}
         {scheduled&&item.storefront_starts_at&&<p className="text-sm text-sky-300">Publishes <time dateTime={item.storefront_starts_at}>{new Date(item.storefront_starts_at).toLocaleString()}</time></p>}
         {suppressed?<p className="muted text-sm">This drop did not publish during an account restriction. <Link href="/profile?view=notices" className="underline">Account notices</Link>. Relist once your access is restored.</p>

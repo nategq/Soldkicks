@@ -1,14 +1,16 @@
 import {z} from 'zod';
 import {account,admin,db,endpoint,RequestError,viewer} from '@/lib/server';
 import {listingPhotoCount} from '@/lib/listing-photos';
-import {colors,sizeRanges} from '@/lib/market';
+import {colors} from '@/lib/market';
 import {listingDetails} from '@/lib/listing-input';
+import {listingFootwearCategories,postedFootwearRange} from '@/lib/listing-footwear-category';
 import {listingVariantsInput,validateListingVariants} from '@/lib/listing-variant-input';
 import {dropshipInput} from '@/lib/dropship-input';
 import {maxStorefrontBidSeconds,minStorefrontBidSeconds,storefrontBidWindow} from '@/lib/storefront-bid-window';
 
 const input=listingDetails.extend({
   is_official:z.never().optional(),
+  footwear_category:z.enum(listingFootwearCategories),
   dropship:dropshipInput.optional(),
   variants:listingVariantsInput.optional(),
   price_cents:listingDetails.shape.price_cents.optional(),
@@ -34,7 +36,9 @@ export const POST=endpoint(async request=>{
   const payload=input.parse(await request.json());
   const {photos,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,variants,...listing}=payload;
   if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
-  const {min,max}=sizeRanges[listing.size_system];
+  if(listing.footwear_category==='kids'?Boolean(listing.footwear_sizing):!listing.footwear_sizing)
+    throw new RequestError('Choose the adult or grade-school sizing printed on the shoe label.');
+  const {min,max}=postedFootwearRange(listing.size_system,listing.footwear_category==='kids'?'youth':listing.footwear_sizing);
   if (listing.us_size<min || listing.us_size>max) throw new RequestError(`Choose a ${listing.size_system} size from ${min} to ${max}`);
   if (new Set(photos).size!==photos.length || photos.some(p=>!p.startsWith(user.id+'/') || !/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/.test(p))) {
     throw new RequestError('Upload distinct photos from your account');
@@ -51,7 +55,7 @@ export const POST=endpoint(async request=>{
     if(variants[0].us_size!==listing.us_size||variants[0].size_system!==listing.size_system||
       variants[0].footwear_sizing!==listing.footwear_sizing||variants[0].price_cents!==listing.price_cents)
       throw new RequestError('The first size, footwear sizing and price must match the main listing.');
-    try{validateListingVariants(variants,{mustHaveStock:true});}
+    try{validateListingVariants(variants,{mustHaveStock:true,category:listing.footwear_category,brand:listing.brand});}
     catch(error){throw new RequestError((error as Error).message);}
   }
   const client=admin();
@@ -89,7 +93,7 @@ export const POST=endpoint(async request=>{
   }
   if(scan_memory&&listing.style_code_sku&&listing.model_name){
     const {error:memoryError}=await client.from('sneaker_catalog').insert({
-      brand:listing.brand,model:listing.model_name,style_code:listing.style_code_sku.toUpperCase(),
+      brand:listing.brand,model:listing.model_name,footwear_category:listing.footwear_category,style_code:listing.style_code_sku.toUpperCase(),
       colorway:scan_memory.colorway||listing.main_color,review_status:'pending',retail_price_cents:scan_memory.retailPrice?Math.round(scan_memory.retailPrice*100):null,
       ...(scan_memory.embedding?.some(n=>n!==0)?{image_embedding:JSON.stringify(scan_memory.embedding),embedding_model:'openai/clip-vit-base-patch32'}:{})
     });

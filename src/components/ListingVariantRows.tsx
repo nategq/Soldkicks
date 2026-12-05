@@ -3,7 +3,7 @@
 import {useRef,useState} from 'react';
 import {maxListingVariants} from '@/lib/listing-variant-input';
 
-export default function ListingVariantRows(){
+export default function ListingVariantRows({youthOnly=false}:{youthOnly?:boolean}={}){
   const [rows,setRows]=useState<number[]>([]);
   const next=useRef(0);
   return <div className="space-y-2 sm:col-span-2">
@@ -12,7 +12,7 @@ export default function ListingVariantRows(){
       {rows.map((row,index)=><fieldset key={row} className="grid min-w-0 grid-cols-2 gap-2 rounded-xl border border-zinc-700 p-2 sm:grid-cols-3">
         <legend className="px-1 text-sm font-semibold">Extra size {index+1}</legend>
         <label className="min-w-0">Footwear sizing<select className="w-full min-w-0" name="variant_footwear_sizing" defaultValue="">
-          <option value="">Same as first size</option><option value="mens">Men’s</option><option value="womens">Women’s</option>
+          <option value="">Same as first size</option>{!youthOnly&&<><option value="mens">Men’s</option><option value="womens">Women’s</option></>}
         </select></label>
         <label className="min-w-0">Size system<select className="w-full min-w-0" name="variant_size_system" defaultValue="">
           <option value="">Same as first size</option><option value="US">US</option><option value="EU">EU</option>

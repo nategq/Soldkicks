@@ -155,6 +155,8 @@ jobs:
           apply tests/independent-seller-platform-fee.sql
           apply tests/live-winner-autopay.sql
           apply tests/official-live-checkout.sql
+          apply supabase/migrations/20261204211000_official_preview_auctions.sql
+          apply tests/official-preview-auctions.sql
           apply supabase/migrations/20261204212500_footwear_sizing_labels.sql
           apply tests/footwear-sizing.sql
           apply tests/official-live-checkout.sql
@@ -168,3 +170,10 @@ jobs:
           apply tests/official-live-checkout.sql
           apply tests/marketplace-seller-rotation.sql
           apply tests/storefront-top-seller.sql
+
+          apply supabase/migrations/20261205000300_isolate_grouped_checkout_auction_orders.sql
+          apply tests/official-preview-auctions.sql
+          apply supabase/migrations/20261205000400_verified_sneaker_sources.sql
+          apply supabase/migrations/20261205000500_footwear_category.sql
+          apply tests/verified-sneaker-sources.sql
+          apply tests/footwear-category.sql

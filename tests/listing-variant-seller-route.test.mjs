@@ -23,6 +23,8 @@ const hooks=registerHooks({resolve(spec,ctx,next){
   if(spec.startsWith('@/lib/'))return next(new URL('../src/'+spec.slice(2)+'.ts',import.meta.url).href,ctx);
   if(spec==='./footwear-sizing'&&ctx.parentURL?.includes('/src/lib/'))return next('./footwear-sizing.ts',ctx);
   if(spec==='./market'&&ctx.parentURL?.includes('/src/lib/'))return next('./market.ts',ctx);
+  if(spec==='./listing-footwear-category'&&ctx.parentURL?.includes('/src/lib/'))return next('./listing-footwear-category.ts',ctx);
+  if(spec==='./localized-footwear'&&ctx.parentURL?.includes('/src/lib/'))return next('./localized-footwear.ts',ctx);
   return next(spec,ctx);
 }});
 const {POST,PUT}=await import('../src/app/api/listings/route.ts');
@@ -32,7 +34,7 @@ const call=(fn,body)=>fn(new Request('https://soldkicks.test/api/listings',{meth
 const variant=(size,cents,qty,footwear='mens',system='US')=>({us_size:size,price_cents:cents,available_units:qty,footwear_sizing:footwear,size_system:system});
 const post={
   brand:'Nike',model_name:'Black Example',style_code_sku:'TEST-102',us_size:10,size_system:'US',
-  listing_type:'buy_now',footwear_sizing:'mens',condition:'Deadstock',main_color:'Black',price_cents:10000,
+  listing_type:'buy_now',footwear_sizing:'mens',footwear_category:'men',condition:'Deadstock',main_color:'Black',price_cents:10000,
   variants:[variant(10,10000,3),variant(10,12000,2,'womens'),variant(42.5,13500,1,'womens','EU')],photos:[seller+'/example.jpg'],authenticity_attested:true,
 };
 

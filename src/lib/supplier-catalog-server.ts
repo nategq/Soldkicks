@@ -25,18 +25,18 @@ export async function supplierHubData(scope:SupplierScope):Promise<SupplierHubDa
   const [personal,shared,suppliers,imports,profile]=await Promise.all([
     client.from('supplier_catalog_connections').select(columns).eq('owner_id',user.id).eq('scope',scope).order('created_at',{ascending:false}).limit(40),
     client.from('supplier_catalog_connections').select(columns).eq('scope','official').eq('shared',true).order('created_at',{ascending:false}).limit(40),
-    client.from('official_suppliers').select('id,name').eq('active',true).eq('approved',true).order('name').limit(100),
+    client.rpc('soldkicks_verified_supplier_ids'),
     client.from('supplier_catalog_imports').select('item_id,listing_id').eq('owner_id',user.id).eq('scope',scope).order('created_at',{ascending:false}).limit(1000),
     client.from('marketplace_profiles').select('seller_verified').eq('id',user.id).maybeSingle(),
   ]);
   const failure=personal.error||shared.error||suppliers.error||imports.error||profile.error;
   if(failure)throw failure;
-  const approved=new Set(suppliers.data!.map(value=>value.id));
+  const approved=new Set((suppliers.data as {id:string;name:string}[]).map(value=>value.id));
   const validShared=(c:ConnectionRow)=>c.shared&&Boolean(c.official_supplier_id&&approved.has(c.official_supplier_id));
   const byId=new Map<string,CatalogConnection>();
   for(const row of [...personal.data!,...shared.data!] as ConnectionRow[]){
     const owned=row.owner_id===user.id&&row.scope===scope;
-    if(!owned&&!validShared(row))continue;
+    if(!row.official_supplier_id||!approved.has(row.official_supplier_id)||(!owned&&!validShared(row)))continue;
     const {id,name,provider,scope:connectionScope,official_supplier_id}=row;
     byId.set(id,{id,name,provider,scope:connectionScope,official_supplier_id,owned,shared:validShared(row),approved:validShared(row)});
   }

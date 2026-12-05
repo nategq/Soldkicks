@@ -1,7 +1,8 @@
 import {officialLiveCheckoutEnabled} from '@/lib/official-checkout-policy';
 import Link from 'next/link';
 import {OfficialPriceFields} from '@/components/DropshipFields';
-import FootwearSizingField from '@/components/FootwearSizingField';
+import OfficialFootwearFields from './OfficialFootwearFields';
+import {listingFootwearCategoryLabels,type ListingFootwearCategory} from '@/lib/listing-footwear-category';
 import {footwearSizingLabels} from '@/lib/footwear-sizing';
 import OrderAddress from '@/components/OrderAddress';
 import {requireAdministrator} from '@/lib/administrator';
@@ -14,8 +15,8 @@ import MarketPriceEstimator from './MarketPriceEstimator';
 
 const base='/admin/official-drops';
 const pageSize=24;
-const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,footwear_sizing,product_category,condition,box_status,main_color,description,price_cents,status,is_official,is_dropship,listing_group_id';
-type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'footwear_sizing'|'product_category'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>&{is_dropship:boolean;listing_group_id:string|null};
+const listingColumns='id,brand,model_name,style_code_sku,us_size,size_system,footwear_sizing,footwear_category,product_category,condition,box_status,main_color,description,price_cents,status,is_official,is_dropship,listing_group_id';
+type Item=Pick<Listing,'id'|'brand'|'model_name'|'style_code_sku'|'us_size'|'size_system'|'footwear_sizing'|'product_category'|'condition'|'box_status'|'main_color'|'description'|'price_cents'|'status'|'is_official'>&{is_dropship:boolean;listing_group_id:string|null;footwear_category:ListingFootwearCategory|null};
 type Supplier={id:string;name:string;contact:string;approved:boolean;active:boolean};
 type Costs={supplier_id:string|null;wholesale_cents:number;shipping_cents:number;fulfillment_cents:number};
 type Inventory=Costs&{listing_id:string;sourcing_reference:string;available_units:number;enabled:boolean};
@@ -65,8 +66,8 @@ function InventoryForm({item,inventory,suppliers,userId}:{item?:Item;inventory?:
       <label>Sneaker name<input name="model_name" required maxLength={100} defaultValue={item?.model_name} readOnly={Boolean(item?.listing_group_id)}/></label>
       <label>Style code<input name="style_code_sku" maxLength={64} defaultValue={item?.style_code_sku} readOnly={Boolean(item?.listing_group_id)}/></label>
       {item?.product_category!=='streetwear'&&(item?.listing_group_id
-        ?<label>Footwear sizing<input name="footwear_sizing" type="hidden" value={item.footwear_sizing??''}/><span className="block">{item.footwear_sizing?footwearSizingLabels[item.footwear_sizing]:'Unspecified'}</span></label>
-        :<FootwearSizingField value={item?.footwear_sizing} brand={item?.brand} required={!item||Boolean(item.footwear_sizing)}/>)}
+        ?<div><input name="footwear_category" type="hidden" value={item.footwear_category??''}/><p>{item.footwear_category?listingFootwearCategoryLabels[item.footwear_category]:'Category not specified'}</p><label>Footwear sizing<input name="footwear_sizing" type="hidden" value={item.footwear_sizing??''}/><span className="block">{item.footwear_sizing?footwearSizingLabels[item.footwear_sizing]:item.footwear_category==='kids'?'GS / Kids':'Unspecified'}</span></label></div>
+        :<OfficialFootwearFields initial={item?.footwear_category} size={item?.footwear_sizing} brand={item?.brand} model={item?.model_name} required={!item||!item.is_official}/>)}
       {item?.listing_group_id?<label>Size system<input name="size_system" value={item.size_system??'US'} readOnly/></label>
         :<label>Size system<select name="size_system" defaultValue={item?.size_system??'US'}>{sizeSystems.map(value=><option key={value}>{value}</option>)}</select></label>}
       <label>Size<input name="us_size" type="number" required min={4} max={51} step="0.5" defaultValue={item?.us_size} readOnly={Boolean(item?.listing_group_id)}/></label>
