@@ -1,3 +1,4 @@
+import {productionStorefrontEnabled} from '../../../../lib/storefront-production-rollout.mjs';
 import {z} from 'zod';
 import {liveBidShipping,startLiveCardSetup} from '@/lib/live-auction-payment';
 import {independentSellerComingSoon,independentSellerOnboardingEnabled,sellerOnboardingRoute,stripeCountry} from '@/lib/seller-country';
@@ -13,6 +14,8 @@ export const POST=endpoint(async request=>{
   if((parsed.action==='seller'||parsed.action==='payouts')&&!independentSellerOnboardingEnabled(process.env)){
     throw new RequestError(independentSellerComingSoon,409);
   }
+  if(productionStorefrontEnabled()&&['card','storefront_card','live_card'].includes(parsed.action))
+    throw new RequestError('Saved-card setup is unavailable on this storefront. Official Drops use live Checkout.',409);
   if(parsed.action!=='payouts')await requireMarketplaceAccess(profile.id);
   if(parsed.action==='live_card')return {url:await startLiveCardSetup(profile,parsed.shipping,parsed.returnRoomId)};
   const {action}=parsed;

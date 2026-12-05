@@ -22,27 +22,27 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
   const identities=rows.map(row=>({styleCode:row.style_key,brand:row.brand,model:row.model_name,colorway:row.colorway}));
   const matches=await getDropwatchRssPhotoCandidates([...groups.keys()],permitted,identities);
   const now=new Date().toISOString();
-  const candidates=rows.flatMap(row=>{
+  const discovery=rows.flatMap(row=>{
     const match=matches.get(row.style_key);
     return match&&groups.get(row.style_key)?.length===1?[{
-      release_id:row.id,brand_key:row.brand_key,style_key:row.style_key,
-      image_url:match.imageUrl,article_url:match.articleUrl,publisher:match.publisher,found_at:now,
+      evidence:match.evidence,
+      candidate:{release_id:row.id,brand_key:row.brand_key,style_key:row.style_key,
+        image_url:match.imageUrl,article_url:match.articleUrl,publisher:match.publisher,found_at:now},
     }]:[];
   });
-  if(!candidates.length)return 0;
+  if(!discovery.length)return 0;
+  const candidates=discovery.map(({candidate})=>candidate);
   const {error:writeError}=await client.from('dropwatch_rss_photo_candidates')
     .upsert(candidates,{onConflict:'release_id'}).abortSignal(AbortSignal.timeout(5000));
   if(writeError)throw writeError;
-  if(permitted.length){
-    const {data:ranked,error:rankError}=await client.rpc('dropwatch_current_month_slots').abortSignal(AbortSignal.timeout(4000));
-    if(rankError)throw rankError;
-    const first=new Set(((ranked??[]) as {target_id:string;slot_number:number}[]).filter(row=>row.slot_number<=25).map(row=>row.target_id));
-    const ids=candidates.filter(candidate=>first.has(candidate.release_id)).map(candidate=>candidate.release_id);
-    if(ids.length){
-      const {error:permissionError}=await client.rpc('dropwatch_auto_rss_photos',{ids,permitted})
-        .abortSignal(AbortSignal.timeout(5000));
-      if(permissionError)throw permissionError;
-    }
+  const selected=discovery.filter(row=>row.evidence==='image-sku'&&permitted.includes(row.candidate.publisher))
+    .map(({candidate:{release_id,image_url,article_url,publisher}})=>({release_id,image_url,article_url,publisher}));
+  if(selected.length){
+    // Bind exact image/article evidence to the saved candidate and recheck monthly
+    // rank in the same SQL statement. Never fall back to the release-ID RPC.
+    const {error:permissionError}=await client.rpc('dropwatch_auto_rss_exact_photos',{selected,permitted})
+      .abortSignal(AbortSignal.timeout(5000));
+    if(permissionError&&permissionError.code!=='42883'&&permissionError.code!=='PGRST202')throw permissionError;
   }
   return candidates.length;
 }

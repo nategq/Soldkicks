@@ -3,11 +3,15 @@ import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
 import DropWatch from '@/components/DropWatch';
 import Link from 'next/link';
+import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
+import HomeFootwearLibrary,{HomeLibraryShortcut} from '@/components/HomeFootwearLibrary';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
-import {configured,db} from '@/lib/server';
+import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
+import {defaultFeedPreference,loadBuyerFeedPreference} from '@/lib/buyer-feed';
+import {configured,db,viewer} from '@/lib/server';
 import {homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 
 export const metadata: Metadata = {alternates:{canonical:'https://soldkicks.com/'},openGraph:{url:'https://soldkicks.com/',siteName:'SoldKicks',type:'website',title:'SoldKicks | Sneaker Marketplace',description:'Buy, sell, bid and discover live sneaker auctions.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]}};
@@ -18,11 +22,13 @@ export default async function Home(){
   let official:HomeSneaker[]=[];
   let rooms:LiveFeedPage={rooms:[],next:null};
   let error=false;
+  let preference=defaultFeedPreference;
   if(enabled){
     const client=await db();
+    if(buyerDashboardPreview()&&await viewer()) preference=(await loadBuyerFeedPreference(client)).preference;
     const [items,drops,live]=await Promise.allSettled([
-      homeSneakers(client,false,homePageSize),
-      homeSneakers(client,true,homePageSize),
+      homeSneakers(client,false,homePageSize,undefined,preference),
+      homeSneakers(client,true,homePageSize,undefined,preference),
       loadLiveFeed(client),
     ]);
     if(items.status==='fulfilled') listings=items.value;
@@ -36,15 +42,19 @@ export default async function Home(){
       <p>Buy, sell, and bid on sneakers in real-time live rooms, peer-to-peer storefronts, and SoldKicks Official Drops.</p>
       <div className="flex flex-wrap justify-center gap-2">
         <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
-        <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">Scan Sneakers (Free)</Link>
+        <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">SoldKicks SmartScan™ (Free)</Link>
       </div>
+      <nav aria-label="Footwear discovery" className="mt-2 flex flex-wrap gap-x-4">
+        {footwearLibraryEnabled()&&<HomeLibraryShortcut/>}
+        <a href="#dropwatch" className="inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">DropWatch™</a>
+      </nav>
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
           See what you can do on SoldKicks
         </summary>
         <ul className="mb-0 mt-2 list-disc space-y-1.5 pl-5 marker:text-[#F58426]">
           <li><strong>Marketplace &amp; live rooms:</strong> Shop listings, watch auctions, or sell your own pairs.</li>
-          <li><strong>SmartScan™:</strong> Identify a sneaker or its box label for free, no account needed.</li>
+          <li><strong>SoldKicks SmartScan™:</strong> Scan. Identify. Discover. Identify sneakers and boots with your camera, no account needed.</li>
           <li><strong>DropWatch™:</strong> Browse upcoming releases and follow drops for email reminders.</li>
           <li><strong>SoldKicks Mail:</strong> After signup, claim an optional @soldkicks.com address. Use your dashboard inbox or forward copies to your personal email.</li>
         </ul>
@@ -54,7 +64,7 @@ export default async function Home(){
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
-    <HomeSneakers initial={official} enabled={enabled} official/>
+    <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
     {!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
       <h2 id="top-seller-drops-heading">Top Seller Drops</h2>
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
@@ -65,8 +75,11 @@ export default async function Home(){
         <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>
       </div>
     </section>}
-    <HomeSneakers initial={listings} enabled={enabled}/>
-    <Suspense fallback={null}><DropWatch/></Suspense>
+    <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
+    <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
+    {/* Approved homepage Footwear Library section: start */}
+    {footwearLibraryEnabled()&&<HomeFootwearLibrary/>}
+    {/* Approved homepage Footwear Library section: end */}
     <Suspense fallback={null}><DropNews/></Suspense>
   </div>;
 }

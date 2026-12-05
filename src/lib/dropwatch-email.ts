@@ -4,7 +4,7 @@ export const soldKicksOrigin='https://soldkicks.com';
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const key=()=>process.env.DROPWATCH_EMAIL_SECRET?.trim()??'';
 export function emailAlertsConfigured(){
-  return key().length>=32&&Boolean(process.env.RESEND_API_KEY?.trim())&&Boolean(process.env.RESEND_FROM_EMAIL?.trim());
+  return process.env.VERCEL_ENV==='production'&&key().length>=32&&Boolean(process.env.RESEND_API_KEY?.trim())&&Boolean(process.env.RESEND_FROM_EMAIL?.trim());
 }
 function signature(value:string){return createHmac('sha256',key()).update(value).digest('hex');}
 function equal(a:string,b:string){
@@ -20,7 +20,7 @@ export function emailLink(mode:LinkMode,id:string,issue=mode==='confirm'?Math.fl
   return soldKicksOrigin+'/releases/email?'+query;
 }
 export function validEmailLink(mode:string,id:string,token:string,now=Math.floor(Date.now()/1000)){
-  if(key().length<32||!uuid.test(id)||(mode!=='confirm'&&mode!=='unsubscribe'))return false;
+  if(process.env.VERCEL_ENV!=='production'||key().length<32||!uuid.test(id)||(mode!=='confirm'&&mode!=='unsubscribe'))return false;
   const parts=token.match(/^(0|\d{10})\.([a-f0-9]{64})$/);
   if(!parts)return false;
   const issue=Number(parts[1]);

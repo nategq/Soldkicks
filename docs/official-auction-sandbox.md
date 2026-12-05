@@ -1,0 +1,19 @@
+# Official Drops timed and live operator QA
+
+This is a private, disabled-by-default operator tool, not a marketplace or public auction launch. It does not schedule a background task, configure Stripe, change any database or use live keys. Production public checkout, existing stock, 7% independent marketplace and 0% Official Drops fees are unchanged.
+
+## Before enabling the Preview tool
+
+Prefer the current deployed branch for all buyer/seller regressions. For auction QA only:
+1. Verify the existing shared Sandbox schema and review a rollback-only database test. Do not apply the historical migration from Draft #84 verbatim. It replaces the hosted checkout reservation, pending-order index and stock restore trigger shared with fixed-price variants. The current database must preserve variant quantity and expiry behavior, the source verification checks, and separate auction orders from hosted pending checkout. See [Draft #84](https://github.com/nategq/Soldkicks/pull/84) for original migration and historical fixtures.
+2. Use verified synthetic QA identities matching `qa-*@soldkicks-sandbox.invalid` and synthetic in-hand Official inventory. For manager actions use a confirmed synthetic admin as the Preview-only `OFFICIAL_AUCTION_SANDBOX_ADMIN_EMAIL`. No actual customer, seller, order, supplier or shipment may be used.
+3. Only after verification, explicitly set Preview-only `STRIPE_MODE=test`, `OFFICIAL_AUCTION_SANDBOX=enabled`, `OFFICIAL_AUCTION_SANDBOX_SCHEMA_VERIFIED=verified-20261204211000`, and comma-separated synthetic UUIDs in `OFFICIAL_AUCTION_SANDBOX_LISTING_IDS`. A flag is an operator attestation, not an automated schema test. The pinned branch is `soldkicks-smartscan-autoscan`, the Supabase project is `uorfkmptxsgwdkezacyc`, and the Stripe account is `acct_1UhOA1LgC2aFSiLC`. Use the corresponding values in `OFFICIAL_AUCTION_SANDBOX_DATABASE_REF`, `NEXT_PUBLIC_SUPABASE_URL`, and `OFFICIAL_AUCTION_SANDBOX_STRIPE_PLATFORM`. Use the existing dedicated Sandbox values for `SUPABASE_SERVICE_ROLE_KEY` and `OFFICIAL_AUCTION_SANDBOX_STRIPE_KEY` via Vercel secret settings. Never copy live values. Both Checkout card setup and the manual-hold adapter verify the exact Stripe account and require Balance read returning `livemode: false` before any Stripe write. An optional separate lease/worker credential `OFFICIAL_AUCTION_SANDBOX_WORKER_KEY` (at least 32 characters) can enable the POST sweep for the same allowlisted listings. No scheduler is enabled automatically.
+4. Open `/official-auction-sandbox` at the exact approved SoldKicks Vercel hostname. Open a timed lot or a lot attached to a synthetic room owned by the test admin. Buyers use the exact auction’s Stripe Sandbox hosted form, a test card only, and consent to a test hold/capture. The tool uses a fixed fictional shipping address; it does not collect shipping details. No mail, shipment dispatch, live charge, Connect transfer or payout is sent by this tool.
+
+## Safety and verification
+
+A lot holds one synthetic unit. A signed-in tester bids only after a verified test authorization. Outbid or ineligible holds are canceled. Capture and finalization check the exact recorded winner and test payment; uncertain outcomes stay pending for provider reconciliation. Rates and existing marketplace routing are unaffected.
+
+Offline checks: `node --test tests/official-auction-sandbox-{environment,policy,route,stripe}.test.mjs` (mocked Stripe/DB, no keys or provider calls).
+
+Do not enable the environment or claim connected acceptance until the scoped Preview has been checked against the installed database contract. Run test-only acceptance with two synthetic buyers, exact capture/restock, insufficient funds, timeout retries, and live room consistency through the operator tool; this does not replace the separate physical-device/live broadcast test. Disable by leaving `OFFICIAL_AUCTION_SANDBOX` unset and redeploying Preview. Never activate production from this route.

@@ -14,13 +14,17 @@ import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
 function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
-  const {session,connect,markLive,disconnect,snapshot}=useBroadcast();
+  const {session,connect,markLive,disconnect}=useBroadcast();
   const activeSession=session?.roomId===room.id?session:null;
   const video=useRef<HTMLVideoElement>(null);
   const attachVideo=useCallback((element:HTMLVideoElement|null)=>{video.current=element;},[]);
+  const getBroadcastVideo=useCallback(()=>video.current,[]);
+  const [smartScanEnabled,setSmartScanEnabled]=useState(false);
+  const disableSmartScan=useCallback(()=>setSmartScanEnabled(false),[]);
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
   const [selection,setSelection]=useState('');
+  const auctionForm=useRef<HTMLFormElement>(null);
   const [duration,setDuration]=useState('30');
   const [promo,setPromo]=useState(room.auction_promo??'');
   const now=useClock();
@@ -75,6 +79,16 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
   }
 
   return <div className="space-y-4"><div className="panel space-y-4">
+    {room.status!=='live'&&<fieldset className="space-y-2" disabled={busy}>
+      <legend className="font-semibold">Live camera</legend>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="button min-h-11" aria-pressed={!smartScanEnabled}
+          onClick={disableSmartScan}>Regular Live Camera</button>
+        <button type="button" className="button min-h-11" aria-pressed={smartScanEnabled}
+          onClick={()=>setSmartScanEnabled(true)}>SoldKicks SmartScan™ Camera</button>
+      </div>
+      <p className="muted text-sm">{smartScanEnabled?'Recognition starts when you go live.':'Broadcast without automatic footwear recognition.'}</p>
+    </fieldset>}
     <div className="flex flex-wrap gap-2">
       {!activeSession&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!activeSession||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
@@ -85,6 +99,10 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
       <small id="live-promo-help" className="muted">Up to 40 characters. Emojis welcome. Shown when you start the next auction.</small>
     </label>}
     {activeSession&&<BroadcastCamera session={activeSession} onVideo={attachVideo}/>}
+    {room.status==='live'&&activeSession?.live&&<button type="button" className="button min-h-11"
+      aria-pressed={smartScanEnabled} onClick={()=>setSmartScanEnabled(value=>!value)}>
+      {smartScanEnabled?'Turn SmartScan™ off':'Turn SmartScan™ on'}
+    </button>}
     {room.status==='live'&&<section aria-labelledby="studio-payment-heading" className="space-y-2 rounded-xl border border-zinc-700 p-3">
       <h2 id="studio-payment-heading" className="text-base font-bold">Auction Payments</h2>
       {paymentItem&&<>
@@ -110,7 +128,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
         {!flashOpen&&pinned.status==='active'&&pinned.high_bid_cents===null&&
           <button disabled={busy} onClick={()=>act('end_flash')}>Return sneaker to queue</button>}
       </section>}
-      <form onSubmit={event=>{event.preventDefault();void act('start_flash',new FormData(event.currentTarget));}}>
+      <form ref={auctionForm} onSubmit={event=>{event.preventDefault();void act('start_flash',new FormData(event.currentTarget));}}>
         <fieldset disabled={busy||flashOpen} className="grid gap-3">
           <label>Live queue<select value={listing?.id??''} onChange={e=>setSelection(e.target.value)} required><option value="">Select a sneaker</option>
             {candidates.map(item=><option key={item.id} value={item.id}>{item.brand} {item.model_name}</option>)}
@@ -126,7 +144,22 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     </>}
     <p role="status">{note}</p>
   </div>
-    <ListingForm sellerId={sellerId} studio={{snapshot:activeSession?()=>snapshot(video.current):undefined,canPin:room.status==='live'&&!flashOpen&&!busy,pin:pinScan}}/>
+    <ListingForm sellerId={sellerId} studio={{
+      getVideoSource:activeSession?.live&&room.status==='live'&&smartScanEnabled?getBroadcastVideo:undefined,
+      onScannerClose:disableSmartScan,
+      canPin:room.status==='live'&&!flashOpen&&!busy,
+      pin:pinScan,
+      auctionAction:(match,close)=>{
+        if(room.status!=='live'||flashOpen||busy||!match.styleCode)return null;
+        const matches=candidates.filter(item=>item.style_code_sku?.toUpperCase()===match.styleCode?.toUpperCase());
+        // A SKU may have several eligible sizes. Do not silently pick a variant.
+        if(matches.length!==1)return null;
+        return <button type="button" className="button min-h-11" onClick={()=>{
+          setSelection(matches[0].id);close();
+          requestAnimationFrame(()=>auctionForm.current?.scrollIntoView({block:'center'}));
+        }}>Prepare Live Auction</button>;
+      },
+    }}/>
   </div>;
 }
 
@@ -187,7 +220,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast key={room.id} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
     }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">

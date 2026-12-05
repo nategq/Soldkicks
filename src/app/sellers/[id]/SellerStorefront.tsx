@@ -1,3 +1,9 @@
+import {footwearBrowseCategory} from '@/lib/marketplace-browse';
+import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
+import ShopSizeCategoryFilter from '@/components/ShopSizeCategoryFilter';
+import {currentVariantListing,groupedStorefrontPage} from '@/lib/preview-variant-storefront';
+import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
+import FavoriteSellerButton from '@/components/FavoriteSellerButton';
 import {notFound} from 'next/navigation';
 import Link from 'next/link';
 import {z} from 'zod';
@@ -13,7 +19,7 @@ import {storefrontHref,storefrontLivePosition,type StorefrontSettings} from '@/l
 import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow} from '@/lib/seller-catalog-navigation';
 import SellerDrawer from '@/components/SellerDrawer';
 
-export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string};
+export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string;footwear?:string};
 
 export default async function SellerStorefront({id,search,handleRoute=false}:{
   id:string;
@@ -55,15 +61,20 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     ?await client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>()
     :null;
   const canEdit=Boolean(profile?.data?.seller_verified);
+  const enhanced=buyerDashboardPreview();
+  const favorite=enhanced&&user&&!ownsStore&&!selected?await client.from('buyer_seller_affinity')
+    .select('favorite_since').eq('seller_id',id).maybeSingle<{favorite_since:string|null}>():null;
   if(view==='settings'&&ownsStore){
     return <section data-browse-page="storefront" className="space-y-5">
-      <div className="flex items-center gap-3"><SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/><h1>Storefront Settings</h1></div>
+      <div className="flex items-center gap-3">{(!enhanced||canEdit)&&<SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/>}<h1>Storefront Settings</h1></div>
       {canEdit
         ?<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop} livePosition={position} layoutAvailable={!layout.error} officialPreview={from==='official'}/>
         :<p className="panel">{!seller.customizable||profile?.error?'Storefront settings are temporarily unavailable.':<Link href="/profile?view=seller" className="underline">Complete seller verification to customize your storefront.</Link>}</p>}
       <Link href={from==='official'?'/marketplace?shop=official':publicHref} className="underline">View public storefront</Link>
     </section>;
   }
+  const production=productionStorefrontEnabled();
+  const footwear=production?footwearBrowseCategory(search.footwear):'all';
   const page=sellerCatalogPage(pageParam);
   const {start,end}=sellerCatalogWindow(page);
   const inventory=()=>client.from('sneaker_listings').select(listingFields)
@@ -76,30 +87,35 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const validId=z.uuid().safeParse(selected);
   const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
   if(validId.success) browse.neq('id',validId.data);
-  const [results,featured]=await Promise.all([
-    browse.range(start,end),
-    validId.success?inventory().eq('id',validId.data).or(visible+privateLegacyWinner).maybeSingle():null,
-  ]);
-  if(results.error||featured?.error) throw results.error||featured?.error;
+  if(footwear==='kids')browse.eq('footwear_category','kids');
+  else if(footwear!=='all')browse.in('footwear_category',[footwear,'unisex']);
+  const featured=validId.success?await inventory().eq('id',validId.data).or(visible+privateLegacyWinner).maybeSingle():null;
+  if(featured?.error)throw featured.error;
+  const replacement=validId.success&&!featured?.data?await currentVariantListing(client,validId.data,id):null;
+  const highlighted=(featured?.data??replacement??undefined) as unknown as StorefrontFeatured|undefined;
+  const grouped=await groupedStorefrontPage(client,{sellerId:id,excluded:highlighted?.id??(validId.success?validId.data:null),offset:start,limit:end-start+1,footwear});
+  const results=grouped??await browse.range(start,end);
+  if(results.error)throw results.error;
   const items=results.data as unknown as StorefrontFeatured[];
-  const highlighted=featured?.data as unknown as StorefrontFeatured|undefined;
   const others=items.slice(0,sellerCatalogPageSize).map(item=>({
     id:item.id,brand:item.brand,model_name:item.model_name,photo_urls:item.photo_urls,
     listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
-    product_category:item.product_category,footwear_sizing:item.footwear_sizing,apparel_size:item.apparel_size,price_cents:item.price_cents,
+    product_category:item.product_category,footwear_sizing:item.footwear_sizing,footwear_category:item.footwear_category,apparel_size:item.apparel_size,price_cents:item.price_cents,listing_group_id:item.listing_group_id,
     high_bid_cents:item.high_bid_cents,condition:item.condition,managed:item.storefront_duration_seconds!=null,
   }));
-  const pageLink=(next:number)=>sellerCatalogHref(currentHref,validId.success?validId.data:null,next,'catalog');
+  const scopedHref=currentHref+(footwear==='all'?'':'?footwear='+footwear);
+  const pageLink=(next:number)=>sellerCatalogHref(scopedHref,validId.success?validId.data:null,next,'catalog');
   const reviews=summary.data?.review_count??0;
-  const catalog=<StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
-    banner={banner} ownsStore={ownsStore} currentHref={currentHref} userId={user?.id??null} renderedAt={renderedAt}
-    previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/>;
+  const catalog=<>{production&&!selected&&<ShopSizeCategoryFilter selected={footwear}
+    href={category=>currentHref+(category==='all'?'':'?footwear='+category)+'#seller-catalog'}/>}<StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
+    banner={banner} ownsStore={ownsStore} currentHref={scopedHref} userId={user?.id??null} renderedAt={renderedAt}
+    previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/></>;
   return <div data-browse-page="storefront" className="min-w-0 space-y-6">
-    {ownsStore&&<div className="flex flex-wrap items-center gap-3">
+    {ownsStore&&(!enhanced||canEdit)&&<div className="flex flex-wrap items-center gap-3">
       <SellerDrawer sellerId={id} active="" hideStudio/>
       {!handleRoute&&<Link className="underline" href={publicHref}>Open public storefront link</Link>}
     </div>}
-    {!ownsStore&&<StorefrontVisit sellerId={id}/>}
+    {!ownsStore&&<StorefrontVisit sellerId={id} rememberForBuyer={Boolean(enhanced&&user&&!selected)}/>}
     {selected?<>
       <Link className="button min-h-11" href={publicHref}>Back to {shop.store_name||'@'+shop.username} storefront</Link>
       {catalog}
@@ -108,6 +124,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
         <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block text-sm underline">
           {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
         </Link>
+        {favorite&&!favorite.error&&<FavoriteSellerButton sellerId={id} initial={Boolean(favorite.data?.favorite_since)} storeName={shop.store_name||'@'+shop.username}/>}
         {canEdit&&<Link className="button min-h-11" href={currentHref+'?view=settings'}>Edit shop</Link>}
       </StorefrontBrand>
       <StorefrontHomeGrid position={position} live={<StorefrontLive key={id} sellerId={id} initial={room} banner={position==='top-banner'}/>}>{catalog}</StorefrontHomeGrid>

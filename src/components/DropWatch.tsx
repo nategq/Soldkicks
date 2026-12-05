@@ -7,6 +7,7 @@ import {easternCalendarDay,groupUpcomingDrops,officialBrandRelease,releaseModelT
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
+import DropWatchDisclosure from './DropWatchDisclosure';
 
 export function ReleasePhoto({drop,showcase=false}:{drop:DisplayDrop;showcase?:boolean}){
   return <div className={'flex w-full items-center justify-center overflow-hidden bg-[#081c31] '+(showcase?'aspect-square sm:aspect-[5/4]':'aspect-[4/3]')}>
@@ -95,16 +96,10 @@ export default async function DropWatch(){
   const {drops:upcoming,error,more:moreFromSource}=await listPublicDrops({limit:40});
   const more=moreFromSource||upcoming.length>30;
   const {visible:drops,awaitingApproval}=selectMonthlyHomepageDrops(upcoming,now);
-  const groups=groupUpcomingDrops(drops);
+  const groups=groupUpcomingDrops(drops).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <DropWatchCalendarRefresh initialDay={easternCalendarDay(now)}/>
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <p className="mb-1 text-xs font-black uppercase tracking-[0.17em] text-[#ffac63]">SoldKicks DropWatch™</p>
-        <h2 id="dropwatch-heading">Upcoming Drops</h2>
-      </div>
-      <Link href="/releases" className="inline-flex min-h-10 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>
-    </div>
+    <DropWatchDisclosure calendarLink={<Link href="/releases" className="inline-flex min-h-11 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>}>
     {!error||drops.length>0?<div className="space-y-5">
       {groups.map(group=><section key={group.slug||group.label} className="space-y-2" aria-label={group.label+' New Releases'}>
         <div className="flex items-center justify-between gap-3">
@@ -115,5 +110,6 @@ export default async function DropWatch(){
       </section>)}
       {more&&<Link href="/releases" className="text-sm font-semibold text-[#ffac63] hover:underline">See more in the full release calendar</Link>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}
+    </DropWatchDisclosure>
   </section>;
 }

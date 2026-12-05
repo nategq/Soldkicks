@@ -5,6 +5,7 @@ import {cache} from 'react';
 import {BrandReleaseCalendar} from '@/components/DropWatchCalendar';
 import {calendarBrandBySlug,calendarBrandForName,calendarYear,easternCalendarDay} from '@/lib/dropwatch-calendar';
 import DropWatchEmailFollow from '@/components/DropWatchEmailFollow';
+import {emailAlertsConfigured} from '@/lib/dropwatch-email';
 import ReleaseWhereToBuy from '@/components/ReleaseWhereToBuy';
 import DropWatchFollow from '@/components/DropWatchFollow';
 import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
@@ -115,7 +116,8 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
       <h2 id="drop-alerts">Get drop alerts</h2>
       <p className="text-sm text-zinc-300">Follow this sneaker, this brand, or SoldKicks for reminders across all brands.</p>
       <div className="flex flex-wrap items-start gap-3">
-        {mayFollow&&<DropWatchEmailFollow releaseId={drop.id}/>}
+        {mayFollow&&drop.status==='confirmed'&&drop.release_date&&source&&
+          <DropWatchEmailFollow releaseId={drop.id} enabled={emailAlertsConfigured()} timed={Boolean(drop.release_at)}/>}
         {mayFollow&&<DropWatchFollow kind="release" target={drop.id}/>}
         <DropWatchFollow kind="brand" target={drop.brand}/>
         <DropWatchFollow kind="site" target="soldkicks"/>

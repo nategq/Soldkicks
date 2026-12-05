@@ -1,0 +1,84 @@
+.camera { isolation: isolate; }
+.header {
+  position: absolute;
+  top: calc(.55rem + env(safe-area-inset-top, 0px));
+  left: calc(.55rem + env(safe-area-inset-left, 0px));
+  right: calc(.55rem + env(safe-area-inset-right, 0px));
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+  padding: .45rem .6rem;
+  border: 1px solid #006bb6;
+  border-radius: .8rem;
+  background: rgb(9 9 11 / .92);
+}
+.brand { display: grid; line-height: 1.15; gap: .15rem; }
+.brand strong { color: #f58426; }
+.brand span { color: #e1edf8; font-size: .74rem; }
+.navigation { display: flex; gap: .25rem; }
+.navigation button { padding-inline: .55rem; font-size: .78rem; }
+.sheet {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  width: min(100%, 44rem);
+  margin-inline: auto;
+  min-height: 5rem;
+  max-height: 72vh;
+  max-height: min(72dvh, calc(100dvh - 9rem - env(safe-area-inset-top, 0px)));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #006bb6;
+  border-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+  background: #101116;
+  box-shadow: 0 -.55rem 2rem rgb(0 0 0 / .45);
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(105%);
+  transition: transform 180ms ease-in-out, visibility 180ms;
+}
+.sheet[data-shown='true'] {
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.handle {
+  flex: 0 0 auto;
+  width: 2.2rem;
+  height: .2rem;
+  margin: .4rem auto .2rem;
+  border-radius: 999px;
+  background: #f58426;
+}
+.sheetActions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: max(.65rem, env(safe-area-inset-left, 0px)) max(.65rem, env(safe-area-inset-right, 0px));
+}
+.sheetActions button { padding-inline: .65rem; font-size: .8rem; }
+.sheetContent {
+  padding: .4rem calc(.65rem + env(safe-area-inset-right, 0px)) calc(.6rem + env(safe-area-inset-bottom, 0px)) calc(.65rem + env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  gap: .4rem;
+}
+@media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+
+/* Keep the familiar shell, but spend less of a small phone on status text. */
+@media (max-width: 640px) {
+  .camera > :global(.smartscan-camera-controls) {
+    gap: .2rem;
+    padding: .25rem .65rem calc(.25rem + env(safe-area-inset-bottom, 0px));
+    font-size: .8rem;
+    line-height: 1.2;
+  }
+}

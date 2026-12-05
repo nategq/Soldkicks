@@ -62,9 +62,9 @@ begin
   update public.live_bid_holds set released_at=clock_timestamp() where id=stale_hold.id;
   high_hold:=public.prepare_live_bid_hold(md5('hold-two')::uuid,winner,room,item,false,round_at,5500);
   if to_regprocedure('public.marketplace_independent_platform_fee(integer)') is not null then
-    assert high_hold.fee_cents=325, 'A fresh $55 hold must use the 5.9% fee, rounded half up';
-    -- Simulate a hold frozen at 7% before migration and not yet captured.
-    update public.live_bid_holds set fee_cents=385 where id=high_hold.id;
+    assert high_hold.fee_cents=385, 'A fresh $55 hold must use the 7% commission';
+    -- Simulate a hold frozen at 5.9% before migration and not yet captured.
+    update public.live_bid_holds set fee_cents=325 where id=high_hold.id;
   end if;
   update public.live_bid_holds set stripe_intent_id='pi_AutoWinner' where id=high_hold.id;
   perform public.place_authorized_live_bid(high_hold.id,winner,room,item,false,wc,'cus_AutoWinner','pm_AutoWinner','pi_AutoWinner',5500);
@@ -104,7 +104,7 @@ begin
   purchase:=claim.order_id;
   assert purchase is not null and claim.claimed and claim.buyer_customer='cus_AutoWinner' and claim.buyer_payment_method='pm_AutoWinner';
   assert claim.intent_id='pi_AutoWinner';
-  assert claim.amount_cents=5500 and claim.fee_cents=385 and claim.shipping=fixture_shipping;
+  assert claim.amount_cents=5500 and claim.fee_cents=case when to_regprocedure('public.marketplace_independent_platform_fee(integer)') is null then 385 else 325 end and claim.shipping=fixture_shipping;
   assert (select count(*) from public.orders where listing_id=item)=1;
   assert exists(select 1 from public.claim_live_winner_payment(item,false) where order_id=purchase and not claimed);
   begin

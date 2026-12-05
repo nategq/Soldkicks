@@ -1,6 +1,8 @@
 'use client';
 import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
+import LocalizedListingSize from './LocalizedListingSize';
+import ListingSizePicker from './ListingSizePicker';
 import ShoeSizeGuide from './ShoeSizeGuide';
 import Image from 'next/image';
 import {useSavedItems} from '@/app/profile/saved-store';
@@ -11,7 +13,7 @@ import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
 import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
 import {storefrontPreviewNotice,storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {stripeHostedTestCheckoutUrl} from '@/lib/storefront-preview-policy';
-import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
+import {boxLabels,conditionLabels,dollars,send,type Listing} from '@/lib/market';
 
 export function useClock(){
   const [now,setNow]=useState<number|null>(null);
@@ -30,7 +32,9 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const storefrontBid=item.listing_type==='timed_auction'&&item.storefront_duration_seconds!=null;
   const testSettlement=storefrontBid&&availability.storefrontSettlement;
   const [consent,setConsent]=useState(false);
-  const checkoutEnabled=!storefrontBid&&(item.is_official?availability.official:availability.independent);
+  const grouped=item.listing_type==='buy_now'&&Boolean(item.listing_group_id);
+  const picker=grouped&&availability.variants&&!roomId;
+  const checkoutEnabled=!grouped&&!storefrontBid&&(item.is_official?availability.official:availability.independent);
   const {saved,toggle}=useSavedItems(saveHref?userId:null);
   const isSaved=saved.some(entry=>entry.id===item.id);
   const [note,setNote]=useState('');
@@ -41,7 +45,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const winner=seconds===0 && userId!==null && userId===item.high_bidder_id;
   const live=item.listing_type==='live_auction';
   const openFlash=active&&live&&liveOffer&&item.ends_at===null;
-  const canBuy=!storefrontBid&&active&&(item.listing_type==='buy_now'||winner&&!item.live_auto_payment||
+  const canBuy=!grouped&&!storefrontBid&&active&&(item.listing_type==='buy_now'||winner&&!item.live_auto_payment||
     (item.listing_type==='timed_auction'&&seconds!==null&&seconds>0&&!!item.buy_now_cents&&!item.high_bid_cents));
   const canBid=active&&item.listing_type!=='buy_now'&&(!live||liveOffer)&&(openFlash||(seconds!==null&&seconds>0));
   const nextBidCents=item.high_bid_cents===null?item.price_cents:item.high_bid_cents+500;
@@ -94,11 +98,12 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':storefrontBid?'Open for Bids':item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
-      <p className="muted text-sm">{[listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
+      <p className="muted text-sm">{!picker&&<><LocalizedListingSize item={item}/> · </>}{[item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
       {!compact&&item.product_category!=='streetwear'&&<ShoeSizeGuide brand={item.brand}/>}
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
       <p className="muted text-sm">Sold by {item.is_official?<Link className="underline" href="/marketplace?shop=official">SoldKicks Official</Link>:item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
-      <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>
+      {picker?<ListingSizePicker key={item.id} item={item} userId={userId} testCheckout={availability.variantTestCheckout}/>:
+        <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>}
       {item.is_dropship&&item.shipping_min_days!=null&&item.shipping_max_days!=null&&
         <p className="muted text-sm">Ships from a supplier · Estimated to ship in {item.shipping_min_days===item.shipping_max_days?item.shipping_min_days:`${item.shipping_min_days}–${item.shipping_max_days}`} days</p>}
       {item.retail_price_cents!=null&&<p className="muted text-xs">Suggested retail: {dollars(item.retail_price_cents)}</p>}

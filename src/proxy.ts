@@ -7,11 +7,12 @@ export async function proxy(request: NextRequest) {
   const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const pathname=request.nextUrl.pathname;
   const matches=(prefix:string)=>pathname===prefix || pathname.startsWith(prefix+'/');
-  const privateRoute=['/admin','/profile','/sell','/orders','/refund-review','/account','/checkout','/releases/alerts'].some(matches);
-  const noindex=privateRoute || matches('/login') || matches('/auth');
+  const privateRoute=['/admin','/profile','/sell','/orders','/refund-review','/account','/checkout','/releases/alerts','/scan/photo'].some(matches);
+  const qaRoute=matches('/official-grouped-sandbox');
+  const noindex=qaRoute || privateRoute || matches('/login') || matches('/auth');
   const finish=(result:NextResponse)=>{
     if(noindex) result.headers.set('X-Robots-Tag','noindex, nofollow');
-    if(privateRoute) result.headers.set('Cache-Control','private, no-store');
+    if(privateRoute||qaRoute) result.headers.set('Cache-Control','private, no-store');
     return result;
   };
   const deny=()=>{

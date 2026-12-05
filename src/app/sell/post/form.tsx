@@ -1,5 +1,7 @@
 'use client';
-import {useRef,useState,useEffect,type FormEvent} from 'react';
+import ListingVariantRows from '@/components/ListingVariantRows';
+import {readAdditionalListingVariants} from '@/lib/listing-variant-input';
+import {useRef,useState,useEffect,type FormEvent,type ReactNode} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -11,6 +13,8 @@ import {browserDb} from '@/lib/browser';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
 import SmartScan from '@/components/SmartScan';
+import SharedScanner from '@/app/scan/scanner';
+import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import type {SmartScanResult,SneakerDetails} from '@/lib/smartscan';
 import AuctionTimingFields from './AuctionTimingFields';
 import {readAuctionTiming} from './auction-timing';
@@ -18,12 +22,14 @@ import {readAuctionTiming} from './auction-timing';
 const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 
 type StudioOptions={
-  snapshot?:()=>Promise<File>;
+  getVideoSource?:()=>HTMLVideoElement|null;
+  onScannerClose:()=>void;
+  auctionAction?:(match:SmartScanResult,close:()=>void)=>ReactNode;
   canPin:boolean;
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean}){
   const suggestedBrand=initialMatch?.brand
     ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
     :'';
@@ -101,12 +107,15 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     if(result.description||result.colorway)setDescription(
       [result.colorway&&'Colorway: '+result.colorway,result.description].filter(Boolean).join('\n').slice(0,2000),
     );
-    if(photo&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
-    setScanNotice(photo?(photoCount<listingPhotoCount.max?'Sneaker matched — details filled and photo attached.':'Sneaker matched — photo queue is full; remove a photo to add another.'):'Sneaker matched — review suggested details and add a sneaker photo.');
+    const photoFits=Boolean(photo&&extensions[photo.type]&&photo.size>0&&photo.size<=8388608);
+    if(photo&&photoFits&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
+    setScanNotice(photo&&!photoFits?'Sneaker matched — details filled. Choose a JPG, PNG, or WebP listing photo no larger than 8 MB.'
+      :photo?(photoCount<listingPhotoCount.max?'Sneaker matched — details filled and photo attached.':'Sneaker matched — photo queue is full; remove a photo to add another.')
+        :'Sneaker matched — review suggested details and add a sneaker photo.');
   }
 
   async function addReference(){
-    if(!detected?.referencePhotoUrl||referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max)return;
+    if(!detected?.referencePhotoUrl||detected.referencePhotoUrl.startsWith('/catalog/references/')||referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max)return;
     setReferenceBusy(true);
     try{
       const response=await fetch(detected.referencePhotoUrl);
@@ -126,7 +135,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       setNote(`Choose ${listingPhotoCount.min}–${listingPhotoCount.max} photos.`);
       return;
     }
-    if(busy||referenceBusy||pinned||studio&&!studio.canPin)return;
+    const queueOnly=Boolean(studio&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='save-live-queue');
+    if(busy||referenceBusy||pinned||studio&&!queueOnly&&!studio.canPin)return;
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
     const cents=(key:string)=>Math.round(Number(text(key))*100);
@@ -143,6 +153,13 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     setBusy(true);
     setNote('');
     try{
+      const useVariants=variantsEnabled&&!studio&&!supplierListing&&mode==='buy_now';
+      const extra=useVariants?readAdditionalListingVariants(form,{system:sizeSystem,footwear:text('footwear_sizing')}):[];
+      const units=useVariants?Number(text('initial_variant_units')):1;
+      const variants=useVariants&&(extra.length||units>1)?[
+        {us_size:Number(text('size')),size_system:sizeSystem,footwear_sizing:text('footwear_sizing'),price_cents:cents('price'),available_units:units},
+        ...extra,
+      ]:undefined;
       let id=savedId;
       if(!id){
         const uploaded=[...paths];
@@ -161,6 +178,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
+          ...(variants?{variants}:{}),
           ...(supplierListing?{dropship:{
             supplier_name:text('supplier_name').trim(),
             supplier_url:text('supplier_url').trim()||undefined,
@@ -175,7 +193,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         id=created.id as string;
         if(studio)setSavedId(id);
       }
-      if(studio){
+      if(studio&&queueOnly){
+        setPinned(true);
+        setNote('Sneaker saved to your live queue. Select it in Studio when you are ready to pin it.');
+      }else if(studio){
         await studio.pin(id,cents('price'),duration==='open'?null:Number(duration));
         setPinned(true);
         setNote('Sneaker pinned and flash bid started.');
@@ -200,8 +221,15 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
 
   return <div className="space-y-4">
     {initialMatch&&<p className="panel text-sm">Catalog details filled from your scan. Check the details and add your own listing photos, size, condition, and price.</p>}
-    <SmartScan onMatch={applyScan} onManual={manualEntry} studio={Boolean(studio)} snapshot={studio?.snapshot}
-      disabled={busy||Boolean(savedId)}/>
+    {!studio?<SmartScan onMatch={applyScan} onManual={manualEntry} disabled={busy||Boolean(savedId)}/>:<>
+      {studio.getVideoSource&&<SharedScanner autoStart getVideoSource={studio.getVideoSource}
+        onCameraClose={studio.onScannerClose} submitContextActions={(match,photo)=><>
+          <button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)}
+            onClick={()=>{applyScan(match,photo);studio.onScannerClose();}}>Use for Live Queue</button>
+          {studio.auctionAction?.(match,studio.onScannerClose)}
+        </>}/>}
+      <button type="button" disabled={busy||Boolean(savedId)} onClick={()=>manualEntry()}>Manual Entry</button>
+    </>}
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
       <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
         setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
@@ -214,7 +242,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Your Captured Photo</p>{previews[0]?<Image unoptimized src={previews[0]} width={240} height={180} alt="Your sneaker photo" className="aspect-[4/3] w-full object-contain"/>:<p className="muted text-xs">No photo selected</p>}</div>
         <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Matched Reference Sneaker</p>{detected.referencePhotoUrl?<Image unoptimized src={detected.referencePhotoUrl} width={240} height={180} alt="Catalog reference photo" className="aspect-[4/3] w-full object-contain"/>:<div className="space-y-1 p-2 text-xs"><p className="muted">Reference photo not yet available</p><strong>{detected.brand} {detected.model}</strong><p>{detected.colorway}</p><p>{detected.styleCode}</p>{detected.retailPrice!=null&&<p>MSRP: ${detected.retailPrice.toFixed(2)}</p>}</div>}</div>
       </div>
-      {detected.referencePhotoUrl&&(condition==='Deadstock'||mode==='live_auction')&&<button type="button" disabled={referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max} onClick={()=>void addReference()}>{referenceAdded?'Reference photo added':referenceBusy?'Adding…':'Use Reference Photo'}</button>}
+      {detected.referencePhotoUrl?.startsWith('/catalog/references/')&&<p className="text-xs"><ReferencePhotoCredit path={detected.referencePhotoUrl}/> · Reference only; upload your own listing photo.</p>}
+      {detected.referencePhotoUrl&&!detected.referencePhotoUrl.startsWith('/catalog/references/')&&(condition==='Deadstock'||mode==='live_auction')&&<button type="button" disabled={referenceBusy||referenceAdded||photoCount>=listingPhotoCount.max} onClick={()=>void addReference()}>{referenceAdded?'Reference photo added':referenceBusy?'Adding…':'Use Reference Photo'}</button>}
       {detected.colorway&&<p>Detected colorway: {detected.colorway}</p>}
       {detected.retailPrice!==null&&<p>Detected retail price: {new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(detected.retailPrice)}</p>}
     </div>}
@@ -260,6 +289,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         </div>
       </fieldset>
       <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
+      {variantsEnabled&&!studio&&mode==='buy_now'&&!dropship&&<ListingVariantRows seller/>}
     </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
     {mode==='timed_auction'&&<>
       <AuctionTimingFields scheduled={isScheduled} onSchedule={setIsScheduled}/>
@@ -307,7 +337,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       {!studio.canPin&&<p className="sm:col-span-2">Start the broadcast and finish any active flash bid before pinning.</p>}
       {savedId&&<p className="sm:col-span-2">The sneaker is in your live queue. You can retry pinning it here.</p>}
     </>}
-    <button disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
+    {studio&&!savedId&&<button type="submit" value="save-live-queue" className="sm:col-span-2" disabled={busy}>Save to Live Queue</button>}
+    <button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
     <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
   </fieldset></form>}
   </div>;

@@ -9,7 +9,7 @@ export default function Privacy() {
         <p>We use order and shipping information to fulfill purchases, handle returns and refunds, and help resolve disputes. We share the details needed to ship an order with the seller. If a supplier ships on the seller’s behalf, the seller may provide that supplier the delivery details needed for that order. Stripe processes payment and payout information and may verify seller identity. Don’t share payment details in chat.</p>
         <p>Profiles, listings, photos, live broadcasts, and public chat may be visible to other people. We process that content and basic technical information to operate and secure the service. Cookies and local storage help keep you signed in and make site features work.</p>
         <p>Our hosting, database, email, video, and payment providers process information to run SoldKicks, sometimes in other countries. We limit access and keep information as needed to run the service, prevent fraud, resolve disputes, and meet legal obligations.</p>
-        <p>For privacy questions or to ask to access, correct, or delete your data, email <a className="underline break-all" href="mailto:soldkicksofficial@gmail.com">soldkicksofficial@gmail.com</a>. We’ll post updates here and provide additional notice when required.</p>
+        <p>For privacy questions or to ask to access, correct, or delete your data, email <a className="underline break-all" href="mailto:support@soldkicks.com">support@soldkicks.com</a>. We’ll post updates here and provide additional notice when required.</p>
       </div>
     </article>
   );

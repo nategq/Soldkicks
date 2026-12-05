@@ -1,0 +1,19 @@
+# SoldKicks SmartScan™ 2.0 Preview
+
+Both camera surfaces use the same live barcode/QR -> device OCR -> device CLIP -> optional vision waterfall and full-screen camera shell. Search, upload/manual fallback, seller draft autofill, DropWatch links, and Live Studio's one-shot authenticated scan remain separate from public lookup. Public feedback never writes listings. The only exact proof is an existing approved catalog match by identifier; appearance and Gemini results are suggestions. Corrections use the existing moderated queue. No catalog is replaced.
+
+## Preview release gates
+
+- Keep the existing SoldKicks test Supabase target and its service role on the scanner's Preview branch. Do not attach production Supabase or Stripe credentials to this branch. The legacy authenticated Gemini route retains its configuration and recovery logic.
+- Discoverable optional vision is **off** unless a protected Vercel Preview uses a dedicated, explicitly verified unbilled key (`SMARTSCAN_PREVIEW_GEMINI_KEY`), has the quota RPC installed, and the operator sets the branch-only `SMARTSCAN_VISION_US_ADULT_PILOT=verified-free`. Hosted availability is limited to US Preview requests; no production enablement is implemented. Confirm Google's age and regional/product rules before rollout. Never copy a production seller key or add billing to turn this on.
+- The pilot asks once per camera session after the local catalog misses and shows the exact shoe-only frame. Decline keeps local mode; approving permits up to one frame, with a bounded retry to the same Google provider only for retryable statuses. A 429 stops immediately. No raw frame persists in SoldKicks. Google data handling is disclosed before consent. All vision candidates require confirmation or moderation; no guessed code, price, or photo is represented as catalog data.
+- Exercise on a physical iPhone in Safari: allow and deny camera permissions; try a printed tag, QR/barcode, then a different shoe; verify inline playback, Back, Close, reopening after Approve, Reject and Edit, and a seller draft that never publishes itself. If piloting with an approved unbilled account, verify the consent thumbnail, decline (zero requests), consent (one frame maximum across the session), temporary rate cap, and that the bare shoe is labeled only as a possible match.
+- Use only rights-cleared approved reference images/CLIP vectors. Missing references are displayed honestly. Do not train on shopper frames or generate reference photos for a product identity.
+
+Provider references: [Gemini API Terms](https://ai.google.dev/gemini-api/terms), [supported models](https://ai.google.dev/gemini-api/docs/models).
+
+## Optional Google fallback is not a launch dependency
+
+Keep the Vercel public fallback flag unset for general-access SoldKicks. Google’s current terms apply eligibility to the API client, not just the person pressing a consent button, and restrict unpaid availability in the EEA, Switzerland and the UK. A checkbox or IP allowlist alone does not establish permission to expose Gemini on a global marketplace open to minors. Keep the on-device model, local code and label readers, and catalog lookup available independent of Google. The safest next use is a separately access-controlled, documented adult operator QA client in an eligible region, with an unbilled project, synthetic or licensed non-personal images only, deliberate one-frame consent and existing server-side limits. Do not open it to marketplace users without confirmation from Google that the proposed separation is allowed.
+
+Sandbox feedback is never included in a production payload or export, even if an approved catalog identity is shared. Migrate only reviewed product metadata and a signed list of approved assets and compatible vectors, not feedback rows, review jobs, test accounts, submissions or fingerprints. Source QA feedback fixtures are not production migrations.

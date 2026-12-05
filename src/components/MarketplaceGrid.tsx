@@ -5,9 +5,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {
-  loadMarketplaceCards,marketplaceHref,marketplacePreviewSize,marketplaceResultsSize,type BrowseItem,type BrowseOptions,
+  footwearBrowseCategories,loadMarketplaceCards,marketplaceHref,marketplacePreviewSize,marketplaceResultsSize,type BrowseItem,type BrowseOptions,
 } from '@/lib/marketplace-browse';
-import {dollars,listingSize} from '@/lib/market';
+import {dollars} from '@/lib/market';
+import LocalizedListingSize from './LocalizedListingSize';
 import {storefrontHref} from '@/lib/storefront';
 import AdminRemoveListing from './AdminListingModeration';
 import useRealtimeRefresh from './useRealtimeRefresh';
@@ -49,6 +50,7 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
         <form action="/marketplace" className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
           <input type="hidden" name="tab" value="sneakers"/>
           {category==='streetwear'&&<input type="hidden" name="category" value="streetwear"/>}
+          {options.footwear&&options.footwear!=='all'&&category==='sneakers'&&<input type="hidden" name="footwear" value={options.footwear}/>}
           {type!=='all'&&<input type="hidden" name="type" value={type}/>}
           <label className="min-w-0 flex-1">Search {label.toLowerCase()}
             <input type="search" name="q" defaultValue={search} maxLength={100} placeholder="Brand, model, or SKU"/>
@@ -56,6 +58,10 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
           <button type="submit" className="min-h-11">Search</button>
         </form>
       </div>
+      {options.productionCategories&&category==='sneakers'&&<nav aria-label="Footwear sizing category" className="flex flex-wrap gap-2">
+        {footwearBrowseCategories.map(([key,title])=><Link key={key} href={marketplaceHref({...options,footwear:key,page:1})}
+          className={'button min-h-11 '+(options.footwear===key?'primary':'')} aria-current={options.footwear===key?'page':undefined}>{title}</Link>)}
+      </nav>}
       <nav aria-label="Listing type" className="flex flex-wrap gap-2">
         {([['all','All listings'],['buy_now','Buy Now'],['timed_auction','Timed Auctions']] as const).map(([key,title])=>
           <Link key={key} href={listingType(key)} className={'button min-h-11 '+(type===key?'primary':'')} aria-current={type===key?'page':undefined}>{title}</Link>)}
@@ -71,7 +77,7 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
               className="aspect-square w-full object-cover" loading="lazy"/>:<div aria-hidden="true" className="aspect-square bg-zinc-800"/>}
             <div className="space-y-1 px-2.5 pt-2.5">
               <h3 className="wrap-break-word text-sm font-bold leading-snug">{item.brand} {item.model_name}</h3>
-              <p className="muted text-xs">{listingSize(item)}{item.listing_type==='timed_auction'?' · Timed auction':''}</p>
+              <p className="muted text-xs"><LocalizedListingSize item={item}/>{item.listing_type==='timed_auction'?' · Timed auction':''}</p>
               <p className="font-black tabular-nums text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
             </div>
           </Link>

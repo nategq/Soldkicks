@@ -1,4 +1,5 @@
 'use client';
+import ListingVariantRows from './ListingVariantRows';
 
 import {useState} from 'react';
 
@@ -27,7 +28,7 @@ export function DropshipFields({supplierCost,onCost}:{supplierCost:string;onCost
   </fieldset>;
 }
 
-export function OfficialPriceFields({defaultPrice}:{defaultPrice:string}){
+export function OfficialPriceFields({defaultPrice,allowVariants=false}:{defaultPrice:string;allowVariants?:boolean}){
   const [price,setPrice]=useState(defaultPrice);
   const [dropship,setDropship]=useState(false);
   const [cost,setCost]=useState('');
@@ -36,6 +37,7 @@ export function OfficialPriceFields({defaultPrice}:{defaultPrice:string}){
       value={price} onChange={event=>setPrice(event.currentTarget.value)}/></label>
     <label className="flex items-center gap-2"><input className="!w-auto" type="checkbox" name="dropship" checked={dropship}
       onChange={event=>setDropship(event.currentTarget.checked)}/> Dropship Item</label>
+    {allowVariants&&!dropship&&<ListingVariantRows/>}
     {dropship&&<div className="space-y-3 sm:col-span-2">
       <DropshipFields supplierCost={cost} onCost={setCost}/>
       <DropshipMargin price={price} cost={cost}/>

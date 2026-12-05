@@ -5,6 +5,7 @@ import MarketplaceBrowse from '@/components/MarketplaceBrowse';
 import MarketplaceGrid from '@/components/MarketplaceGrid';
 import {liveDirectoryPageSize,loadLiveFeed,marketplaceLivePreviewSize,type LiveFeedPage} from '@/lib/live-feed';
 import {loadMarketplaceCards,marketplaceHref,parseMarketplaceParams,type BrowseItem,type MarketplaceParams} from '@/lib/marketplace-browse';
+import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import {configured,db} from '@/lib/server';
 
 export default async function Browse({searchParams}:{searchParams:Promise<MarketplaceParams>}){
@@ -12,7 +13,7 @@ export default async function Browse({searchParams}:{searchParams:Promise<Market
   if(z.uuid().safeParse(params.listing).success||params.shop==='official'){
     return <div data-browse-page="marketplace"><MarketplaceBrowse params={params} view="shop"/></div>;
   }
-  const options=parseMarketplaceParams(params);
+  const options=parseMarketplaceParams(params,productionStorefrontEnabled());
   const showLive=options.tab!=='sneakers';
   const showListings=options.tab!=='live';
   const enabled=configured();

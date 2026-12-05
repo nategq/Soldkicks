@@ -1,8 +1,13 @@
+import {productionStorefrontEnabled} from '../src/lib/storefront-production-rollout.mjs';
 import Stripe from 'stripe';
 
 const expectedAccount = process.env.STRIPE_LIVE_PREFLIGHT?.trim();
 const production = process.env.VERCEL_ENV === 'production';
-if (production && expectedAccount && process.env.STRIPE_MODE !== 'live') {
+// A storefront-only release explicitly leaves independent Stripe Connect off.
+// Existing Official Drops retains its separate (no-charge) build check.
+const storefrontOnly = productionStorefrontEnabled(process.env);
+if (storefrontOnly) console.log('SoldKicks storefront-only release: independent Connect preflight remains off.');
+if (production && !storefrontOnly && expectedAccount && process.env.STRIPE_MODE !== 'live') {
   let stage = 'verify-config';
   let stripe;
   let session;

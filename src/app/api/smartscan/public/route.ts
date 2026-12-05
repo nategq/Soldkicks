@@ -1,37 +1,63 @@
+import {selectVisualCatalogMatch,visualSearchFloor} from '@/lib/smartscan-visual-policy';
+import {applyCommunityVisualRank,issueVisualScanToken,smartScanCommunityEnabled,visualFingerprintBands} from '@/lib/smartscan-community';
+import {guestVisionEnabled} from '@/lib/smartscan-vision-policy';
+import {scanCatalogFields,showScanEntry,type Entry} from '@/lib/public-smartscan-entry';
 import {z} from 'zod';
 import {endpoint} from '@/lib/server';
 import {issueScanToken,normalizeScanVector,safeReferencePath,scanMatchQuery} from '@/lib/public-smartscan';
 import {publicScanRequest} from '@/lib/public-smartscan-request';
-import {styleCodePattern} from '@/lib/smartscan';
+import {scanStyleAliases,styleCodePattern} from '@/lib/smartscan';
+import {findDropWatchRelease} from '@/lib/dropwatch-matches';
 
 const input=z.object({
   code:z.string().trim().min(1).max(256).optional(),
   query:z.string().trim().min(2).max(64).optional(),
   embedding:z.array(z.number().finite()).length(512).optional(),
 }).strict();
-const fields='id,brand,model,colorway,style_code,retail_price_cents,description,reference_photo_path';
-type Entry={id:string;brand:string;model:string;colorway:string|null;style_code:string;retail_price_cents:number|null;description:string|null;reference_photo_path:string|null};
-
 export const POST=endpoint(async request=>{
   const {client,key,secret,payload}=await publicScanRequest(request,'lookup',16000);
   const {query,code,embedding}=input.parse(payload);
-  const catalog=()=>client.from('sneaker_catalog').select(fields).eq('review_status','approved');
-  const show=(row:Entry)=>({id:row.id,brand:row.brand,model:row.model,colorway:row.colorway,styleCode:row.style_code,
-    retailPrice:row.retail_price_cents===null?null:row.retail_price_cents/100,description:row.description?.slice(0,360)??null,
-    source:'catalog' as const,...(safeReferencePath(row.reference_photo_path)?
-      {referencePhotoUrl:client.storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}:{})});
+  const catalog=()=>client.from('sneaker_catalog').select(scanCatalogFields).eq('review_status','approved');
+  const show=(row:Entry)=>showScanEntry(client,row);
+  const canonicalize=async(rows:Entry[])=>{
+    if(!rows.length||!smartScanCommunityEnabled())return rows;
+    const aliases=await client.from('smartscan_catalog_aliases').select('duplicate_catalog_id,canonical_catalog_id')
+      .eq('enabled',true).in('duplicate_catalog_id',rows.map(row=>row.id));
+    if(!aliases.data?.length||aliases.error)return rows;
+    const aliasMap=new Map(aliases.data.map(row=>[row.duplicate_catalog_id,row.canonical_catalog_id]));
+    const canonical=await catalog().in('id',[...new Set(aliasMap.values())]);
+    if(canonical.error)return rows;
+    const members=new Map((canonical.data??[]).map(row=>[row.id,row]));
+    const unique=new Map<string,Entry>();
+    for(const row of rows){
+      const target=members.get(aliasMap.get(row.id))??row;
+      unique.set(target.id,target);
+    }
+    return [...unique.values()];
+  };
+
   if(query){
-    const term=scanMatchQuery(query);
+    const term=scanMatchQuery(query.replace(/^(\d{6})_(\d{2})$/,'$1-$2'));
     if(term.length<2)return {matches:[]};
     const {data,error}=await catalog().or('style_code.ilike.%'+term+'%,model.ilike.%'+term+'%,brand.ilike.%'+term+'%')
       .order('model').order('id').limit(6);
     if(error)throw error;
-    const rows=data??[];
+    const rows=await canonicalize(data??[]);
     const {data:ranking}=rows.length?await client.rpc('public_smartscan_exact_rank',{p_ids:rows.map(row=>row.id)}):{data:null};
     const rank=new Map<string,number>((ranking??[]).map((item:{catalog_id:string;confirmations:number})=>[item.catalog_id,item.confirmations]));
     const exactStyle=(row:Entry)=>Number(row.style_code.toUpperCase()===term.toUpperCase());
     rows.sort((a,b)=>exactStyle(b)-exactStyle(a)||(rank.get(b.id)??0)-(rank.get(a.id)??0));
     return {matches:rows.map(row=>({...show(row),verificationToken:issueScanToken(secret,key,row.id,false)})),
+      verificationToken:issueScanToken(secret,key,null,false)};
+  }
+  if(!code&&!embedding){
+    const {data,error}=await catalog().not('image_embedding','is',null).limit(1);
+    const legacyReady=!error&&Boolean(data?.length);
+    const angles=(!legacyReady&&smartScanCommunityEnabled())
+      ?await client.from('smartscan_verified_angles').select('id,sneaker_catalog!inner(review_status)')
+        .eq('approved',true).eq('sneaker_catalog.review_status','approved').limit(1)
+      :null;
+    return {matches:[],confidence:null,visualAvailable:legacyReady||Boolean(angles?.data?.length),visionAvailable:guestVisionEnabled(request),
       verificationToken:issueScanToken(secret,key,null,false)};
   }
   let matched:Entry|null=null;
@@ -44,21 +70,46 @@ export const POST=endpoint(async request=>{
       matched=found.data;
     }
     if(!matched&&styleCodePattern.test(code)){
-      const found=await catalog().ilike('style_code',code.replaceAll('_','\\_')).limit(2);
-      if(found.error)throw found.error;
-      if(found.data.length===1)matched=found.data[0];
+      const found=await Promise.all(scanStyleAliases(code).map(value=>
+        catalog().ilike('style_code',value.replaceAll('_','\\_')).limit(2)));
+      for(const result of found)if(result.error)throw result.error;
+      const rows=await canonicalize(found.flatMap(result=>result.data??[]));
+      if(rows.length===1)matched=rows[0];
     }
   }
   const exact=Boolean(matched);
+  let evidence:string[]=[];
   const vector=embedding?normalizeScanVector(embedding):null;
   if(!matched&&vector){
-    const {data,error}=await client.rpc('smartscan_visual_matches',{query_embedding:JSON.stringify(vector),min_similarity:0.90});
+    const queryArguments={query_embedding:JSON.stringify(vector),min_similarity:visualSearchFloor};
+    const references=smartScanCommunityEnabled()
+      ?await client.rpc('smartscan_visual_reference_matches',queryArguments):null;
+    const firstStage=references&&(!references.error||references.error.code!=='PGRST202')
+      ?references:await client.rpc('smartscan_visual_matches',queryArguments);
+    const {data,error}=firstStage;
     if(error)throw error;
-    if(data?.length&&(data.length===1||data[0].similarity-data[1].similarity>=0.04)){
-      const found=await catalog().eq('id',data[0].catalog_id).maybeSingle();
+    const preview=process.env.VERCEL_ENV==='preview'
+      && process.env.NEXT_PUBLIC_SUPABASE_URL==='https://uorfkmptxsgwdkezacyc.supabase.co';
+    let candidate=selectVisualCatalogMatch(data??[],preview);
+    if(smartScanCommunityEnabled()){
+      evidence=visualFingerprintBands(process.env.SMARTSCAN_FINGERPRINT_SECRET||secret,vector);
+      if(data?.length&&evidence.length){
+        // Fail open to the pre-existing vision ranking if the additive migration
+        // is not installed or the learning store is temporarily unavailable.
+        const learned=await client.rpc('smartscan_learning_rank',{p_ids:data.map((row:{catalog_id:string})=>row.catalog_id),p_bands:evidence});
+        if(!learned.error)candidate=applyCommunityVisualRank(data,learned.data??[],preview);
+      }
+    }
+    if(candidate){
+      const found=await catalog().eq('id',candidate).maybeSingle();
       if(found.error)throw found.error;
       matched=found.data;
+      const angle=data?.find((row:{catalog_id:string})=>row.catalog_id===candidate)?.reference_photo_path;
+      if(matched&&safeReferencePath(angle))matched={...matched,reference_photo_path:angle};
     }
   }
-  return {matches:matched?[show(matched)]:[],confidence:matched?(exact?'exact':'possible'):null,verificationToken:issueScanToken(secret,key,matched?.id??null,exact)};
+  if(matched)matched=(await canonicalize([matched]))[0]??matched;
+  const releaseId=matched?await findDropWatchRelease(client,matched.brand,matched.style_code).catch(()=>undefined):undefined;
+  return {matches:matched?[{...show(matched),...(releaseId?{releaseId}:{})}]:[],confidence:matched?(exact?'exact':'possible'):null,verificationToken:evidence.length
+      ?issueVisualScanToken(secret,key,matched?.id??null,evidence):issueScanToken(secret,key,matched?.id??null,exact)};
 },true);
