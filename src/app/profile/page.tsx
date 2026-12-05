@@ -67,7 +67,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
         <DashboardMailLink/>
         {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="button min-h-11">Footwear Library™</Link>}
-        <DashboardDrawer items={[...dashboardItems,{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
+        <DashboardDrawer items={[...dashboardItems,{label:'SmartScan™ — Automatic Scan',href:'/scan'},{label:'Take or Upload a Photo',href:'/scan/photo'},{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
       </div>
     </header>
     <nav aria-label="Buyer dashboard shortcuts" className="flex flex-wrap gap-2">

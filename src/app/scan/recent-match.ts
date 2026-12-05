@@ -8,6 +8,7 @@ function matchKey(match:Identity|undefined){
 }
 
 export function recentScanMatches(){
+  let held=new Set<string>();
   const recentlyHandled=new Map<string,number>();
   function prune(now:number){
     for(const [key,expiry] of recentlyHandled)if(expiry<=now)recentlyHandled.delete(key);
@@ -18,9 +19,13 @@ export function recentScanMatches(){
       const key=matchKey(match);
       if(key)recentlyHandled.set(key,now+12_000);
     },
+    hold(...matches:(Identity|undefined)[]){
+      held=new Set(matches.map(matchKey).filter(Boolean));
+    },
     has(match:Identity,now=Date.now()){
       prune(now);
-      return recentlyHandled.has(matchKey(match));
+      const key=matchKey(match);
+      return held.has(key)||recentlyHandled.has(key);
     },
   };
 }

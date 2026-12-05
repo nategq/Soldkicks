@@ -14,6 +14,7 @@ export default function SmartScan({onMatch,onManual,getVideoSource,studio=false,
   auctionAction?:(match:SmartScanResult,close:()=>void)=>ReactNode;
 }){
   const [releaseId,setReleaseId]=useState<string>();
+  const [mode,setMode]=useState<'automatic'|'photo'>('automatic');
   const applyMatch=(match:SmartScanResult,photo?:File)=>{
     onMatch(match,photo);
     setReleaseId(match.releaseId);
@@ -21,7 +22,13 @@ export default function SmartScan({onMatch,onManual,getVideoSource,studio=false,
   return <section className="panel space-y-3">
     <h2>SoldKicks SmartScan™</h2>
     <p className="font-semibold">Scan. Identify. Discover.</p>
-    <SharedScanner disabled={disabled} getVideoSource={getVideoSource}
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Footwear identification options">
+      <button type="button" className="button min-h-11" aria-pressed={mode==='automatic'} disabled={disabled}
+        onClick={()=>setMode('automatic')}>SmartScan™ — Automatic Scan</button>
+      <button type="button" className="button min-h-11" aria-pressed={mode==='photo'} disabled={disabled}
+        onClick={()=>setMode('photo')}>Take or Upload a Photo</button>
+    </div>
+    <SharedScanner key={mode} mode={mode} disabled={disabled} getVideoSource={mode==='automatic'?getVideoSource:undefined}
       submitContextActions={(match,photo,close)=><>
         <button type="button" className="button min-h-11" disabled={disabled} onClick={()=>{applyMatch(match,photo);close();}}>
           {studio?'Use for Live Queue':'Use for Listing'}

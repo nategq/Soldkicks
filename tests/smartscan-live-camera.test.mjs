@@ -134,3 +134,51 @@ test('the shared review presents identical controls and never posts a listing',(
  assert.match(publicSource,/if\(onDraftMatch&&!submitContextActions&&!access.current\)/);
  assert.doesNotMatch(publicSource,/\/api\/listings|Camera Shutter|Take Photo/);
 });
+
+test('Safari-style autoplay frames can start scanning even while play() remains unresolved',async()=>{
+ const {waitForSmartScanPlayback}=await import('../src/app/scan/camera-access.ts');
+ const video=Object.assign(new EventTarget(),{
+   muted:false,defaultMuted:false,playsInline:false,paused:true,readyState:0,
+   videoWidth:0,videoHeight:0,play:()=>new Promise(()=>{}),
+ });
+ const signal=new AbortController();
+ const ready=waitForSmartScanPlayback(video,signal.signal,1000);
+ assert.equal(video.muted,true);
+ assert.equal(video.defaultMuted,true);
+ assert.equal(video.playsInline,true);
+ Object.assign(video,{paused:false,readyState:2,videoWidth:400,videoHeight:600});
+ video.dispatchEvent(new Event('loadeddata'));
+ await ready;
+ const blocked=Object.assign(new EventTarget(),{paused:true,readyState:0,play:async()=>{throw new DOMException('Tap to open','NotAllowedError');}});
+ await assert.rejects(waitForSmartScanPlayback(blocked,new AbortController().signal),{name:'NotAllowedError'});
+ const paused=Object.assign(new EventTarget(),{paused:true,readyState:0,play:()=>new Promise(()=>{})});
+ const stopped=waitForSmartScanPlayback(paused,signal.signal,1000);
+ signal.abort();
+ await assert.rejects(stopped,{name:'AbortError'});
+});
+
+test('rejected or confirmed footwear stays quiet when held in view, even past the recent timer',async()=>{
+ const {recentScanMatches}=await import('../src/app/scan/recent-match.ts');
+ const guard=recentScanMatches();
+ const first={id:'1',source:'catalog',styleCode:'KI6822',brand:'adidas',model:'Spiritain 2000'};
+ const second={...first,id:'2',styleCode:'KJ3051'};
+ guard.remember(first,0);
+ guard.hold(first);
+ assert.equal(guard.has(first,120_000),true);
+ assert.equal(guard.has(second,120_000),false);
+ guard.hold(second);
+ assert.equal(guard.has(first,120_000),false);
+ assert.equal(guard.has(second,120_000),true);
+});
+
+test('public autostart, separate photo controls, and independent local visual and OCR paths remain wired',()=>{
+ const view=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+ const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
+ assert.match(view,/!autoStart\|\|disabled\|\|mode!=='automatic'\|\|getVideoSource/);
+ assert.match(view,/await waitForSmartScanPlayback\(video,session.signal\)/);
+ assert.match(view,/mode==='photo'&&!getVideoSource/);
+ assert.match(view,/await inspectLiveScan\(photo/);
+ assert.match(view,/capture:'environment'/);
+ assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
+ assert.match(lookup,/if\(result\?\.matches.length\)return/);
+});

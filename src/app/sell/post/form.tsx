@@ -105,8 +105,11 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     if(result.description||result.colorway)setDescription(
       [result.colorway&&'Colorway: '+result.colorway,result.description].filter(Boolean).join('\n').slice(0,2000),
     );
-    if(photo&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
-    setScanNotice(photo?(photoCount<listingPhotoCount.max?'Sneaker matched — details filled and photo attached.':'Sneaker matched — photo queue is full; remove a photo to add another.'):'Sneaker matched — review suggested details and add a sneaker photo.');
+    const photoFits=Boolean(photo&&extensions[photo.type]&&photo.size>0&&photo.size<=8388608);
+    if(photo&&photoFits&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
+    setScanNotice(photo&&!photoFits?'Sneaker matched — details filled. Choose a JPG, PNG, or WebP listing photo no larger than 8 MB.'
+      :photo?(photoCount<listingPhotoCount.max?'Sneaker matched — details filled and photo attached.':'Sneaker matched — photo queue is full; remove a photo to add another.')
+        :'Sneaker matched — review suggested details and add a sneaker photo.');
   }
 
   async function addReference(){

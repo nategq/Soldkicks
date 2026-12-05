@@ -32,15 +32,23 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   let size:string|undefined;
   let result:ScanLookup|undefined;
   let embedding:number[]|undefined;
+  if(!signal.aborted&&code)result=await lookup({code},signal);
+  if(result?.matches.length)return {result,code,size,embedding};
+  // Start the on-device visual pass alongside OCR. A slow/illegible label
+  // must not exhaust the entire appearance budget on a mobile device.
+  const visual=(async()=>{
+    if((await catalog)?.visualAvailable!==true||signal.aborted)return undefined;
+    return whileScanning(clipEmbedding(photo,signal),signal);
+  })().catch(()=>undefined);
   if(!code){
     const labelSignal=scanDeadline(signal,8000);
     const label=await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
     code=label?.styleCode;
     size=label?.sizeTag;
+    if(!signal.aborted&&code)result=await lookup({code},signal);
   }
-  if(!signal.aborted&&code)result=await lookup({code},signal);
-  if(!result?.matches.length&&(await catalog)?.visualAvailable===true&&!signal.aborted){
-    embedding=await whileScanning(clipEmbedding(photo,signal),signal);
+  if(!result?.matches.length&&!signal.aborted){
+    embedding=await visual;
     if(embedding&&!signal.aborted)result=await lookup({embedding},signal);
   }
   return {result:result??await catalog,code,size,embedding};
