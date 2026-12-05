@@ -50,6 +50,12 @@ class BackupError(Exception):
     pass
 
 
+class RequestError(BackupError):
+    def __init__(self, label, status):
+        self.status = status
+        super().__init__(f"{label} failed (HTTP {status}).")
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -86,6 +92,46 @@ def atomic_write(path, content, mode):
             staged.unlink(missing_ok=True)
 
 
+def private_input(prompt):
+    try:
+        with open("/dev/tty", "w") as terminal, warnings.catch_warnings():
+            warnings.simplefilter("error", GetPassWarning)
+            return getpass(prompt, stream=terminal).strip()
+    except (OSError, GetPassWarning, EOFError):
+        raise BackupError("Run setup from an interactive Linux terminal with hidden input available.") from None
+
+
+def pasted_access_token(value):
+    candidates = set(re.findall(r"(?<![A-Za-z0-9_-])sbp_[A-Za-z0-9_-]{32,128}(?![A-Za-z0-9_-])", value))
+    return candidates.pop() if len(candidates) == 1 else ""
+
+
+def confirmed_access_token(saved):
+    token = pasted_access_token(saved)
+    rejected = set()
+    while True:
+        if not token:
+            value = private_input("SUPABASE_ACCESS_TOKEN (input is hidden): ")
+            token = pasted_access_token(value)
+            if not token:
+                print("No complete Supabase access token was received. Copy the full token from Supabase and paste it here.", file=sys.stderr)
+                continue
+        if token not in rejected:
+            try:
+                rows = query(token, "select current_setting('transaction_read_only') as read_only")
+            except RequestError as exc:
+                if exc.status not in (401, 403):
+                    raise
+                rejected.add(token)
+            else:
+                if rows != [{"read_only": "on"}]:
+                    raise BackupError("The Supabase connection did not confirm read-only access.")
+                print("Supabase access token verified for the SoldKicks database.")
+                return token
+        print("Supabase rejected this token. Use a fresh token with Database set to Read only for Soldkicks Marketplace Preview.", file=sys.stderr)
+        token = ""
+
+
 def credentials(interactive):
     contents = read_private(ENV_FILE)
     values = {}
@@ -104,21 +150,23 @@ def credentials(interactive):
         positions[name] = index
     if values.get("SUPABASE_URL", ORIGIN).rstrip("/") != ORIGIN:
         raise BackupError("The Supabase URL must match the production SoldKicks project.")
-    missing = [name for name in ENV_NAMES[1:] if not values.get(name)]
-    if missing and not interactive:
-        raise BackupError(f"Set {', '.join(missing)} in {ENV_FILE}, or run --install-boot-sync to enter it privately.")
-    if missing:
-        try:
-            with open("/dev/tty", "w") as terminal, warnings.catch_warnings():
-                warnings.simplefilter("error", GetPassWarning)
-                for name in missing:
-                    values[name] = getpass(f"{name} (input is hidden): ", stream=terminal).strip()
-        except (OSError, GetPassWarning):
-            raise BackupError("Run setup from an interactive Linux terminal with hidden input available.") from None
-    for name in ENV_NAMES[1:]:
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+", values.get(name, "")):
-            raise BackupError(f"{name} is empty or contains unexpected characters.")
-    updated = {name: values[name] for name in missing}
+    service_name, token_name = ENV_NAMES[1:]
+    service_key = values.get(service_name, "")
+    access_token = values.get(token_name, "")
+    if not interactive and (not service_key or not access_token):
+        raise BackupError(f"Complete --install-boot-sync to enter the missing credentials privately in {ENV_FILE}.")
+    while not re.fullmatch(r"[A-Za-z0-9_.-]+", service_key):
+        if not interactive:
+            raise BackupError(f"The service-role key in {ENV_FILE} is invalid.")
+        service_key = private_input("SUPABASE_SERVICE_ROLE_KEY (input is hidden): ")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", service_key):
+            print("No valid key was received. Copy the service_role key from the project's Legacy API Keys tab.", file=sys.stderr)
+    if interactive:
+        access_token = confirmed_access_token(access_token)
+    elif pasted_access_token(access_token) != access_token:
+        raise BackupError(f"The access token in {ENV_FILE} is invalid. Rerun --install-boot-sync to replace it privately.")
+    updated = {name: value for name, value in [(service_name, service_key), (token_name, access_token)]
+               if values.get(name) != value}
     if "SUPABASE_URL" not in values:
         updated["SUPABASE_URL"] = ORIGIN
     for name, value in updated.items():
@@ -129,7 +177,7 @@ def credentials(interactive):
             lines.append(entry)
     if updated:
         atomic_write(ENV_FILE, ("\n".join(lines) + "\n").encode(), 0o600)
-    return values["SUPABASE_SERVICE_ROLE_KEY"], values["SUPABASE_ACCESS_TOKEN"]
+    return service_key, access_token
 
 
 def open_https(url, headers, label, body=None):
@@ -141,7 +189,7 @@ def open_https(url, headers, label, body=None):
             code = exc.code
             exc.close()
             if code not in (408, 429, 500, 502, 503, 504) or attempt == 6:
-                raise BackupError(f"{label} failed (HTTP {code}).") from None
+                raise RequestError(label, code) from None
         except (URLError, TimeoutError):
             if attempt == 6:
                 raise BackupError(f"{label} could not reach Supabase over HTTPS.") from None
@@ -464,6 +512,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        print("Backup setup stopped.", file=sys.stderr)
+        sys.exit(130)
     except BackupError as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(1)
