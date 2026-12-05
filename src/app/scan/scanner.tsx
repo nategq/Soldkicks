@@ -5,16 +5,13 @@ import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes} from '@/lib/smartscan';
 import {clipEmbedding} from '@/lib/smartscan-local';
-import {readLocalBarcode,readLocalLabelDetails,validLocalSneakerPhoto,whileScanning} from './local-camera';
+import {readLocalBarcode,readLocalLabelDetails,validLocalSneakerPhoto} from './local-camera';
 import {startLiveScan} from './live-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
+import {fetchScanCatalog,inspectLiveScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
+import SmartScanCameraView from '@/components/SmartScanCameraView';
 
-type Match={
-  id:string;brand:string|null;model:string|null;colorway:string|null;styleCode:string|null;retailPrice:number|null;
-  description:string|null;referencePhotoUrl?:string;source:string;verificationToken?:string;
-};
 type Confidence='exact'|'possible'|null;
-type Lookup={matches:Match[];confidence?:Confidence;verificationToken?:string;visualAvailable?:boolean};
 type Selected={match:Match;confidence:Confidence;token?:string};
 
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
@@ -278,34 +275,18 @@ export default function PublicScanner(){
       if(!current())return;
       setCameraMessage(next?(saved??'Ready.')+' Point at the next sneaker or box label.':'Scanning automatically. Hold the sneaker or label steady.');
       // Only use the local visual model when there is approved reference data.
-      const catalog=post<Lookup>('',{},scanDeadline(control.signal,8000)).catch(()=>undefined);
+      const catalog=fetchScanCatalog({},scanDeadline(control.signal,8000)).catch(()=>undefined);
       let pauseUntil=0;
       startLiveScan(video,control.signal,async(photo,candidate)=>{
         if(!current()||Date.now()<pauseUntil)return;
         const signal=scanDeadline(control.signal,25_000);
         setCameraMessage(candidate.code?'Checking the barcode…':'Checking this view. Hold steady…');
         try{
-          let code=candidate.code;
-          let size:string|undefined;
-          let result:Lookup|undefined;
-          if(!code){
-            const labelSignal=scanDeadline(signal,8000);
-            const label=await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
-            code=label?.styleCode;
-            size=label?.sizeTag;
-          }
-          if(signal.aborted||!current())return;
-          if(code)result=await post<Lookup>('',{code},signal);
-          if(!result?.matches.length&&(await catalog)?.visualAvailable===true&&current()&&!signal.aborted){
-            const embedding=await whileScanning(clipEmbedding(photo,signal),signal);
-            if(embedding&&current()&&!signal.aborted)result=await post<Lookup>('',{embedding},signal);
-          }
+          const {result,size}=await inspectLiveScan(photo,candidate,catalog,signal);
           if(!current())return;
           if(signal.aborted){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
           if(result?.matches.length){showCameraResult(photo,result,candidate,size);return;}
-          const miss=result??await catalog;
-          if(!current())return;
-          if(miss?.verificationToken)lastCameraMiss.current={photo,result:miss,candidate,size};
+          if(result?.verificationToken)lastCameraMiss.current={photo,result,candidate,size};
           setCameraMessage('No match yet. Move closer to the inside style tag or box barcode.');
         }catch(error){
           if(!current())return;
@@ -419,20 +400,9 @@ export default function PublicScanner(){
       {note&&<p role="status" className="text-sm font-medium text-[#f7efe6]">{note}</p>}
     </section>
 
-    <dialog ref={cameraView} aria-label="SmartScan camera" className="smartscan-camera-view" onCancel={event=>{
-      event.preventDefault();
-      closeCamera();
-    }}>
-      <video ref={preview} autoPlay muted playsInline aria-label="Live camera preview"/>
-      <div className="smartscan-camera-controls">
-        <p>Move closer for the tag, or step back to fit the whole shoe or boot.</p>
-        {cameraMessage&&<p role="status">{cameraMessage}</p>}
-        <div className="flex flex-wrap justify-center gap-2">
-          <button type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Match</button>
-          <button type="button" className="min-h-11" onClick={closeCamera}>Close Camera</button>
-        </div>
-      </div>
-    </dialog>
+    <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={cameraMessage} onClose={closeCamera}>
+      <button type="button" className="min-h-11" onClick={reviewCameraMiss}>Search or Edit Match</button>
+    </SmartScanCameraView>
 
     <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
       <div className="min-w-0 space-y-2 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-2 sm:p-3">

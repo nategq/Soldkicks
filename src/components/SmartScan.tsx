@@ -5,6 +5,10 @@ import {useState,useId,useRef,useEffect} from 'react';
 import {send} from '@/lib/market';
 import {clipEmbedding} from '@/lib/smartscan-local';
 import {maxScanImageBytes,scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
+import SmartScanCameraView from './SmartScanCameraView';
+import {startLiveScan} from '@/app/scan/live-camera';
+import {fetchScanCatalog,inspectLiveScan} from '@/app/scan/live-lookup';
+import {scanDeadline} from '@/app/scan/live-scan-gate';
 
 
 async function visionImage(file:File){
@@ -35,92 +39,97 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
   const [releaseId,setReleaseId]=useState<string>();
   const fileId=useId();
   const video=useRef<HTMLVideoElement>(null);
+  const cameraView=useRef<HTMLDialogElement>(null);
+  const cameraRequest=useRef<AbortController|null>(null);
+  const [allowAi,setAllowAi]=useState(false);
   const stream=useRef<MediaStream|null>(null);
   const generation=useRef(0);
   const running=useRef(false);
   const [live,setLive]=useState(false);
   function closeCamera(){
     generation.current++;
+    cameraRequest.current?.abort();
+    cameraRequest.current=null;
     stream.current?.getTracks().forEach(track=>track.stop());
     stream.current=null;
+    if(video.current)video.current.srcObject=null;
+    if(cameraView.current?.open)cameraView.current.close();
     setLive(false);
   }
-  useEffect(()=>()=>{generation.current++;stream.current?.getTracks().forEach(track=>track.stop());stream.current=null;},[]);
+  useEffect(()=>()=>{
+    generation.current++;
+    cameraRequest.current?.abort();
+    stream.current?.getTracks().forEach(track=>track.stop());
+    stream.current=null;
+  },[]);
   useEffect(()=>{
     if(!disabled)return;
     generation.current++;
+    cameraRequest.current?.abort();
     stream.current?.getTracks().forEach(track=>track.stop());
     stream.current=null;
+    if(video.current)video.current.srcObject=null;
+    if(cameraView.current?.open)cameraView.current.close();
+    const reset=window.setTimeout(()=>setLive(false),0);
+    return ()=>window.clearTimeout(reset);
   },[disabled]);
-  function frameCanvas(preview:HTMLVideoElement){
-    const canvas=document.createElement('canvas');
-    const scale=Math.min(1,1024/Math.max(preview.videoWidth,preview.videoHeight));
-    canvas.width=Math.round(preview.videoWidth*scale);canvas.height=Math.round(preview.videoHeight*scale);
-    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Camera frame unavailable');
-    ctx.drawImage(preview,0,0,canvas.width,canvas.height);return canvas;
-  }
-  async function captureFrame(preview:HTMLVideoElement){
-    const blob=await new Promise<Blob|null>(resolve=>frameCanvas(preview).toBlob(resolve,'image/jpeg',.8));
-    if(!blob)throw new Error('Camera capture failed');
-    return new File([blob],'smartscan.jpg',{type:'image/jpeg'});
-  }
-  async function scanNow(){
-    if(running.current||disabled)return;
-    running.current=true;setBusy(true);setReleaseId(undefined);setNote('Capturing & analyzing sneaker...');
-    const session=generation.current;
-    let captured:File|undefined;
-    try{
-      const preview=video.current;
-      if(!preview||!preview.videoWidth||preview.readyState<2)throw new Error('Camera is not ready. Wait for the preview and try again.');
-      const canvas=frameCanvas(preview);
-      const encoded=canvas.toDataURL('image/jpeg',.8).split(',')[1];
-      canvas.width=0;canvas.height=0;
-      if(!encoded)throw new Error('Camera frame capture failed.');
-      captured=new File([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],'smartscan.jpg',{type:'image/jpeg'});
-      const response=await fetch('/api/smartscan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:{mimeType:'image/jpeg',data:encoded}}),signal:AbortSignal.timeout(45000)});
-      const raw=await response.text();
-      let data:{result?:SmartScanResult;error?:string;message?:string};
-      try{data=JSON.parse(raw);}catch{throw new Error('HTTP '+response.status+': Invalid recognition response');}
-      if(!response.ok)throw new Error('HTTP '+response.status+': '+(data.error||response.statusText));
-      if(session!==generation.current)return;
-      if(data.result){
-        closeCamera();onMatch(data.result,captured);setReleaseId(data.result.releaseId);
-        setNote('Scan complete. Review and confirm the detected details below.');
-      }else {onManual(captured);setNote((data.message||'No sneaker match found.')+' Captured photo retained.');}
-    }catch(error){if(session===generation.current){if(captured)onManual(captured);setNote((error instanceof Error?error.message:'Recognition failed')+(captured?' — captured photo retained.':''));}}
-    finally{running.current=false;setBusy(false);}
-  }
+
   async function openCamera(){
-    if(stream.current||running.current||disabled)return;
+    const view=cameraView.current;
+    if(studio||view?.open||stream.current||running.current||disabled)return;
     const session=++generation.current;
-    setLive(true);
-    setNote('Allow camera access, then point at a sneaker or label.');
+    const control=new AbortController();
+    cameraRequest.current=control;
+    const current=()=>session===generation.current&&!control.signal.aborted;
     try{
-      const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
-      if(session!==generation.current){media.getTracks().forEach(track=>track.stop());return;}
+      if(!view?.showModal||!navigator.mediaDevices?.getUserMedia)throw new Error('Camera unsupported');
+      view.showModal();
+      setLive(true);
+      setNote('Allow camera access, then point at a sneaker or label.');
+      const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280}}});
+      if(!current()){media.getTracks().forEach(track=>track.stop());return;}
       stream.current=media;
-      // Wait for the preview element to mount.
-      for(let i=0;i<20&&!video.current;i++)await new Promise(resolve=>setTimeout(resolve,50));
-      if(session!==generation.current)return;
       const preview=video.current;
       if(!preview)throw new Error('Camera preview unavailable');
       preview.srcObject=media;
       await preview.play();
-      setNote('Point at a barcode or tap Scan Sneaker Now.');
-      while(session===generation.current){
-        await new Promise(resolve=>setTimeout(resolve,900));
-        if(session!==generation.current||running.current||!preview.videoWidth)continue;
+      if(!current())return;
+      setNote('Scanning automatically. Hold the sneaker or label steady.');
+      const catalog=fetchScanCatalog({},scanDeadline(control.signal,8000)).catch(()=>undefined);
+      let triedAi=false;
+      startLiveScan(preview,control.signal,async(photo,candidate)=>{
+        if(!current())return;
+        const signal=scanDeadline(control.signal,25_000);
+        setNote('Checking this view. Hold steady…');
         try{
-          const {BrowserMultiFormatReader}=await import('@zxing/browser');
-          const code=new BrowserMultiFormatReader().decodeFromCanvas(frameCanvas(preview)).getText();
-          if(code&&!running.current)await scan(()=>captureFrame(preview),session);
-        }catch{/* No barcode in this frame; keep the preview open. */}
-      }
+          const {result,code,embedding}=await inspectLiveScan(photo,candidate,catalog,signal);
+          if(!current())return;
+          if(signal.aborted){setNote('Move closer to the label or try a clearer angle. Still scanning…');return;}
+          const match=result?.matches[0];
+          if(match){
+            closeCamera();
+            onMatch({brand:match.brand,model:match.model,colorway:match.colorway,styleCode:match.styleCode,
+              retailPrice:match.retailPrice,description:match.description,referencePhotoUrl:match.referencePhotoUrl,
+              source:'catalog',embedding,releaseId:match.releaseId},code?undefined:photo);
+            setReleaseId(match.releaseId);
+            setNote('Scan complete. Review or edit the details before publishing.');
+            return;
+          }
+          if(allowAi&&!triedAi){
+            triedAi=true;
+            await scan(()=>photo,session,candidate.code);
+            return;
+          }
+          setNote('No match yet. Move closer to the inside style tag or box barcode.');
+        }catch(error){
+          if(current())setNote(error instanceof Error?error.message:'SmartScan could not finish. Try a clearer view.');
+        }
+      });
     }catch{
-      if(session===generation.current){closeCamera();setNote('Camera unavailable. Allow camera access or upload a photo.');}
+      if(current()){closeCamera();setNote('Camera unavailable. Allow camera access or upload a photo.');}
     }
   }
-  async function scan(getFile:()=>File|Promise<File>,session?:number):Promise<boolean>{
+  async function scan(getFile:()=>File|Promise<File>,session?:number,knownCode?:string):Promise<boolean>{
     if(running.current||disabled) return false;
     running.current=true;
     setBusy(true);
@@ -130,10 +139,10 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     try{
       const file=await getFile();
       if(!scanImageTypes.some(type=>type===file.type)||file.size>8*1024*1024) throw new Error('Choose a JPG, PNG, or WebP image up to 8 MB.');
-      let code:string|undefined;
+      let code=knownCode;
       let label:string|undefined;
       const image=await visionImage(file);
-      try{
+      if(!code)try{
         const {BrowserMultiFormatReader}=await import('@zxing/browser');
         const url=URL.createObjectURL(file);
         try{code=(await new BrowserMultiFormatReader().decodeFromImageUrl(url)).getText().trim().slice(0,2048)||undefined;}
@@ -174,7 +183,7 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
     <h2>{studio?'SmartScan™ — Scan & Pin Sneaker':'SoldKicks SmartScan™'}</h2>
     <p className="muted">Point your camera at a sneaker, barcode, QR code or box label. SmartScan automatically looks for product details to help fill out your listing. Review all suggested details before publishing.</p>
     <div className="flex flex-wrap items-center gap-3">
-      {!studio&&<button className="button primary" type="button" disabled={busy||disabled||live} onClick={()=>void openCamera()}>Open SmartScan Camera</button>}
+      {!studio&&<button className="button primary" type="button" disabled={busy||disabled} onClick={()=>void openCamera()}>Open SmartScan Camera</button>}
       {studio&&snapshot&&<button className="button primary" type="button" disabled={busy||disabled} onClick={()=>void scan(snapshot)}>{busy?'Scanning…':'Scan Item'}</button>}
       <input id={fileId} type="file" accept={scanImageTypes.join(',')} className="hidden" disabled={busy||disabled} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void scan(()=>file);
@@ -182,18 +191,14 @@ export default function SmartScan({onMatch,onManual,snapshot,studio=false,disabl
       <button type="button" disabled={busy||disabled||live} onClick={()=>document.getElementById(fileId)?.click()}>Upload a Photo</button>
       <button type="button" disabled={busy||disabled||live} onClick={()=>{setNote('');setReleaseId(undefined);onManual();}}>Manual Entry</button>
     </div>
-    {live&&!disabled&&<div className="space-y-2">
-      <div className="relative overflow-hidden rounded-xl border border-zinc-700 bg-black">
-        <video ref={video} autoPlay muted playsInline className="w-full aspect-[3/4] max-h-[70vh] object-contain"/>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-3">
-          {['top-0 left-0 border-t-2 border-l-2 rounded-tl-lg','top-0 right-0 border-t-2 border-r-2 rounded-tr-lg','bottom-0 left-0 border-b-2 border-l-2 rounded-bl-lg','bottom-0 right-0 border-b-2 border-r-2 rounded-br-lg'].map(c=><span key={c} className={'absolute h-8 w-8 border-orange-400 '+c}/>)}
-        </div>
-      </div>
-      <p className="muted">Fit the entire shoe inside the preview. Barcodes scan automatically. Tip: Scan the shoe, box barcode, or inside size tag for exact model &amp; US retail price.</p>
-      <button className="primary w-full" type="button" disabled={busy||disabled} onClick={()=>void scanNow()}>{busy?'Capturing & analyzing…':'Scan Sneaker Now'}</button>
-      <button type="button" onClick={closeCamera}>Close Camera</button>
-    </div>}
-    <p role="status">{note}</p>
+    {!studio&&<>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="!w-auto" checked={allowAi} disabled={busy||disabled||live} onChange={event=>setAllowAi(event.currentTarget.checked)}/>
+        <span>Try AI if the catalog finds no match. One camera frame may be sent to Google Gemini for recognition.</span>
+      </label>
+      <SmartScanCameraView dialogRef={cameraView} videoRef={video} message={note} onClose={closeCamera}/>
+    </>}
+    {!live&&<p role="status">{note}</p>}
     {releaseId&&<Link className="text-sm underline" href={'/releases/'+releaseId} target="_blank" rel="noreferrer">View the DropWatch release</Link>}
   </section>;
 }

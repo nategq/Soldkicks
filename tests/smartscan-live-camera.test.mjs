@@ -38,7 +38,9 @@ test('public camera has no capture button and feedback only reaches the scanner 
   assert.match(source,/startLiveScan\(video,control.signal/);
   assert.match(source,/post<{status:'confirmed'\|'queued'}>\('\/feedback'/);
   assert.match(source,/if\(last\)\{clear\(\);await openCamera\(last,message\);\}/);
-  assert.match(source,/>Close Camera</);
+  assert.match(source,/<SmartScanCameraView/);
+  const shell=readFileSync(new URL('../src/components/SmartScanCameraView.tsx',import.meta.url),'utf8');
+  assert.match(shell,/>Close Camera</);
   assert.match(source,/Not This Sneaker/);
   assert.match(source,/function skipLiveMatch\(\)[\s\S]*?clear\(\);\s*void openCamera\(last\);/);
 });
@@ -55,4 +57,15 @@ test('camera shutdown cancels recognition deadlines, including child label check
  await new Promise(resolve=>short.addEventListener('abort',resolve,{once:true}));
  assert.equal(short.reason.name,'TimeoutError');
  assert.equal(pending.signal.aborted,false);
+});
+
+test('the seller and public camera share the scanner and dialog while Live Studio remains one tap',()=>{
+  const publicSource=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+  const sellerSource=readFileSync(new URL('../src/components/SmartScan.tsx',import.meta.url),'utf8');
+  for(const source of [publicSource,sellerSource]){
+    assert.match(source,/<SmartScanCameraView/);
+    assert.match(source,/await inspectLiveScan\(/);
+  }
+  assert.match(sellerSource,/studio&&snapshot.*scan\(snapshot\)/);
+  assert.match(sellerSource,/allowAi&&!triedAi/);
 });

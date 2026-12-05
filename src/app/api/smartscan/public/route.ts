@@ -3,6 +3,7 @@ import {endpoint} from '@/lib/server';
 import {issueScanToken,normalizeScanVector,safeReferencePath,scanMatchQuery} from '@/lib/public-smartscan';
 import {publicScanRequest} from '@/lib/public-smartscan-request';
 import {styleCodePattern} from '@/lib/smartscan';
+import {findDropWatchRelease} from '@/lib/dropwatch-matches';
 
 const input=z.object({
   code:z.string().trim().min(1).max(256).optional(),
@@ -65,5 +66,6 @@ export const POST=endpoint(async request=>{
       matched=found.data;
     }
   }
-  return {matches:matched?[show(matched)]:[],confidence:matched?(exact?'exact':'possible'):null,verificationToken:issueScanToken(secret,key,matched?.id??null,exact)};
+  const releaseId=matched?await findDropWatchRelease(client,matched.brand,matched.style_code).catch(()=>undefined):undefined;
+  return {matches:matched?[{...show(matched),...(releaseId?{releaseId}:{})}]:[],confidence:matched?(exact?'exact':'possible'):null,verificationToken:issueScanToken(secret,key,matched?.id??null,exact)};
 },true);
