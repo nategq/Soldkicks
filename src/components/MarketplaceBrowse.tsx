@@ -1,3 +1,4 @@
+import {currentVariantListing,groupedStorefrontPage} from '@/lib/preview-variant-storefront';
 import {z} from 'zod';
 import {redirect} from 'next/navigation';
 import Feed from './Feed';
@@ -25,8 +26,12 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
   };
   const client=enabled?await db():null;
   const allOfficial=view==='shop'&&!query.selected&&params.shop==='official';
-  const items=client&&!allOfficial?await marketplaceItems(client,query):[];
+  let items=client&&!allOfficial?await marketplaceItems(client,query):[];
   if(view==='shop'){
+    if(client&&query.selected&&!items.length){
+      const replacement=await currentVariantListing(client,query.selected);
+      if(replacement)items=[replacement];
+    }
     const item=query.selected?items[0]:undefined;
     if(item?.seller?.username&&item.is_official===false&&stillAvailable(item.ends_at)){
       redirect(sellerCatalogHref(storefrontHref(item.seller.username),item.id,1,'featured'));
@@ -37,7 +42,8 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
       const browse=client?.from('sneaker_listings').select(listingFields)
         .eq('is_official',true).eq('status','active').eq('listing_type','buy_now').is('moderated_at',null);
       if(item)browse?.neq('id',item.id);
-      const official=await browse?.order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,end);
+      const grouped=client?await groupedStorefrontPage(client,{excluded:item?.id??null,offset:start,limit:end-start+1}):null;
+      const official=grouped??await browse?.order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,end);
       const catalog=(official?.data??[]) as unknown as Listing[];
       const cards=catalog.slice(0,sellerCatalogPageSize).map(row=>({...row,managed:false}));
       const pageHref=allOfficial?'/marketplace?shop=official':'/marketplace';

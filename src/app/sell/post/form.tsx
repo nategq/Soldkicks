@@ -1,4 +1,6 @@
 'use client';
+import ListingVariantRows from '@/components/ListingVariantRows';
+import {readAdditionalListingVariants} from '@/lib/listing-variant-input';
 import {useRef,useState,useEffect,type FormEvent,type ReactNode} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -25,7 +27,7 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean}){
   const suggestedBrand=initialMatch?.brand
     ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
     :'';
@@ -146,6 +148,13 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     setBusy(true);
     setNote('');
     try{
+      const useVariants=variantsEnabled&&!studio&&!supplierListing&&mode==='buy_now';
+      const extra=useVariants?readAdditionalListingVariants(form,{system:sizeSystem,footwear:text('footwear_sizing')}):[];
+      const units=useVariants?Number(text('initial_variant_units')):1;
+      const variants=useVariants&&(extra.length||units>1)?[
+        {us_size:Number(text('size')),size_system:sizeSystem,footwear_sizing:text('footwear_sizing'),price_cents:cents('price'),available_units:units},
+        ...extra,
+      ]:undefined;
       let id=savedId;
       if(!id){
         const uploaded=[...paths];
@@ -164,6 +173,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
+          ...(variants?{variants}:{}),
           ...(supplierListing?{dropship:{
             supplier_name:text('supplier_name').trim(),
             supplier_url:text('supplier_url').trim()||undefined,
@@ -267,6 +277,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         </div>
       </fieldset>
       <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
+      {variantsEnabled&&!studio&&mode==='buy_now'&&!dropship&&<ListingVariantRows seller/>}
     </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
     {mode==='timed_auction'&&<>
       <AuctionTimingFields scheduled={isScheduled} onSchedule={setIsScheduled}/>

@@ -10,6 +10,9 @@ import Install from '@/components/Install';
 import {AdminModerationProvider} from '@/components/AdminListingModeration';
 import {CheckoutAvailabilityProvider} from '@/components/CheckoutAvailability';
 import {storefrontSettlementEnabled} from '@/lib/storefront-preview-policy';
+import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
+import {isolatedOfficialVariantQa,isOfficialVariantQaBuyer} from '@/lib/official-variant-qa-environment';
+import {headers} from 'next/headers';
 import {checkoutRoute} from '@/lib/official-checkout-policy';
 import SiteBack from '@/components/SiteBack';
 import HomeLink from '@/components/HomeLink';
@@ -34,7 +37,10 @@ export default async function Layout({children}:{children:React.ReactNode}) {
   const canBuy=(is_official:boolean)=>['configured','official-live'].includes(
     checkoutRoute(process.env,{is_official,listing_type:'buy_now'}),
   );
-  return <html lang="en"><body><CheckoutAvailabilityProvider value={{official:canBuy(true),independent:canBuy(false),storefrontSettlement:storefrontSettlementEnabled(process.env)}}><BroadcastProvider><AdminModerationProvider value={isAdmin}>
+  const variants=listingVariantsPreview();
+  const variantTestCheckout=variants&&Boolean(user?.email_confirmed_at&&isOfficialVariantQaBuyer(user.email)&&
+    isolatedOfficialVariantQa(process.env,'https://'+(await headers()).get('host')));
+  return <html lang="en"><body><CheckoutAvailabilityProvider value={{variants,variantTestCheckout,official:canBuy(true),independent:canBuy(false),storefrontSettlement:storefrontSettlementEnabled(process.env)}}><BroadcastProvider><AdminModerationProvider value={isAdmin}>
     <SiteBack/>
     <header className="site-header z-20 border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0">
       <nav aria-label="Main navigation" className="shell main-navigation">

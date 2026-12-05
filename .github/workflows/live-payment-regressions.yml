@@ -131,6 +131,8 @@ jobs:
           apply tests/dropwatch-email-alerts.sql
           apply supabase/migrations/20261204012000_dropwatch_monthly_25_5.sql
           apply tests/dropwatch-25-5.sql
+          apply supabase/migrations/20261205125000_dropwatch_rss_exact_publication.sql
+          apply tests/dropwatch-rss-exact-publication.sql
           apply supabase/migrations/20261204200000_marketplace_timed_restrictions.sql
           apply tests/marketplace-timed-restrictions.sql
           apply supabase/migrations/20261204200200_official_live_warning.sql

@@ -13,6 +13,9 @@ type Purchase = {
   seller_id: string;
   status: string;
   amount_cents: number;
+  quantity?:number|null;
+  unit_price_cents?:number|null;
+  official_variant_sandbox?:boolean;
   sneaker_title: string | null;
   sneaker_size: number | null;
   sneaker_size_system: string | null;
@@ -42,12 +45,14 @@ export default function Purchases({orders, unavailable, delivery}: {
       return <li key={order.id} className="space-y-2 py-4">
         <OrderSneaker item={order}/>
         <p>Seller <Link href={'/sellers/' + order.seller_id} className="underline">{seller ? '@' + seller.username : 'storefront'}</Link></p>
-        <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)}</p>
+        <p>{dollars(order.amount_cents)} · {orderStatusLabel(order.status)}{order.official_variant_sandbox?' · Sandbox test order':''}</p>
+        {order.unit_price_cents!=null&&order.quantity!=null&&<p className="muted text-sm">{order.quantity} {order.quantity===1?'pair':'pairs'} · {dollars(order.unit_price_cents)} per pair</p>}
         {verified && <p>{claim?.status === 'Refunded' ? 'Payment refunded' : 'Payment verified'}</p>}
         {order.shipping_carrier && order.tracking_number && <OrderTracking carrier={order.shipping_carrier} tracking={order.tracking_number}/>}
         <div className="flex flex-wrap gap-2">
-          {order.status === 'pending' && order.listing_id && <OrderPayment listingId={order.listing_id} label="Resume checkout"/>}
-          {verified && <>
+          {order.official_variant_sandbox&&<Link href={'/official-variant-sandbox?order='+encodeURIComponent(order.id)} className="button">Verify test order</Link>}
+          {!order.official_variant_sandbox&&order.status === 'pending' && order.listing_id && <OrderPayment listingId={order.listing_id} label="Resume checkout"/>}
+          {verified&&!order.official_variant_sandbox&&<>
             <a className="button" href={orderUrl + '/receipt'}>Payment receipt</a>
             <Link className="button" href={orderUrl}>Order help</Link>
             <Link className="button" href={orderUrl + '#report-a-problem'}>Report a Problem</Link>

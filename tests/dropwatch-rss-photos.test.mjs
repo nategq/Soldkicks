@@ -16,6 +16,7 @@ test('discovers an exact SKU in media:content, enclosure, and lazy article image
   assert.deepEqual([...candidates.keys()], ['AJ1234-001','BB1234-002','CC1234-003']);
   assert.equal(candidates.get('CC1234-003')?.imageUrl, 'https://sneakernews.com/wp-content/uploads/CC1234-003.png');
   assert.equal(candidates.get('AJ1234-001')?.articleUrl, 'https://sneakernews.com/launch-story/');
+  assert.deepEqual([...candidates.values()].map(candidate=>candidate.evidence),['image-sku','image-sku','image-sku']);
 });
 
 test('rejects off-domain articles and images, logos, roundups, and SKU lookalikes',async () => {
@@ -52,6 +53,7 @@ test('accepts an exact model and colorway on both a single-product article and i
     const xml=wrap(story(host,'Air Jordan 10 Retro in Black and Dark Concord on sale',rasters(featuredImage)));
     const result=await extractDropwatchRssPhotos(xml,publisher,[modelIdentity.styleCode],[modelIdentity]);
     assert.equal(result.get(modelIdentity.styleCode)?.publisher,publisher);
+    assert.equal(result.get(modelIdentity.styleCode)?.evidence,'model-colorway');
   }
 });
 
@@ -81,4 +83,62 @@ test('prefers the exact-code photo when declared after a model-colorway hit',asy
   );
   const result=await extractDropwatchRssPhotos(xml,'Sneaker News',[modelIdentity.styleCode],[modelIdentity]);
   assert.equal(result.get(modelIdentity.styleCode)?.imageUrl,'https://sneakernews.com'+codePhoto);
+  assert.equal(result.get(modelIdentity.styleCode)?.evidence,'image-sku');
+});
+
+test('a single lead image with the SKU only in the article stays below image evidence',async()=>{
+  const xml=wrap(story('sneakernews.com','New release IV1234-001',rasters('/photos/lead.jpg')));
+  const result=await extractDropwatchRssPhotos(xml,'Sneaker News',['IV1234-001']);
+  assert.equal(result.get('IV1234-001')?.imageUrl,'https://sneakernews.com/photos/lead.jpg');
+  assert.equal(result.get('IV1234-001')?.evidence,'article-sku');
+});
+
+test('discovery stores all viable candidates but only sends exact images to the evidence-bound RPC',async ()=>{
+  const {registerHooks}=await import('node:module');
+  const key=Symbol.for('soldkicks.dropwatch.rss-sync-test');
+  const makeUrl=module=>'data:text/javascript,'+encodeURIComponent(module);
+  const imageFor=style=>'https://sneakernews.com/photos/'+style+'.jpg';
+  const makeMatch=(sku,publisher,evidence)=>({imageUrl:imageFor(sku),articleUrl:'https://sneakernews.com/story/'+sku,publisher,evidence});
+  const matches=[makeMatch('TEST-101','Sneaker News','image-sku'),makeMatch('TEST-102','Sneaker News','article-sku'),
+    makeMatch('TEST-103','Sneaker News','model-colorway'),makeMatch('TEST-104','Nice Kicks','image-sku')];
+  const rows=matches.map((_,i)=>({id:'id-'+i,brand:'Nike',brand_key:'nike',style_key:'TEST-'+(101+i),model_name:'Fixture',colorway:null}));
+  const requests=[];
+  const query=()=>Object.fromEntries(['select','eq','is','not','gte','lt','order','limit'].map(method=>[method,function(){return this;}]));
+  let calls=[];
+  const client={
+    from(table){
+      if(table==='releases')return {...query(),abortSignal:async()=>({data:rows,error:null})};
+      assert.equal(table,'dropwatch_rss_photo_candidates');
+      return {upsert(data,opts){requests.push({data,opts});return {abortSignal:async()=>({error:null})};}};
+    },
+    rpc(name,args){
+      calls.push({name,args});
+      // A code rollout before the SQL migration retains all candidates privately.
+      return {abortSignal:async()=>({error:{code:'PGRST202'}})};
+    },
+  };
+  globalThis[key]={getDropwatchRssPhotoCandidates:async()=>new Map(rows.map((row,i)=>[row.style_key,matches[i]]).filter(([,match])=>match)),
+    licensedRssPublishers:()=>['Sneaker News']};
+  const wire=name=>makeUrl('export const { '+name+' }=globalThis[Symbol.for("soldkicks.dropwatch.rss-sync-test")];');
+  const hooks=registerHooks({resolve(specifier,ctx,next){
+    if(specifier==='@/lib/server')return {shortCircuit:true,url:makeUrl('export function admin() {}')};
+    if(specifier==='./dropwatch-rss-photos')return {shortCircuit:true,url:wire('getDropwatchRssPhotoCandidates')};
+    if(specifier==='./dropwatch-photo-rights')return {shortCircuit:true,url:wire('licensedRssPublishers')};
+    return next(specifier,ctx);
+  }});
+  let discover;
+  try{({discoverDropwatchPhotos:discover}=await import('../src/lib/dropwatch-photo-sync.ts'));}finally{hooks.deregister();}
+  try{
+    assert.equal(await discover(client),4);
+    assert.equal(requests[0].data.length,4);
+    assert.ok(requests[0].data.every(candidate=>!Object.hasOwn(candidate,'evidence')));
+    assert.deepEqual(calls,[{name:'dropwatch_auto_rss_exact_photos',args:{
+      selected:[{release_id:'id-0',image_url:matches[0].imageUrl,article_url:matches[0].articleUrl,publisher:'Sneaker News'}],
+      permitted:['Sneaker News'],
+    }}]);
+    matches[0].evidence='article-sku';
+    calls=[];
+    assert.equal(await discover(client),4);
+    assert.deepEqual(calls,[]);
+  }finally{delete globalThis[key];}
 });

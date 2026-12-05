@@ -1,3 +1,4 @@
+import {currentVariantListing,groupedStorefrontPage} from '@/lib/preview-variant-storefront';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import FavoriteSellerButton from '@/components/FavoriteSellerButton';
 import {notFound} from 'next/navigation';
@@ -81,17 +82,18 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const validId=z.uuid().safeParse(selected);
   const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
   if(validId.success) browse.neq('id',validId.data);
-  const [results,featured]=await Promise.all([
-    browse.range(start,end),
-    validId.success?inventory().eq('id',validId.data).or(visible+privateLegacyWinner).maybeSingle():null,
-  ]);
-  if(results.error||featured?.error) throw results.error||featured?.error;
+  const featured=validId.success?await inventory().eq('id',validId.data).or(visible+privateLegacyWinner).maybeSingle():null;
+  if(featured?.error)throw featured.error;
+  const replacement=validId.success&&!featured?.data?await currentVariantListing(client,validId.data,id):null;
+  const highlighted=(featured?.data??replacement??undefined) as unknown as StorefrontFeatured|undefined;
+  const grouped=await groupedStorefrontPage(client,{sellerId:id,excluded:highlighted?.id??(validId.success?validId.data:null),offset:start,limit:end-start+1});
+  const results=grouped??await browse.range(start,end);
+  if(results.error)throw results.error;
   const items=results.data as unknown as StorefrontFeatured[];
-  const highlighted=featured?.data as unknown as StorefrontFeatured|undefined;
   const others=items.slice(0,sellerCatalogPageSize).map(item=>({
     id:item.id,brand:item.brand,model_name:item.model_name,photo_urls:item.photo_urls,
     listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
-    product_category:item.product_category,footwear_sizing:item.footwear_sizing,apparel_size:item.apparel_size,price_cents:item.price_cents,
+    product_category:item.product_category,footwear_sizing:item.footwear_sizing,apparel_size:item.apparel_size,price_cents:item.price_cents,listing_group_id:item.listing_group_id,
     high_bid_cents:item.high_bid_cents,condition:item.condition,managed:item.storefront_duration_seconds!=null,
   }));
   const pageLink=(next:number)=>sellerCatalogHref(currentHref,validId.success?validId.data:null,next,'catalog');

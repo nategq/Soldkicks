@@ -1,3 +1,5 @@
+import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
+import {listingVariantsInput,validateListingVariants} from '@/lib/listing-variant-input';
 import {z} from 'zod';
 import {account,admin,db,endpoint,RequestError,viewer} from '@/lib/server';
 import {listingPhotoCount} from '@/lib/listing-photos';
@@ -8,6 +10,7 @@ import {maxStorefrontBidSeconds,minStorefrontBidSeconds,storefrontBidWindow} fro
 
 const input=listingDetails.extend({
   is_official:z.never().optional(),
+  variants:listingVariantsInput.optional(),
   dropship:dropshipInput.optional(),
   price_cents:listingDetails.shape.price_cents.optional(),
   model_name:z.string().trim().max(100).optional(),
@@ -30,7 +33,7 @@ export const POST=endpoint(async request=>{
   const user=await account();
   if (!user.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
   const payload=input.parse(await request.json());
-  const {photos,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,...listing}=payload;
+  const {photos,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,variants,...listing}=payload;
   if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
   const {min,max}=sizeRanges[listing.size_system];
   if (listing.us_size<min || listing.us_size>max) throw new RequestError(`Choose a ${listing.size_system} size from ${min} to ${max}`);
@@ -43,6 +46,19 @@ export const POST=endpoint(async request=>{
   if (listing.listing_type==='timed_auction' && duration===undefined) throw new RequestError('Choose a bid duration.');
   if (listing.listing_type!=='live_auction' && listing.price_cents===undefined) throw new RequestError('Enter a price');
   if(dropship&&listing.listing_type!=='buy_now') throw new RequestError('Supplier fulfillment is available for fixed-price listings only.');
+  const variantCategory=listing.footwear_sizing==='womens'?'women':'men';
+  if(variants){
+    if(!listingVariantsPreview())throw new RequestError('Size inventory is available only in the SoldKicks Sandbox.',404);
+    if(listing.listing_type!=='buy_now'||dropship||!listing.footwear_sizing)
+      throw new RequestError('Size inventory is available for in-hand fixed-price sneakers only.');
+    const first=variants[0];
+    if(first.us_size!==listing.us_size||first.size_system!==listing.size_system||
+      first.footwear_sizing!==listing.footwear_sizing||first.price_cents!==listing.price_cents){
+      throw new RequestError('The first stock row must match the listing size and price.');
+    }
+    try{validateListingVariants(variants,{mustHaveStock:true,category:variantCategory,brand:listing.brand});}
+    catch(error){throw new RequestError((error as Error).message);}
+  }
   const client=admin();
   const bucket=client.storage.from('sneaker-photos');
   for (const path of photos) {
@@ -62,7 +78,14 @@ export const POST=endpoint(async request=>{
     ...(bidWindow?{storefront_starts_at:bidWindow.startsAt,storefront_duration_seconds:duration,storefront_drop_notify_requested:Boolean(publish_at)}:{}),
   };
   let data:{id:string};
-  if(dropship){
+  if(variants){
+    const result=await client.rpc('create_seller_inventory_variants',{
+      p_seller:user.id,p_item:{...values,footwear_category:variantCategory},p_variants:variants,
+    });
+    if(result.error?.code==='P0001')throw new RequestError(result.error.message,409);
+    if(result.error||typeof result.data!=='string')throw new Error('Size inventory was not saved');
+    data={id:result.data};
+  }else if(dropship){
     const result=await client.rpc('soldkicks_create_dropship_listing',{p_seller:user.id,p_item:values,p_supplier:dropship});
     if(result.error||typeof result.data!=='string')throw result.error??new Error('Supplier listing was not saved');
     data={id:result.data};
@@ -112,4 +135,16 @@ export const DELETE=endpoint(async request=>{
   const {data,error}=await client.from('sneaker_listings').delete()
     .eq('id',id).eq('seller_id',user.id).select('id').maybeSingle();
   return mutationResult(data,error);
+});
+
+const stockChange=z.object({id:z.uuid(),available_units:z.number().int().min(0).max(10000)}).strict();
+export const PUT=endpoint(async request=>{
+  if(!listingVariantsPreview())throw new RequestError('Not found',404);
+  const {id,available_units}=stockChange.parse(await request.json());
+  const user=await account();
+  if(!user.seller_verified)throw new RequestError('Complete seller verification in your profile',403);
+  const {data,error}=await admin().rpc('adjust_seller_inventory_variant',{p_seller:user.id,p_listing:id,p_units:available_units});
+  if(error?.code==='P0001')throw new RequestError('This size is not available for stock edits.',409);
+  if(error||typeof data!=='number')throw new Error('Size inventory was not updated.');
+  return {id,available_units:data};
 });

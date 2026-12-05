@@ -19,28 +19,9 @@ jobs:
       - run: npm install --onnxruntime-node-install-cuda=skip
       - run: npm run lint -- --max-warnings=0
       - run: npm run typecheck
-      - run: node --test tests/home-screen-install.test.mjs
-      - run: TZ=America/New_York node --test tests/post-auction-timing.test.mjs tests/storefront-bid-window.test.mjs
-      - run: node --test tests/supplier-catalog.test.mjs tests/supplier-fulfillment-hub.test.mjs
-      - run: node --test tests/storefront-preview-setup.test.mjs tests/storefront-settlement-policy.test.mjs tests/storefront-settlement-worker.test.mjs tests/seller-country.test.mjs tests/seller-country-route.test.mjs tests/marketplace-preview-transfers.test.mjs tests/marketplace-preview-carrier.test.mjs
-      - run: node --test tests/storefront-bid-settings-route.test.mjs tests/storefront-drop-policy.test.mjs tests/storefront-drop-worker.test.mjs
-      - run: node --test tests/admin-moderation-route.test.mjs tests/live-marketplace-moderation.test.mjs tests/moderation-notice-policy.test.mjs tests/moderation-notice-worker.test.mjs tests/admin-user-preview.test.mjs tests/admin-listing-controls-route.test.mjs
-      - run: node --test tests/recovery-token.test.mjs
-      - run: node --test tests/dropwatch-feed.test.mjs
-      - run: node --test tests/password-recovery-request.test.mjs
-      - run: node --test tests/dropwatch-calendar.test.mjs tests/dropwatch-home-disclosure.test.mjs
-      - run: node --test tests/dropwatch-rss-photos.test.mjs tests/dropwatch-photo-response.test.mjs
-      - run: node --test tests/dropwatch-rapidapi-client.test.mjs tests/dropwatch-photo-rights.test.mjs
-      - run: node --test tests/dropwatch-stockx-client.test.mjs
-      - run: node --test tests/dropwatch-email.test.mjs
-      - run: node --test tests/direct-official-checkout-route.test.mjs
-      - run: node --test tests/footwear-size-guide.test.mjs tests/listing-footwear-sizing.test.mjs
-      - run: node --test tests/home-navigation.test.mjs
-      - run: node --test tests/seller-catalog-navigation.test.mjs tests/storefront-swipe.test.mjs
-      - run: node --test tests/smartscan-live-camera.test.mjs tests/smartscan-vision-policy.test.mjs
-      - run: node --test tests/smartscan-catalog-preview.test.mjs
-
-      - run: node --test tests/smartscan-community-learning.test.mjs tests/smartscan-admin-learning.test.mjs
-      - run: node --test tests/footwear-library-ui.test.mjs tests/footwear-library-boundaries.test.mjs tests/sandbox-reference-photos.test.mjs
-      - run: node --test tests/buyer-feed.test.mjs
-      - run: node --test tests/official-variant-sandbox-route.test.mjs
+      # Keep the existing branch-protection check name. Discover new suites
+      # automatically instead of relying on older branch-specific test lists.
+      - name: All JavaScript and TypeScript regression suites
+        env:
+          TZ: America/New_York
+        run: npm test

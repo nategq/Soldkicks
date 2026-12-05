@@ -8,7 +8,7 @@ import {sellerCatalogHref} from '@/lib/seller-catalog-navigation';
 import {formatStorefrontCountdown,storefrontAuctionSeconds} from './storefront-timers';
 import {nearestSwipeItem,resolveSwipeItem} from './swipe-navigation';
 
-export type SwipeListing=Pick<Listing,'id'|'brand'|'model_name'|'photo_urls'|'listing_type'|'ends_at'|
+export type SwipeListing=Pick<Listing,'id'|'listing_group_id'|'brand'|'model_name'|'photo_urls'|'listing_type'|'ends_at'|
   'us_size'|'size_system'|'product_category'|'apparel_size'|'footwear_sizing'|'price_cents'|'high_bid_cents'> & Partial<Pick<Listing,'condition'|'style_code_sku'>>;
 
 export function StorefrontListingStatus({item,now}:{item:SwipeListing;now:number}){

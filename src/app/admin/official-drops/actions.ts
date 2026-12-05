@@ -7,6 +7,8 @@ import {notifyOrder} from '@/lib/email';
 import {listingDetails} from '@/lib/listing-input';
 import {dropshipInput} from '@/lib/dropship-input';
 import {listingPhotoCount} from '@/lib/listing-photos';
+import {listingVariantSandbox,listingVariantsPreview} from '@/lib/listing-variant-rollout';
+import {readAdditionalListingVariants,validateListingVariants} from '@/lib/listing-variant-input';
 import {sizeRanges} from '@/lib/market';
 import {shippingCarriers} from '@/lib/orders';
 import {admin} from '@/lib/server';
@@ -35,6 +37,11 @@ export async function saveInventory(listingId:string|null,form:FormData) {
   try{
     const id=listingId===null?null:uuid.parse(listingId);
     const sizing=field(form,'footwear_sizing');
+    const client=admin();
+    if(id&&designation&&listingVariantsPreview()){
+      const existing=await client.from('sneaker_listings').select('listing_group_id').eq('id',id).maybeSingle();
+      if(existing.error||existing.data?.listing_group_id)throw new Error('A seller size group cannot be designated as Official stock.');
+    }
     if(!id&&!sizing) throw new Error('Choose men’s or women’s sizing.');
     const item=officialListing.parse({
       brand:field(form,'brand'),model_name:field(form,'model_name'),style_code_sku:field(form,'style_code_sku'),
@@ -45,7 +52,6 @@ export async function saveInventory(listingId:string|null,form:FormData) {
     });
     const range=sizeRanges[item.size_system];
     if(item.us_size<range.min || item.us_size>range.max || form.get('authentic')!=='on') throw new Error('Invalid listing');
-    const client=admin();
     const bucket=client.storage.from('sneaker-photos');
     const paths=z.array(z.string().regex(/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/)).max(listingPhotoCount.max)
       .parse(JSON.parse(field(form,'photo_paths')||'[]'));
@@ -75,6 +81,24 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       p_units:z.coerce.number().int().min(id?-10000:0).max(10000).parse(field(form,'units')),
       p_enabled:form.get('enabled')==='on',
     };
+    const variantsEnabled=listingVariantsPreview();
+    const additional=readAdditionalListingVariants(form,{system:item.size_system,footwear:item.footwear_sizing});
+    const grouped=additional.length>0||variantsEnabled&&!id&&!useDropship&&!options.p_supplier&&options.p_units>1;
+    if(grouped){
+      if(!variantsEnabled||id||useDropship||options.p_supplier||!item.footwear_sizing)
+        throw new Error('New in-hand SoldKicks inventory only');
+      const category=item.footwear_sizing==='womens'?'women':'men';
+      const variants=validateListingVariants([{
+        us_size:item.us_size,size_system:item.size_system,footwear_sizing:item.footwear_sizing,
+        available_units:options.p_units,price_cents:item.price_cents,
+      },...additional],{mustHaveStock:options.p_enabled,category,brand:item.brand});
+      const result=await client.rpc('save_official_inventory_variants',{
+        p_admin:user.id,p_item:{...item,footwear_category:category,photo_urls:photos},p_variants:variants,
+        p_reference:options.p_reference,p_wholesale:money(form,'wholesale'),p_shipping:options.p_shipping,
+        p_fulfillment:options.p_fulfillment,p_enabled:options.p_enabled,
+      });
+      if(result.error||typeof result.data!=='string')throw new Error('Size inventory was not saved');
+    }else{
     const {error}=metadata
       ?await client.rpc('soldkicks_create_official_dropship',{p_admin:user.id,p_item:{...item,photo_urls:photos},
         p_supplier:metadata,p_details:{approved_supplier:options.p_supplier,reference:options.p_reference,shipping:options.p_shipping,
@@ -82,6 +106,7 @@ export async function saveInventory(listingId:string|null,form:FormData) {
       :await client.rpc('save_official_inventory',{p_admin:user.id,p_listing:id,p_item:{...item,photo_urls:photos},
         ...options,p_wholesale:money(form,'wholesale')});
     if(error) throw error;
+    }
   }catch(error){
     console.error('Official listing could not be saved',error instanceof Error?error.name:'database');
     redirect(base+'?result=inventory-error');
@@ -110,6 +135,10 @@ export async function fulfillOrder(orderId:string,mode:'live'|'test',form:FormDa
   const target=base+'?view=orders&mode='+mode;
   try{
     const id=uuid.parse(orderId);
+    if(listingVariantSandbox()){
+      const scope=await admin().from('orders').select('official_variant_sandbox').eq('id',id).maybeSingle();
+      if(scope.error||scope.data?.official_variant_sandbox)throw new Error('Sandbox QA orders cannot be fulfilled.');
+    }
     const ship=form.get('intent')==='ship';
     if(ship){
       const order=await admin().from('orders').select('is_dropship').eq('id',id).maybeSingle();

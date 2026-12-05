@@ -1,3 +1,4 @@
+import {listingVariantSandbox} from '@/lib/listing-variant-rollout';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import {loadBuyerFeedPreference} from '@/lib/buyer-feed';
 import BuyerShops from './BuyerShops';
@@ -99,7 +100,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
   const client=await db();
   const now=new Date().toISOString();
   const [{data:orders,error},{data:wins,error:winError},bidResult,spendResult]=await Promise.all([
-    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_photo,listing_apparel_size,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)').eq('buyer_id',userId).order('created_at',{ascending:false}),
+    client.from('orders').select('id,listing_id,seller_id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_photo,listing_apparel_size,shipping_carrier,tracking_number,seller:marketplace_profiles!orders_seller_id_fkey(username),refund_cases(status)'+(listingVariantSandbox()?',quantity,unit_price_cents,official_variant_sandbox':'')).eq('buyer_id',userId).order('created_at',{ascending:false}),
     client.from('sneaker_listings').select('id,model_name,high_bid_cents').eq('high_bidder_id',userId)
       .eq('status','active').is('storefront_duration_seconds',null).lte('ends_at',now).order('ends_at',{ascending:false}),
     enhanced?client.from('bids').select('amount_cents,listing:sneaker_listings!inner(id,model_name)').eq('bidder_id',userId)
@@ -110,7 +111,8 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
   const activeBids=new Map<string,CurrentBid>();
   for(const bid of bidResult?.data??[])if(!activeBids.has(bid.listing.id))activeBids.set(bid.listing.id,bid);
   const spent=spendResult?.data==null?Number.NaN:Number(spendResult.data);
-  const pendingIds=new Set(orders?.filter(order=>order.status==='pending').map(order=>order.listing_id));
+  const purchases=orders as unknown as Parameters<typeof Purchases>[0]['orders'];
+  const pendingIds=new Set(purchases?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
   return <>
     {enhanced&&<>
@@ -135,7 +137,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
         {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
       </li>)}</ul>
     </div>}
-    <Purchases orders={orders} unavailable={Boolean(error)} delivery={delivery}/>
+    <Purchases orders={purchases} unavailable={Boolean(error)} delivery={delivery}/>
   </>;
 }
 

@@ -10,7 +10,10 @@ type Source = typeof sources[number];
 type Media = {$?: {url?: string; type?: string; medium?: string}};
 type RssFields = {'media:content'?: Media[]; 'content:encoded'?: string};
 export type DropwatchRssIdentity = {styleCode:string; brand:string; model:string; colorway:string|null};
-export type DropwatchRssPhotoCandidate = {imageUrl: string; articleUrl: string; publisher: string};
+export type DropwatchRssPhotoCandidate = {
+  imageUrl: string; articleUrl: string; publisher: string;
+  evidence: 'image-sku' | 'article-sku' | 'model-colorway';
+};
 
 const parser = new Parser<Record<string, never>, RssFields>({
   customFields: {item: [['media:content', 'media:content', {keepArray: true}], 'content:encoded']},
@@ -156,7 +159,8 @@ export async function extractDropwatchRssPhotos(xml: string, publisher: string, 
       const rank=matches.length?3:safeLead?2:fallback?1:0;
       if(photo&&rank>(priorities.get(sku)??0)){
         priorities.set(sku,rank);
-        results.set(sku,{imageUrl:photo.url.href,articleUrl:article.href,publisher:source.publisher});
+        results.set(sku,{imageUrl:photo.url.href,articleUrl:article.href,publisher:source.publisher,
+          evidence:matches.length?'image-sku':safeLead?'article-sku':'model-colorway'});
       }
     }
   }

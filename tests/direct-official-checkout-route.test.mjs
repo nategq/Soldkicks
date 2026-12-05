@@ -46,7 +46,7 @@ const noSavedCard='data:text/javascript,'+encodeURIComponent(`export const buyer
 const hooks=registerHooks({resolve(s,c,n){
   if(s==='@/lib/server')return {shortCircuit:true,url:wire};
   if(s==='@/lib/buyer-card')return {shortCircuit:true,url:noSavedCard};
-  if(s==='@/lib/checkout-routing'||s==='@/lib/official-checkout-policy'){
+  if(s==='@/lib/checkout-routing'||s==='@/lib/official-checkout-policy'||s==='@/lib/listing-variant-rollout'){
     return {shortCircuit:true,url:new URL('../src/lib/'+s.split('/').at(-1)+'.ts',import.meta.url).href};
   }
   return n(s,c);
@@ -99,4 +99,16 @@ test('sold-out or supplier-ineligible reservations do not create a Stripe checko
   state.reserveError={code:'P0001',message:'Official Drops unavailable'};
   assert.equal((await checkout()).status,409);
   assert.equal(state.sessions.length,0);
+});
+
+test('no legacy checkout can bypass grouped stock in the isolated Preview',async()=>{
+  fixture({listing_group_id:itemId});
+  Object.assign(process.env,{VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks-smartscan-autoscan',
+    NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',OFFICIAL_CHECKOUT_ENABLED:'true',
+    LISTING_VARIANTS_PREVIEW_DISABLED:'true'});
+  const result=await checkout();
+  assert.equal(result.status,409);
+  assert.match((await result.json()).error,/size selector/);
+  assert.deepEqual(state.reservations,[]);
+  assert.deepEqual(state.sessions,[]);
 });

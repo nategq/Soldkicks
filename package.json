@@ -7,7 +7,8 @@
     "build": "node scripts/stripe-production-boundary.mjs && node scripts/stripe-live-preflight.mjs && node scripts/stripe-official-live-preflight.mjs && node scripts/smartscan-free-vision-smoke.mjs && next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test tests/*.test.mjs"
   },
   "repository": {
     "type": "git",

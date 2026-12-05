@@ -25,7 +25,7 @@ const serverFixture='data:text/javascript,'+encodeURIComponent(`
   export const db=()=>({from:()=>query});
   export const admin=()=>({
     from:()=>query,
-    rpc:(name,args)=>{state.writes.push({name,...args});return {data:'<ITEM>',error:null};},
+    rpc:(name,args)=>{state.writes.push({name,...args});return {data:name==='adjust_seller_inventory_variant'?args.p_units:'<ITEM>',error:null};},
     storage:{from:()=>({
       exists:()=>({data:true,error:null}),
       getPublicUrl:path=>({data:{publicUrl:'https://soldkicks.test/photo/'+path}}),
@@ -36,11 +36,11 @@ const libRoot=new URL('../src/lib/',import.meta.url);
 const hooks=registerHooks({resolve(spec,ctx,next){
   if(spec==='@/lib/server')return next(serverFixture,ctx);
   if(spec.startsWith('@/lib/'))return next(new URL(spec.slice(6)+'.ts',libRoot).href,ctx);
-  if(spec==='./market'&&ctx.parentURL?.startsWith(libRoot.href))return next(new URL('market.ts',libRoot).href,ctx);
+  if(/^\.\/(market|listing-footwear-category|localized-footwear|footwear-sizing)$/.test(spec)&&ctx.parentURL?.startsWith(libRoot.href))return next(new URL(spec.slice(2)+'.ts',libRoot).href,ctx);
   return next(spec,ctx);
 }});
-let POST,PATCH;
-try{({POST,PATCH}=await import('../src/app/api/listings/route.ts'));}
+let POST,PATCH,PUT;
+try{({POST,PATCH,PUT}=await import('../src/app/api/listings/route.ts'));}
 finally{hooks.deregister();}
 const base={brand:'Nike',price_cents:12900,size_system:'US',us_size:9.5,main_color:'Black',
   condition:'Deadstock',box_status:'Not specified',listing_type:'buy_now'};
@@ -80,4 +80,39 @@ test('supplier-backed sneaker sends the sizing label in the atomic listing RPC',
   assert.equal(mutation.name,'soldkicks_create_dropship_listing');
   assert.equal(mutation.p_item.footwear_sizing,'womens');
   assert.equal(mutation.p_item.us_size,9.5);
+});
+
+const groupedPayload={...create,footwear_sizing:'mens',variants:[
+  {us_size:9.5,size_system:'US',footwear_sizing:'mens',price_cents:12900,available_units:2},
+  {us_size:10,size_system:'US',footwear_sizing:'mens',price_cents:14000,available_units:1},
+]};
+test('grouped in-hand authoring keeps the verified seller, photo/authenticity contract and prevents supplier bypass',async()=>{
+  Object.assign(process.env,{VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks-smartscan-autoscan',NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co'});
+  let before=state.writes.length;
+  assert.equal((await POST(request('POST',{...groupedPayload,authenticity_attested:false}))).status,400);
+  assert.equal((await POST(request('POST',{...groupedPayload,dropship:{
+    supplier_name:'Fixture Supplier',supplier_url:'https://supplier.example',supplier_sku:'W-95',
+    supplier_cost_cents:8900,shipping_min_days:2,shipping_max_days:5,
+  }}))).status,400);
+  assert.equal((await POST(request('POST',{...groupedPayload,photos:['foreign/photo.jpg']}))).status,400);
+  assert.equal(state.writes.length,before);
+  assert.equal((await POST(request('POST',groupedPayload))).status,200);
+  const written=state.writes.at(-1);
+  assert.equal(written.name,'create_seller_inventory_variants');
+  assert.equal(written.p_seller,actor);
+  assert.deepEqual(written.p_variants,groupedPayload.variants);
+  assert.equal((await PUT(request('PUT',{id:item,available_units:0}))).status,200);
+  assert.deepEqual(state.writes.at(-1),{name:'adjust_seller_inventory_variant',p_seller:actor,p_listing:item,p_units:0});
+  state.actor={id:actor,seller_verified:false};
+  assert.equal((await PUT(request('PUT',{id:item,available_units:2}))).status,403);
+  assert.equal((await POST(request('POST',groupedPayload))).status,403);
+  state.actor={id:actor,seller_verified:true};
+  before=state.writes.length;
+  process.env.VERCEL_ENV='production';
+  assert.equal((await POST(request('POST',groupedPayload))).status,404);
+  assert.equal((await PUT(request('PUT',{id:item,available_units:1}))).status,404);
+  process.env.VERCEL_ENV='preview';
+  process.env.NEXT_PUBLIC_SUPABASE_URL='https://aloahvgxogdhyflipppr.supabase.co';
+  assert.equal((await POST(request('POST',groupedPayload))).status,404);
+  assert.equal(state.writes.length,before);
 });
