@@ -1,10 +1,10 @@
 import {z} from 'zod';
 import {admin,endpoint,RequestError} from '@/lib/server';
-import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
+import {listingVariantBrowsingEnabled} from '@/lib/listing-variant-rollout';
 import {buyableVariants} from '@/lib/buyer-listing-variants';
 
 export const GET=endpoint(async request=>{
-  if(!listingVariantsPreview())throw new RequestError('Not found',404);
+  if(!listingVariantBrowsingEnabled())throw new RequestError('Not found',404);
   const query=new URL(request.url).searchParams;
   const id=z.uuid().parse(query.get('listing'));
   const group=z.uuid().parse(query.get('group'));

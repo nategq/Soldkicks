@@ -45,7 +45,7 @@ export async function homeSneakers(client:SupabaseClient,official:boolean,count:
 }
 
 export const marketPageSize=24;
-export type MarketParams={listing?:string;page?:string;q?:string;type?:string;shop?:string};
+export type MarketParams={listing?:string;page?:string;q?:string;type?:string;shop?:string;footwear?:string};
 export type MarketQuery={selected:string|null;page:number;search:string;type:'all'|'buy_now'|'timed_auction';userId:string|null};
 
 export async function marketplaceItems(client:SupabaseClient, options:MarketQuery, signal?:AbortSignal) {

@@ -1,4 +1,5 @@
 import type {FootwearSizing} from './footwear-sizing';
+import type {LocalizedFootwearItem} from './localized-footwear';
 export const brands=['Nike','Jordan','Adidas','New Balance','ASICS','Yeezy','Puma','Reebok','Converse','Vans','Saucony','HOKA','On','Salomon','Mizuno','Brooks','Under Armour','Skechers','Diadora','FILA','K-Swiss','Veja','Li-Ning','Anta','Other Sneaker'] as const;
 export const colors=['Black','White','Gray','Brown','Beige','Red','Orange','Yellow','Green','Blue','Purple','Pink','Metallic','Multicolor','Other'] as const;
 export const sizeSystems=['US','EU'] as const;
@@ -31,7 +32,7 @@ export type Listing={
   live_auto_payment?:boolean; live_round_started_at?:string|null;
   storefront_bid_messages_enabled?:boolean; storefront_starts_at?:string|null; storefront_duration_seconds?:number|null; storefront_relisted_from?:string|null;
   id:string; seller_id:string; is_official?:boolean; is_dropship?:boolean; shipping_min_days?:number|null; shipping_max_days?:number|null; brand:string; model_name:string; style_code_sku:string; us_size:number;
-  product_category?:'sneakers'|'streetwear'; apparel_size?:string|null; footwear_sizing?:FootwearSizing|null; size_system?:SizeSystem; main_color?:string|null; description?:string|null;
+  product_category?:'sneakers'|'streetwear'; footwear_category?:LocalizedFootwearItem['footwear_category']; apparel_size?:string|null; footwear_sizing?:FootwearSizing|null; size_system?:SizeSystem; main_color?:string|null; description?:string|null;
   condition:(typeof conditions)[number]; box_status:(typeof boxes)[number]; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';
   stream_id?:string|null; price_cents:number; retail_price_cents?:number|null; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
   high_bidder_id:string|null; status:string; seller:{username:string}|null; leader:{username:string}|null;

@@ -1,7 +1,7 @@
 import 'server-only';
 import {createClient} from '@supabase/supabase-js';
 import {cache} from 'react';
-import {footwearLibraryEnabled} from './footwear-library-rollout';
+import {footwearLibraryEnabled,footwearLibraryPreview} from './footwear-library-rollout';
 import {checkoutRoute} from './official-checkout-policy';
 import {
   footwearLibraryPageSize,isFootwearLibraryProductId,
@@ -28,7 +28,9 @@ function publicLibraryClient(){
 }
 export function footwearLibraryCheckoutMode(){
   const env=process.env;
-  if(env.STRIPE_MODE!=='test'||!env.STRIPE_SECRET_KEY?.startsWith('sk_test_'))return 'none';
+  if(env.VERCEL_ENV==='production')return footwearLibraryEnabled(env)&&
+    checkoutRoute(env,{is_official:true,listing_type:'buy_now'})==='official-live'?'official':'none';
+  if(!footwearLibraryPreview(env)||env.STRIPE_MODE!=='test'||!env.STRIPE_SECRET_KEY?.startsWith('sk_test_'))return 'none';
   const independent=checkoutRoute(env,{is_official:false,listing_type:'buy_now'})==='configured';
   const official=checkoutRoute(env,{is_official:true,listing_type:'buy_now'})==='configured';
   return independent?(official?'sandbox-legacy':'sandbox-independent'):(official?'official':'none');

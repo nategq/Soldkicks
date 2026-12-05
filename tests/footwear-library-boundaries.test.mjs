@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {stripTypeScriptTypes} from 'node:module';
 const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
-const rollout=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source('src/lib/footwear-library-rollout.ts'))).toString('base64'));
+const rollout=await import('../src/lib/footwear-library-rollout.ts');
 
 test('Library Preview is limited to the isolated Sandbox and always noindex',()=>{
  const url='https://uorfkmptxsgwdkezacyc.supabase.co';

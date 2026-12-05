@@ -1,6 +1,7 @@
 'use client';
 import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
+import LocalizedListingSize from './LocalizedListingSize';
 import ListingSizePicker from './ListingSizePicker';
 import ShoeSizeGuide from './ShoeSizeGuide';
 import Image from 'next/image';
@@ -12,7 +13,7 @@ import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
 import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
 import {storefrontPreviewNotice,storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {stripeHostedTestCheckoutUrl} from '@/lib/storefront-preview-policy';
-import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
+import {boxLabels,conditionLabels,dollars,send,type Listing} from '@/lib/market';
 
 export function useClock(){
   const [now,setNow]=useState<number|null>(null);
@@ -97,7 +98,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':storefrontBid?'Open for Bids':item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
-      <p className="muted text-sm">{[picker?null:listingSize(item),item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
+      <p className="muted text-sm">{!picker&&<><LocalizedListingSize item={item}/> · </>}{[item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
       {!compact&&item.product_category!=='streetwear'&&<ShoeSizeGuide brand={item.brand}/>}
       {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
       <p className="muted text-sm">Sold by {item.is_official?<Link className="underline" href="/marketplace?shop=official">SoldKicks Official</Link>:item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>

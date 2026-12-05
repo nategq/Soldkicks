@@ -106,7 +106,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
     enhanced?client.from('bids').select('amount_cents,listing:sneaker_listings!inner(id,model_name)').eq('bidder_id',userId)
       .eq('listing.status','active').or('ends_at.is.null,ends_at.gt.'+now,{referencedTable:'listing'})
       .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100).overrideTypes<CurrentBid[],{merge:false}>():null,
-    enhanced?client.rpc('my_buyer_total_spent',{p_live:false}):null,
+    enhanced?client.rpc('my_buyer_total_spent',{p_live:process.env.VERCEL_ENV==='production'}):null,
   ]);
   const activeBids=new Map<string,CurrentBid>();
   for(const bid of bidResult?.data??[])if(!activeBids.has(bid.listing.id))activeBids.set(bid.listing.id,bid);
@@ -119,7 +119,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
       <section aria-label="Buyer activity summary" className="grid gap-3 sm:grid-cols-2">
         <div className="panel border-[#006BB6]/35"><h2 className="text-base">Total spent</h2>
           <p className="font-black tabular-nums">{spendResult?.error||!Number.isSafeInteger(spent)?'Temporarily unavailable':dollars(spent)}</p>
-          <p className="muted text-xs">Recorded Sandbox payments, less recorded refunds.</p>
+          <p className="muted text-xs">{process.env.VERCEL_ENV==='production'?'Recorded live purchases, less recorded refunds.':'Recorded Sandbox payments, less recorded refunds.'}</p>
         </div>
         <div className="panel border-[#006BB6]/35"><h2 className="text-base">Recent active bids</h2>
           <p className="font-black tabular-nums">{bidResult?.error?'Temporarily unavailable':activeBids.size}</p>
@@ -130,7 +130,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
       </section>
       <BuyerShops/>
     </>}
-    <StorefrontPreviewInbox/>
+    {process.env.VERCEL_ENV!=='production'&&<StorefrontPreviewInbox/>}
     {(winError||!!unpaid?.length)&&<div className="panel"><h2>Winning bids</h2>
       {winError&&<p role="alert">Winning bids are temporarily unavailable.</p>}
       <ul>{unpaid?.map(item=><li key={item.id} className="py-3">
@@ -164,14 +164,14 @@ async function AccountSettings({userId,result,enhanced}:{userId:string;result?:s
         <BioForm initial={personal?.bio??''}/>
         <Link href={'/sellers/'+userId} className="inline-block underline">View public storefront</Link>
       </>}
-      <p>{enhanced
+      <p>{enhanced&&process.env.VERCEL_ENV==='preview'
         ?'This Preview uses the isolated SoldKicks Sandbox. Use test details only.'
         :process.env.STRIPE_MODE==='test'
-        ?'SoldKicks Official Drops collect your card through live Stripe Checkout. Only use Stripe test cards for Preview bidding.'
+        ?'SoldKicks Official Drops collect your card through live Stripe Checkout. Seller onboarding and payouts are not open yet.'
         :profile.has_payment_method?'Card saved.':'Browsing and watching are free.'}</p>
     </>}
     <div><Link href="/profile/mail" className="button">SoldKicks Mail</Link></div>
-    <ProfileActions mode="settings" buyerSandbox={process.env.STRIPE_MODE==='test'}/>
+    <ProfileActions mode="settings" buyerSandbox={process.env.STRIPE_MODE==='test'} cardSetupAvailable={!enhanced||process.env.VERCEL_ENV!=='production'}/>
     {!enhanced&&reviewer?.data&&<Link href="/refund-review" className="button">Review refund requests</Link>}
   </section></>;
 }

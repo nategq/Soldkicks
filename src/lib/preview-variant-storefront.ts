@@ -3,14 +3,19 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {admin} from './server';
 import {listingFields,type Listing} from './market';
-import {listingVariantsPreview} from './listing-variant-rollout';
+import {listingVariantBrowsingEnabled} from './listing-variant-rollout';
+import type {FootwearBrowseCategory} from './marketplace-browse';
+import {productionStorefrontEnabled} from './storefront-production-rollout.mjs';
 
 export async function groupedStorefrontPage(client:SupabaseClient,{
-  sellerId,excluded,offset,limit,
-}:{sellerId?:string;excluded:string|null;offset:number;limit:number}){
-  if(!listingVariantsPreview())return null;
-  const {data,error}=await client.rpc(sellerId?'seller_storefront_grouped_listing_ids':'official_storefront_grouped_listing_ids',{
+  sellerId,excluded,offset,limit,footwear='all',
+}:{sellerId?:string;excluded:string|null;offset:number;limit:number;footwear?:FootwearBrowseCategory}){
+  if(!listingVariantBrowsingEnabled())return null;
+  const production=productionStorefrontEnabled();
+  const rpc=(production?'production_':'')+(sellerId?'seller':'official')+'_storefront_grouped_listing_ids';
+  const {data,error}=await client.rpc(rpc,{
     p_excluded:excluded,p_offset:offset,p_limit:limit,...(sellerId?{p_seller:sellerId}:{}),
+    ...(production?{p_footwear_category:footwear}:{}),
   });
   if(error)return {data:null,error};
   const keys=z.array(z.object({listing_id:z.uuid()})).max(200).safeParse(data);
@@ -28,7 +33,7 @@ export async function groupedStorefrontPage(client:SupabaseClient,{
 }
 
 export async function currentVariantListing(client:SupabaseClient,id:string,sellerId?:string){
-  if(!listingVariantsPreview())return null;
+  if(!listingVariantBrowsingEnabled())return null;
   // The curated RPC will not disclose private/mismatched inventory if an anchor has sold out.
   const {data,error}=await admin().rpc('get_listing_variant_options',{p_listing:id});
   if(error||!Array.isArray(data)||!data.length)return null;

@@ -1,7 +1,7 @@
 import {createHmac} from 'node:crypto';
 import {isIP} from 'node:net';
 import {z} from 'zod';
-import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
+import {footwearLibrarySuggestionsEnabled} from '@/lib/footwear-library-rollout';
 import {boundedScanBody,scanClientKey} from '@/lib/public-smartscan';
 import {admin,endpoint,RequestError} from '@/lib/server';
 
@@ -13,7 +13,7 @@ const input=z.object({
 }).strict();
 
 export const POST=endpoint(async request=>{
- if(!footwearLibraryEnabled())throw new RequestError('Footwear Library is not available here.',404);
+ if(!footwearLibrarySuggestionsEnabled())throw new RequestError('Footwear Library is not available here.',404);
  if(!request.headers.get('content-type')?.startsWith('application/json'))throw new RequestError('Invalid request data.',415);
  const raw=await boundedScanBody(request,1024);
  if(raw===null)throw new RequestError('The suggestion is too long.',413);

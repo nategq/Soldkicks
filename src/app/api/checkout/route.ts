@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {buyerCard} from '@/lib/buyer-card';
 import {checkoutPaymentData} from '@/lib/checkout-routing';
+import {productionStorefrontEnabled} from '../../../lib/storefront-production-rollout.mjs';
 import {listingVariantSandbox} from '@/lib/listing-variant-rollout';
 import {checkoutRoute,matchesOfficialLiveOrder} from '@/lib/official-checkout-policy';
 import {account,admin,endpoint,origin,RequestError,requireListingTradeAccess,stripe,stripeForMode} from '@/lib/server';
@@ -10,11 +11,11 @@ export const POST=endpoint(async request=>{
   const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
   const client=admin();
   const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official,storefront_duration_seconds,moderated_at,seller_id').eq('id',listingId).maybeSingle();
-  if(listingVariantSandbox()){
+  if(listingVariantSandbox()||productionStorefrontEnabled()){
     // A bookmarked or hand-built legacy one-pair request must never bypass per-size stock.
     const grouped=await client.from('sneaker_listings').select('listing_group_id').eq('id',listingId).maybeSingle();
     if(grouped.error)throw grouped.error;
-    if(grouped.data?.listing_group_id)throw new RequestError('Use the size selector for this listing’s Sandbox checkout.',409);
+    if(grouped.data?.listing_group_id)throw new RequestError(listingVariantSandbox()?'Use the size selector for this listing’s Sandbox checkout.':'Multi-size checkout is not available for this listing.',409);
   }
   if(itemState.error)throw itemState.error;
   if(!itemState.data||itemState.data.moderated_at)throw new RequestError('This listing is unavailable.',409);

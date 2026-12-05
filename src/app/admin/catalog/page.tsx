@@ -1,4 +1,4 @@
-import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
+import {footwearLibraryEnabled,footwearLibraryPath,footwearLibrarySuggestionsEnabled} from '@/lib/footwear-library-rollout';
 import {footwearLibraryCheckoutMode} from '@/lib/footwear-library';
 import {admin,viewer} from '@/lib/server';
 import {revalidatePath} from 'next/cache';
@@ -241,7 +241,7 @@ async function CommunityLearning(){
 async function reviewLibrarySuggestion(form:FormData){
  'use server';
  await authorize();
- if(!footwearLibraryEnabled())throw new Error('The library sandbox is unavailable.');
+ if(!footwearLibrarySuggestionsEnabled())throw new Error('Footwear Library suggestions are unavailable.');
  const id=z.uuid().parse(form.get('id'));
  const decision=z.enum(['verified-elsewhere','declined']).parse(form.get('decision'));
  const {error}=await admin().from('footwear_library_suggestions')
@@ -302,7 +302,7 @@ async function FootwearLibraryAdmin({query}:{query:string}){
     <p className="muted text-sm">This queue follows active listings. Verify the exact style independently before staging it. Missing or ambiguous codes never add stock to a library card.</p>
     <ul className="space-y-1">{(listingReview??[]).map((row:{brand:string;model:string;style_code:string|null;reason:string;listing_count:number})=><li key={JSON.stringify([row.brand,row.model,row.style_code])}>{row.brand} {row.model} · {row.style_code??'No style code'} · {row.reason.replaceAll('_',' ')} · {row.listing_count} listing(s)</li>)}</ul>
    </details>}
-   <LibrarySuggestions/>
+   {footwearLibrarySuggestionsEnabled()&&<LibrarySuggestions/>}
  </section>;
 }
 export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string;q?:string}>}){

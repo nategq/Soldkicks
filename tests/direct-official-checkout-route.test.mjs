@@ -112,3 +112,19 @@ test('no legacy checkout can bypass grouped stock in the isolated Preview',async
   assert.deepEqual(state.reservations,[]);
   assert.deepEqual(state.sessions,[]);
 });
+
+test('storefront-only production preserves ungrouped Official checkout but never reserves a stock group',async()=>{
+  const productionCanary={SOLDKICKS_STOREFRONT_ROLLOUT:'enabled',
+    NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
+    SOLDKICKS_VARIANT_BROWSING:'disabled'};
+  fixture();
+  Object.assign(process.env,productionCanary);
+  assert.equal((await checkout()).status,200);
+  assert.deepEqual(state.liveModes,[true]);
+  assert.equal(state.sessions[0].payload.line_items[0].quantity,1);
+  fixture({listing_group_id:itemId});
+  const blocked=await checkout();
+  assert.equal(blocked.status,409);
+  assert.match((await blocked.json()).error,/Multi-size checkout is not available/);
+  assert.deepEqual([state.reservations,state.sessions],[[],[]]);
+});

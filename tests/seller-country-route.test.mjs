@@ -142,3 +142,20 @@ test('the public production seller route cannot create, resume, or reopen a Stri
     assert.equal(payouts.status,409);
   }
 });
+
+test('the storefront-only production build does not set up Sandbox profile cards',async()=>{
+  fixture('test');
+  Object.assign(process.env,{VERCEL_ENV:'production',SOLDKICKS_STOREFRONT_ROLLOUT:'enabled',
+    NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co'});
+  for(const body of [
+    {action:'card'},
+    {action:'storefront_card',listingId:'11111111-1111-4111-8111-111111111111'},
+  ]){
+    const result=await POST(new Request('https://soldkicks.test/api/stripe/onboard',{
+      method:'POST',body:JSON.stringify(body),
+    }));
+    assert.equal(result.status,409);
+    assert.match((await result.json()).error,/Official Drops use live Checkout/);
+  }
+  assert.deepEqual([state.creates,state.updates,state.links],[[],[],[]]);
+});

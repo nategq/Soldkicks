@@ -7,7 +7,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useClock} from '@/components/ListingCard';
-import {conditionLabels,dollars,listingSize,type Listing} from '@/lib/market';
+import LocalizedListingSize from '@/components/LocalizedListingSize';
+import {conditionLabels,dollars,type Listing} from '@/lib/market';
 import {featuredListingId,sellerCatalogHref,sellerCatalogId} from '@/lib/seller-catalog-navigation';
 import FeaturedSneaker from './FeaturedSneaker';
 import {RemoveStorefrontListing} from './StorefrontSellerActions';
@@ -111,7 +112,7 @@ export default function StorefrontCatalog({items,featured,selected,ownsStore,cur
             <div className="min-w-0 space-y-1 self-center p-2.5 sm:p-3">
               {item.style_code_sku&&<p className="text-xs font-semibold tracking-wide text-sky-200">{item.style_code_sku}</p>}
               <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p>
-              <p className="text-sm text-zinc-300">{[variants&&item.listing_group_id?'Multiple sizes':listingSize(item),item.condition&&conditionLabels[item.condition]].filter(Boolean).join(' · ')}</p>
+              <p className="text-sm text-zinc-300">{variants&&item.listing_group_id?'Multiple sizes':<LocalizedListingSize item={item}/>}{item.condition&&<> · {conditionLabels[item.condition]}</>}</p>
               <p className="font-bold text-[#F58426]">{variants&&item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
               <StorefrontListingStatus item={item} now={now}/>
             </div>

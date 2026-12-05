@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import InnerBrandSurface from '@/components/InnerBrandSurface';
 import {footwearLibraryQuery,parseFootwearLibraryFilters,type LibraryParams} from '@/lib/footwear-library-filters';
-import {footwearLibraryEnabled,footwearLibraryIndexable,footwearLibraryPath} from '@/lib/footwear-library-rollout';
+import {footwearLibraryEnabled,footwearLibraryIndexable,footwearLibraryPath,footwearLibraryPreview,footwearLibrarySuggestionsEnabled} from '@/lib/footwear-library-rollout';
 import {conditions} from '@/lib/market';
 import {readFootwearLibraryBrands,searchFootwearLibrary,type LibraryBrand,type LibraryStyle} from '@/lib/footwear-library';
 import {inventoryCount,ProductPhoto,retailPrice} from './shared';
@@ -34,7 +34,7 @@ export default async function FootwearLibraryPage({searchParams}:{searchParams:P
       <p className="text-sm font-bold uppercase tracking-wider text-[#F58426]">SoldKicks Footwear Library™</p>
       <h1>Discover Any Pair. Find Your Pair.</h1>
       <p>Search verified footwear, whether or not it’s for sale. Free, no account needed.</p>
-      {!footwearLibraryIndexable()&&<p className="text-xs text-zinc-300">Sandbox Preview. Any available inventory shown here is for testing only.</p>}
+      {footwearLibraryPreview()&&<p className="text-xs text-zinc-300">Sandbox Preview. Any available inventory shown here is for testing only.</p>}
     </header>
     <form action={footwearLibraryPath} method="get" className="panel space-y-3">
       <label htmlFor="library-q" className="block text-sm font-semibold">Brand, model, colorway, style code or barcode</label>
@@ -95,7 +95,7 @@ export default async function FootwearLibraryPage({searchParams}:{searchParams:P
       :search.styles.length===0?<section className="panel space-y-2">
         <h2>No verified footwear matches these filters</h2>
         <p>Try fewer filters or enter the style code from the shoe’s label.</p>
-        <Link href="/footwear-library/suggest" className="inline-block min-h-11 py-2 underline">Suggest footwear for verification</Link>
+        {footwearLibrarySuggestionsEnabled()&&<Link href="/footwear-library/suggest" className="inline-block min-h-11 py-2 underline">Suggest footwear for verification</Link>}
       </section>:<>
         <section aria-label="Footwear search results" className="grid grid-cols-1 items-start gap-3 min-[390px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
           {search.styles.map(style=><StyleCard key={style.id} style={style} href={footwearLibraryPath+'/'+encodeURIComponent(style.id)+footwearLibraryQuery(f)}/>)}

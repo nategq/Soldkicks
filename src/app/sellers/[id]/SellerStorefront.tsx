@@ -1,3 +1,6 @@
+import {footwearBrowseCategory} from '@/lib/marketplace-browse';
+import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
+import ShopSizeCategoryFilter from '@/components/ShopSizeCategoryFilter';
 import {currentVariantListing,groupedStorefrontPage} from '@/lib/preview-variant-storefront';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import FavoriteSellerButton from '@/components/FavoriteSellerButton';
@@ -16,7 +19,7 @@ import {storefrontHref,storefrontLivePosition,type StorefrontSettings} from '@/l
 import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow} from '@/lib/seller-catalog-navigation';
 import SellerDrawer from '@/components/SellerDrawer';
 
-export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string};
+export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string;footwear?:string};
 
 export default async function SellerStorefront({id,search,handleRoute=false}:{
   id:string;
@@ -70,6 +73,8 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       <Link href={from==='official'?'/marketplace?shop=official':publicHref} className="underline">View public storefront</Link>
     </section>;
   }
+  const production=productionStorefrontEnabled();
+  const footwear=production?footwearBrowseCategory(search.footwear):'all';
   const page=sellerCatalogPage(pageParam);
   const {start,end}=sellerCatalogWindow(page);
   const inventory=()=>client.from('sneaker_listings').select(listingFields)
@@ -82,25 +87,29 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const validId=z.uuid().safeParse(selected);
   const browse=inventory().or(visible).order('created_at',{ascending:false}).order('id',{ascending:false});
   if(validId.success) browse.neq('id',validId.data);
+  if(footwear==='kids')browse.eq('footwear_category','kids');
+  else if(footwear!=='all')browse.in('footwear_category',[footwear,'unisex']);
   const featured=validId.success?await inventory().eq('id',validId.data).or(visible+privateLegacyWinner).maybeSingle():null;
   if(featured?.error)throw featured.error;
   const replacement=validId.success&&!featured?.data?await currentVariantListing(client,validId.data,id):null;
   const highlighted=(featured?.data??replacement??undefined) as unknown as StorefrontFeatured|undefined;
-  const grouped=await groupedStorefrontPage(client,{sellerId:id,excluded:highlighted?.id??(validId.success?validId.data:null),offset:start,limit:end-start+1});
+  const grouped=await groupedStorefrontPage(client,{sellerId:id,excluded:highlighted?.id??(validId.success?validId.data:null),offset:start,limit:end-start+1,footwear});
   const results=grouped??await browse.range(start,end);
   if(results.error)throw results.error;
   const items=results.data as unknown as StorefrontFeatured[];
   const others=items.slice(0,sellerCatalogPageSize).map(item=>({
     id:item.id,brand:item.brand,model_name:item.model_name,photo_urls:item.photo_urls,
     listing_type:item.listing_type,ends_at:item.ends_at,us_size:item.us_size,size_system:item.size_system,
-    product_category:item.product_category,footwear_sizing:item.footwear_sizing,apparel_size:item.apparel_size,price_cents:item.price_cents,listing_group_id:item.listing_group_id,
+    product_category:item.product_category,footwear_sizing:item.footwear_sizing,footwear_category:item.footwear_category,apparel_size:item.apparel_size,price_cents:item.price_cents,listing_group_id:item.listing_group_id,
     high_bid_cents:item.high_bid_cents,condition:item.condition,managed:item.storefront_duration_seconds!=null,
   }));
-  const pageLink=(next:number)=>sellerCatalogHref(currentHref,validId.success?validId.data:null,next,'catalog');
+  const scopedHref=currentHref+(footwear==='all'?'':'?footwear='+footwear);
+  const pageLink=(next:number)=>sellerCatalogHref(scopedHref,validId.success?validId.data:null,next,'catalog');
   const reviews=summary.data?.review_count??0;
-  const catalog=<StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
-    banner={banner} ownsStore={ownsStore} currentHref={currentHref} userId={user?.id??null} renderedAt={renderedAt}
-    previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/>;
+  const catalog=<>{production&&!selected&&<ShopSizeCategoryFilter selected={footwear}
+    href={category=>currentHref+(category==='all'?'':'?footwear='+category)+'#seller-catalog'}/>}<StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
+    banner={banner} ownsStore={ownsStore} currentHref={scopedHref} userId={user?.id??null} renderedAt={renderedAt}
+    previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/></>;
   return <div data-browse-page="storefront" className="min-w-0 space-y-6">
     {ownsStore&&(!enhanced||canEdit)&&<div className="flex flex-wrap items-center gap-3">
       <SellerDrawer sellerId={id} active="" hideStudio/>
