@@ -11,6 +11,7 @@ import {z} from 'zod';
 import CatalogReferenceInput from '@/components/CatalogReferenceInput';
 import {normalizeScanVector,safeReferencePath} from '@/lib/public-smartscan';
 import {catalogVector,coverageRatio,parseLearningStats} from './learning-report';
+import {assertIdentityEditPreservesAngles} from './identity-preservation';
 import {verifiedProductUrl} from '@/lib/smartscan-manufacturer.mjs';
 export const dynamic='force-dynamic';
 const learningSandbox=()=>process.env.VERCEL_ENV==='preview'&&process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'')==='https://uorfkmptxsgwdkezacyc.supabase.co';
@@ -35,6 +36,10 @@ async function mutate(form:FormData){
   if(readError)throw new Error('Catalog entry unavailable');
   const photo=form.get('reference_photo');
   const changed=previous.brand!==fields.brand||previous.model!==fields.model||previous.colorway!==fields.colorway||previous.style_code!==fields.style_code;
+  // Check before any asset upload or catalog write. A concurrent transactional
+  // reidentity workflow would also need to lock this row and its angle approval.
+  await assertIdentityEditPreservesAngles(learningSandbox(),changed,()=>client.from('smartscan_verified_angles')
+    .select('id').eq('catalog_id',id).eq('approved',true).limit(1));
   const hasExistingVisual=Boolean(previous.reference_photo_path||previous.embedding_model);
   if(learningSandbox()&&changed&&hasExistingVisual&&(!(photo instanceof File)||!photo.size))
     throw new Error('Attach a verified replacement reference to change the identity; the existing photo and embedding are preserved.');

@@ -5,9 +5,12 @@ import {RequestError} from './server';
 const stripeObjectId=(value:string|{id:string}|null)=>typeof value==='string'?value:value?.id;
 const flow='soldkicks_official_auction_sandbox_setup_v1';
 export async function officialPreviewStripe(key:string,account:string){
-  const stripe=new Stripe(key,{timeout:12_000,maxNetworkRetries:1});
-  if((await stripe.accounts.retrieve(null)).id!==account)throw new RequestError('Wrong Official Auction Sandbox account',409);
-  return stripe;
+  try {
+    const stripe=new Stripe(key,{timeout:12_000,maxNetworkRetries:1});
+    if((await stripe.accounts.retrieve(null))?.id===account&&
+      (await stripe.balance.retrieve())?.livemode===false)return stripe;
+  } catch {/* Do not disclose provider error details to the operator. */}
+  throw new RequestError('Wrong Official Auction Sandbox account or mode.',409);
 }
 
 export async function startOfficialAuctionCardSetup(stripe:Stripe,bidderId:string,requestId:string,auctionId:string,returnOrigin:string){

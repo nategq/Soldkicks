@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {catalogVector,coverageRatio,parseLearningStats} from '../src/app/admin/catalog/learning-report.ts';
+import {assertIdentityEditPreservesAngles} from '../src/app/admin/catalog/identity-preservation.ts';
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 
 test('community metric rendering omits input payloads and labels empty samples accurately',()=>{
@@ -38,4 +39,24 @@ test('the approved duplicate can be resolved by a reversible alias, not deletion
  assert.match(sql,/smartscan_stage_catalog_merge\(item.duplicate_catalog_id,item.canonical_catalog_id,item.rationale\)/);
  assert.match(sql,/update public.smartscan_catalog_aliases set enabled=false/);
  assert.doesNotMatch(sql,/delete from|update public.sneaker_catalog|drop table|truncate table/i);
+});
+
+test('a material Sandbox identity edit preserves approved angles and fails closed on lookup problems',async()=>{
+ const angle={id:'existing-angle'};
+ await assert.rejects(assertIdentityEditPreservesAngles(true,true,async()=>({data:[angle],error:null})),/approved supplemental angles/);
+ await assert.rejects(assertIdentityEditPreservesAngles(true,true,async()=>({data:null,error:new Error('read unavailable')})),/left unchanged/);
+ await assert.rejects(assertIdentityEditPreservesAngles(true,true,async()=>({data:null,error:null})),/left unchanged/);
+ await assert.doesNotReject(assertIdentityEditPreservesAngles(true,true,async()=>({data:[],error:null})));
+ let lookups=0;
+ await assert.doesNotReject(assertIdentityEditPreservesAngles(true,false,async()=>{lookups++;return {data:[angle],error:null};}));
+ await assert.doesNotReject(assertIdentityEditPreservesAngles(false,true,async()=>{lookups++;return {data:[angle],error:null};}));
+ assert.equal(lookups,0);
+});
+test('approved-angle check runs before both reference upload and catalog update',()=>{
+ const page=read('../src/app/admin/catalog/page.tsx');
+ const check=page.indexOf('await assertIdentityEditPreservesAngles');
+ assert.ok(check>=0);
+ assert.ok(check<page.indexOf(".from('sneaker-photos').upload("));
+ assert.ok(check<page.indexOf(".from('sneaker_catalog').update("));
+ assert.match(page,/assertIdentityEditPreservesAngles\(learningSandbox\(\),changed,\(\)=>client\.from\('smartscan_verified_angles'\)\s*\.select\('id'\)\.eq\('catalog_id',id\)\.eq\('approved',true\)\.limit\(1\)/);
 });

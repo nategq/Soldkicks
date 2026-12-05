@@ -20,9 +20,14 @@ function fixture(candidateScope=scope,intentId='pi_Fixture') {
   let timestamp = start;
   const calls = [];
   let intent;
-  const controls = { account: 'acct_Fixture', captureBeforeMs: closeAtMs + 3_600_000, mode: false, pmMode: false };
+  const controls = { account: 'acct_Fixture', captureBeforeMs: closeAtMs + 3_600_000, mode: false, pmMode: false, balanceMode: false, balanceError: false };
   const sdk = {
     accounts: { retrieve: async (...args) => { calls.push(['account', ...args]); return { id: controls.account }; } },
+    balance: { retrieve: async () => {
+      calls.push(['balance']);
+      if(controls.balanceError)throw new Error('provider credential detail');
+      return {livemode:controls.balanceMode};
+    } },
     paymentMethods: { retrieve: async key => ({ id: key, livemode: controls.pmMode, type: 'card', customer: candidateScope.customerId }) },
     paymentIntents: {
       async create(args, options) {
@@ -57,6 +62,25 @@ test('preview opt-in and dedicated test key are checked before any SDK creation'
     {...config, OFFICIAL_AUCTION_SANDBOX_STRIPE_KEY:['sk','live','fakeFixture'].join('_')}, {...config, OFFICIAL_AUCTION_SANDBOX_STRIPE_PLATFORM:'bad'}]) {
     assert.throws(() => officialAuctionSandboxStripe(env, () => assert.fail('created provider')), /disabled/);
   }
+});
+
+test('refuses authorize, capture or cancel if Stripe test mode is not verified', async () => {
+  const f = fixture();
+  for(const mode of [true,undefined]){
+    f.controls.balanceMode=mode;
+    await assert.rejects(f.api.authorize(scope), /Wrong Official Auction Sandbox account or mode/);
+  }
+  f.controls.balanceMode=false;f.controls.balanceError=true;
+  await assert.rejects(f.api.authorize(scope), {message:'Wrong Official Auction Sandbox account or mode.'});
+  assert.equal(f.calls.filter(c=>c[0]==='create').length,0);
+  f.controls.balanceError=false;
+  await f.api.authorize(scope);
+  f.controls.balanceMode=true;
+  await assert.rejects(f.api.cancel(scope,intentId), /Wrong Official Auction Sandbox account or mode/);
+  f.setNow(closeAtMs);
+  await assert.rejects(f.api.capture(scope,intentId), /Wrong Official Auction Sandbox account or mode/);
+  assert.equal(f.calls.filter(c=>c[0]==='create').length,1);
+  assert.equal(f.calls.some(c=>c[0]==='capture'||c[0]==='cancel'),false);
 });
 
 test('verifies platform account, Sandbox card, intent, sufficient hold, and pinned platform-only parameters', async () => {

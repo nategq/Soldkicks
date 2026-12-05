@@ -1,0 +1,15 @@
+{
+  "public/sold-kicks-mark.webp": "6402d57a7b1c7d27875f6288bc7fbe05b549135dda0529203894f8a705073504",
+  "public/soldkicks-email-logo.png": "7306d06c3f05bd62ab0db851351db26c1541d0f2ca4a52fd50b759d6e77e4736",
+  "public/app-icons/soldkicks-192.png": "f7eb3e99002d5e8d799ca23828fc3c70222900d0f1fe6dc1cfe6cfe5b9d0fc90",
+  "public/app-icons/soldkicks-512.png": "34af07e0e48866d832938b0433df624493930bb5f5b2cc5825ce50ac02e1a945",
+  "public/app-icons/soldkicks-apple-180.png": "303410d4e7d0d4749c3ced94d29ad4ca8795f3669209fadb208d5e36454691d3",
+  "public/app-icons/soldkicks-maskable-512.png": "ae16d79f25ca6084bfb679e221d6be5f3755da626b28e326934568b231a43919",
+  "src/app/globals.css": "e2f946175faf6f69c8c3706b69ecd407934d4fe6d250afd76adcebbae88daa62",
+  "src/app/page.tsx": "13b32998d72c6c7248a229fc27fda84c6f66cb92f6e4b73fe377c5120b553bd9",
+  "src/components/DashboardDrawer.module.css": "b61adbc57153be88ddb04e335fa9a0d839973fe069aa25c827417e69b59afa05",
+  "src/components/InfoDrawer.module.css": "2231ccdfdd64a375a29b7c0aa60059a0162cc65ef78cddd4a7b8dccbf23789df",
+  "src/components/SmartScanCameraView.module.css": "c40f712ed7b68cac274447b81864389dca099f4c0c4d391bcbf4a119d12d7bd1",
+  "src/components/SmartScanCameraView.tsx": "5b51c289d1b975e1c5048f43c892f9b8a7be7112a0a7537466ac0bdfdb5f4eca",
+  "src/app/layout.tsx#site-header": "6207d82e701ac7bebe1fff1ff2be7cc1327b6cbbaf6144e6aad65ff36335fab5"
+}

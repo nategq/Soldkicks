@@ -1,6 +1,6 @@
 import type Stripe from 'stripe';
 
-type Provider = Pick<Stripe, 'accounts' | 'paymentMethods' | 'paymentIntents'>;
+type Provider = Pick<Stripe, 'accounts' | 'balance' | 'paymentMethods' | 'paymentIntents'>;
 type Env = Readonly<Record<string, string | undefined>>;
 
 export type OfficialSandboxAuthorization = Readonly<{
@@ -129,9 +129,12 @@ export function officialAuctionSandboxStripe(
   const { key, account } = config(env);
 
   async function provider() {
-    const stripe = makeProvider(key);
-    if ((await stripe.accounts.retrieve(null)).id !== account) throw new Error('Wrong Official Sandbox Stripe account');
-    return stripe;
+    try {
+      const stripe = makeProvider(key);
+      if ((await stripe.accounts.retrieve(null))?.id === account &&
+          (await stripe.balance.retrieve())?.livemode === false) return stripe;
+    } catch {/* Do not disclose provider error details to the operator. */}
+    throw new Error('Wrong Official Auction Sandbox account or mode.');
   }
   async function retrieve(stripe: Provider, scope: OfficialSandboxAuthorization, intentId: string) {
     const intent = await stripe.paymentIntents.retrieve(intentId, expandCharge);
