@@ -28,7 +28,7 @@ export default function Install() {
   // The install landing page already has the same share control in its invitation.
   if(pathname==='/get-app'||(pathname!=='/'&&installState!=='installed'))return null;
 
-  return <footer className="shell pb-8" aria-label="Share SoldKicks">
+  return <div data-footer-app-share className="min-w-0" role="group" aria-label="Share SoldKicks">
     <AppShare signature/>
-  </footer>;
+  </div>;
 }
