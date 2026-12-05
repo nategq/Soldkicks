@@ -60,6 +60,7 @@ export default function PublicScanner(){
   const [photoUrl,setPhotoUrl]=useState<string>();
   const [busy,setBusy]=useState(false);
   const [scanComplete,setScanComplete]=useState(false);
+  const [fromCamera,setFromCamera]=useState(false);
   const [scanResult,setScanResult]=useState<Lookup>();
   const [selected,setSelected]=useState<Selected>();
   const [query,setQuery]=useState('');
@@ -81,7 +82,7 @@ export default function PublicScanner(){
   const comparison=useRef<HTMLElement>(null);
   const cameraRequest=useRef<AbortController|null>(null);
   const cameraMatch=useRef<LiveScanCandidate|undefined>(undefined);
-  const lastCameraMiss=useRef<{photo:File;result:Lookup;candidate:LiveScanCandidate;size?:string}|null>(null);
+  const lastCameraMiss=useRef<{photo:File;result:Lookup;candidate:LiveScanCandidate;size?:string;code?:string}|null>(null);
   const preview=useRef<HTMLVideoElement>(null);
   const stream=useRef<MediaStream|null>(null);
   const cameraVersion=useRef(0);
@@ -152,6 +153,7 @@ export default function PublicScanner(){
       return;
     }
     cameraMatch.current=undefined;
+    setFromCamera(false);
     closeCamera();
     activeRequest.current?.abort();
     const request=new AbortController();
@@ -216,9 +218,10 @@ export default function PublicScanner(){
     }
   }
 
-  function showCameraResult(photo:File,result:Lookup,candidate:LiveScanCandidate,size?:string){
+  function showCameraResult(photo:File,result:Lookup,candidate:LiveScanCandidate,size?:string,code?:string){
     if(!cameraView.current?.open)return;
     cameraMatch.current=candidate;
+    setFromCamera(true);
     closeCamera();
     if(photoObjectUrl.current)URL.revokeObjectURL(photoObjectUrl.current);
     photoObjectUrl.current=URL.createObjectURL(photo);
@@ -230,12 +233,13 @@ export default function PublicScanner(){
     setConfirmState(undefined);
     setFeedbackNote('');
     setEditModel('');
-    setEditStyleCode('');
+    setEditStyleCode(!result.matches.length&&code&&!/^\d{8,14}$/.test(code)?code:'');
     setEditSize('');
     setCorrection(!result.matches.length);
     if(result.matches[0])select(result.matches[0],result);
     setNote(result.matches.length?'Match found. Compare the sneaker before confirming.':
-      'No match yet. Search by model or SKU, or submit a correction.');
+      code?'Read '+code+'. No verified match yet. Search or submit a correction.':
+        'No match yet. Search by model or SKU, or submit a correction.');
     requestAnimationFrame(()=>{
       if(!mounted.current)return;
       comparison.current?.focus({preventScroll:true});
@@ -245,7 +249,7 @@ export default function PublicScanner(){
 
   function reviewCameraMiss(){
     const last=lastCameraMiss.current;
-    if(last)showCameraResult(last.photo,last.result,last.candidate,last.size);
+    if(last)showCameraResult(last.photo,last.result,last.candidate,last.size,last.code);
     else {closeCamera();setNote('Search by model or style code below.');}
   }
 
@@ -282,11 +286,11 @@ export default function PublicScanner(){
         const signal=scanDeadline(control.signal,25_000);
         setCameraMessage(candidate.code?'Checking the barcode…':'Checking this view. Hold steady…');
         try{
-          const {result,size}=await inspectLiveScan(photo,candidate,catalog,signal);
+          const {result,size,code}=await inspectLiveScan(photo,candidate,catalog,signal);
           if(!current())return;
           if(signal.aborted){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
           if(result?.matches.length){showCameraResult(photo,result,candidate,size);return;}
-          if(result?.verificationToken)lastCameraMiss.current={photo,result,candidate,size};
+          if(result?.verificationToken)lastCameraMiss.current={photo,result,candidate,size,code};
           setCameraMessage('No match yet. Move closer to the inside style tag or box barcode.');
         }catch(error){
           if(!current())return;
@@ -304,6 +308,7 @@ export default function PublicScanner(){
 
   function clear(){
     cameraMatch.current=undefined;
+    setFromCamera(false);
     lastCameraMiss.current=null;
     activeRequest.current?.abort();
     scanVersion.current++;
@@ -447,7 +452,7 @@ export default function PublicScanner(){
       <div className="flex flex-wrap gap-2">
         {selected?.token&&confirmState!=='confirmed'&&confirmState!=='queued'&&
           <button type="button" className="min-h-11" onClick={()=>void sendFeedback('approve')} disabled={feedbackPending}>✓ Approve Match</button>}
-        {scanComplete&&cameraMatch.current&&<button type="button" className="min-h-11" disabled={feedbackPending} onClick={skipLiveMatch}>
+        {scanComplete&&fromCamera&&<button type="button" className="min-h-11" disabled={feedbackPending} onClick={skipLiveMatch}>
           {current?'Not This Sneaker':'Keep Scanning'}
         </button>}
         {canCorrect&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
