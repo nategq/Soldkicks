@@ -35,15 +35,16 @@ export function footwearLibraryCheckoutMode(){
   const official=checkoutRoute(env,{is_official:true,listing_type:'buy_now'})==='configured';
   return independent?(official?'sandbox-legacy':'sandbox-independent'):(official?'official':'none');
 }
-export async function searchFootwearLibrary(filters:ReturnType<typeof parseFootwearLibraryFilters>){
+export async function searchFootwearLibrary(filters:ReturnType<typeof parseFootwearLibraryFilters>,limit=footwearLibraryPageSize){
+  const size=Math.min(footwearLibraryPageSize,Math.max(1,limit));
   const {data,error}=await publicLibraryClient().rpc('footwear_library_search',{
     p_query:filters.query||null,p_brand:filters.brand||null,p_category:filters.category||null,
     p_in_stock:filters.stock,p_size:filters.size||null,p_size_system:filters.sizeSystem||null,
     p_condition:filters.condition||null,p_min_retail:filters.minRetail,p_max_retail:filters.maxRetail,
-    p_offset:filters.offset,p_limit:footwearLibraryPageSize+1,p_checkout_mode:footwearLibraryCheckoutMode(),
+    p_offset:filters.offset,p_limit:size+1,p_checkout_mode:footwearLibraryCheckoutMode(),
   });
   if(error||!Array.isArray(data))throw new Error('Footwear Library search unavailable');
-  return {styles:(data as LibraryStyle[]).slice(0,footwearLibraryPageSize),hasNext:data.length>footwearLibraryPageSize};
+  return {styles:(data as LibraryStyle[]).slice(0,size),hasNext:data.length>size};
 }
 export async function readFootwearLibraryBrands(){
   const {data,error}=await publicLibraryClient().rpc('footwear_library_brands',{p_checkout_mode:footwearLibraryCheckoutMode()});

@@ -66,3 +66,26 @@ test('sitemap uses verified keyset pages and is not enabled in the Preview',()=>
  assert.match(shard,/readFootwearLibrarySitemap\(prefix,after,batchSize\)/);
  assert.match(shard,/Invalid sitemap keyset ordering/);
 });
+
+test('brand stays visible with search and detail return restores the matching result',()=>{
+ const search=read('../src/app/footwear-library/page.tsx');
+ const restore=read('../src/app/footwear-library/ReturnToResult.tsx');
+ assert.match(search,/<h1>SoldKicks Footwear Library™<\/h1>/);
+ assert.match(search,/Search Sneakers, Shoes, Boots &amp; More/);
+ assert.ok(search.indexOf('name="brand"')<search.indexOf('More search filters'));
+ assert.match(search,/Style code \/ SKU/);
+ assert.match(search,/id=\{'style-'\+style.id\}/);
+ assert.match(restore,/isFootwearLibraryProductId\(hash.slice\(7\)\)/);
+ assert.match(restore,/scrollIntoView/);
+ assert.match(restore,/link.focus\(\{preventScroll:true\}\)/);
+});
+
+test('only the exact home context returns to the expanded homepage search',()=>{
+ const detail=read('../src/app/footwear-library/[id]/page.tsx');
+ assert.match(detail,/const home=input.from==='home'/);
+ assert.match(detail,/new URLSearchParams\(\{library:'1'\}\)/);
+ assert.match(detail,/homeQuery\.set\('q',f.query\)/);
+ assert.match(detail,/homeQuery\.set\('brand',f.brand\)/);
+ assert.match(detail,/homeQuery\.set\('stock','1'\)/);
+ assert.match(detail,/homeQuery\.toString\(\)\+'#footwear-library'/);
+});

@@ -5,14 +5,13 @@ import InnerBrandSurface from '@/components/InnerBrandSurface';
 import {footwearLibraryQuery,footwearLibraryReferenceUrl,parseFootwearLibraryFilters,type LibraryParams} from '@/lib/footwear-library-filters';
 import {footwearLibraryEnabled,footwearLibraryIndexable,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import {readFootwearLibraryProduct,type LibraryOffer} from '@/lib/footwear-library';
-import {inventoryCount,ProductPhoto,retailPrice} from '../shared';
+import {inventoryCount,ProductPhoto,productDescription,retailPrice} from '../shared';
 
 export const dynamic='force-dynamic';
 type Props={params:Promise<{id:string}>;searchParams:Promise<LibraryParams>};
 const titleFor=(product:{brand:string;model:string;colorway:string|null})=>
   [product.brand+' '+product.model,product.colorway].filter(Boolean).join(' | ');
 const productCanonical=(id:string)=>'https://soldkicks.com'+footwearLibraryPath+'/'+encodeURIComponent(id);
-const brief=(description:string|null)=>description?.startsWith('Product identity: https://')?null:description?.slice(0,320)||null;
 
 export async function generateMetadata({params}:Props):Promise<Metadata>{
   if(!footwearLibraryEnabled())return {title:'Footwear not found',robots:{index:false,follow:false}};
@@ -20,7 +19,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
   const product=await readFootwearLibraryProduct(id);
   if(!product)return {title:'Footwear not found',robots:{index:false,follow:false}};
   const title=titleFor(product);
-  const description=brief(product.description)||'Explore verified '+title+' product information and current SoldKicks inventory.';
+  const description=productDescription(product.description)||'Explore verified '+title+' product information and current SoldKicks inventory.';
   const image=footwearLibraryReferenceUrl(product.reference_photo_path,process.env.NEXT_PUBLIC_SUPABASE_URL);
   return {
     title,description,alternates:{canonical:productCanonical(product.id)},
@@ -34,12 +33,20 @@ export default async function FootwearLibraryProductPage({params,searchParams}:P
   const {id}=await params;
   const product=await readFootwearLibraryProduct(id);
   if(!product)notFound();
-  const f=parseFootwearLibraryFilters(await searchParams);
-  const back=footwearLibraryPath+footwearLibraryQuery(f)+'#style-'+encodeURIComponent(product.id);
+  const input=await searchParams;
+  const f=parseFootwearLibraryFilters(input);
+  const home=input.from==='home';
+  const homeQuery=new URLSearchParams({library:'1'});
+  if(f.query)homeQuery.set('q',f.query);
+  if(f.brand)homeQuery.set('brand',f.brand);
+  if(f.stock)homeQuery.set('stock','1');
+  homeQuery.set('result',product.id);
+  const back=home?'/?'+homeQuery.toString()+'#footwear-library':
+    footwearLibraryPath+footwearLibraryQuery(f)+'#style-'+encodeURIComponent(product.id);
   const title=titleFor(product);
   const photos=[...new Set([product.reference_photo_path,...product.reference_photo_paths])].filter((p):p is string=>
     Boolean(footwearLibraryReferenceUrl(p,process.env.NEXT_PUBLIC_SUPABASE_URL)));
-  const description=brief(product.description);
+  const description=productDescription(product.description);
   const publishedOffers=footwearLibraryIndexable()?product.offers.filter(offer=>
     Number.isSafeInteger(offer.asking_price_cents)&&offer.asking_price_cents!>0&&offer.available_quantity>0).slice(0,20):[];
   const structuredData={
@@ -54,7 +61,7 @@ export default async function FootwearLibraryProductPage({params,searchParams}:P
   };
   return <InnerBrandSurface className="mx-auto max-w-5xl space-y-5 px-3 py-5 sm:px-7 sm:py-8">
     <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structuredData).replace(/</g,'\\u003c')}}/>
-    <nav aria-label="Footwear Library navigation"><Link href={back} className="inline-block min-h-11 py-2 underline">← Back to Footwear Library</Link></nav>
+    <nav aria-label="Footwear Library navigation"><Link href={back} className="inline-block min-h-11 py-2 underline">← Back to {home?'Homepage Library':'Footwear Library'}</Link></nav>
     <header className="space-y-2">
       <p className="text-sm font-bold text-[#F58426]">SoldKicks Footwear Library™</p>
       <h1 className="break-words">{product.brand} {product.model}</h1>

@@ -5,6 +5,10 @@ import {footwearLibraryReferenceUrl} from '@/lib/footwear-library-filters';
 
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const counts=new Intl.NumberFormat('en-US');
+export function productDescription(description:string|null){
+  const clean=description?.trim();
+  return clean&&!clean.startsWith('Product identity: https://')?clean.slice(0,320):null;
+}
 export function retailPrice(cents:number|null){
   return cents!==null&&Number.isSafeInteger(cents)&&cents>=0 ? dollars.format(cents/100) : 'Not available';
 }

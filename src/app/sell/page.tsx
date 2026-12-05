@@ -1,3 +1,4 @@
+import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
@@ -42,7 +43,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
     return <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings" canTrade={access!=='legacy'}/><h1>My Listings</h1></div>
-        <DashboardMailLink/>
+        <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">{footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}<DashboardMailLink/></div>
       </div>
       <StorefrontDropInbox initial={dropNotices}/>
       <LivePaymentRecovery/>
@@ -64,7 +65,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell" canTrade={access!=='legacy'}/><h1>Orders &amp; Payouts</h1></div>
-      <DashboardMailLink/>
+      <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">{footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}<DashboardMailLink/></div>
     </div>
     {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">
       <div className="panel"><h2>Store visitors</h2><p className="text-2xl font-semibold">{stats.data.visiting_sessions}</p><p className="muted text-sm">Unique browsing sessions in the last 30 days</p></div>

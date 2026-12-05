@@ -3,7 +3,8 @@ import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
 import DropWatch from '@/components/DropWatch';
 import Link from 'next/link';
-import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
+import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
+import HomeFootwearLibrary,{HomeLibraryShortcut} from '@/components/HomeFootwearLibrary';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
@@ -44,7 +45,7 @@ export default async function Home(){
         <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">SoldKicks SmartScan™ (Free)</Link>
       </div>
       <nav aria-label="Footwear discovery" className="mt-2 flex flex-wrap gap-x-4">
-        {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">Footwear Library™</Link>}
+        {footwearLibraryEnabled()&&<HomeLibraryShortcut/>}
         <a href="#dropwatch" className="inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">DropWatch™</a>
       </nav>
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
@@ -77,13 +78,7 @@ export default async function Home(){
     <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
     <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     {/* Approved homepage Footwear Library section: start */}
-    {footwearLibraryEnabled()&&<section id="footwear-library" aria-labelledby="footwear-library-heading" className="space-y-3">
-      <h2 id="footwear-library-heading">Footwear Library™</h2>
-      <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
-        <p className="muted text-sm">Explore verified footwear by brand, model, or style code.</p>
-        <Link href={footwearLibraryPath} className="button min-h-11">Explore Footwear Library <span aria-hidden="true">↗</span></Link>
-      </div>
-    </section>}
+    {footwearLibraryEnabled()&&<HomeFootwearLibrary/>}
     {/* Approved homepage Footwear Library section: end */}
     <Suspense fallback={null}><DropNews/></Suspense>
   </div>;

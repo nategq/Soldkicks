@@ -6,7 +6,8 @@ import {footwearLibraryQuery,parseFootwearLibraryFilters,type LibraryParams} fro
 import {footwearLibraryEnabled,footwearLibraryIndexable,footwearLibraryPath,footwearLibraryPreview,footwearLibrarySuggestionsEnabled} from '@/lib/footwear-library-rollout';
 import {conditions} from '@/lib/market';
 import {readFootwearLibraryBrands,searchFootwearLibrary,type LibraryBrand,type LibraryStyle} from '@/lib/footwear-library';
-import {inventoryCount,ProductPhoto,retailPrice} from './shared';
+import {inventoryCount,ProductPhoto,productDescription,retailPrice} from './shared';
+import ReturnToResult from './ReturnToResult';
 
 const categories=[['sneakers','Sneakers'],['boots','Boots'],['dress_shoes','Dress shoes'],['casual','Casual footwear'],['designer','Designer footwear'],['other','Other']];
 export const dynamic='force-dynamic';
@@ -31,28 +32,31 @@ export default async function FootwearLibraryPage({searchParams}:{searchParams:P
   return <InnerBrandSurface className="mx-auto max-w-6xl space-y-5 px-3 py-5 sm:px-7 sm:py-8">
     <header className="space-y-2">
       <Link href="/" className="inline-block min-h-11 py-2 underline">← Back to Home</Link>
-      <p className="text-sm font-bold uppercase tracking-wider text-[#F58426]">SoldKicks Footwear Library™</p>
-      <h1>Discover Any Pair. Find Your Pair.</h1>
+      <h1>SoldKicks Footwear Library™</h1>
+      <p className="text-sm font-bold tracking-wide text-[#F58426]">Discover Any Pair. Find Your Pair.</p>
       <p>Search verified footwear, whether or not it’s for sale. Free, no account needed.</p>
       {footwearLibraryPreview()&&<p className="text-xs text-zinc-300">Sandbox Preview. Any available inventory shown here is for testing only.</p>}
     </header>
     <form action={footwearLibraryPath} method="get" className="panel space-y-3">
-      <label htmlFor="library-q" className="block text-sm font-semibold">Brand, model, colorway, style code or barcode</label>
-      <div className="flex flex-wrap items-stretch gap-2">
-        <input id="library-q" className="min-h-11 min-w-0 flex-1" type="search" name="q" defaultValue={f.query} maxLength={96}/>
+      <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_auto]">
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor="library-q" className="text-sm font-semibold">Search Sneakers, Shoes, Boots &amp; More</label>
+          <input id="library-q" className="min-h-11 min-w-0" type="search" name="q" defaultValue={f.query}
+            placeholder="Brand, model, colorway, style code or barcode" maxLength={80}/>
+        </div>
+        <label className="grid min-w-0 gap-1 text-sm font-semibold">Brand
+          <select name="brand" defaultValue={f.brand} className="min-h-11 min-w-0">
+            <option value="">All brands</option>
+            {f.brand&&!brands?.some(row=>row.brand===f.brand)&&<option>{f.brand}</option>}
+            {brands?.map(row=><option key={row.brand}>{row.brand}</option>)}
+          </select>
+        </label>
         <button className="button min-h-11" type="submit">Search</button>
       </div>
       {f.stock&&<input type="hidden" name="stock" value="1"/>}
-      <details open={Boolean(f.brand||f.category||f.size||f.sizeSystem||f.condition||f.minRetail!==null||f.maxRetail!==null)||undefined}>
-        <summary className="min-h-11 cursor-pointer py-2 font-semibold">Search filters</summary>
+      <details open={Boolean(f.category||f.size||f.sizeSystem||f.condition||f.minRetail!==null||f.maxRetail!==null)||undefined}>
+        <summary className="min-h-11 cursor-pointer py-2 font-semibold">More search filters</summary>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="grid gap-1">Brand
-            <select name="brand" defaultValue={f.brand} className="min-h-11 min-w-0">
-              <option value="">All brands</option>
-              {f.brand&&!brands?.some(row=>row.brand===f.brand)&&<option>{f.brand}</option>}
-              {brands?.map(row=><option key={row.brand}>{row.brand}</option>)}
-            </select>
-          </label>
           <label className="grid gap-1">Footwear category
             <select name="category" defaultValue={f.category} className="min-h-11 min-w-0">
               <option value="">All footwear</option>
@@ -97,6 +101,7 @@ export default async function FootwearLibraryPage({searchParams}:{searchParams:P
         <p>Try fewer filters or enter the style code from the shoe’s label.</p>
         {footwearLibrarySuggestionsEnabled()&&<Link href="/footwear-library/suggest" className="inline-block min-h-11 py-2 underline">Suggest footwear for verification</Link>}
       </section>:<>
+        <ReturnToResult/>
         <section aria-label="Footwear search results" className="grid grid-cols-1 items-start gap-3 min-[390px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
           {search.styles.map(style=><StyleCard key={style.id} style={style} href={footwearLibraryPath+'/'+encodeURIComponent(style.id)+footwearLibraryQuery(f)}/>)}
         </section>
@@ -121,10 +126,13 @@ function BrandMenu({brands,brandHref}:{brands:LibraryBrand[]|null;brandHref:(bra
 }
 
 function StyleCard({style,href}:{style:LibraryStyle;href:string}){
+  const description=productDescription(style.description);
   return <article id={'style-'+style.id} className="panel min-w-0 scroll-mt-24 space-y-2">
     <ProductPhoto path={style.reference_photo_path} alt={[style.brand,style.model,style.colorway].filter(Boolean).join(' ')+' approved reference'}/>
     <h2 className="!text-base"><Link prefetch={false} href={href} className="break-words underline decoration-[#F58426]">{[style.brand,style.model].filter(Boolean).join(' ')}</Link></h2>
     {style.colorway&&<p className="break-words text-sm">{style.colorway}</p>}
+    {style.style_code&&<p className="break-words text-xs">Style code / SKU: {style.style_code}</p>}
+    {description&&<p className="line-clamp-2 break-words text-sm">{description}</p>}
     <p className="text-sm">Original U.S. retail: {retailPrice(style.retail_price_cents)}</p>
     <p className="text-sm font-semibold text-[#F58426]">{inventoryCount(style.available_quantity)}</p>
   </article>;
