@@ -41,7 +41,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
   {
     question: 'How do I sell sneakers and get paid?',
-    answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>5.9% per sale</strong>, plus Stripe’s standard estimate of <strong>2.9% + $0.30</strong> for a successful U.S. domestic card payment. Actual processing rates may vary. Eligible SoldKicks Official Drops have a separate checkout. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
+    answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>7% per sale</strong>, plus Stripe’s standard estimate of <strong>2.9% + $0.30</strong> for a successful U.S. domestic card payment. Actual processing rates may vary. Eligible SoldKicks Official Drops have a separate checkout. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
   },
   {
     id: 'account-access',

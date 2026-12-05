@@ -5,6 +5,8 @@ export const calendarBrands=[
   {slug:'adidas',label:'Adidas',key:'adidas',host:'adidas.com',official:'https://www.adidas.com/us/release-dates'},
   {slug:'new-balance',label:'New Balance',key:'new balance',host:'newbalance.com',official:'https://www.newbalance.com/nb-launches/'},
   {slug:'asics',label:'ASICS',key:'asics',host:'asics.com',official:'https://www.asics.com/us/en-us/releases/'},
+  {slug:'puma',label:'PUMA',key:'puma',host:'us.puma.com',official:'https://us.puma.com/us/en/launch-calendar'},
+  {slug:'timberland',label:'Timberland',key:'timberland',host:'timberland.com',official:'https://www.timberland.com/en-us/releases'},
   {slug:'gucci',label:'Gucci',key:'gucci',host:'gucci.com',official:'https://www.gucci.com/us/en/'},
 ] as const;
 export type CalendarBrand=typeof calendarBrands[number];
@@ -81,7 +83,7 @@ export function homeDrops<T extends {id:string;brand:string;release_date:string|
   return first;
 }
 
-const homepageBrandOrder=['jordan','nike','adidas','new-balance','asics','reebok','gucci'] as const;
+const homepageBrandOrder=['jordan','nike','adidas','new-balance','asics','reebok','puma','timberland','gucci'] as const;
 const homepageBrandRanks=new Map<string,number>(homepageBrandOrder.map((slug,index)=>[slug,index]));
 
 export function upcomingGridState<T extends {launchAt:number|null}>(cards:readonly T[],now:number|null){

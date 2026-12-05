@@ -1,12 +1,12 @@
 -- Supabase uorfkmptxsgwdkezacyc only. All synthetic fixture writes are rolled
--- back. No Stripe API calls. The test uses existing sandbox-owned accounts but
--- changes neither account, existing listing, nor recognition row.
+-- back. No Stripe API calls. The test creates its own short-lived sellers inside
+-- this transaction. It changes no existing account, listing or recognition row.
 begin;
 set local lock_timeout='5s';
 do $$
 declare
-  seller_a uuid;
-  seller_b uuid := '1c5157a9-44d8-4ed3-af82-e33d8ff2a5bb';
+  seller_a uuid := gen_random_uuid();
+  seller_b uuid := gen_random_uuid();
   a uuid := gen_random_uuid();
   b uuid := gen_random_uuid();
   q uuid := gen_random_uuid();
@@ -15,11 +15,10 @@ declare
   brand_before bigint;
   total_before bigint;
 begin
- select seller_id into strict seller_a
- from public.sneaker_listings where model_name like 'Sandbox QA %' and seller_id<>seller_b limit 1;
- if not exists(select 1 from auth.users where id=seller_b and email='sk-perm-qa-1c5157a9-44d@example.com') then
-   raise exception 'Isolated synthetic fixture does not match expected identity';
- end if;
+ -- An unverified .invalid address and no password never create a login path.
+ insert into auth.users(id,email,raw_user_meta_data) values
+ (seller_a,'sk-fixture-'||seller_a::text||'@example.invalid',jsonb_build_object('display_name','Fixture '||left(seller_a::text,8))),
+ (seller_b,'sk-fixture-'||seller_b::text||'@example.invalid',jsonb_build_object('display_name','Fixture '||left(seller_b::text,8)));
  select id into strict catalog from public.sneaker_catalog where style_code='KI6822' and review_status='approved';
  select available_quantity into strict total_before
  from public.footwear_library_search(p_query=>'KI6822',p_checkout_mode=>'sandbox') where id=catalog;

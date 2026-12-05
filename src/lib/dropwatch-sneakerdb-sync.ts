@@ -6,7 +6,8 @@ import {fetchRapidApiPage,type RapidApiRelease} from './dropwatch-rapidapi-clien
 const ISO_DAY=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 const MAX_MONTH_PAGES=10;
 const UPCOMING_DAYS=50;
-const tg4Brands=calendarBrands.filter(brand=>brand.slug!=='gucci');
+// Keep the existing vendor rotation; new brand calendars use reviewed first-party release facts.
+const tg4Brands=calendarBrands.filter(brand=>['jordan','nike','reebok','adidas','new-balance','asics'].includes(brand.slug));
 type Progress={key:string;year:number;month:number;page:number};
 
 export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date()){

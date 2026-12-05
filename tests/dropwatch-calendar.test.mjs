@@ -6,10 +6,13 @@ import {
   easternCalendarDay,nextEasternCalendarDay,selectMonthlyHomepageDrops,
 } from '../src/lib/dropwatch-calendar.ts';
 
-test('seven supported brands resolve to their own calendar paths',()=>{
-  assert.deepEqual(calendarBrands.map(b=>b.slug),['jordan','nike','reebok','adidas','new-balance','asics','gucci']);
+test('nine supported brands resolve to their own calendar paths',()=>{
+  assert.deepEqual(calendarBrands.map(b=>b.slug),['jordan','nike','reebok','adidas','new-balance','asics','puma','timberland','gucci']);
   assert.equal(calendarBrandForName('  NEW BALANCE ')?.slug,'new-balance');
   assert.equal(calendarBrandBySlug('unsupported'),undefined);
+  assert.equal(calendarBrandForName('  PUMA  ')?.slug,'puma');
+  assert.equal(calendarBrandForName('Timberland')?.slug,'timberland');
+  assert.equal(featuredReleaseHref({brand:'Timberland',id:'boot',release_date:'2026-11-28'}),'/releases/timberland?featured=boot&year=2026');
   assert.equal(featuredReleaseHref({brand:'Jordan',id:'selected',release_date:'2027-01-07'}),'/releases/jordan?featured=selected&year=2027');
   assert.equal(featuredReleaseHref({brand:'Other',id:'selected',release_date:null}),'/releases/selected');
 });
@@ -27,6 +30,8 @@ test('Official links cannot accidentally point to an editorial or lookalike host
   assert.deepEqual(forLink('https://www.nike.com/launch/t/sneaker'),{url:'https://www.nike.com/launch/t/sneaker',exact:true});
   assert.deepEqual(forLink('https://nike.com.example/launch/t/sneaker'),{url:'https://www.nike.com/launch/',exact:false});
   assert.equal(forLink('https://www.nike.com@bad.example/launch').exact,false);
+  assert.equal(officialBrandRelease({brand:'PUMA',source_url:'https://us.puma.com/us/en/pd/shoe/12345'}).exact,true);
+  assert.equal(officialBrandRelease({brand:'Timberland',source_url:'https://www.timberland.com.bad.example/en-us/releases'}).exact,false);
 });
 
 test('Homepage puts the earliest launch day first and Jordan leads its day',()=>{
@@ -54,7 +59,7 @@ test('homepage pins Jordan and Nike regardless of other brands’ launch dates',
   const make=(id,brand,release_date)=>({id,brand,release_date,release_at:null});
   const nike=make('n','Nike','2026-12-08');
   const groups=groupUpcomingDrops([nike,make('j2','Jordan','2026-12-09'),nike,make('j1','Jordan','2026-12-08'),make('a','adidas','2026-12-04')]);
-  assert.deepEqual(groups.map(x=>x.slug),['jordan','nike','adidas','new-balance','asics','reebok','gucci']);
+  assert.deepEqual(groups.map(x=>x.slug),['jordan','nike','adidas','new-balance','asics','reebok','puma','timberland','gucci']);
   assert.deepEqual(groups[0].drops.map(x=>x.id),['j1','j2']);
   assert.equal(groups[1].drops.length,1);
   assert.ok(groups.some(x=>x.slug==='gucci'));

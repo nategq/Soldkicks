@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {homeIndependentLimit,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 import {dollars,listingSize} from '@/lib/market';
+import type {FeedPreference} from '@/lib/buyer-feed';
 import useRealtimeRefresh from './useRealtimeRefresh';
 import {AdminModeratableCard} from './AdminListingModeration';
 
@@ -15,10 +16,10 @@ function timeLeft(seconds:number){
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 
-export default function HomeSneakers({initial,official=false,enabled}:{initial:HomeSneaker[];official?:boolean;enabled:boolean}){
+export default function HomeSneakers({initial,official=false,enabled,preference}:{initial:HomeSneaker[];official?:boolean;enabled:boolean;preference?:FeedPreference}){
   const [count,setCount]=useState(homePageSize);
   const visibleCount=official?count:Math.min(count,homeIndependentLimit);
-  const load=useCallback((signal:AbortSignal)=>homeSneakers(browserDb(),official,visibleCount,signal),[official,visibleCount]);
+  const load=useCallback((signal:AbortSignal)=>homeSneakers(browserDb(),official,visibleCount,signal,preference),[official,visibleCount,preference]);
   const {value:items,failed}=useRealtimeRefresh(initial,enabled,load);
   const [now,setNow]=useState<number|null>(null);
   const hasTimedBids=!official&&items.some(item=>item.top_seller_bid);

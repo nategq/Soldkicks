@@ -1,3 +1,5 @@
+import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
+import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
 import Link from 'next/link';
 import SellerDrawer from '@/components/SellerDrawer';
 import DashboardMailLink from '@/components/DashboardMailLink';
@@ -31,12 +33,14 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   if (!user) redirect('/login');
 
   const client = await db();
+  const access=buyerDashboardPreview()?await sellerDashboardAccess(client,user.id):null;
+  if(access==='buyer')redirect('/profile?view=seller');
   const {shipping,view}=await searchParams;
   if(view==='listings'&&!shipping){
     const [listings,dropNotices,suppressed]=await Promise.all([loadInventory(client,user.id),readStorefrontDropInbox().catch(()=>[]),loadSuppressedStorefrontStarts(client)]);
     return <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings"/><h1>My Listings</h1></div>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings" canTrade={access!=='legacy'}/><h1>My Listings</h1></div>
         <DashboardMailLink/>
       </div>
       <StorefrontDropInbox initial={dropNotices}/>
@@ -58,7 +62,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
 
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell"/><h1>Orders &amp; Payouts</h1></div>
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell" canTrade={access!=='legacy'}/><h1>Orders &amp; Payouts</h1></div>
       <DashboardMailLink/>
     </div>
     {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">

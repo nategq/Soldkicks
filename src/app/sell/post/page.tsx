@@ -1,3 +1,4 @@
+import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import SellerDrawer from '@/components/SellerDrawer';
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
@@ -17,7 +18,7 @@ export default async function Post({searchParams}:PageProps<'/sell/post'>){
     if(data)initialMatch={brand:data.brand,model:data.model,styleCode:data.style_code,colorway:data.colorway,
       description:data.description,retailPrice:null};
   }
-  return <section className="mx-auto max-w-2xl space-y-5"><div className="flex items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell?view=listings"/><h1>Post Sneakers</h1></div>
+  return <section className="mx-auto max-w-2xl space-y-5"><div className="flex items-center gap-3">{(!buyerDashboardPreview()||seller.seller_verified)&&<SellerDrawer sellerId={seller.id} active="/sell?view=listings"/>}<h1>Post Sneakers</h1></div>
     {seller.seller_verified?<ListingForm sellerId={seller.id} initialMatch={initialMatch}/>:<p className="panel">Complete <Link className="underline" href="/profile?view=seller">seller verification</Link> to list sneakers.</p>}
   </section>;
 }

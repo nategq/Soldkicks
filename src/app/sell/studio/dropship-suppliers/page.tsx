@@ -1,13 +1,16 @@
 import {redirect} from 'next/navigation';
 import SellerDrawer from '@/components/SellerDrawer';
 import SupplierHub from '@/components/SupplierHub';
-import {viewer} from '@/lib/server';
+import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
+import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
+import {db,viewer} from '@/lib/server';
 
 export const metadata={title:'Dropship Suppliers',robots:{index:false,follow:false}};
 
 export default async function Page(){
   const user=await viewer();
   if(!user)redirect('/login');
+  if(buyerDashboardPreview()&&await sellerDashboardAccess(await db(),user.id,false)!=='verified')redirect('/profile?view=seller');
   return <div className="space-y-4">
     <SellerDrawer sellerId={user.id} active="/sell/studio/dropship-suppliers"/>
     <SupplierHub scope="seller"/>

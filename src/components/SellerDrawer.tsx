@@ -3,15 +3,15 @@ import DashboardDrawer from '@/components/DashboardDrawer';
 import {accountEmailLinks} from '@/lib/account-email-links';
 import {viewer} from '@/lib/server';
 
-export default async function SellerDrawer({sellerId,active,hideStudio=false}:{sellerId:string;active:string;hideStudio?:boolean}){
+export default async function SellerDrawer({sellerId,active,hideStudio=false,canTrade=true}:{sellerId:string;active:string;hideStudio?:boolean;canTrade?:boolean}){
   const user=await viewer();
   return <DashboardDrawer label="Seller navigation" active={active} items={[
     {label:'My Listings',href:'/sell?view=listings'},
     ...(footwearLibraryEnabled()?[{label:'Footwear Library™',href:footwearLibraryPath}]:[]),
-    ...(!hideStudio?[{label:'Go Live Studio',href:'/sell/studio'}]:[]),
-    {label:'Dropship Suppliers',href:'/sell/studio/dropship-suppliers'},
+    ...(canTrade&&!hideStudio?[{label:'Go Live Studio',href:'/sell/studio'}]:[]),
+    ...(canTrade?[{label:'Dropship Suppliers',href:'/sell/studio/dropship-suppliers'}]:[]),
     {label:'Orders & Payouts',href:'/sell'},
-    {label:'Storefront Settings',href:'/sellers/'+sellerId+'?view=settings'},
+    ...(canTrade?[{label:'Storefront Settings',href:'/sellers/'+sellerId+'?view=settings'}]:[]),
     ...(user?.id===sellerId?[{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]:[]),
   ]}/>;
 }

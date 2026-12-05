@@ -438,5 +438,27 @@
     "release_at": "2026-12-21T15:00:00Z",
     "source_url": "https://www.newbalance.com/pd/made-in-uk-991v1-tweed-luxe-leather/M991V1_LI-FTW-834477.html",
     "revision": 1
+  },
+  {
+    "brand": "PUMA",
+    "model_name": "HYBRID RCN HYROX NITRO ELITE Camo",
+    "colorway": "PUMA Black / Blazing Yellow / PUMA White",
+    "style_code_sku": "315571_01",
+    "retail_price_cents": 27500,
+    "release_date": "2026-12-05",
+    "release_at": null,
+    "source_url": "https://us.puma.com/us/en/pd/hybrid-rcn-hyrox-nitro-elite-camo-mens-training-shoes/315571?swatch=01",
+    "revision": 1
+  },
+  {
+    "brand": "Timberland",
+    "model_name": "Aimé Leon Dore 6-Inch Waterproof Boot",
+    "colorway": "Wheat Suede Embossed",
+    "style_code_sku": "TB0A427P09H",
+    "retail_price_cents": 26000,
+    "release_date": "2026-11-28",
+    "release_at": null,
+    "source_url": "https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-x-aim-leon-dore-6-inch-waterproof-boot-TB0A427P09H",
+    "revision": 1
   }
 ]

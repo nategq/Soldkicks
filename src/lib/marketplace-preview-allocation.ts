@@ -8,7 +8,7 @@ export type PreviewAllocation = {
   grossCents: number;
   feeCents: number;
   transfers: PreviewLeg[];
-  pricingVersion?: 'seller-fees-v2';
+  pricingVersion?: 'seller-fees-v2' | 'seller-fees-v3';
   estimatedProcessingCents?: number;
 };
 
@@ -31,20 +31,22 @@ type PreviewQuoteInput = {
 };
 
 export function quotePreviewAllocation(input: PreviewQuoteInput): PreviewAllocation {
-  return calculatePreviewAllocation(input, false);
+  return calculatePreviewAllocation(input, 'seller-fees-v3');
 }
 
-function calculatePreviewAllocation(input: PreviewQuoteInput, legacy: boolean): PreviewAllocation {
+function calculatePreviewAllocation(input: PreviewQuoteInput, pricingVersion: PreviewAllocation['pricingVersion']): PreviewAllocation {
   const { kind, grossCents } = input;
   // Stripe USD supports up to eight digits. Half-cent rounding is deterministic.
   if (!Number.isSafeInteger(grossCents) || grossCents < 50 || grossCents > 99_999_999) {
     throw new Error('Invalid preview gross amount');
   }
   const quote = quoteSellerFees(grossCents);
-  const feeCents = legacy ? Math.floor((grossCents * 7 + 50) / 100) : quote.platformFeeCents;
+  const legacy = pricingVersion === undefined;
+  const feeCents = legacy ? Math.floor((grossCents * 7 + 50) / 100)
+    : pricingVersion === 'seller-fees-v2' ? Math.floor((grossCents * 590 + 5_000) / 10_000) : quote.platformFeeCents;
   const net = grossCents - feeCents - (legacy ? 0 : quote.estimatedProcessingCents);
   // Keep legacy serialization exactly byte-identical for the existing Stripe metadata digest.
-  const version = legacy ? {} : { pricingVersion: 'seller-fees-v2' as const, estimatedProcessingCents: quote.estimatedProcessingCents };
+  const version = legacy ? {} : { pricingVersion, estimatedProcessingCents: quote.estimatedProcessingCents };
   const leg = (role: PreviewTransferRole, destination: string | undefined, amountCents: number): PreviewLeg => {
     if (!destination || !stripeAccountId.test(destination)) throw new Error('Missing or invalid preview destination');
     return { role, destination, amountCents };
@@ -63,7 +65,7 @@ function calculatePreviewAllocation(input: PreviewQuoteInput, legacy: boolean): 
 }
 
 export function validatePreviewAllocation(value: PreviewAllocation): PreviewAllocation {
-  if (value.pricingVersion !== undefined && value.pricingVersion !== 'seller-fees-v2') throw new Error('Unknown pricing version');
+  if (value.pricingVersion !== undefined && value.pricingVersion !== 'seller-fees-v2' && value.pricingVersion !== 'seller-fees-v3') throw new Error('Unknown pricing version');
   const normalized = calculatePreviewAllocation({
     kind: value.kind,
     grossCents: value.grossCents,
@@ -71,7 +73,7 @@ export function validatePreviewAllocation(value: PreviewAllocation): PreviewAllo
     supplierDestination: value.transfers.find(leg => leg.role === 'supplier')?.destination,
     hostDestination: value.transfers.find(leg => leg.role === 'host')?.destination,
     wholesaleCents: value.transfers.find(leg => leg.role === 'supplier')?.amountCents,
-  }, value.pricingVersion === undefined);
+  }, value.pricingVersion);
   if (normalized.estimatedProcessingCents !== value.estimatedProcessingCents ||
       normalized.feeCents !== value.feeCents || normalized.transfers.length !== value.transfers.length ||
       normalized.transfers.some((leg, index) => {

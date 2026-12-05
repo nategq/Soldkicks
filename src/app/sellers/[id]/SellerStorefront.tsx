@@ -1,3 +1,5 @@
+import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
+import FavoriteSellerButton from '@/components/FavoriteSellerButton';
 import {notFound} from 'next/navigation';
 import Link from 'next/link';
 import {z} from 'zod';
@@ -55,9 +57,12 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     ?await client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>()
     :null;
   const canEdit=Boolean(profile?.data?.seller_verified);
+  const enhanced=buyerDashboardPreview();
+  const favorite=enhanced&&user&&!ownsStore&&!selected?await client.from('buyer_seller_affinity')
+    .select('favorite_since').eq('seller_id',id).maybeSingle<{favorite_since:string|null}>():null;
   if(view==='settings'&&ownsStore){
     return <section data-browse-page="storefront" className="space-y-5">
-      <div className="flex items-center gap-3"><SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/><h1>Storefront Settings</h1></div>
+      <div className="flex items-center gap-3">{(!enhanced||canEdit)&&<SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/>}<h1>Storefront Settings</h1></div>
       {canEdit
         ?<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop} livePosition={position} layoutAvailable={!layout.error} officialPreview={from==='official'}/>
         :<p className="panel">{!seller.customizable||profile?.error?'Storefront settings are temporarily unavailable.':<Link href="/profile?view=seller" className="underline">Complete seller verification to customize your storefront.</Link>}</p>}
@@ -95,11 +100,11 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     banner={banner} ownsStore={ownsStore} currentHref={currentHref} userId={user?.id??null} renderedAt={renderedAt}
     previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/>;
   return <div data-browse-page="storefront" className="min-w-0 space-y-6">
-    {ownsStore&&<div className="flex flex-wrap items-center gap-3">
+    {ownsStore&&(!enhanced||canEdit)&&<div className="flex flex-wrap items-center gap-3">
       <SellerDrawer sellerId={id} active="" hideStudio/>
       {!handleRoute&&<Link className="underline" href={publicHref}>Open public storefront link</Link>}
     </div>}
-    {!ownsStore&&<StorefrontVisit sellerId={id}/>}
+    {!ownsStore&&<StorefrontVisit sellerId={id} rememberForBuyer={Boolean(enhanced&&user&&!selected)}/>}
     {selected?<>
       <Link className="button min-h-11" href={publicHref}>Back to {shop.store_name||'@'+shop.username} storefront</Link>
       {catalog}
@@ -108,6 +113,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
         <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block text-sm underline">
           {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
         </Link>
+        {favorite&&!favorite.error&&<FavoriteSellerButton sellerId={id} initial={Boolean(favorite.data?.favorite_since)} storeName={shop.store_name||'@'+shop.username}/>}
         {canEdit&&<Link className="button min-h-11" href={currentHref+'?view=settings'}>Edit shop</Link>}
       </StorefrontBrand>
       <StorefrontHomeGrid position={position} live={<StorefrontLive key={id} sellerId={id} initial={room} banner={position==='top-banner'}/>}>{catalog}</StorefrontHomeGrid>
