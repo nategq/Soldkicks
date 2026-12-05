@@ -19,13 +19,30 @@ export const POST=endpoint(async request=>{
   const {query,code,embedding}=input.parse(payload);
   const catalog=()=>client.from('sneaker_catalog').select(scanCatalogFields).eq('review_status','approved');
   const show=(row:Entry)=>showScanEntry(client,row);
+  const canonicalize=async(rows:Entry[])=>{
+    if(!rows.length||!smartScanCommunityEnabled())return rows;
+    const aliases=await client.from('smartscan_catalog_aliases').select('duplicate_catalog_id,canonical_catalog_id')
+      .eq('enabled',true).in('duplicate_catalog_id',rows.map(row=>row.id));
+    if(!aliases.data?.length||aliases.error)return rows;
+    const aliasMap=new Map(aliases.data.map(row=>[row.duplicate_catalog_id,row.canonical_catalog_id]));
+    const canonical=await catalog().in('id',[...new Set(aliasMap.values())]);
+    if(canonical.error)return rows;
+    const members=new Map((canonical.data??[]).map(row=>[row.id,row]));
+    const unique=new Map<string,Entry>();
+    for(const row of rows){
+      const target=members.get(aliasMap.get(row.id))??row;
+      unique.set(target.id,target);
+    }
+    return [...unique.values()];
+  };
+
   if(query){
     const term=scanMatchQuery(query.replace(/^(\d{6})_(\d{2})$/,'$1-$2'));
     if(term.length<2)return {matches:[]};
     const {data,error}=await catalog().or('style_code.ilike.%'+term+'%,model.ilike.%'+term+'%,brand.ilike.%'+term+'%')
       .order('model').order('id').limit(6);
     if(error)throw error;
-    const rows=data??[];
+    const rows=await canonicalize(data??[]);
     const {data:ranking}=rows.length?await client.rpc('public_smartscan_exact_rank',{p_ids:rows.map(row=>row.id)}):{data:null};
     const rank=new Map<string,number>((ranking??[]).map((item:{catalog_id:string;confirmations:number})=>[item.catalog_id,item.confirmations]));
     const exactStyle=(row:Entry)=>Number(row.style_code.toUpperCase()===term.toUpperCase());
@@ -56,7 +73,7 @@ export const POST=endpoint(async request=>{
       const found=await Promise.all(scanStyleAliases(code).map(value=>
         catalog().ilike('style_code',value.replaceAll('_','\\_')).limit(2)));
       for(const result of found)if(result.error)throw result.error;
-      const rows=found.flatMap(result=>result.data??[]);
+      const rows=await canonicalize(found.flatMap(result=>result.data??[]));
       if(rows.length===1)matched=rows[0];
     }
   }
@@ -91,6 +108,7 @@ export const POST=endpoint(async request=>{
       if(matched&&safeReferencePath(angle))matched={...matched,reference_photo_path:angle};
     }
   }
+  if(matched)matched=(await canonicalize([matched]))[0]??matched;
   const releaseId=matched?await findDropWatchRelease(client,matched.brand,matched.style_code).catch(()=>undefined):undefined;
   return {matches:matched?[{...show(matched),...(releaseId?{releaseId}:{})}]:[],confidence:matched?(exact?'exact':'possible'):null,verificationToken:evidence.length
       ?issueVisualScanToken(secret,key,matched?.id??null,evidence):issueScanToken(secret,key,matched?.id??null,exact)};

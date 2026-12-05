@@ -32,3 +32,10 @@ test('new admin write paths are gated and duplicate staging has no existing cata
  assert.match(sql,/revoke all.*from public,anon,authenticated/i);
  assert.doesNotMatch(sql,/\b(update|delete from|insert into|truncate table|drop table)\s+public\.sneaker_catalog\b/i);
 });
+
+test('the approved duplicate can be resolved by a reversible alias, not deletion',()=>{
+ const sql=readFileSync(new URL('../supabase/sandbox-migrations/20261205111000_smartscan_catalog_aliases.sql',import.meta.url),'utf8');
+ assert.match(sql,/smartscan_stage_catalog_merge\(item.duplicate_catalog_id,item.canonical_catalog_id,item.rationale\)/);
+ assert.match(sql,/update public.smartscan_catalog_aliases set enabled=false/);
+ assert.doesNotMatch(sql,/delete from|update public.sneaker_catalog|drop table|truncate table/i);
+});

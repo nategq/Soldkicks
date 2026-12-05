@@ -161,13 +161,26 @@ async function stageMerge(form:FormData){
  redirect('/admin/catalog?merge=staged');
 }
 
+async function resolveMerge(form:FormData){
+ 'use server';
+ if(!learningSandbox())throw new Error('Approved alias changes are Sandbox-only.');
+ await authorize();
+ const proposal=z.uuid().parse(form.get('proposal'));
+ const choice=z.enum(['activate','disable']).parse(form.get('mode'));
+ if(form.get('verify_draft')!=='on')throw new Error('Confirm that you reviewed the exact identity and this change.');
+ const {data,error}=await admin().rpc('smartscan_apply_catalog_alias',{p_proposal:proposal,p_enabled:choice==='activate'});
+ if(error||data!==true)throw new Error('Unable to change the alias. Re-check both identities and the saved proposal.');
+ redirect('/admin/catalog?merge='+choice);
+}
+
 async function CommunityLearning(){
  const client=admin();
- const [learning,photo,vector,merges]=await Promise.all([
+ const [learning,photo,vector,merges,aliases]=await Promise.all([
    client.rpc('smartscan_learning_stats'),
    client.from('sneaker_catalog').select('id',{count:'estimated',head:true}).eq('review_status','approved').not('reference_photo_path','is',null),
    client.from('sneaker_catalog').select('id',{count:'estimated',head:true}).eq('review_status','approved').not('image_embedding','is',null),
    client.from('smartscan_catalog_merge_drafts').select('id,duplicate_catalog_id,canonical_catalog_id,rationale').order('created_at',{ascending:false}).limit(10),
+   client.from('smartscan_catalog_aliases').select('proposal_id,enabled').eq('enabled',true).limit(40),
  ]);
  const metrics=parseLearningStats(learning.data);
  const names=new Map<string,string>();
@@ -204,7 +217,14 @@ async function CommunityLearning(){
     <label><input name="same_identity" type="checkbox" required/> I verified both represent the same footwear.</label>
     <button type="submit">Save merge proposal</button>
    </form>
-   {merges.error?<p>Saved merge proposals are unavailable.</p>:merges.data?.length?<ul className="mt-2">{merges.data.map(row=><li key={row.id}><code>{row.duplicate_catalog_id}</code> → <code>{row.canonical_catalog_id}</code>: {row.rationale}</li>)}</ul>:<p>No merge proposals.</p>}
+   <p className="muted text-sm mt-2">An approved alias only redirects future identification to the canonical record. Neither original record, image, barcode nor evidence is removed. A separate confirmation can disable the alias.</p>
+   {merges.error?<p>Saved merge proposals are unavailable.</p>:merges.data?.length?<ul className="mt-2">{merges.data.map(row=><li key={row.id} className="mt-3"><code>{row.duplicate_catalog_id}</code> → <code>{row.canonical_catalog_id}</code>: {row.rationale}
+    <form action={resolveMerge} className="mt-1">
+     <input type="hidden" name="proposal" value={row.id}/>
+     <label><input type="checkbox" name="verify_draft" required/> I reviewed this exact-identity alias.</label>
+     {aliases.data?.some(a=>a.proposal_id===row.id)?<button name="mode" value="disable">Disable alias</button>:<button name="mode" value="activate">Approve lookup alias</button>}
+    </form>
+   </li>)}</ul>:<p>No merge proposals.</p>}
   </details>
  </section>;
 }
