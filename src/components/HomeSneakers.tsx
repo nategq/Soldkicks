@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {homeIndependentLimit,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 import {dollars} from '@/lib/market';
+import type {FeedPreference} from '@/lib/buyer-feed';
 import LocalizedFootwear from './LocalizedFootwear';
 import useRealtimeRefresh from './useRealtimeRefresh';
 import {AdminModeratableCard} from './AdminListingModeration';
@@ -16,10 +17,10 @@ function timeLeft(seconds:number){
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 
-export default function HomeSneakers({initial,official=false,enabled}:{initial:HomeSneaker[];official?:boolean;enabled:boolean}){
+export default function HomeSneakers({initial,official=false,enabled,preference}:{initial:HomeSneaker[];official?:boolean;enabled:boolean;preference?:FeedPreference}){
   const [count,setCount]=useState(homePageSize);
   const visibleCount=official?count:Math.min(count,homeIndependentLimit);
-  const load=useCallback((signal:AbortSignal)=>homeSneakers(browserDb(),official,visibleCount,signal),[official,visibleCount]);
+  const load=useCallback((signal:AbortSignal)=>homeSneakers(browserDb(),official,visibleCount,signal,preference),[official,visibleCount,preference]);
   const {value:items,failed}=useRealtimeRefresh(initial,enabled,load);
   const [now,setNow]=useState<number|null>(null);
   const hasTimedBids=!official&&items.some(item=>item.top_seller_bid);
@@ -33,6 +34,7 @@ export default function HomeSneakers({initial,official=false,enabled}:{initial:H
   const canLoadMore=available.length>visibleCount&&(official||visibleCount<homeIndependentLimit);
   return <section id={official?'official-drops':'sneaker-feed'} className="space-y-4">
     <h2>{official?'SoldKicks Official Drops':'Fresh on the Marketplace'}</h2>
+    {preference?.category&&<Link href="/profile?view=settings" className="text-xs underline">Personalized feed · Edit preferences</Link>}
     {failed&&<p role="status">Inventory could not refresh. Retrying automatically.</p>}
     {!available.length?<p className="panel muted">No sneakers match this view.</p>:<div className="grid grid-cols-3 gap-2 sm:gap-4">
       {available.slice(0,visibleCount).map(item=>{

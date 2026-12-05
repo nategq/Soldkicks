@@ -7,7 +7,8 @@ import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
-import {configured,db} from '@/lib/server';
+import {configured,db,viewer} from '@/lib/server';
+import {defaultFeedPreference,loadBuyerFeedPreference} from '@/lib/buyer-feed';
 import {homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 
 export const metadata: Metadata = {alternates:{canonical:'https://soldkicks.com/'},openGraph:{url:'https://soldkicks.com/',siteName:'SoldKicks',type:'website',title:'SoldKicks | Sneaker Marketplace',description:'Buy, sell, bid and discover live sneaker auctions.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]}};
@@ -18,11 +19,13 @@ export default async function Home(){
   let official:HomeSneaker[]=[];
   let rooms:LiveFeedPage={rooms:[],next:null};
   let error=false;
+  let preference=defaultFeedPreference;
   if(enabled){
     const client=await db();
+    if(await viewer()) preference=(await loadBuyerFeedPreference(client)).preference;
     const [items,drops,live]=await Promise.allSettled([
-      homeSneakers(client,false,homePageSize),
-      homeSneakers(client,true,homePageSize),
+      homeSneakers(client,false,homePageSize,undefined,preference),
+      homeSneakers(client,true,homePageSize,undefined,preference),
       loadLiveFeed(client),
     ]);
     if(items.status==='fulfilled') listings=items.value;
@@ -54,7 +57,7 @@ export default async function Home(){
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
-    <HomeSneakers initial={official} enabled={enabled} official/>
+    <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
     {!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
       <h2 id="top-seller-drops-heading">Top Seller Drops</h2>
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
@@ -65,7 +68,7 @@ export default async function Home(){
         <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>
       </div>
     </section>}
-    <HomeSneakers initial={listings} enabled={enabled}/>
+    <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
     <Suspense fallback={null}><DropWatch/></Suspense>
     <Suspense fallback={null}><DropNews/></Suspense>
   </div>;

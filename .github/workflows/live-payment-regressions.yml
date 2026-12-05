@@ -177,3 +177,9 @@ jobs:
           apply supabase/migrations/20261205000500_footwear_category.sql
           apply tests/verified-sneaker-sources.sql
           apply tests/footwear-category.sql
+          apply supabase/sandbox-migrations/20261205000700_official_variant_checkout_sandbox.sql
+          apply tests/official-variant-checkout-sandbox.sql
+          apply tests/listing-inventory-variants.sql
+          apply supabase/migrations/20261203190556_seller_storefront.sql
+          apply supabase/migrations/20261205000800_buyer_dashboard_personalization.sql
+          apply tests/buyer-dashboard.sql

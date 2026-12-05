@@ -16,3 +16,43 @@ The Admin estimate is per size in USD. Enter the fresh item ask, all vendor fees
 Jordan 4 Retro Black Cat (2025), FV5029-010. Do not enable a size until SoldKicks owns the pair or can genuinely reserve that size, has its delivered-cost quote and delivery capability, and has a seller-owned or licensed photo. A provider's visible ask is not a reservation; an illustrative image must never suggest actual stock. Never use the in-hand inventory workflow to simulate upstream supply. No outbound sourcing order is placed by this release.
 
 For an in-hand pilot: Admin → Official Drops → Create official listing. Upload your own clean side photo and add a box-label photo; enter price and available pairs by size. Use a delivery estimate supported by actual fulfillment, not a quote from a cached product page. No stock means no purchasable SKU.
+
+## Draft #93 isolated paid QA
+
+Apply `supabase/sandbox-migrations/20261205000700_official_variant_checkout_sandbox.sql` **only** to
+`uorfkmptxsgwdkezacyc` for this test; leave Production unchanged. It adds a
+separate test-mode reservation RPC. `/official-variant-sandbox` is only
+available on the two dedicated Sandbox Preview branches and uses the same branch-only keys as
+the Official Auction Sandbox. The API checks the Sandbox Stripe account and
+its test balance before it can reserve a fixture or create a session.
+
+Provision a confirmed synthetic buyer such as
+`qa-buyer@soldkicks-sandbox.invalid` via Supabase Auth admin without
+sending an email, and a different synthetic account as Official inventory
+owner. Create an in-hand test group with a model name beginning `Sandbox QA `,
+at least two sizes with different prices, and adequate stock. Sign in as the
+synthetic buyer on Preview. Use the first fixture size ID and quantity 2.
+Complete Stripe-hosted Checkout with an official Stripe test card and dummy US
+shipping info; use the returned order ID to verify and safely reverify the
+payment. Verify the selected size decreased exactly by 2, the other size did
+not change, and the order has the right size, unit price and total. Repeat
+with the other size and use **Expire unpaid test order** twice to verify
+Stripe-confirmed expiration restores stock once. Use no live cards or real
+addresses. This test page intentionally sends no email or fulfillment requests
+and does not expose its API in Production.
+
+### Preview connection
+
+For Draft #93, use Vercel **Preview Branches → soldkicks-category-preview**,
+not Production or all Preview branches. Both of these values must be stored as
+sensitive variables:
+
+- `SUPABASE_SERVICE_ROLE_KEY`: only the dedicated SoldKicks Sandbox service secret.
+- `OFFICIAL_AUCTION_SANDBOX_STRIPE_KEY`: only the server-side test secret for
+  SoldKicks Sandbox Stripe account `acct_1UhOA1LgC2aFSiLC`.
+
+After adding or correcting a value, trigger a fresh branch deployment and look
+for both read-only Sandbox connection checks in its build log. A missing or
+wrong key must block the build. Never print either key or put it in a
+`NEXT_PUBLIC_*` setting. The dedicated QA path does not replace staging
+verification of live checkout, production webhooks, or Connect payouts.

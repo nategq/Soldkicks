@@ -12,6 +12,7 @@ import StorefrontVisit from './StorefrontVisit';
 import StorefrontEditor from './StorefrontEditor';
 import {storefrontHref,storefrontLivePosition,type StorefrontSettings} from '@/lib/storefront';
 import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow,sellerCatalogOptions,sellerCategoryFilter} from '@/lib/seller-catalog-navigation';
+import FavoriteSellerButton from '@/components/FavoriteSellerButton';
 import SellerDrawer from '@/components/SellerDrawer';
 
 export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string;footwear?:string;swipe?:string};
@@ -56,6 +57,8 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     ?await client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>()
     :null;
   const canEdit=Boolean(profile?.data?.seller_verified);
+  const favorite=user&&!ownsStore&&!selected?await client.from('buyer_seller_affinity')
+    .select('favorite_since').eq('seller_id',id).maybeSingle<{favorite_since:string|null}>():null;
   if(view==='settings'&&ownsStore){
     return <section data-browse-page="storefront" className="space-y-5">
       <div className="flex items-center gap-3"><SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/><h1>Storefront Settings</h1></div>
@@ -127,7 +130,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       <SellerDrawer sellerId={id} active="" hideStudio/>
       {!handleRoute&&<Link className="underline" href={publicHref}>Open public storefront link</Link>}
     </div>}
-    {!ownsStore&&<StorefrontVisit sellerId={id}/>}
+    {!ownsStore&&<StorefrontVisit sellerId={id} rememberForBuyer={Boolean(user&&!selected)}/>}
     {selected?<>
       <Link className="button min-h-11" href={sellerCatalogOptions(publicHref,filter)}>Back to {shop.store_name||'@'+shop.username} storefront</Link>
       {catalog}
@@ -136,6 +139,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
         <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block text-sm underline">
           {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
         </Link>
+        {favorite&&!favorite.error&&<FavoriteSellerButton sellerId={id} initial={Boolean(favorite.data?.favorite_since)} storeName={shop.store_name||'@'+shop.username}/>}
         {canEdit&&<Link className="button min-h-11" href={currentHref+'?view=settings'}>Edit shop</Link>}
       </StorefrontBrand>
       <StorefrontHomeGrid position={position} live={<StorefrontLive key={id} sellerId={id} initial={room} banner={position==='top-banner'}/>}>{catalog}</StorefrontHomeGrid>
