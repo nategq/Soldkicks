@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {configured,db} from '@/lib/server';
 import {rapidApiPhotosLicensed,licensedRssPublishers,stockXPhotosLicensed} from './dropwatch-photo-rights';
-import {calendarDateRange,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
+import {calendarDateRange,easternCalendarDay,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
 
 export type PublicDrop={
   id:string; brand:string; model_name:string; colorway:string|null; style_code_sku:string;
@@ -12,7 +12,6 @@ export type PublicDrop={
 export type DisplayDrop=PublicDrop&{imageUrl:string|null; rssPhotoUrl:string|null};
 const photoColumns='image_url,sneakerdb_image_url,rss_auto_image_url,rss_auto_publisher,stockx_image_url';
 const columns='id,brand,model_name,colorway,style_code_sku,release_date,release_at,status,image_path,retail_price_cents,source_url,featured,release_changed_at';
-const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 const dateOnlyFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',dateStyle:'long'});
 const timedFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 
@@ -49,17 +48,15 @@ async function withOptionalPhoto<T extends {error:{code?:string}|null}>(query:(f
   return missing(previous)?await query(columns):previous;
 }
 
-export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey=''}={}){
+export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey='',includeReleaseDay=false,now=new Date()}={}){
   if(!configured())return {drops:[],error:false,more:false};
   try {
     const client=await db();
-    const now=new Date();
-    const parts=dateFormat.formatToParts(now);
-    const date=['year','month','day'].map(unit=>parts.find(part=>part.type===unit)?.value).join('-');
+    const date=easternCalendarDay(now);
     const iso=now.toISOString();
     const dates=past
       ? 'release_at.lte.'+iso+',and(release_at.is.null,release_date.lt.'+date+')'
-      : 'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
+      : (includeReleaseDay?'release_date.eq.'+date+',':'')+'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
     const {data,error}=await withOptionalPhoto(fields=>{
       const query=client.from('releases').select(fields).eq('published',true).or(dates);
       if(brandKey)query.eq('brand_key',brandKey);
@@ -74,6 +71,19 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
   }catch(error){
     console.error('DropWatch calendar lookup failed',error);
     return {drops:[],error:true,more:false};
+  }
+}
+
+// Page through published releases rather than hiding older launch-day cards
+// or truncating the homepage by month or by the number of approved photos.
+export async function listHomepageDrops(now:Date){
+  const pageSize=100;
+  const drops:DisplayDrop[]=[];
+  for(let offset=0;;offset+=pageSize){
+    const page=await listPublicDrops({includeReleaseDay:true,offset,limit:pageSize,now});
+    if(page.error)return {drops,error:true};
+    drops.push(...page.drops);
+    if(!page.more)return {drops,error:false};
   }
 }
 

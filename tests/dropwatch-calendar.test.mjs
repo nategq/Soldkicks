@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
   calendarYear,shiftCalendarMonth,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,upcomingGridState,
-  easternCalendarDay,nextEasternCalendarDay,selectMonthlyHomepageDrops,
+  easternCalendarDay,nextEasternCalendarDay,selectMonthlyHomepageDrops,selectPublishedHomepageDrops,
 } from '../src/lib/dropwatch-calendar.ts';
 
 test('nine supported brands resolve to their own calendar paths',()=>{
@@ -116,4 +116,15 @@ test('homepage gives the matching women’s and men’s release one card and fil
   assert.equal(selectMonthlyHomepageDrops([womens,mens],new Date('2026-12-04T22:57:00Z')).visible[0].sharedSizing,true);
   assert.equal(selectMonthlyHomepageDrops([mens],new Date('2026-12-04T22:57:00Z')).visible[0].sharedSizing,undefined);
   assert.deepEqual(selectMonthlyHomepageDrops([womens,{...mens,rssPhotoUrl:null}],new Date('2026-12-04T22:57:00Z')).visible.map(x=>x.id),['a']);
+});
+
+test('homepage keeps Jordan and Nike first and retains every distinct published release across months',()=>{
+  const drop=(id,brand,release_date)=>({id,brand,release_date,release_at:null,imageUrl:null,rssPhotoUrl:null});
+  const releases=[...Array.from({length:40},(_,i)=>drop('nb-'+i,'New Balance','2026-12-31')),
+    drop('jordan-today','Jordan','2026-12-05'),drop('jordan-next','Jordan','2027-01-01'),
+    drop('nike','Nike','2026-12-09')];
+  const groups=groupUpcomingDrops(selectPublishedHomepageDrops(releases));
+  assert.deepEqual(groups.slice(0,2).map(g=>g.slug),['jordan','nike']);
+  assert.deepEqual(groups[0].drops.map(d=>d.id),['jordan-today','jordan-next']);
+  assert.equal(groups.flatMap(g=>g.drops).length,43);
 });

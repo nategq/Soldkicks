@@ -2,8 +2,8 @@ import DropWatchProductImage from './DropWatchProductImage';
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
-import {formatLaunch,listPublicDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {easternCalendarDay,groupUpcomingDrops,officialBrandRelease,releaseModelTitle,selectMonthlyHomepageDrops} from '@/lib/dropwatch-calendar';
+import {formatLaunch,listHomepageDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
+import {easternCalendarDay,groupUpcomingDrops,officialBrandRelease,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
@@ -43,7 +43,7 @@ export function ReleaseTiming({drop,retail}:{drop:PublicDrop;retail?:ReactNode})
 
 type ReleaseCardDrop=DisplayDrop&{sharedSizing?:true};
 
-function CompactReleaseCard({drop}:{drop:ReleaseCardDrop}){
+function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;keepLaunchDay?:boolean}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
   return <Link href={'/releases/'+drop.id} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
     <ReleasePhoto drop={drop} showcase/>
@@ -59,14 +59,14 @@ function CompactReleaseCard({drop}:{drop:ReleaseCardDrop}){
         <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
         {price&&<span>{price}</span>}
       </div>
-      {drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact/>}
+      {drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact releasedLabel={keepLaunchDay?'Released today':undefined}/>}
     </div>
   </Link>;
 }
 
-export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean}){
+export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean}){
   if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} cards={drops.map(drop=>({
-    id:drop.id,launchAt:drop.release_at?Date.parse(drop.release_at):null,content:<CompactReleaseCard drop={drop}/>,
+    id:drop.id,launchAt:!keepLaunchDay&&drop.release_at?Date.parse(drop.release_at):null,content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay}/>,
   }))}/>;
   return <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     {drops.map(drop=>{
@@ -93,9 +93,8 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
 
 export default async function DropWatch(){
   const now=new Date();
-  const {drops:upcoming,error,more:moreFromSource}=await listPublicDrops({limit:40});
-  const more=moreFromSource||upcoming.length>30;
-  const {visible:drops,awaitingApproval}=selectMonthlyHomepageDrops(upcoming,now);
+  const {drops:published,error}=await listHomepageDrops(now);
+  const drops=selectPublishedHomepageDrops(published);
   const groups=groupUpcomingDrops(drops).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <DropWatchCalendarRefresh initialDay={easternCalendarDay(now)}/>
@@ -106,9 +105,9 @@ export default async function DropWatch(){
           <h3 className="text-base font-extrabold sm:text-lg">{group.label} New Releases</h3>
           {group.slug&&<Link className="text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm" href={'/releases/'+group.slug}>View calendar</Link>}
         </div>
-        {group.drops.length?<ReleaseGrid drops={group.drops} compact refreshOnExpire={more||awaitingApproval>0}/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
+        {group.drops.length?<ReleaseGrid drops={group.drops} compact keepLaunchDay/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
       </section>)}
-      {more&&<Link href="/releases" className="text-sm font-semibold text-[#ffac63] hover:underline">See more in the full release calendar</Link>}
+      {error&&<p className="text-sm text-zinc-300">Some releases could not load. Try the full release calendar.</p>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}
     </DropWatchDisclosure>
   </section>;

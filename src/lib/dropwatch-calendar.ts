@@ -187,6 +187,10 @@ function oneHomepageCardPerRelease<T extends HomepageDrop>(drops:readonly T[]):(
   return result.filter((_,index)=>!discard.has(index));
 }
 
+export function selectPublishedHomepageDrops<T extends HomepageDrop>(drops:readonly T[]){
+  return oneHomepageCardPerRelease(drops);
+}
+
 export function selectMonthlyHomepageDrops<T extends HomepageDrop>(drops:readonly T[],now:Date=new Date()){
   const today=easternCalendarDay(now);
   const currentMonth=today.slice(0,7);

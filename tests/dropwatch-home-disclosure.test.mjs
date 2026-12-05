@@ -24,6 +24,18 @@ test('DropWatch uses a keyboard-operable disclosure, reopens in place and return
   assert.match(source('src/components/DropWatchUpcomingGrid.tsx'),/grid-cols-2[^"]*xl:grid-cols-6/);
 });
 
+test('homepage loads every published release page and keeps launch-day cards visible',()=>{
+  const publicFeed=source('src/lib/dropwatch-public.ts');
+  assert.match(publicFeed,/\.eq\('published',true\)/);
+  assert.match(publicFeed,/includeReleaseDay\?'release_date\.eq\.'/);
+  assert.match(publicFeed,/listPublicDrops\(\{includeReleaseDay:true,offset,limit:pageSize,now\}\)/);
+  const section=source('src/components/DropWatch.tsx');
+  assert.match(section,/listHomepageDrops\(now\)/);
+  assert.match(section,/compact keepLaunchDay/);
+  assert.match(section,/Released today/);
+  assert.doesNotMatch(section,/selectMonthlyHomepageDrops/);
+});
+
 test('release pages keep separate guest email consent and account follows',()=>{
   const release=source('src/app/releases/[id]/page.tsx');
   assert.match(release,/<DropWatchEmailFollow releaseId=\{drop.id\}/);
