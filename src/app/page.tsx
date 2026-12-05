@@ -69,7 +69,7 @@ export default async function Home(){
       <h2 id="top-seller-drops-heading">Top Seller Drops</h2>
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
         <div className="space-y-1">
-          <p className="font-semibold">Seller Onboarding Opening Soon (7% Fee)</p>
+          <p className="font-semibold">Seller Onboarding Opening Soon (Planned 7% Fee)</p>
           <p className="muted text-sm">Independent seller onboarding is pending Stripe Connect approval. Payment processing fees are separate.</p>
         </div>
         <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>

@@ -41,7 +41,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
   {
     question: 'How do I sell sneakers and get paid?',
-    answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>7% per sale</strong>, plus Stripe’s standard estimate of <strong>2.9% + $0.30</strong> for a successful U.S. domestic card payment. Actual processing rates may vary. Eligible SoldKicks Official Drops have a separate checkout. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
+    answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>7% per sale</strong>, plus Stripe’s standard estimate of <strong>2.9% + $0.30</strong> for a successful U.S. domestic card payment. Actual processing rates may vary. Eligible SoldKicks Official Drops use a separate checkout and have no SoldKicks marketplace commission. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
   },
   {
     id: 'account-access',
@@ -62,8 +62,8 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     id: 'smartscan',
     question: 'How do I identify a sneaker with SmartScan™?',
     answer: <div className="space-y-2">
-      <p>Tap <Link className="underline" href="/scan">SoldKicks SmartScan™ (Free)</Link> on the SoldKicks homepage. Point the live camera at a sneaker, its box barcode, or a printed style tag. It scans automatically, without a shutter button. Confirm, tap Not This Sneaker, or send a correction and the camera is ready for the next sneaker. This is a free lookup, not a listing. Camera images stay on your device unless you opt in to share a single frame with Google Gemini, where that pilot is available. An AI suggestion is not a verified catalog match.</p>
-      <p>Compare your live scan in the slide-up result panel with the catalog reference when available. Tap <strong>Confirm Sneaker</strong> if it’s right. Exact matches help rank trusted catalog results. If it’s wrong, open <strong>Edit Sneaker</strong> to pick or enter a correction. You can also enter the size printed on the tag, but it’s always optional. Corrections and size tags go to admin review before they enter the trusted library.</p>
+      <p>Tap <Link className="underline" href="/scan">Scan Sneakers (Free)</Link> on the SoldKicks homepage. Use your camera, choose a photo, or search a model or SKU. No account is required, and photos stay on your device.</p>
+      <p>Compare your photo with the catalog reference when available. Tap <strong>✓ Approve Match</strong> if it’s right. Exact matches help rank trusted catalog results. If it’s wrong, open <strong>Edit Match</strong> to pick or enter a correction. You can also enter the size printed on the tag, but it’s always optional. Corrections and size tags go to admin review before they enter the trusted library.</p>
       <p>SmartScan identifies sneakers. It doesn’t authenticate a pair, post an item, or start a bid. Use <strong>Post Sneakers</strong> for Buy Now or storefront bids, or <strong>Go Live</strong> in Seller Studio for live auctions.</p>
     </div>,
   },
