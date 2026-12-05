@@ -4,7 +4,7 @@ import PublicScanner from './scanner';
 
 export const metadata:Metadata={
   title:'Scan Sneakers Free',
-  description:'Use SoldKicks SmartScan to look up sneakers by photo, box barcode, model, or style code. No account needed.',
+  description:'Use the SoldKicks SmartScan camera to automatically look up sneakers, box barcodes, and printed style codes. No account needed.',
   alternates:{canonical:'/scan'},
 };
 
@@ -13,7 +13,7 @@ export default function ScanSneakers(){
     <header data-lookup-page className="space-y-2">
       <p className="text-sm font-bold uppercase tracking-wider text-[#F58426]">SoldKicks SmartScan™</p>
       <h1>Scan Sneakers (Free)</h1>
-      <p>Scan a sneaker or its box barcode, or search by model or style code. Free lookup only. No sign-in needed.</p>
+      <p>Open the camera and point at a sneaker or its label. SmartScan looks for a match automatically. Free lookup only. No sign-in needed.</p>
     </header>
     <PublicScanner/>
   </InnerBrandSurface>;

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {liveScanGate} from '../src/app/scan/live-scan-gate.ts';
+const shoe=Array.from({length:64},(_,i)=>i%2?58:138);
+const another=shoe.map(x=>x+40);
+test('detects usable live frames without a barcode or shutter',()=>{
+  const gate=liveScanGate();
+  const plain=Array(64).fill(45);
+  assert.equal(gate({signature:plain},0),false);
+  assert.equal(gate({signature:plain},700),false);
+  assert.equal(gate({signature:shoe},1400),false);
+  assert.equal(gate({signature:shoe},2100),true);
+  assert.equal(gate({signature:shoe},2800),false);
+  assert.equal(gate({signature:another},7400),false);
+  assert.equal(gate({signature:another},8100),true);
+});
+test('treats a new barcode as an immediate hit, without repeatedly submitting one code',()=>{
+  const gate=liveScanGate();
+  assert.equal(gate({code:'1234',signature:shoe},0),true);
+  assert.equal(gate({code:'1234',signature:shoe},1000),false);
+  assert.equal(gate({code:'2468',signature:shoe},1500),true);
+  for (let i=0;i<4;i++)assert.equal(gate({code:'test'+i,signature:shoe},2000+i*700),true);
+  assert.equal(gate({code:'extra',signature:shoe},6000),false);
+});
+test('after feedback, quietly ignores the same sneaker and re-arms for the next',()=>{
+  const gate=liveScanGate({code:'1234',signature:shoe});
+  assert.equal(gate({code:'1234',signature:shoe},0),false);
+  assert.equal(gate({signature:shoe},700),false);
+  assert.equal(gate({signature:shoe},1400),false);
+  assert.equal(gate({signature:another},2100),false);
+  assert.equal(gate({signature:another},2800),true);
+  assert.equal(liveScanGate({code:'1234',signature:shoe})({code:'5678',signature:shoe},0),true);
+});
+test('public camera has no capture button and feedback only reaches the scanner endpoint before rearming',()=>{
+  const source=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/Capture Photo|\/api\/listings/);
+  assert.match(source,/startLiveScan\(video,control.signal/);
+  assert.match(source,/post<{status:'confirmed'\|'queued'}>\('\/feedback'/);
+  assert.match(source,/if\(last\)\{clear\(\);await openCamera\(last,message\);\}/);
+  assert.match(source,/>Close Camera</);
+});

@@ -66,3 +66,12 @@ export async function readLocalLabelDetails(photo:File,signal:AbortSignal){
     }
   }catch{return undefined;}
 }
+
+// Return promptly if the user closes the camera or a device-side model times out.
+export async function whileScanning<T>(work:Promise<T>,signal:AbortSignal):Promise<T|undefined>{
+  if(signal.aborted){void work.catch(()=>{});return undefined;}
+  let cancel:()=>void=()=>{};
+  const aborted=new Promise<undefined>(resolve=>{cancel=()=>resolve(undefined);signal.addEventListener('abort',cancel,{once:true});});
+  try{return await Promise.race([work,aborted]);}
+  finally{signal.removeEventListener('abort',cancel);}
+}

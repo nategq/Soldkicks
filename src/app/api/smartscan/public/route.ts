@@ -34,6 +34,11 @@ export const POST=endpoint(async request=>{
     return {matches:rows.map(row=>({...show(row),verificationToken:issueScanToken(secret,key,row.id,false)})),
       verificationToken:issueScanToken(secret,key,null,false)};
   }
+  if(!code&&!embedding){
+    const {data,error}=await catalog().not('image_embedding','is',null).limit(1);
+    return {matches:[],confidence:null,visualAvailable:!error&&Boolean(data?.length),
+      verificationToken:issueScanToken(secret,key,null,false)};
+  }
   let matched:Entry|null=null;
   if(code){
     const {data,error}=await client.from('sneaker_catalog_barcode').select('catalog_id').eq('barcode',code).maybeSingle();

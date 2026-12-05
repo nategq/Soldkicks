@@ -1,6 +1,9 @@
 // Load the quantized vision-only model lazily, with one inference at a time.
 let clipLoader:Promise<{run:(file:File)=>Promise<number[]>}>|undefined;
-export async function clipEmbedding(file:File):Promise<number[]|undefined>{
+let busy=false;
+export async function clipEmbedding(file:File,signal?:AbortSignal):Promise<number[]|undefined>{
+  if(busy||signal?.aborted)return undefined;
+  busy=true;
   try{
     if(!clipLoader)clipLoader=(async()=>{
       const {CLIPVisionModelWithProjection,AutoProcessor,RawImage,env}=await import('@huggingface/transformers');
@@ -18,7 +21,10 @@ export async function clipEmbedding(file:File):Promise<number[]|undefined>{
         }finally{URL.revokeObjectURL(url);}
       }};
     })();
-    const vector=await (await clipLoader).run(file);
+    const runner=await clipLoader;
+    if(signal?.aborted)return undefined;
+    const vector=await runner.run(file);
     return vector.length===512&&vector.every(Number.isFinite)?vector:undefined;
   }catch{clipLoader=undefined;return undefined;}
+  finally{busy=false;}
 }

@@ -62,7 +62,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     id: 'smartscan',
     question: 'How do I identify a sneaker with SmartScan™?',
     answer: <div className="space-y-2">
-      <p>Tap <Link className="underline" href="/scan">Scan Sneakers (Free)</Link> on the SoldKicks homepage. Use your camera, choose a photo, or search a model or SKU. No account is required, and photos stay on your device.</p>
+      <p>Tap <Link className="underline" href="/scan">Scan Sneakers (Free)</Link> on the SoldKicks homepage. Point the live camera at a sneaker, its box barcode, or a printed style tag. It scans automatically, without a shutter button. After you confirm or send a correction, the camera is ready for the next sneaker. This is a free lookup, not a listing. Camera images stay on your device.</p>
       <p>Compare your photo with the catalog reference when available. Tap <strong>✓ Approve Match</strong> if it’s right. Exact matches help rank trusted catalog results. If it’s wrong, open <strong>Edit Match</strong> to pick or enter a correction. You can also enter the size printed on the tag, but it’s always optional. Corrections and size tags go to admin review before they enter the trusted library.</p>
       <p>SmartScan identifies sneakers. It doesn’t authenticate a pair, post an item, or start a bid. Use <strong>Post Sneakers</strong> for Buy Now or storefront bids, or <strong>Go Live</strong> in Seller Studio for live auctions.</p>
     </div>,
