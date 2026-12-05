@@ -1,3 +1,4 @@
+import {communityPreviewEnabled} from '@/lib/community-environment';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import DashboardDrawer from '@/components/DashboardDrawer';
 import {accountEmailLinks} from '@/lib/account-email-links';
@@ -7,6 +8,7 @@ export default async function SellerDrawer({sellerId,active,hideStudio=false,can
   const user=await viewer();
   return <DashboardDrawer label="Seller navigation" active={active} items={[
     {label:'My Listings',href:'/sell?view=listings'},
+    ...(user?.id===sellerId&&communityPreviewEnabled()?[{label:'Community™ Live Chat',href:'/community'}]:[]),
     ...(footwearLibraryEnabled()?[{label:'Footwear Library™',href:footwearLibraryPath}]:[]),
     ...(canTrade&&!hideStudio?[{label:'Go Live Studio',href:'/sell/studio'}]:[]),
     ...(canTrade?[{label:'Dropship Suppliers',href:'/sell/studio/dropship-suppliers'}]:[]),
