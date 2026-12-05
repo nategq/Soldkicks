@@ -50,6 +50,59 @@ test('the homepage footer mounts one signature share control; the invite keeps b
   assert.match(control,/bg-\[#F58426\]/);
   assert.match(control,/<svg aria-hidden="true"/);
   assert.match(control,/onClick=\{share\}/);
-  assert.match(page,/<Link href="\/marketplace"[^>]*>Browse SoldKicks<\/Link>/);
+  const experience=readFileSync(new URL('../src/app/get-app/InstallExperience.tsx',import.meta.url),'utf8');
+  assert.match(experience,/<Link href="\/marketplace"/);
+  assert.match(experience,/Continue Without Installing/);
+  assert.match(experience,/Install SoldKicks App/);
+  assert.match(experience,/bg-\[#F58426\]/);
   assert.match(page,/No account or installation is needed to browse/);
+});
+
+test('native installation is user initiated, consumed once, and suppressed in installed mode', async()=>{
+  const {getAppInstallState,listenForInstallPrompt,promptToInstall}=await import('../src/lib/app-install.ts');
+  const win=new EventTarget();
+  const display=new EventTarget();
+  Object.assign(win,{matchMedia:()=>display});
+  globalThis.window=win;
+  globalThis.document={querySelector:()=>({href:'https://soldkicks.com/manifest.json'})};
+  const stop=listenForInstallPrompt();
+  try{
+    let prompted=0;
+    function sendPrompt(){
+      const event=new Event('beforeinstallprompt',{cancelable:true});
+      event.prompt=async()=>{prompted++;return {outcome:'dismissed'}};
+      win.dispatchEvent(event);
+      return event;
+    }
+    assert.equal(getAppInstallState(),'guide');
+    assert.equal(sendPrompt().defaultPrevented,true);
+    assert.equal(getAppInstallState(),'prompt');
+    assert.equal(prompted,0);
+    assert.equal((await promptToInstall()).outcome,'dismissed');
+    assert.equal(prompted,1);
+    assert.equal(promptToInstall(),null);
+    display.matches=true;
+    assert.equal(getAppInstallState(),'installed');
+    display.matches=false;
+    win.dispatchEvent(new Event('appinstalled'));
+    assert.equal(getAppInstallState(),'installed');
+    assert.equal(promptToInstall(),null);
+  } finally {stop();delete globalThis.window;delete globalThis.document;}
+});
+
+test('declining the welcome saves a local preference and notifies the UI', async()=>{
+  const {dismissInstall,hasDismissedInstall,installChoiceKey,subscribeToInstallChoice}=await import('../src/lib/app-install-choice.ts');
+  const win=new EventTarget();
+  const data=new Map();
+  Object.assign(win,{localStorage:{getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)}});
+  globalThis.window=win;
+  let updates=0;
+  const stop=subscribeToInstallChoice(()=>updates++);
+  try{
+    assert.equal(hasDismissedInstall(),false);
+    dismissInstall();
+    assert.equal(data.get(installChoiceKey),'yes');
+    assert.equal(hasDismissedInstall(),true);
+    assert.equal(updates,1);
+  } finally {stop();delete globalThis.window;}
 });

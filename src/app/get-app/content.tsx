@@ -1,6 +1,5 @@
 import type {Metadata} from 'next';
 import Image from 'next/image';
-import Link from 'next/link';
 import HomeLink from '@/components/HomeLink';
 import AppShare from '@/components/AppShare';
 import {appInstallUrl,appShareTitle} from '@/lib/app-sharing';
@@ -17,13 +16,17 @@ export const metadata:Metadata={
 
 export default function GetApp(){
   return <article className="mx-auto max-w-2xl space-y-5">
-    <header className="flex flex-wrap items-center gap-3">
-      <Image unoptimized src="/sold-kicks-mark.webp" alt="SoldKicks" width={108} height={54}/>
-      <div><h1>Get the SoldKicks app</h1><p className="font-semibold">{appShareTitle}</p></div>
-    </header>
-    <p>{description} No account or installation is needed to browse.</p>
-    <Link href="/marketplace" className="button primary min-h-11">Browse SoldKicks</Link>
-    <InstallExperience/>
+    <section aria-labelledby="app-welcome-title" className="panel space-y-4">
+      <header className="flex flex-wrap items-center gap-3">
+        <Image unoptimized src="/sold-kicks-mark.webp" alt="SoldKicks" width={108} height={54}/>
+        <div>
+          <h1 id="app-welcome-title">Get the SoldKicks app</h1>
+          <p className="font-semibold">{appShareTitle}</p>
+        </div>
+      </header>
+      <p>Add SoldKicks to your Home Screen for free. No app store download needed. No account or installation is needed to browse.</p>
+      <InstallExperience/>
+    </section>
     <section aria-label="Share the SoldKicks app" className="panel flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0 flex-1 space-y-2">
         <h2>Invite a friend</h2>
