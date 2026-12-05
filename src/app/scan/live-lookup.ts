@@ -27,7 +27,7 @@ export function loadLiveScanCatalog(signal:AbortSignal){
 }
 
 export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
-  signal:AbortSignal,lookup:LookupRequest=fetchScanCatalog){
+  signal:AbortSignal,lookup:LookupRequest=fetchScanCatalog,takeFullFramePass?:()=>boolean){
   let code=candidate.code;
   let size:string|undefined;
   let result:ScanLookup|undefined;
@@ -50,6 +50,16 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   if(!result?.matches.length&&!signal.aborted){
     embedding=await visual;
     if(embedding&&!signal.aborted)result=await lookup({embedding},signal);
+    // Keep existing reference compatibility: try the original transform first.
+    // A failed visual match can retry with all pixels, but never weaken the
+    // server's confidence threshold or add an unbounded loop.
+    if(embedding&&!result?.matches.length&&!signal.aborted&&takeFullFramePass?.()){
+      const whole=await whileScanning(clipEmbedding(photo,signal,true),signal);
+      if(whole&&!signal.aborted){
+        result=await lookup({embedding:whole},signal);
+        if(result.matches.length)embedding=whole;
+      }
+    }
   }
   return {result:result??await catalog,code,size,embedding};
 }
@@ -57,8 +67,8 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
 // All roles, including Studio on a borrowed broadcast feed, use this waterfall.
 export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
   localSignal:AbortSignal,cameraSignal:AbortSignal,
-  tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>){
-  const result=await inspectLiveScan(photo,candidate,catalog,localSignal);
+  tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>,takeFullFramePass?:()=>boolean){
+  const result=await inspectLiveScan(photo,candidate,catalog,localSignal,fetchScanCatalog,takeFullFramePass);
   if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.code||result.size)return result;
   const vision=await tryVision(photo,await catalog,cameraSignal);
   return vision?.matches.length?{...result,result:vision}:result;

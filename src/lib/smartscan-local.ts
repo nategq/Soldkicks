@@ -1,5 +1,7 @@
+import {clipInputSide,isWideFrame,padClipFrame} from './smartscan-full-frame';
+
 // Load the quantized vision-only model lazily, with one inference at a time.
-let clipLoader:Promise<{run:(file:File)=>Promise<number[]>}>|undefined;
+let clipLoader:Promise<{run:(file:File,fullFrame:boolean)=>Promise<number[]|undefined>}>|undefined;
 let busy=false;
 function loadClip(){
   if(!clipLoader)clipLoader=(async()=>{
@@ -8,10 +10,19 @@ function loadClip(){
       env.backends.onnx.wasm!.numThreads=1;
       const model=await CLIPVisionModelWithProjection.from_pretrained('Xenova/clip-vit-base-patch32',{dtype:'q8',device:'wasm'});
       const processor=await AutoProcessor.from_pretrained('Xenova/clip-vit-base-patch32');
-      return {run:async(file:File)=>{
+      return {run:async(file:File,fullFrame:boolean)=>{
         const url=URL.createObjectURL(file);
         try{
-          const image=await RawImage.fromURL(url);
+          let image=await RawImage.fromURL(url);
+          if(fullFrame){
+            if(!isWideFrame(image.width,image.height))return undefined;
+            const scale=clipInputSide/Math.max(image.width,image.height);
+            const width=Math.max(1,Math.round(image.width*scale));
+            const height=Math.max(1,Math.round(image.height*scale));
+            const resized=await image.rgb().resize(width,height,{resample:3});
+            const pixels=padClipFrame(resized.data,resized.width,resized.height);
+            image=new RawImage(pixels,clipInputSide,clipInputSide,3);
+          }
           const inputs=await processor(image);
           const output=await model(inputs);
           return Array.from(output.image_embeds.data as Float32Array);
@@ -26,14 +37,14 @@ export function primeClip(){
   void loadClip().catch(()=>{});
 }
 
-export async function clipEmbedding(file:File,signal?:AbortSignal):Promise<number[]|undefined>{
+export async function clipEmbedding(file:File,signal?:AbortSignal,fullFrame=false):Promise<number[]|undefined>{
   if(busy||signal?.aborted)return undefined;
   busy=true;
   try{
     const runner=await loadClip();
     if(signal?.aborted)return undefined;
-    const vector=await runner.run(file);
-    return vector.length===512&&vector.every(Number.isFinite)?vector:undefined;
+    const vector=await runner.run(file,fullFrame);
+    return vector?.length===512&&vector.every(Number.isFinite)?vector:undefined;
   }catch{return undefined;}
   finally{busy=false;}
 }

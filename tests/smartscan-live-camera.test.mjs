@@ -195,3 +195,36 @@ test('camera Search or Edit sheet has a fixed Back to Scan action that does not 
   assert.match(close,/resumeLiveMatch\(\)/);
   assert.doesNotMatch(close,/post\(|closeCamera\(|skipLiveMatch\(/);
 });
+
+test('full-frame fallback preserves the top and bottom of a portrait boot and the ends of a landscape shoe',async()=>{
+ const {isWideFrame,padClipFrame}=await import('../src/lib/smartscan-full-frame.ts');
+ assert.equal(isWideFrame(3024,4032),true);
+ assert.equal(isWideFrame(4032,3024),true);
+ assert.equal(isWideFrame(400,400),false);
+ assert.equal(isWideFrame(0,400),false);
+ const portrait=Uint8Array.from([...Array(6).fill(7),...Array(6).fill(8),...Array(6).fill(9),...Array(6).fill(10)]);
+ const padded=padClipFrame(portrait,2,4,4);
+ assert.deepEqual([...padded.slice(0,3)],[123,117,104]);
+ assert.deepEqual([...padded.slice(3,9)],Array(6).fill(7));
+ assert.deepEqual([...padded.slice(39,45)],Array(6).fill(10));
+ const landscape=padClipFrame(Uint8Array.from({length:24},(_,i)=>i+1),4,2,4);
+ assert.deepEqual([...landscape.slice(12,36)],Array.from({length:24},(_,i)=>i+1));
+ assert.deepEqual([...landscape.slice(36,39)],[123,117,104]);
+ assert.throws(()=>padClipFrame(new Uint8Array(2),4,2,4),/Invalid CLIP frame/);
+});
+
+test('full-frame fallback keeps original CLIP first, and budgets are scoped to one camera session',async()=>{
+ const {wideFrameBudget}=await import('../src/lib/smartscan-full-frame.ts');
+ const take=wideFrameBudget();
+ assert.equal(take(0),true);
+ assert.equal(take(19999),false);
+ assert.equal(take(20000),true);
+ assert.equal(take(120000),false);
+ assert.equal(wideFrameBudget()(0),true);
+ const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
+ assert.match(lookup,/clipEmbedding\(photo,signal\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(photo,signal,true\)/);
+ const library=readFileSync(new URL('../src/components/CatalogReferenceInput.tsx',import.meta.url),'utf8');
+ assert.match(library,/clipEmbedding\(photo\)/);
+ const global=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');
+ assert.match(global,/\.smartscan-camera-view video\s*\{[^}]*object-fit: contain/);
+});

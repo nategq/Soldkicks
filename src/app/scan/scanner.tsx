@@ -4,6 +4,7 @@ import Image from 'next/image';
 import {useCallback,useEffect,useEffectEvent,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
+import {wideFrameBudget} from '@/lib/smartscan-full-frame';
 import {openSmartScanStream,waitForSmartScanPlayback} from './camera-access';
 import {readLocalBarcode,validLocalSneakerPhoto,whileScanning} from './local-camera';
 import {startLiveScan} from './live-camera';
@@ -333,6 +334,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       if(!current())return;
       setCameraMessage('Scanning automatically. Hold the footwear or label steady.');
       const catalog=loadLiveScanCatalog(session.signal);
+      const takeFullFramePass=wideFrameBudget();
       let pauseUntil=0;
       restartRecognition.current=(previous?:LiveScanCandidate)=>{
         if(!current())return;
@@ -347,7 +349,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           const signal=scanDeadline(control.signal,25_000);
           setCameraMessage(candidate.code?'Checking the barcode…':'Checking this view. Hold steady…');
           try{
-            const {result,size,code,embedding}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision);
+            const {result,size,code,embedding}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision,takeFullFramePass);
             if(!current()||control.signal.aborted)return;
             if(signal.aborted&&!result?.matches.length){setCameraMessage('Move closer to the label or try a clearer angle. Still scanning…');return;}
             if(result?.matches.length){
