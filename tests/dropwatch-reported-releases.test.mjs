@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {radarPhotoReference} from '../src/lib/dropwatch-radar-photo-policy.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const rows=JSON.parse(read('src/data/dropwatch-reported-releases.json'));
 test('reported records are photo-free, reference two domains and have unique style codes',()=>{
@@ -17,10 +18,48 @@ test('reported records are photo-free, reference two domains and have unique sty
   }
   assert.equal(rows.find(x=>x.sku==='IX0206-001').reportedDate,'2027-01');
 });
-test('reported cards cannot emit a product photo, buy button, or a release alert',()=>{
+test('reported cards can show artwork or approved photos without a buy button or alert',()=>{
   const src=read('src/components/DropWatchReportedReleases.tsx');
   assert.match(src,/separate from the confirmed calendar/);
   assert.match(src,/day to be confirmed/);
   assert.match(src,/!inCalendar\.has\(row\.sku\)/);
-  assert.doesNotMatch(src,/<img\b|<Image\b|<button\b|create.*[Aa]lert|Buy Now|fetch\(/);
+  assert.match(src,/listRadarPhotoUrls\(rows\)/);
+  assert.match(src,/<DropWatchRadarVisual\b/);
+  assert.doesNotMatch(src,/<button\b|create.*[Aa]lert|Buy Now|fetch\(/);
+  const visual=read('src/components/DropWatchRadarVisual.tsx');
+  assert.match(visual,/Illustration, not product photo/);
+  assert.match(visual,/<svg\b/);
+  assert.match(visual,/onLoad=.{0,60}onError=/);
+  assert.match(visual,/!showingPhoto&&/);
+});
+
+const id='6820a70d-7da8-4de7-82c8-34b500c10a24';
+const row={sku:'JF9225-001',brand:'Jordan'};
+const catalog={...row,path:'catalog/dropwatch-approved-'+id+'.webp',approved:true,source:'catalog'};
+const direct={...row,path:id+'/'+id+'.jpg',approved:true,source:'release'};
+test('published exact-style admin uploads outrank opted-in catalog references',()=>{
+  assert.deepEqual(radarPhotoReference(row,[catalog]),{bucket:'sneaker-photos',path:catalog.path});
+  assert.deepEqual(radarPhotoReference(row,[catalog,{...direct,brand:'Jordan ',sku:'jf9225-001'}]),{bucket:'dropwatch-images',path:direct.path});
+});
+test('radar lookup refuses similar styles, wrong brands, unapproved rows, raw scans and external photo URLs',()=>{
+  for(const mutation of [
+    {sku:'JF9225-002'},{brand:'Nike'},{approved:false},
+    {path:'catalog/'+id+'.webp'},{path:'scan/'+id+'.webp'},
+    {path:'https://www.nike.com/third-party.webp'},{path:'catalog/../dropwatch-approved-'+id+'.webp'},
+  ])assert.equal(radarPhotoReference(row,[{...catalog,...mutation}]),null);
+  assert.equal(radarPhotoReference(row,[{...direct,path:'uploads/'+id+'.jpg'}]),null);
+});
+test('ambiguous exact-style provenance fails closed',()=>{
+  const alternate={...catalog,path:'catalog/dropwatch-approved-'+id+'.png'};
+  assert.equal(radarPhotoReference(row,[catalog,alternate]),null);
+});
+test('server approval filters and the admin attestation are both required',()=>{
+  const resolver=read('src/lib/dropwatch-radar-photos.ts');
+  assert.match(resolver,/eq\('published',true\)/);
+  assert.match(resolver,/eq\('review_status','approved'\)/);
+  assert.match(resolver,/like\('reference_photo_path','catalog\/dropwatch-approved-%'\)/);
+  assert.doesNotMatch(resolver,/stockx|rss_auto|sneakerdb_image|public_smartscan|smartscan_verified_angles/i);
+  const admin=read('src/app/admin/catalog/page.tsx');
+  assert.match(admin,/form\.get\('photo_rights'\)!=='on'/);
+  assert.match(admin,/form\.get\('dropwatch_photo_rights'\)==='on'\?'dropwatch-approved-'/);
 });
