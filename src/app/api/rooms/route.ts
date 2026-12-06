@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {winnerAuctionPreview} from '@/lib/seller-direct-auction-winner-charge.mjs';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
 import {account,admin,endpoint,RequestError,requireMarketplaceAccess,video} from '@/lib/server';
@@ -15,6 +16,8 @@ const schema=z.discriminatedUnion('action',[
 export const POST=endpoint(async request=>{
   const seller=await account();
   const payload=schema.parse(await request.json());
+  if(winnerAuctionPreview(process.env)&&(payload.action==='start_flash'||payload.action==='end_flash'))
+    throw new RequestError('Use the Sandbox auction panel for this room.',409);
   if(payload.action!=='end')await assertMarketplaceCanBroadcast(seller.id);
   if(payload.action==='start_flash')await requireMarketplaceAccess(seller.id,true);
   if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);

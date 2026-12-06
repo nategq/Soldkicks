@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Stripe from 'stripe';
-import {handleWinnerAuction,handleWinnerAuctionWebhook} from '../src/lib/seller-direct-auction-winner-charge.mjs';
+import {handleWinnerAuction,handleWinnerAuctionWebhook,handleWinnerAuctionRoom,handleWinnerAuctionCron} from '../src/lib/seller-direct-auction-winner-charge.mjs';
 
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const buyer=uid(1), seller=uid(2), roundId=uid(3), consentId=uid(4), checkId=uid(5), claimKey=uid(6);
+const buyer=uid(1), seller=uid(2), roundId=uid(3), consentId=uid(4), roomId=uid(5), listingId=uid(6);
+const otherBuyer=uid(7), otherCustomer='cus_otherBuyer', otherPm='pm_otherBuyer', otherSid='cs_test_otherBuyer';
+const otherConsent=uid(8);
 const acct='acct_testSeller', customer='cus_testBuyer', pm='pm_testBuyer', sid='cs_test_savedBuyer';
 const secret='whsec_winnerSyntheticKey';
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks-auction-winner-charge',
@@ -25,12 +27,21 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
   await db.exec(`create role anon; create role authenticated; create role service_role;
     create schema soldkicks_auction_qa; create table soldkicks_auction_qa.rounds(id uuid);
     create table public.marketplace_profiles(id uuid primary key);
-    insert into public.marketplace_profiles values ('${buyer}'),('${seller}');`);
+    create table public.live_streams(id uuid primary key, seller_id uuid, status text,pinned_listing_id uuid);
+    create table public.sneaker_listings(id uuid primary key,seller_id uuid,listing_type text);
+    insert into public.marketplace_profiles values ('${buyer}'),('${seller}'),('${otherBuyer}');`);
   const {readFile}=await import('node:fs/promises');
   await db.exec(await readFile(new URL('../supabase/release-candidates/soldkicks-auction-winner-charge.sql',import.meta.url),'utf8'));
   await db.query(`insert into soldkicks_winner_qa.rounds(id,seller_id,seller_account,starts_at,ends_at,min_cents,increment_cents)
      values ($1,$2,$3,now()-interval '30 minutes',now()+interval '20 minutes',1000,100)`,[roundId,seller,acct]);
   await db.query(`insert into soldkicks_winner_qa.consents values ($1,$2,$3,$4,$5,'winner-charge-v1',now())`,[acct,buyer,customer,sid,consentId]);
+  await db.exec(await readFile(new URL('../supabase/release-candidates/soldkicks-auction-winner-room.sql',import.meta.url),'utf8'));
+  await db.query('insert into public.live_streams values ($1,$2,$3,$4)',[roomId,seller,'live',listingId]);
+  await db.query('insert into public.sneaker_listings values ($1,$2,$3)',[listingId,seller,'live_auction']);
+  await db.query('insert into soldkicks_winner_qa.room_links values ($1,$2,$3)',[roomId,listingId,roundId]);
+  const otherMeta={sk_scope:'winner-charge-v1',sk_consent:otherConsent};
+  await db.query(`insert into soldkicks_winner_qa.consents values ($1,$2,$3,$4,$5,'winner-charge-v1',now())`,
+    [acct,otherBuyer,otherCustomer,otherSid,otherConsent]);
   const counts={create:0,confirm:0,cancel:0};
   const seen=new Map();
   const scope=o=>assert.equal(o?.stripeAccount,acct);
@@ -38,12 +49,16 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
   const realSdk=new Stripe(env.SOLDKICKS_CONNECT_SANDBOX_KEY);
   class FakeStripe{
     webhooks=realSdk.webhooks;
-    checkout={sessions:{retrieve:async(id,p,o)=>{scope(o);assert.equal(id,sid);return clone(setupSession);}}};
+    checkout={sessions:{retrieve:async(id,p,o)=>{scope(o);if(id===sid)return clone(setupSession);
+      assert.equal(id,otherSid);
+      return clone({...session,id:otherSid,customer:otherCustomer,metadata:otherMeta,
+        setup_intent:{...session.setup_intent,customer:otherCustomer,metadata:otherMeta,
+          payment_method:{id:otherPm,customer:otherCustomer,type:'card'}}});}}};
     accounts={retrieve:async id=>({id:sameAccount?id:'acct_wrongSeller',country:'US',charges_enabled:true,payouts_enabled:true,capabilities:{card_payments:'active'},
       controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'}}})};
     paymentIntents={
       create:async(p,o)=>{scope(o);assert.match(o.idempotencyKey,/^sk-(ten|one)-create-/);counts.create++;
-        const id=p.capture_method==='manual'?'pi_checkIntent':'pi_winnerIntent';
+        const id=p.capture_method==='manual'?(p.customer===otherCustomer?'pi_otherCheck':'pi_checkIntent'):'pi_winnerIntent';
         assert.equal(p.transfer_data,undefined);
         if(p.capture_method==='manual'){assert.equal(p.amount,1000);assert.equal(p.application_fee_amount,undefined);}
         else {assert.equal(p.amount,1600);assert.equal(p.application_fee_amount,112);}
@@ -51,10 +66,10 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
           application_fee_amount:p.application_fee_amount??null};
         seen.set(id,v);return clone(v);},
       retrieve:async(id,p,o)=>{scope(o);return clone(seen.get(id));},
-      confirm:async(id,p,o)=>{scope(o);assert.equal(p.off_session,true);assert.equal(p.payment_method,pm);
+      confirm:async(id,p,o)=>{scope(o);assert.equal(p.off_session,true);assert.equal(p.payment_method,seen.get(id).customer===otherCustomer?otherPm:pm);
         assert.match(o.idempotencyKey,/^sk-(ten|one)-confirm-/);counts.confirm++;
         const current=seen.get(id), isHold=current.capture_method==='manual', behavior=isHold?hold:winner;
-        current.payment_method=pm;
+        current.payment_method=p.payment_method;
         if(behavior==='declined'){
           current.last_payment_error={code:'card_declined',decline_code:'insufficient_funds'};
           throw Object.assign(Error('Insufficient funds'),{type:'StripeCardError'});
@@ -70,8 +85,8 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
     };
   }
   const client=()=>({rpc:async(name,args)=>{
-    assert.equal(name,'soldkicks_winner_charge_qa');
-    try{const response=await db.query('select public.soldkicks_winner_charge_qa($1,$2::jsonb) as data',[args.op,JSON.stringify(args.arg)]);return response.rows[0];}
+    assert.ok(['soldkicks_winner_charge_qa','soldkicks_winner_room_qa'].includes(name));
+    try{const response=await db.query('select public.'+name+'($1,$2::jsonb) as data',[args.op,JSON.stringify(args.arg)]);return response.rows[0];}
     catch(error){t.diagnostic(error.message);return {error};}
   }});
   function post(action,actor=buyer,override={}){
@@ -79,7 +94,7 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
       headers:{origin},body:JSON.stringify(action)}),{env,Stripe:FakeStripe,client,
         loadViewer:async()=>({id:actor,email_confirmed_at:'2026-12-06'}),...override});
   }
-  const submit=(n,amountCents)=>post({type:'bid',roundId,bidId:uid(n),amountCents});
+  const submit=(n,amountCents,actor=buyer)=>post({type:'bid',roundId,bidId:uid(n),amountCents},actor);
   const close=async()=>{await db.query("update soldkicks_winner_qa.rounds set ends_at=now()-interval '1 minute' where id=$1",[roundId]);
     return post({type:'winner',roundId},seller);};
   const state=async()=> (await db.query('select state,relist_id from soldkicks_winner_qa.rounds where id=$1',[roundId])).rows[0];
@@ -89,7 +104,12 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
     return handleWinnerAuctionWebhook(new Request(origin+'/api/sandbox/auction-winner-charge/webhook',{method:'POST',
       headers:{'stripe-signature':sig},body:payload}),{env,Stripe:FakeStripe,client});
   };
-  return {db,counts,seen,post,submit,close,state,webhook};
+  const room=actor=>handleWinnerAuctionRoom(new Request(origin+'/api/sandbox/auction-winner-charge?roomId='+roomId),
+    {env,Stripe:FakeStripe,client,loadViewer:async()=>({id:actor,email_confirmed_at:'2026-12-06'})});
+  const tick=actor=>post({type:'room_tick',roomId},actor);
+  const expire=()=>db.query("update soldkicks_winner_qa.rounds set ends_at=now()-interval '1 minute' where id=$1",[roundId]);
+  return {db,counts,seen,post,submit,close,state,webhook,room,tick,expire,
+    cron:()=>handleWinnerAuctionCron({env,Stripe:FakeStripe,client})};
 }
 async function raises(x){
   for(const [i,amt] of [1000,1200,1400,1600].entries()){
@@ -164,4 +184,42 @@ test('uncertain $10 cancellation blocks bidding and round close releases the int
   assert.equal((await x.state()).state,'closed');
   assert.equal(x.seen.get('pi_checkIntent').status,'canceled');
   assert.deepEqual(x.counts,{create:1,confirm:1,cancel:2});
+});
+
+test('actual room clock can settle at zero only; failed payment rotates room, not video stream',async t=>{
+  const x=await exercise(t,{winner:'declined'});await raises(x);
+  assert.equal((await x.room(uid(99))).status,404);
+  const initial=await (await x.room(buyer)).json();
+  assert.equal(initial.roundId,roundId);assert.equal(initial.sellerId,undefined);assert.equal(initial.topCents,1600);
+  assert.equal((await (await x.tick(buyer)).json()).state,'open');
+  assert.deepEqual(x.counts,{create:1,confirm:1,cancel:1});
+  await x.expire();
+  assert.equal((await (await x.tick(buyer)).json()).state,'failed');
+  const after=await (await x.room(buyer)).json();
+  assert.equal(after.restarted,true);assert.notEqual(after.roundId,roundId);assert.equal(after.state,'open');
+  assert.equal(after.roomId,roomId);assert.equal(after.listingId,listingId);
+  assert.equal((await x.db.query('select status from public.live_streams')).rows[0].status,'live');
+});
+test('authenticated scheduler can close a mapped round with no browsers and no duplicate charge',async t=>{
+  const x=await exercise(t);await raises(x);await x.expire();
+  assert.equal((await (await x.cron()).json()).checked,1);
+  assert.equal((await (await x.cron()).json()).checked,1);
+  assert.equal((await (await x.webhook()).json()).award,true);
+  assert.equal((await (await x.cron()).json()).checked,0);
+  assert.deepEqual(x.counts,{create:2,confirm:2,cancel:1});
+});
+
+test('competing buyers each get one released check and only final highest bidder is charged',async t=>{
+  const x=await exercise(t);
+  for(const [n,cents,actor] of [[10,1000,buyer],[11,1200,otherBuyer],[12,1400,buyer],[13,1600,otherBuyer]])
+    assert.equal((await x.submit(n,cents,actor)).status,200);
+  assert.deepEqual(x.counts,{create:2,confirm:2,cancel:2});
+  await x.close();
+  assert.equal((await (await x.webhook()).json()).award,true);
+  assert.equal(x.seen.get('pi_winnerIntent').customer,otherCustomer);
+  assert.equal(x.seen.get('pi_winnerIntent').amount_received,1600);
+  for(const ref of ['pi_checkIntent','pi_otherCheck']){
+    assert.equal(x.seen.get(ref).status,'canceled');assert.equal(x.seen.get(ref).amount_received,0);
+  }
+  assert.deepEqual(x.counts,{create:3,confirm:3,cancel:2});
 });

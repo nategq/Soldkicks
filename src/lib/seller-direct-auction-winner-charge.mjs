@@ -1,3 +1,4 @@
+import {finalizeSandboxAuctionOrder,parseWinnerAuctionShipping} from './seller-direct-auction-winner-orders.mjs';
 import {directSandboxEnabled,sellerDirectApplicationFee} from './seller-direct-sandbox.mjs';
 
 const version='winner-charge-v1';
@@ -7,15 +8,16 @@ const sessionId=/^cs_test_[A-Za-z0-9_]{4,120}$/;
 const stripeId=x=>typeof x==='string'?x:x?.id;
 const pending={state:'reconcile',award:false};
 const metadata=c=>({sk_scope:version,sk_auction:c.roundId,sk_bid:c.bidId,sk_claim:c.claimKey,sk_consent:c.consentId});
+const ordersOn=env=>env.SOLDKICKS_WINNER_QA_ORDERS==='enabled';
 const scoped=env=>({stripeAccount:env.SOLDKICKS_CONNECT_SANDBOX_SELLER});
 const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
-const ready=env=>directSandboxEnabled(env)&&env.VERCEL_GIT_COMMIT_REF==='soldkicks-auction-winner-charge'&&
+export const winnerAuctionPreview=env=>directSandboxEnabled(env)&&env.VERCEL_GIT_COMMIT_REF==='soldkicks-auction-winner-charge'&&
   env.LIVE_AUCTION_AUTOPAY_ENABLED!=='true'&&env.SOLDKICKS_SINGLE_WINNER_SANDBOX==='enabled'&&
   /^whsec_[A-Za-z0-9]{16,}$/.test(env.SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET??'')&&
   env.SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET!==env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_WEBHOOK_SECRET&&
   env.SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET!==env.SOLDKICKS_DIRECT_AUCTION_SANDBOX_WEBHOOK_SECRET;
 
-export async function startLiveCardSetup({env,rpc,stripe,origin}){
+export async function startLiveCardSetup({env,rpc,orderRpc,stripe,origin,roomId,shipping}){
   const saved=await rpc('consent');
   if(!saved)return null;
   const consent=crypto.randomUUID();
@@ -23,12 +25,14 @@ export async function startLiveCardSetup({env,rpc,stripe,origin}){
   const session=await stripe.checkout.sessions.create({
     mode:'setup',customer:saved.customerId,currency:'usd',allowed_payment_method_types:['card'],
     metadata:meta,setup_intent_data:{metadata:meta},
-    success_url:origin+'/profile?view=settings&auctionCard=complete',
-    cancel_url:origin+'/profile?view=settings',
+    success_url:origin+(roomId?'/live/'+roomId+'?auctionCard=complete':'/profile?view=settings&auctionCard=complete'),
+    cancel_url:origin+(roomId?'/live/'+roomId:'/profile?view=settings'),
   },{...scoped(env),idempotencyKey:'sk-one-setup-'+consent});
   if(session.livemode!==false||!sessionId.test(session.id??'')||!session.url)return null;
   const ok=await rpc('save_setup',{sessionId:session.id,consentId:consent,version});
-  return ok===true?session.url:null;
+  if(ok!==true)return null;
+  if(ordersOn(env)&&await orderRpc('shipping',{consentId:consent,shipping})!==true)return null;
+  return session.url;
 }
 
 export async function authorizedBidCard({env,rpc,stripe}){
@@ -93,6 +97,8 @@ async function checkRoundCard({roundId,amountCents,card,env,rpc,stripe}){
 export async function placeFundedLiveBid({roundId,bidId,amountCents,...deps}){
   const card=await authorizedBidCard(deps);
   if(!card)return {state:'card_setup_required'};
+  if(ordersOn(deps.env)&&await deps.orderRpc('bid_shipping',{consentId:card.consentId})!==true)
+    return {state:'shipping_required'};
   const state=await checkRoundCard({roundId,amountCents,card,...deps});
   if(state!=='passed')return {state:state==='failed'?'card_check_declined':state};
   return await deps.rpc('bid',{roundId,bidId,amountCents,...card})??{state:'not_accepted'};
@@ -180,13 +186,15 @@ export async function processLiveWinner({roundId,env,rpc,stripe}){
 
 function kit({env,Stripe,client},actorId){
   const stripe=new Stripe(env.SOLDKICKS_CONNECT_SANDBOX_KEY,{timeout:7000,maxNetworkRetries:0});
-  const rpc=async(op,extra={})=>{
-    const {error,data}=await client().rpc('soldkicks_winner_charge_qa',{op,arg:{...extra,
+  const query=async(name,op,extra={})=>{
+    const {error,data}=await client().rpc(name,{op,arg:{...extra,
       sellerAccountId:env.SOLDKICKS_CONNECT_SANDBOX_SELLER,actorId}});
     if(error)throw Error('Sandbox auction unavailable');
     return data;
   };
-  return {env,stripe,rpc};
+  return {env,stripe,rpc:(op,extra)=>query('soldkicks_winner_charge_qa',op,extra),
+    orderRpc:(op,extra)=>query('soldkicks_winner_order_qa',op,extra),
+    roomRpc:(op,extra)=>query('soldkicks_winner_room_qa',op,extra)};
 }
 
 async function body(req,max){
@@ -201,7 +209,7 @@ async function body(req,max){
 }
 
 export async function handleWinnerAuction(request,deps){
-  if(!ready(deps.env))return result({error:'Unavailable'},404);
+  if(!winnerAuctionPreview(deps.env))return result({error:'Unavailable'},404);
   const origin='https://'+deps.env.VERCEL_URL;
   if(!/^https:\/\/soldkicks-[a-z0-9-]+\.vercel\.app$/.test(origin)||new URL(request.url).origin!==origin||
       request.headers.get('origin')!==origin)return result({error:'Wrong preview origin'},403);
@@ -209,14 +217,39 @@ export async function handleWinnerAuction(request,deps){
   if(!actor?.email_confirmed_at||!uuid.test(actor.id??''))return result({error:'Sign in to the Sandbox'},401);
   let req;
   try {req=JSON.parse(await body(request,4096));}catch{return result({error:'Invalid request'},400);}
-  const shapes={setup:'consent,type',bid:'amountCents,bidId,roundId,type',winner:'roundId,type',cancel:'roundId,type',cleanup:'roundId,type'};
+  const orderFlow=ordersOn(deps.env);
+  const shapes={setup:orderFlow?'consent,roomId,shipping,type':(req?.roomId===undefined?'consent,type':'consent,roomId,type'),
+    bid:orderFlow?'amountCents,bidId,roomId,roundId,type':'amountCents,bidId,roundId,type',
+    winner:'roundId,type',cancel:orderFlow?'roomId,roundId,type':'roundId,type',cleanup:'roundId,type',room_tick:'roomId,type'};
   if(!Object.hasOwn(shapes,req?.type)||Object.keys(req).sort().join(',')!==shapes[req.type]||
-      (req.type!=='setup'&&!uuid.test(req.roundId??'')))return result({error:'Invalid request'},400);
+      (req.type!=='setup'&&!uuid.test((req.type==='room_tick'?req.roomId:req.roundId)??'')))return result({error:'Invalid request'},400);
   const api=kit(deps,actor.id);
   try{
+    if(orderFlow){
+      if(req.type==='winner'||req.type==='cleanup')return result({error:'Use the signed mapped-room settlement'},403);
+      if(!uuid.test(req.roomId??''))return result({error:'Invalid Sandbox room'},400);
+      const room=await api.roomRpc('room',{roomId:req.roomId});
+      if(!room?.active||(req.roundId&&req.roundId!==room.roundId)||
+          (req.type==='cancel'&&!room.seller)||
+          await api.orderRpc('fixture',{roundId:room.roundId})!==true)
+        return result({error:'Auction fixture is unavailable'},409);
+    }
+    if(req.type==='room_tick'){
+      const room=await api.roomRpc('room',{roomId:req.roomId});
+      if(!room?.active)return result({error:'No eligible auction in this room'},404);
+      if(Date.parse(room.endsAt)>Date.now()||!['open','charging'].includes(room.state))return result({state:room.state});
+      // Resolve the settlement actor from the server-owned room mapping. SQL
+      // independently locks the round and rechecks the deadline/exact winner.
+      const sellerApi=kit(deps,room.sellerId);
+      const out=await processLiveWinner({...sellerApi,roundId:room.roundId});
+      await releaseUnfinishedChecks({...sellerApi,roundId:room.roundId}).catch(()=>null);
+      return result(out,out.state==='reconcile'?202:200);
+    }
     if(req.type==='setup'){
-      if(req.consent!==version)return result({error:'Consent is required before saving a card'},400);
-      const url=await startLiveCardSetup({...api,origin});
+      if(req.consent!==version||(req.roomId!==undefined&&!uuid.test(req.roomId??'')))return result({error:'Consent is required before saving a card'},400);
+      const shipping=orderFlow?parseWinnerAuctionShipping(req.shipping):null;
+      if(orderFlow&&!shipping)return result({state:'shipping_required'},400);
+      const url=await startLiveCardSetup({...api,origin,roomId:req.roomId,shipping});
       return url?result({url}):result({error:'Not enrolled in this preview'},403);
     }
     if(req.type==='bid'){
@@ -240,8 +273,38 @@ export async function handleWinnerAuction(request,deps){
   }catch{return result(pending,503);}
 }
 
+export async function handleWinnerAuctionRoom(request,deps){
+  if(!winnerAuctionPreview(deps.env))return result({error:'Unavailable'},404);
+  const url=new URL(request.url);
+  if(url.origin!=='https://'+deps.env.VERCEL_URL||!uuid.test(url.searchParams.get('roomId')??''))
+    return result({error:'Wrong preview room'},400);
+  const actor=await deps.loadViewer();
+  if(!actor?.email_confirmed_at||!uuid.test(actor.id??''))return result({error:'Sign in to the Sandbox'},401);
+  try{
+    const room=await kit(deps,actor.id).roomRpc('room',{roomId:url.searchParams.get('roomId')});
+    if(!room)return result({error:'Auction unavailable'},404);
+    // Never return the settlement actor or provider identifiers to a viewer.
+    return result({roomId:room.roomId,listingId:room.listingId,roundId:room.roundId,seller:room.seller,
+      serverNow:room.serverNow,startsAt:room.startsAt,endsAt:room.endsAt,state:room.state,
+      topCents:room.topCents,nextCents:room.nextCents,active:room.active,restarted:room.restarted});
+  }catch{return result({error:'Auction unavailable'},503);}
+}
+
+export async function handleWinnerAuctionCron(deps){
+  if(!winnerAuctionPreview(deps.env))return result({error:'Unavailable'},404);
+  const due=await kit(deps).roomRpc('due',{});
+  if(!Array.isArray(due))return result({error:'Auction unavailable'},503);
+  const outcomes=await Promise.allSettled(due.slice(0,10).map(async row=>{
+    const sellerApi=kit(deps,row.sellerId);
+    if(ordersOn(deps.env)&&await sellerApi.orderRpc('fixture',{roundId:row.roundId})!==true)return;
+    await processLiveWinner({...sellerApi,roundId:row.roundId});
+    await releaseUnfinishedChecks({...sellerApi,roundId:row.roundId}).catch(()=>null);
+  }));
+  return result({checked:outcomes.length,retries:outcomes.filter(x=>x.status==='rejected').length});
+}
+
 export async function handleWinnerAuctionWebhook(request,deps){
-  if(!ready(deps.env))return result({error:'Unavailable'},404);
+  if(!winnerAuctionPreview(deps.env))return result({error:'Unavailable'},404);
   const api=kit(deps);
   let event;
   const sig=request.headers.get('stripe-signature');
@@ -263,6 +326,10 @@ export async function handleWinnerAuctionWebhook(request,deps){
     const outcome=p.status==='succeeded'&&p.amount_received===c.amountCents&&stripeId(p.payment_method)===c.paymentMethodId
       ?'paid':p.status==='canceled'&&p.amount_received===0?'failed':null;
     if(!outcome)return result({received:false},503);
+    if(outcome==='paid'&&ordersOn(deps.env)){
+      const order=await finalizeSandboxAuctionOrder({env:deps.env,orderRpc:api.orderRpc,claim:c,event,intent:p});
+      return order?result({state:order.state,award:order.state==='paid',orderId:order.orderId}):result({received:false},503);
+    }
     const out=await settle(api.rpc,c,outcome);
     return result(out,out.state==='reconcile'?503:200);
   }catch{return result({received:false},503);}
