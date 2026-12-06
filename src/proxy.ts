@@ -1,5 +1,6 @@
 import {createServerClient} from '@supabase/ssr';
 import {NextRequest,NextResponse} from 'next/server';
+import {captureListingIntent,listingIntentCookie,listingIntentPath,listingIntentTtlSeconds} from './lib/dropwatch-listing-intent';
 
 export async function proxy(request: NextRequest) {
   let response=NextResponse.next({request});
@@ -18,6 +19,11 @@ export async function proxy(request: NextRequest) {
   const deny=()=>{
     const redirect=NextResponse.redirect(new URL('/login',request.url));
     response.cookies.getAll().forEach(cookie=>redirect.cookies.set(cookie));
+    const release=captureListingIntent(pathname,request.nextUrl.searchParams,request.headers,request.method);
+    if(release)redirect.cookies.set(listingIntentCookie,release,{
+      path:listingIntentPath,httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'||request.nextUrl.protocol==='https:',
+      maxAge:listingIntentTtlSeconds,
+    });
     return finish(redirect);
   };
   if (!url || !key) return privateRoute?deny():finish(response);
