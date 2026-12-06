@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import {boxLabels,conditionLabels,formattedFootwearSize,type Listing} from '@/lib/market';
-import {readListingDescription} from '@/lib/structured-listing-description';
+import {readListingDescription,separateOfficialDelivery} from '@/lib/structured-listing-description';
 
 export default function SneakerListingDetails({item,chooseSize,checkoutEnabled}:{item:Listing;chooseSize:boolean;checkoutEnabled:boolean}){
   const details=readListingDescription(item.description);
+  const {about,delivery}=separateOfficialDelivery(details.about,item.is_official===true);
   const category=item.footwear_category==='kids'?'GS / Kids':item.footwear_category==='women'?'Women’s':
     item.footwear_category==='men'?'Men’s':item.footwear_category==='unisex'?'Unisex':null;
   const size=chooseSize?'Choose an available size below':[
@@ -32,7 +33,7 @@ export default function SneakerListingDetails({item,chooseSize,checkoutEnabled}:
     </section>
     <section className="space-y-2 rounded-xl border border-zinc-800 p-3" aria-label="Listing description">
       <h4 className="font-bold">About This Pair</h4>
-      <p className="whitespace-pre-wrap wrap-break-word">{details.about||'Materials and fit details were not provided for this listing.'}</p>
+      <p className="whitespace-pre-wrap wrap-break-word">{about||'Materials and fit details were not provided for this listing.'}</p>
       <h4 className="font-bold">Included in Box</h4>
       <p className="whitespace-pre-wrap wrap-break-word">{details.included||originalBox}{details.noLid&&' · Box lid not included'}</p>
       {(details.flaws||item.condition==='Pre-Owned')&&<><h4 className="font-bold">Flaw Notes</h4>
@@ -43,7 +44,8 @@ export default function SneakerListingDetails({item,chooseSize,checkoutEnabled}:
       <ul className="list-disc space-y-1 pl-4">
         <li>{item.is_official?'Sold by SoldKicks Official. ':'Sellers are required to list authentic items. '}<Link className="underline" href="/authenticity">Authenticity Policy</Link></li>
         <li>{checkoutEnabled?'Pay securely through Stripe Checkout.':'Checkout availability depends on the listing and payment mode.'}</li>
-        <li>{shipRange?'Estimated to ship in '+shipRange+' days'+(item.is_dropship?' from a supplier.':'.'):'Shipping timeframe not specified for this listing.'}</li>
+        {(shipRange||!delivery)&&<li>{shipRange?'Estimated to ship in '+shipRange+' days'+(item.is_dropship?' from a supplier.':'.'):'Shipping timeframe not specified for this listing.'}</li>}
+        {delivery&&<li>{delivery}</li>}
         <li>For order issues and refund eligibility, see <Link className="underline" href="/buyer-protection">Buyer Protection</Link> and the <Link className="underline" href="/terms">Terms</Link>.</li>
       </ul>
     </section>

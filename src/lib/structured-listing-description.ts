@@ -28,3 +28,15 @@ export function readListingDescription(input:string|null|undefined):ListingDescr
   for(const key of sections)result[key]=result[key].trim();
   return result;
 }
+
+// Existing Official Drops include this exact U.S. estimate as a separate paragraph.
+// Move that copy without treating delivery as a dispatch estimate or a guarantee.
+export function separateOfficialDelivery(about:string,isOfficial:boolean){
+  if(!isOfficial)return {about,delivery:null};
+  const paragraphs=about.split(/\r?\n\s*\r?\n/);
+  const last=paragraphs.at(-1);
+  const match=last&&/^(US men’s \d{1,2}(?:\.5)?\. )?(Ships from [^.\n]+\. Estimated U\.S\. delivery: \d{1,2}(?:[–-]\d{1,2})? business days\.)$/.exec(last);
+  if(!match)return {about,delivery:null};
+  const remaining=[...paragraphs.slice(0,-1),...(match[1]?[match[1].trim()]:[])].join('\n\n');
+  return {about:remaining,delivery:match[2]};
+}
