@@ -2,7 +2,7 @@ import Link from 'next/link';
 import {admin} from '@/lib/server';
 import {easternCalendarDay} from '@/lib/dropwatch-calendar';
 import {rapidApiCredentialVerified} from '@/lib/dropwatch-photo-rights';
-import {STOCKX_MAX_REQUESTS,stockXRequestBudget} from '@/lib/dropwatch-stockx-sync';
+import {STOCKX_MAX_REQUESTS,stockXFreeHardCapVerified,stockXRequestBudget} from '@/lib/dropwatch-stockx-sync';
 
 const notes:Record<string,string>={
   updated:'Sync complete. Checked for new release photo candidates.',
@@ -16,7 +16,7 @@ export default async function DropWatchAdminSync({result,returnTab='releases'}:{
   const {count,error}=await admin().from('dropwatch_stockx_requests').select('request_day',{count:'exact',head:true})
     .gte('request_day',lower).lte('request_day',today).abortSignal(AbortSignal.timeout(3000));
   const budget=stockXRequestBudget();
-  const stockXReady=Boolean(process.env.RAPIDAPI_KEY&&rapidApiCredentialVerified()&&budget);
+  const stockXReady=Boolean(process.env.RAPIDAPI_KEY&&rapidApiCredentialVerified()&&stockXFreeHardCapVerified()&&budget);
   const note=result&&Object.hasOwn(notes,result)?notes[result]:null;
   return <section aria-labelledby="dropwatch-sync-heading" className="panel space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2">

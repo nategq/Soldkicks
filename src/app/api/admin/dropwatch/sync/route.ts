@@ -20,6 +20,6 @@ export async function POST(request:Request){
     const client=admin();
     const [stock,rss]=await Promise.allSettled([syncStockX(client,new Date(),true),discoverDropwatchPhotos(client)]);
     if(stock.status==='rejected'||rss.status==='rejected')return done('error');
-    return done(['off','budget-not-configured'].includes(stock.value.status)?'off':stock.value.status==='no-eligible-target-or-budget'?'no-target':'updated');
+    return done(['off','provider-cap-unverified','budget-not-configured'].includes(stock.value.status)?'off':stock.value.status==='no-eligible-target-or-budget'?'no-target':'updated');
   }catch{return done('error');}
 }
