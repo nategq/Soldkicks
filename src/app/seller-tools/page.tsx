@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import ListingCheck from '@/components/ListingCheck';
 
 export const metadata: Metadata = {
   title: 'Seller Tools | SoldKicks',
@@ -26,6 +27,7 @@ export default function SellerToolsPage(){
         <Link href={tool.href} className="button mt-auto min-h-11">{tool.action}</Link>
       </article>)}
     </section>
+    <ListingCheck/>
     <section className="panel space-y-2" aria-labelledby="seller-supplier-heading">
       <h2 id="seller-supplier-heading">Supplier catalog</h2>
       <p className="muted text-sm">Tradegrid+ is not connected. Eligible sellers can still open the existing supplier workspace, but no Tradegrid inventory is published automatically.</p>
