@@ -39,7 +39,7 @@ function Product({item}:{item:Listing}){
     <div className="min-w-0 flex-1">
       <p className="break-words font-semibold">{item.brand} {item.model}</p>
       <p className="muted text-xs">{[item.size,item.condition].filter(Boolean).join(' · ')}</p>
-      <p className="text-sm">{Number.isSafeInteger(item.priceCents)?usd.format(item.priceCents/100):null}{!item.available&&<span className="ml-2 text-orange-200">Not currently purchasable</span>}</p>
+      <p className="text-sm">{Number.isSafeInteger(item.priceCents)?usd.format(item.priceCents/100):null}<span className="ml-2 muted">Check listing for current availability</span></p>
       <div className="flex flex-wrap gap-3 text-sm">
         {listingUrl&&<Link className="inline-flex min-h-11 items-center underline" href={listingUrl}>View Listing</Link>}
         {shopUrl&&<Link className="inline-flex min-h-11 items-center underline" href={shopUrl}>Visit Shop</Link>}
@@ -162,7 +162,7 @@ export default function Community(){
 
   async function startShare(){
     setShare(value=>!value);
-    if(choices!==null)return;
+    if(viewer?.role!=='seller'&&viewer?.role!=='admin'||choices!==null)return;
     try{const data=await communityRequest<{listings:ListingChoice[]}>('/api/community/listings');setChoices(data.listings);}
     catch{setChoices([]);}
   }
@@ -204,7 +204,6 @@ export default function Community(){
 
   const sorted=[...messages].sort((a,b)=>b.id.length-a.id.length||b.id.localeCompare(a.id));
   const byId=new Map(messages.map(item=>[item.id,item]));
-  const seller=viewer?.role==='seller'||viewer?.role==='admin'||messages.some(m=>m.author.id===viewer?.id&&m.author.role==='seller');
   return <details ref={panel} className="panel space-y-3 border-sky-800" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-orange-300">
       <span className="font-semibold">SoldKicks Community™ <span className="muted text-sm">· Live Chat</span></span>
@@ -268,7 +267,7 @@ export default function Community(){
             {photo&&<button type="button" className="min-h-11" disabled={pending}
               onClick={()=>{setPhoto(undefined);if(photoInput.current)photoInput.current.value='';}}>Remove Photo</button>}
           </>}
-          {seller&&!photo&&<button type="button" className="min-h-11" aria-expanded={share} onClick={()=>void startShare()}>{share?'Hide listing sharing':'Share Listing'}</button>}
+          {viewer&&!photo&&<button type="button" className="min-h-11" aria-expanded={share} onClick={()=>void startShare()}>{share?'Hide listing sharing':'Share Listing'}</button>}
         </div>
       </form>
       {lastBlocked&&<button type="button" className="min-h-11" disabled={pending} onClick={()=>void act({action:'block',userId:lastBlocked.id,active:false}).then(ok=>{
