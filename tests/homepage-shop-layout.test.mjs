@@ -25,3 +25,13 @@ test('Ending Soon scopes the existing timed auctions query to future deadlines',
   assert.match(query,/if\(sort==='ending'\) query.gt\('ends_at',now\).order\('ends_at',\{ascending:true\}\)/);
   assert.match(read('src/components/MarketplaceBrowse.tsx'),/view==='auctions'\|\|params.type==='timed_auction'/);
 });
+
+test('discovery matches public SKU visibility and leaves selected owner detail behavior unchanged',()=>{
+  const query=read('src/lib/inventory-feed.ts');
+  assert.match(query,/const discovery=!selected&&Boolean\(brand\|\|budget\|\|sort\)/);
+  assert.match(query,/is\('moderated_at',null\)\.is\('live_moderated_at',null\)/);
+  assert.match(query,/is_official.eq.true,variant_quantity.is.null,variant_quantity.gt.0/);
+  assert.match(query,/my_suppressed_storefront_starts/);
+  assert.match(query,/query.not\('id','in'/);
+  assert.match(query,/query.neq\('seller_id',userId\)/);
+});

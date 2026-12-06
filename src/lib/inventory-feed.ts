@@ -60,8 +60,23 @@ export async function marketplaceItems(client:SupabaseClient, options:MarketQuer
   if(brand) query.ilike('brand',brand);
   if(budget==='under-150') query.or(under150PriceFilter);
   const now=new Date().toISOString();
+  const discovery=!selected&&Boolean(brand||budget||sort);
+  if(discovery){
+    query.eq('product_category','sneakers').is('moderated_at',null).is('live_moderated_at',null)
+      .or('is_official.eq.true,variant_quantity.is.null,variant_quantity.gt.0');
+    if(userId){
+      // RLS already suppresses these starts for everyone except their owner.
+      // Match a public discovery view without altering the owner's management page.
+      const request=client.rpc('my_suppressed_storefront_starts');
+      const {data,error}=await (signal?request.abortSignal(signal):request);
+      const suppressions=Array.isArray(data)?(data as {listing_id:string}[]).map(row=>row.listing_id):[];
+      if(error||!Array.isArray(data)||suppressions.length>100||suppressions.some(id=>!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id))){
+        query.neq('seller_id',userId); // fail closed for own suppressed rows
+      }else if(suppressions.length) query.not('id','in','('+suppressions.join(',')+')');
+    }
+  }
   query.or('storefront_starts_at.is.null,storefront_starts_at.lte.'+now);
-  query.or('ends_at.is.null,ends_at.gt.'+now+(userId?',and(storefront_duration_seconds.is.null,high_bidder_id.eq.'+userId+')':''));
+  query.or('ends_at.is.null,ends_at.gt.'+now+(userId&&!discovery?',and(storefront_duration_seconds.is.null,high_bidder_id.eq.'+userId+')':''));
   for(const word of search.split(/\s+/).filter(Boolean)){
     const pattern='"%'+word.replace(/[\\",()%_*]/g,'')+'%"';
     query.or(['brand','model_name','style_code_sku','condition'].map(field=>field+'.ilike.'+pattern).join(','));
