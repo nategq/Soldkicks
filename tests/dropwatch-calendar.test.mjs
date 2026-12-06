@@ -4,6 +4,7 @@ import {
   calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
   calendarYear,shiftCalendarMonth,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,upcomingGridState,
   easternCalendarDay,nextEasternCalendarDay,selectMonthlyHomepageDrops,selectPublishedHomepageDrops,
+  activeDropWatchCapacity,dropwatchLaunchExpiry,selectActiveDropWatch,
 } from '../src/lib/dropwatch-calendar.ts';
 
 test('nine supported brands resolve to their own calendar paths',()=>{
@@ -141,4 +142,48 @@ test('quiet brands fill to four with the most recent confirmed week and newer dr
   assert.deepEqual(ids(older.filter(d=>d.id==='expired'||d.id==='week edge')),['week edge']);
   assert.deepEqual(ids([...older,...Array.from({length:5},(_,i)=>row('upcoming-'+i,'2026-12-12'))]),
     ['upcoming-0','upcoming-1','upcoming-2','upcoming-3','upcoming-4']);
+});
+
+const activeFixture=(id,brand='Jordan',fields={})=>({
+  id,brand,release_date:'2026-12-08',release_at:null,status:'confirmed',featured:false,imageUrl:'/cleared',rssPhotoUrl:null,
+  ...fields,
+});
+
+test('the active homepage mix uses the existing six-card row and published cache only',()=>{
+  const candidates=['Jordan','Nike','Adidas'].flatMap(brand=>
+    Array.from({length:50},(_,index)=>activeFixture(brand+'-'+String(index).padStart(2,'0'),brand)));
+  const now=new Date('2026-12-05T22:00:00Z');
+  assert.equal(activeDropWatchCapacity,6);
+  assert.deepEqual(selectActiveDropWatch(candidates,now).map(row=>row.brand),['Jordan','Adidas','Nike','Jordan','Adidas','Nike']);
+  const mix=selectActiveDropWatch(candidates,now,100);
+  assert.deepEqual(['Jordan','Nike','Adidas'].map(brand=>mix.filter(row=>row.brand===brand).length),[38,28,34]);
+  assert.deepEqual(selectActiveDropWatch(candidates.toReversed(),now).map(row=>row.id),
+    selectActiveDropWatch(candidates,now).map(row=>row.id));
+});
+
+test('an exact launch drops out and the board refills from cleared cache, not rumors, old or distant launches',()=>{
+  const launch='2026-12-05T22:00:00Z';
+  const now=new Date(launch);
+  const candidates=[
+    activeFixture('launch','Jordan',{release_date:'2026-12-05',release_at:launch}),
+    activeFixture('same-day-date-only','Jordan',{release_date:'2026-12-05'}),
+    activeFixture('fallback-nike','Nike'),
+    activeFixture('fallback-adidas','Adidas'),
+    activeFixture('fallback-other','Gucci'),
+    activeFixture('rumor','Nike',{status:'rumored'}),
+    activeFixture('past','Jordan',{release_date:'2026-12-04'}),
+    activeFixture('distant','Jordan',{release_date:'2027-02-05'}),
+    activeFixture('unlicensed','Jordan',{imageUrl:null}),
+    activeFixture('no-date','Jordan',{release_date:null}),
+  ];
+  assert.deepEqual(selectActiveDropWatch(candidates,new Date(now.getTime()-1),1).map(row=>row.id),['launch']);
+  assert.deepEqual(selectActiveDropWatch(candidates,now,3).map(row=>row.id),['same-day-date-only','fallback-adidas','fallback-nike']);
+  assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-06T05:00:00Z'),1).map(row=>row.id),['fallback-nike']);
+  assert.deepEqual(selectActiveDropWatch(candidates.filter(row=>row.brand!=='Jordan'&&row.brand!=='Nike'),now,1).map(row=>row.id),['fallback-adidas']);
+});
+
+test('date-only releases stay upcoming until local midnight including fall daylight transition',()=>{
+  assert.equal(dropwatchLaunchExpiry(activeFixture('fall','Jordan',{release_date:'2026-11-01'})),
+    Date.parse('2026-11-02T05:00:00Z'));
+  assert.equal(dropwatchLaunchExpiry(activeFixture('bad','Jordan',{release_date:'2026-02-30'})),null);
 });

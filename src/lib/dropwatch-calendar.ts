@@ -91,6 +91,8 @@ export function featuredReleaseHref(drop:{brand:string;id:string;release_date:st
   return '/releases/'+brand.slug+'?'+params;
 }
 
+export const activeDropWatchCapacity=6; // One existing six-card homepage row.
+
 export function homeDrops<T extends {id:string;brand:string;release_date:string|null;release_at:string|null;featured:boolean}>(candidates:T[]){
   const sorted=[...candidates].sort((a,b)=>{
     const date=(a.release_date??'9999-12-31').localeCompare(b.release_date??'9999-12-31');
@@ -100,12 +102,12 @@ export function homeDrops<T extends {id:string;brand:string;release_date:string|
     const time=(a.release_at?Date.parse(a.release_at):Infinity)-(b.release_at?Date.parse(b.release_at):Infinity);
     return time||Number(b.featured)-Number(a.featured)||a.id.localeCompare(b.id);
   });
-  const first=sorted.slice(0,6);
+  const first=sorted.slice(0,activeDropWatchCapacity);
   const firstDate=first[0]?.release_date;
-  if(firstDate&&first.length===6&&!first.some(drop=>calendarBrandForName(drop.brand)?.slug==='jordan')){
+  if(firstDate&&first.length===activeDropWatchCapacity&&!first.some(drop=>calendarBrandForName(drop.brand)?.slug==='jordan')){
     const jordan=sorted.find(drop=>calendarBrandForName(drop.brand)?.slug==='jordan'&&drop.release_date);
     if(jordan?.release_date&&Date.parse(jordan.release_date)-Date.parse(firstDate)<=7*24*60*60*1000){
-      first[5]=jordan;
+      first[activeDropWatchCapacity-1]=jordan;
     }
   }
   return first;
@@ -247,6 +249,59 @@ export function selectPublishedHomepageDrops<T extends HomepageDrop&{brand:strin
       &&drop.release_date>=start&&drop.release_date<=today&&homepageReleaseHasLaunched(drop,now));
     return {...group,drops:[...upcoming,...recent.reverse().slice(0,Math.max(0,4-upcoming.length))]};
   });
+}
+
+/** At a known launch time, or the next Eastern midnight for date-only releases. */
+export function dropwatchLaunchExpiry(drop:ReleaseSizeIdentity):number|null{
+  if(drop.release_at){
+    const launch=Date.parse(drop.release_at);
+    return Number.isFinite(launch)?launch:null;
+  }
+  if(!drop.release_date||!/^\d{4}-\d{2}-\d{2}$/.test(drop.release_date))return null;
+  const noon=Date.parse(drop.release_date+'T16:00:00Z');
+  return Number.isFinite(noon)&&new Date(noon).toISOString().startsWith(drop.release_date)?nextEasternCalendarDay(noon):null;
+}
+
+const activeMix=['jordan','nike','other'] as const;
+const activeMixWeight={jordan:38,nike:28,other:34};
+
+/** Rotate only published, photo-cleared records already in the local releases cache. */
+export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored';featured:boolean}>(
+  published:readonly T[],now:Date,limit=activeDropWatchCapacity,
+){
+  const {start,end}=dropwatchUpcomingWindow(now);
+  const seen=new Set<string>();
+  const eligible=illustratedHomepageDrops(published).filter(drop=>{
+    if(seen.has(drop.id)||drop.status!=='confirmed'||!drop.release_date||drop.release_date<start||drop.release_date>=end)return false;
+    const expiry=dropwatchLaunchExpiry(drop);
+    if(expiry===null||expiry<=now.getTime())return false;
+    seen.add(drop.id);
+    return true;
+  });
+  const candidates=oneHomepageCardPerRelease(eligible);
+  const withinBrand=(a:T,b:T)=>(a.release_date??'').localeCompare(b.release_date??'')
+    ||(dropwatchLaunchExpiry(a)??Infinity)-(dropwatchLaunchExpiry(b)??Infinity)
+    ||Number(b.featured)-Number(a.featured)||a.id.localeCompare(b.id);
+  const buckets:Record<(typeof activeMix)[number],typeof candidates>={jordan:[],nike:[],other:[]};
+  for(const drop of candidates){
+    const slug=calendarBrandForName(drop.brand)?.slug;
+    const bucket=slug==='jordan'||slug==='nike'?slug:'other';
+    buckets[bucket].push(drop);
+  }
+  for(const bucket of activeMix)buckets[bucket].sort((a,b)=>
+    (bucket==='other'?(homepageBrandRanks.get(calendarBrandForName(a.brand)?.slug??'')??100)
+      -(homepageBrandRanks.get(calendarBrandForName(b.brand)?.slug??'')??100):0)||withinBrand(a,b));
+  const used={jordan:0,nike:0,other:0};
+  const selected:typeof candidates=[];
+  while(selected.length<limit&&selected.length<candidates.length){
+    const score=(bucket:(typeof activeMix)[number])=>activeMixWeight[bucket]*(selected.length+1)-100*used[bucket];
+    const target=[...activeMix].sort((a,b)=>score(b)-score(a))[0];
+    // No purchase/API request to chase the mix. Favor the best cached lane left.
+    const bucket=[target,...activeMix].find(lane=>used[lane]<buckets[lane].length);
+    if(!bucket)break;
+    selected.push(buckets[bucket][used[bucket]++]);
+  }
+  return selected;
 }
 
 export function selectMonthlyHomepageDrops<T extends HomepageDrop>(drops:readonly T[],now:Date=new Date()){

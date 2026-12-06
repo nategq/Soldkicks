@@ -3,6 +3,13 @@ import test from 'node:test';
 import {registerHooks} from 'node:module';
 import {dropwatchUpcomingWindow,forwardCalendarSelection} from '../src/lib/dropwatch-calendar.ts';
 
+const freePrefix='x-rate-limit-rapid-free-plans-hard-limit';
+const freeQuota=(remaining='30')=>({
+  [freePrefix+'-limit']:'40',
+  [freePrefix+'-remaining']:remaining,
+  [freePrefix+'-reset']:'120',
+});
+
 const hooks=registerHooks({resolve(s,c,n){
   if(/dropwatch-sneakerdb-sync\.ts$/.test(c.parentURL??'')&&s.startsWith('./')&&!s.endsWith('.ts'))return n(s+'.ts',c);
   return n(s,c);
@@ -31,7 +38,7 @@ test('the next cached photo-cleared month becomes visible without an edit or a c
 
 test('TG4 queries the Eastern future only, skips unnecessary pages and never imports yesterday',async t=>{
   const values={
-    RAPIDAPI_KEY:'mock-credential',DROPWATCH_RAPIDAPI_KEY_ROTATED:'verified',RAPIDAPI_MONTHLY_REQUEST_BUDGET:'30',
+    RAPIDAPI_KEY:'mock-credential',DROPWATCH_RAPIDAPI_KEY_ROTATED:'verified',DROPWATCH_TG4_FREE_HARD_CAP_VERIFIED:'verified',RAPIDAPI_MONTHLY_REQUEST_BUDGET:'30',
   };
   const saved=Object.fromEntries(Object.keys(values).map(k=>[k,process.env[k]]));
   for(const [k,v] of Object.entries(values))process.env[k]=v;
@@ -46,7 +53,7 @@ test('TG4 queries the Eastern future only, skips unnecessary pages and never imp
       {brand,name:'January',sku:'DW02',releaseDate:'2027-01-04'},
       {brand,name:'Last day',sku:'DW03',releaseDate:'2027-02-04'},
       {brand,name:'Out of window',sku:'DW04',releaseDate:'2027-02-05'},
-    ]},{headers:{'x-ratelimit-requests-remaining':'30'}});
+    ]},{headers:freeQuota()});
   });
   const client={rpc:(name,args)=>({
     abortSignal:async()=>{
@@ -64,4 +71,43 @@ test('TG4 queries the Eastern future only, skips unnecessary pages and never imp
   assert.equal(calls[0].searchParams.get('brand'),'jordan');
   assert.ok(calls.every(url=>url.searchParams.get('releaseDate')==='gte:2026-12-06'&&url.searchParams.get('page')==='1'));
   assert.deepEqual([...new Set(written.map(row=>row.release_date))],['2027-01-04','2027-02-04']);
+});
+
+test('TG4 never contacts the provider without separate plan confirmation, and stops at missing or low quota',async t=>{
+  const values={
+    RAPIDAPI_KEY:'mock-credential',DROPWATCH_RAPIDAPI_KEY_ROTATED:'verified',RAPIDAPI_MONTHLY_REQUEST_BUDGET:'30',
+    DROPWATCH_TG4_FREE_HARD_CAP_VERIFIED:'',
+  };
+  const saved=Object.fromEntries(Object.keys(values).map(k=>[k,process.env[k]]));
+  for(const [k,v] of Object.entries(values))process.env[k]=v;
+  t.after(()=>{for(const [k,v] of Object.entries(saved)){if(v===undefined)delete process.env[k];else process.env[k]=v;}});
+  let headers={};
+  const fetch=t.mock.method(globalThis,'fetch',async()=>Response.json({count:0,results:[]},{headers}));
+  const client={rpc:(name)=>({abortSignal:async()=>{
+    assert.equal(name,'dropwatch_claim_sneakerdb_run');
+    return {data:true,error:null};
+  }})};
+  const now=new Date('2026-12-06T16:00:00Z');
+  assert.equal((await syncSneakerDb(client,now)).status,'provider-cap-unverified');
+  assert.equal(fetch.mock.callCount(),0);
+
+  process.env.DROPWATCH_TG4_FREE_HARD_CAP_VERIFIED='verified';
+  assert.equal((await syncSneakerDb(client,now)).pages,1);
+  assert.equal(fetch.mock.callCount(),1);
+  const insufficient=[
+    {'x-ratelimit-requests-remaining':'30'},
+    {...freeQuota(),[freePrefix+'-limit']:''},
+    {...freeQuota(),[freePrefix+'-remaining']:''},
+    {...freeQuota(),[freePrefix+'-reset']:''},
+    {...freeQuota(),[freePrefix+'-reset']:'0'},
+    {...freeQuota('50')},
+    {...freeQuota('4'),'x-ratelimit-requests-remaining':'10'},
+    {...freeQuota(),'x-ratelimit-requests-remaining':'4'},
+  ];
+  for(const sample of insufficient){
+    headers=sample;
+    const before=fetch.mock.callCount();
+    assert.equal((await syncSneakerDb(client,now)).pages,1);
+    assert.equal(fetch.mock.callCount(),before+1);
+  }
 });

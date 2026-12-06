@@ -4,11 +4,14 @@ import {rapidApiPhotosLicensed,rapidApiCredentialVerified} from './dropwatch-pho
 import {fetchRapidApiPage,type RapidApiRelease} from './dropwatch-rapidapi-client';
 
 // Keep the existing vendor rotation; new brand calendars use reviewed first-party release facts.
+const providerBuffer=4;
 const tg4Brands=calendarBrands.filter(brand=>['jordan','nike','reebok','adidas','new-balance','asics'].includes(brand.slug));
 
 export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date()){
   const apiKey=process.env.RAPIDAPI_KEY?.trim();
   if(!apiKey||!rapidApiCredentialVerified())return {status:'off'};
+  // A free headline price is not confirmation of an overage hard stop.
+  if(process.env.DROPWATCH_TG4_FREE_HARD_CAP_VERIFIED!=='verified')return {status:'provider-cap-unverified'};
   const {start:today,end:upcomingEnd}=dropwatchUpcomingWindow(now);
   const budget=Number(process.env.RAPIDAPI_MONTHLY_REQUEST_BUDGET);
   if(!Number.isInteger(budget)||budget<12||budget>372)return {status:'budget-not-configured'};
@@ -37,27 +40,28 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
     if(stopUpstream)throw new Error('Provider allowance is low or unavailable');
     try{
       const result=await fetchRapidApiPage(range);
-      if(result.remaining!==null&&result.remaining<4)stopUpstream=true;
+      if(result.remaining===null||result.remaining<=providerBuffer)stopUpstream=true;
       return result;
     }catch(error){
       if(error instanceof Error&&/HTTP (401|403|429)\b/.test(error.message))stopUpstream=true;
       throw error;
     }
   };
-  for(let i=0;i<tg4Brands.length&&!stopUpstream;i+=2){
-    await Promise.all(tg4Brands.slice(i,i+2).map(async brand=>{
-      const range={apiKey,brand:brand.label,start:today,end:upcomingEnd};
-      try{
-        const first=await page({...range,page:1});
-        add(first.products);
+  // Serialize calls: the current response controls whether another request is
+  // safe. Launching two parallel brand queries could spend the buffer first.
+  for(const brand of tg4Brands){
+    if(stopUpstream)break;
+    const range={apiKey,brand:brand.label,start:today,end:upcomingEnd};
+    try{
+      const first=await page({...range,page:1});
+      add(first.products);
+      pages++;
+      if(first.hasMore&&!stopUpstream){
+        const second=await page({...range,page:2});
+        add(second.products);
         pages++;
-        if(first.hasMore&&!stopUpstream){
-          const second=await page({...range,page:2});
-          add(second.products);
-          pages++;
-        }
-      }catch{errors++;}
-    }));
+      }
+    }catch{errors++;}
   }
   const authorized=rapidApiPhotosLicensed();
   const list=[...rows.values()].map(row=>authorized?row:{...row,image_url:null});
@@ -71,4 +75,3 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
   const imported=written.reduce((sum,count)=>sum+count,0);
   return {status:errors?(pages?'partial':'upstream-unavailable'):'ok',pages,errors,imported};
 }
-

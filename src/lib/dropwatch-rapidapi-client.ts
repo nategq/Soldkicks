@@ -113,8 +113,20 @@ export async function fetchRapidApiPage({apiKey,...range}:Query&{apiKey:string})
     await response.body?.cancel();
     throw new Error('The Sneaker Database returned a mock response');
   }
-  const remainingHeader=response.headers.get('x-ratelimit-requests-remaining');
-  const remaining=remainingHeader&&/^\d{1,12}$/.test(remainingHeader)?Number(remainingHeader):null;
+  const quotaNumber=(name:string)=>{
+    const value=response.headers.get(name);
+    return value!==null&&/^\d{1,12}$/.test(value)?Number(value):null;
+  };
+  // Generic quota headers can describe a provider-specific bucket, not the
+  // RapidAPI free hard-stop bucket; they may tighten known allowance only.
+  const freeQuota='x-rate-limit-rapid-free-plans-hard-limit';
+  const freeLimit=quotaNumber(freeQuota+'-limit');
+  const freeRemaining=quotaNumber(freeQuota+'-remaining');
+  const freeReset=quotaNumber(freeQuota+'-reset');
+  const genericRemaining=quotaNumber('x-ratelimit-requests-remaining');
+  const remaining=freeLimit!==null&&freeLimit>0&&freeRemaining!==null&&freeRemaining<=freeLimit
+    &&freeReset!==null&&freeReset>0
+    ?Math.min(freeRemaining,genericRemaining??freeRemaining):null;
   const document=object(await boundedJson(response));
   if(!document||!Array.isArray(document.results)||document.results.length>size)throw new Error('Invalid The Sneaker Database product list');
   const products=new Map<string,RapidApiRelease>();

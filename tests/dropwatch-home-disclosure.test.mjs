@@ -6,7 +6,7 @@ const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
 test('home links directly to the existing DropWatch section without touching SmartScan navigation',()=>{
   const home=source('src/app/page.tsx');
-  assert.match(home,/<a href="#dropwatch"[^>]*>DropWatch™<\/a>/);
+  assert.match(home,/<a href="#dropwatch"[^>]*>New Releases · DropWatch™<\/a>/);
   assert.match(home,/<Link href="\/scan"[^>]*>SoldKicks SmartScan™ \(Free\)<\/Link>/);
   assert.ok(home.indexOf('<DropWatch/>')<home.indexOf('<DropNews/>'));
   assert.match(home,/<div id="dropwatch" className="scroll-mt-32"/);
@@ -44,4 +44,17 @@ test('release pages keep separate guest email consent and account follows',()=>{
   assert.match(signup,/consent:z\.literal\(true\)/);
   assert.match(signup,/emailLink\('confirm',id\)/);
   assert.match(source('src/app/api/dropwatch/email-link/route.ts'),/validEmailLink/);
+});
+
+test('homepage rotates the photo-cleared cache and never duplicates active and recently released cards',()=>{
+  const board=source('src/components/DropWatch.tsx');
+  assert.match(board,/selectActiveDropWatch\(groups.flatMap\(group=>group.drops\),now\)/);
+  assert.match(board,/!activeIds\.has\(drop\.id\)&&!homepageReleaseHasLaunched/);
+  assert.match(board,/aria-label="Active upcoming releases"/);
+  assert.match(board,/aria-label="Recent Releases"/);
+  assert.match(board,/nextLaunchAt=\{nextLaunchAt\}/);
+  assert.doesNotMatch(board,/syncSneakerDb|syncStockX|fetchRapidApiPage/);
+  const refresh=source('src/components/DropWatchCalendarRefresh.tsx');
+  assert.match(refresh,/now>=nextLaunchAt&&refreshedLaunch\.current!==nextLaunchAt/);
+  assert.match(refresh,/router\.refresh\(\)/);
 });
