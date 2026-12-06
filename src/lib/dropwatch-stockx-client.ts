@@ -129,23 +129,22 @@ function quotaNumber(headers:Headers,name:string){
 }
 const quotaRemaining=(headers:Headers)=>quotaNumber(headers,'x-ratelimit-requests-remaining');
 
-export function readStockXQuota(headers:Headers){
+export function readStockXQuota(headers:Headers,useFullFreeQuota=false){
   const requests=quotaRemaining(headers);
   const free=quotaNumber(headers,'x-rate-limit-rapid-free-plans-hard-limit-remaining');
-  const limit=quotaNumber(headers,'x-ratelimit-requests-limit');
   const freeLimit=quotaNumber(headers,'x-rate-limit-rapid-free-plans-hard-limit-limit');
   const rawResets=[quotaNumber(headers,'x-ratelimit-requests-reset'),
     quotaNumber(headers,'x-rate-limit-rapid-free-plans-hard-limit-reset')];
   const resets=rawResets.map(x=>x!==null&&x>0&&x<=2678400?x:null);
   const actualResets=resets.filter((x):x is number=>x!==null);
-  const lowResets=[requests,free].flatMap((balance,index)=>balance!==null&&balance<=4?[resets[index]]:[]);
+  const lowResets=[requests,free].flatMap((balance,index)=>balance!==null&&balance<=(useFullFreeQuota?0:4)?[resets[index]]:[]);
   const resetSeconds=lowResets.length
     ?lowResets.some(x=>x===null)?null:Math.max(...lowResets.filter((x):x is number=>x!==null))
     :actualResets.length?Math.min(...actualResets):null;
   return {
     remaining:requests===null?free:free===null?requests:Math.min(requests,free),
     resetSeconds,
-    free40:free!==null&&((limit===40&&requests!==null&&requests<=40)||(freeLimit===40&&free<=40)),
+    free40:free!==null&&free<=40&&freeLimit===40&&(!useFullFreeQuota||resets[1]!==null),
   };
 }
 
@@ -189,13 +188,13 @@ export function stockXExactUrl(sku:string,brand?:string){
   url.searchParams.set('styleId',sku);
   return url;
 }
-export async function fetchStockXExact({apiKey,brand,sku}:{apiKey:string;brand:string;sku:string}){
+export async function fetchStockXExact({apiKey,brand,sku,useFullFreeQuota=false}:{apiKey:string;brand:string;sku:string;useFullFreeQuota?:boolean}){
   if(!apiKey||/[\s\u0000-\u001f\u007f]/.test(apiKey))throw new Error('StockX API key is not configured');
   const response=await fetch(stockXExactUrl(sku,brand),{
     headers:{'X-RapidAPI-Host':host,'X-RapidAPI-Key':apiKey,Accept:'application/json'},
     redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000),
   });
-  const quota=readStockXQuota(response.headers);
+  const quota=readStockXQuota(response.headers,useFullFreeQuota);
   const remaining=quota.remaining;
   const isMock=response.headers.get('x-rapidapi-mock-response')?.toLowerCase()==='true';
   if(response.status===404&&!isMock){await response.body?.cancel();return {product:null,remaining,quota};}

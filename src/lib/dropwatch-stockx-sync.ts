@@ -2,8 +2,8 @@ import type {admin} from '@/lib/server';
 import {fetchStockXExact} from './dropwatch-stockx-client';
 import {stockXPhotosLicensed,rapidApiCredentialVerified} from './dropwatch-photo-rights';
 
-export const STOCKX_MAX_REQUESTS=36;
-const providerBuffer=4;
+export const STOCKX_MAX_REQUESTS=40;
+const providerBufferFor=(budget:number)=>budget>36?0:4;
 
 export function stockXRequestBudget(env:Record<string,string|undefined>=process.env){
   const raw=env.DROPWATCH_STOCKX_REQUEST_BUDGET?.trim();
@@ -33,14 +33,14 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
     }).abortSignal(AbortSignal.timeout(4000));
     if(error)throw error;
   };
-  const {product,remaining,quota}=await fetchStockXExact({apiKey,brand:target.target_brand,sku:target.target_sku})
+  const {product,remaining,quota}=await fetchStockXExact({apiKey,brand:target.target_brand,sku:target.target_sku,useFullFreeQuota:budget>36})
     .catch(async error=>{
       if(error instanceof Error&&/HTTP (401|403|429)\b/.test(error.message))
         await recordQuota(0,2678400,false);
       throw error;
     });
   await recordQuota(quota.remaining,quota.resetSeconds,quota.free40);
-  const mayRequestMore=quota.free40&&quota.resetSeconds!==null&&remaining!==null&&remaining>providerBuffer;
+  const mayRequestMore=quota.free40&&quota.resetSeconds!==null&&remaining!==null&&remaining>providerBufferFor(budget);
   if(!product)return {status:'no-exact-match',sku:target.target_sku,remaining,mayRequestMore};
   // StockX studio asset links can be discovered privately during a one-off test.
   // The current-month publishing step separately handles licensed first-25 images.
@@ -84,7 +84,7 @@ export async function syncStockXBackfill(client:ReturnType<typeof admin>){
       // Keep a buffer in BOTH the local rolling ledger and the provider's
       // currently reported allowance (which includes other clients' traffic).
       if(result.remaining==null){stop='provider-allowance-unknown';break;}
-      if(result.remaining<=providerBuffer){stop='provider-buffer-reached';break;}
+      if(result.remaining<=providerBufferFor(stockXRequestBudget()??0)){stop='provider-buffer-reached';break;}
       if(!result.mayRequestMore){stop='provider-free-quota-unverified';break;}
     }catch{
       stop='provider-or-storage-error';

@@ -10,7 +10,7 @@ begin
   from generate_series(1,9) j;
   insert into public.dropwatch_stockx_requests(request_day,slot,sequence_number)
     select today-d,1,d from generate_series(1,29) d;
-  if exists(select 1 from public.dropwatch_claim_stockx_exact(false,37)) then
+  if exists(select 1 from public.dropwatch_claim_stockx_exact(false,41)) then
     raise exception 'Excessive configured budget accepted';
   end if;
   select target_id into id from public.dropwatch_claim_stockx_exact(false,36);
