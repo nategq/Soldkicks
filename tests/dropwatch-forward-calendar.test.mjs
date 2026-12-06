@@ -29,3 +29,22 @@ test('calendar turns the year at Eastern midnight rather than UTC midnight',()=>
   assert.deepEqual(forwardCalendarSelection({},new Date('2027-01-01T04:59:59Z')).current,{year:2026,month:12});
   assert.deepEqual(forwardCalendarSelection({},new Date('2027-01-01T05:00:00Z')).current,{year:2027,month:1});
 });
+
+test('only illustrated months are selectable and arrows skip empty months',()=>{
+  const months=new Set(['2026-12','2027-03','2027-06']);
+  const dec=forwardCalendarSelection({},december,months);
+  assert.deepEqual(dec.periods,[{year:2026,month:12},{year:2027,month:3},{year:2027,month:6},{year:2027,month:0}]);
+  assert.deepEqual(dec.next,{year:2027,month:3});
+  const june=forwardCalendarSelection({year:'2027',month:'6'},december,months);
+  assert.deepEqual(june.previous,{year:2027,month:3});
+  assert.equal(june.next,null);
+  const old=forwardCalendarSelection({year:'2027',month:'2',page:'3'},december,months);
+  assert.deepEqual(old.current,{year:2026,month:12});
+  assert.equal(old.page,1);
+});
+test('full-year is hidden if the year has no illustrated releases',()=>{
+  const result=forwardCalendarSelection({year:'2027',month:'0'},december,new Set(['2026-12']));
+  assert.deepEqual(result.periods,[{year:2026,month:12}]);
+  assert.equal(result.next,null);
+  assert.deepEqual(forwardCalendarSelection({},december,new Set()).periods,[]);
+});

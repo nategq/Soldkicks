@@ -62,17 +62,20 @@ export function forwardCalendarPeriods(now=new Date()){
   ]);
 }
 
-export function forwardCalendarSelection(params:{year?:string|string[];month?:string|string[];page?:string|string[]},now=new Date()){
-  const periods=forwardCalendarPeriods(now);
-  const first=periods[0];
+export function forwardCalendarSelection(params:{year?:string|string[];month?:string|string[];page?:string|string[]},now=new Date(),availableMonths?:ReadonlySet<string>){
+  const allPeriods=forwardCalendarPeriods(now);
+  const periods=availableMonths?allPeriods.filter(({year,month})=>month===0
+    ?Array.from(availableMonths).some(key=>key.startsWith(year+'-'))
+    :availableMonths.has(year+'-'+String(month).padStart(2,'0'))):allPeriods;
+  const first=periods[0]??allPeriods[0];
   const requested=calendarFilters(params,first.year);
   const index=periods.findIndex(period=>period.year===requested.year&&period.month===requested.month);
   const current=index===-1?first:periods[index];
   const calendarMonths=periods.filter(period=>period.month!==0);
-  const pivot=calendarMonths.findIndex(period=>period.year===current.year&&period.month===(current.month||1));
+  const pivot=calendarMonths.findIndex(period=>period.year===current.year&&(!current.month||period.month===current.month));
   return {current,periods,page:index===-1?1:requested.page,
     previous:pivot>0?calendarMonths[pivot-1]:null,
-    next:calendarMonths[pivot+1]??null};
+    next:pivot<0?null:calendarMonths[pivot+1]??null};
 }
 
 export function calendarDateRange(year:number,month:number){
