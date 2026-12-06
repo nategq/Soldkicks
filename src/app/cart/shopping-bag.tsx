@@ -78,10 +78,16 @@ export default function ShoppingBag({userId,cancelled}:{userId:string|null;cance
                 <p className="muted text-xs">{product.shippingEstimate} {product.shippingCostCents===0&&'No separate shipping charge for single-pair checkout.'}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   {product.available>0&&<label className="flex items-center gap-1 text-sm">Quantity
-                    <select className="!w-auto" value={entry.quantity} disabled={Boolean(busy)} onChange={event=>update(entry.listingId,Number(event.currentTarget.value))}>
-                      {entry.quantity>product.available&&<option value={entry.quantity}>{entry.quantity} (adjust)</option>}
-                      {Array.from({length:product.available},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}
-                    </select>
+                    <input className="!w-24" type="number" min={1} max={product.available} step={1} inputMode="numeric"
+                      aria-label={'Quantity for '+product.title+' '+product.size} key={entry.quantity}
+                      defaultValue={entry.quantity} disabled={Boolean(busy)}
+                      onBlur={event=>{
+                        const n=event.currentTarget.valueAsNumber;
+                        const resolved=Number.isInteger(n)?Math.max(1,Math.min(n,product.available)):entry.quantity;
+                        event.currentTarget.value=String(resolved);
+                        if(resolved!==entry.quantity)update(entry.listingId,resolved);
+                      }}
+                      onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}}}/>
                   </label>}
                   <button type="button" disabled={Boolean(busy)} onClick={()=>update(entry.listingId,0)}>Remove</button>
                   {!single&&userId&&product.singleCheckout&&product.available>0&&product.sellerId!==userId&&<button type="button" disabled={Boolean(busy)} onClick={()=>void checkout(group,product)}>Buy this pair separately</button>}

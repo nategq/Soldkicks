@@ -9,13 +9,14 @@ const c='c0000000-0000-4000-8000-000000000003';
 const d='d0000000-0000-4000-8000-000000000004';
 const row=(listingId,quantity=1)=>({listingId,quantity});
 test('bag restores only valid distinct listing IDs and integer quantities, without pricing or customer info',()=>{
-  assert.deepEqual(readBag(JSON.stringify([{...row(a.toUpperCase(),2),unitPriceCents:1,email:'ignored'},row(a,8),row(b,300),row(c,1.5),row('bad',1)])),[row(a,2),row(b,10)]);
+  assert.deepEqual(readBag(JSON.stringify([{...row(a.toUpperCase(),2),unitPriceCents:1,email:'ignored'},row(a,8),row(b,300),row(c,1.5),row('bad',1)])),[row(a,2),row(b,300)]);
   assert.deepEqual(readBag('no json'),[]);
 });
 test('available quantity caps repeat additions and no item can be added beyond known stock',()=>{
   assert.deepEqual(addBagEntry([row(a)],a,1,2),[row(a,2)]);
   assert.equal(addBagEntry([row(a,2)],a,1,2),null);
   assert.equal(addBagEntry([],b,1,0),null);
+  assert.deepEqual(addBagEntry([],b,30,32),[row(b,30)]);
 });
 test('Official Drops remain separate from an independent seller even when the seller ID is identical',()=>{
   const official={id:a,official:true,sellerId:b,sellerName:'Official'};

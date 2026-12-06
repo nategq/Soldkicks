@@ -1,9 +1,10 @@
 import {z} from 'zod';
 import {account,admin,endpoint,RequestError,requireListingTradeAccess} from '@/lib/server';
+import {maxBagQuantity} from '@/lib/shopping-bag';
 import {POST as checkoutOne} from '@/app/api/checkout/route';
 
 const cartRequest=z.object({items:z.array(z.object({
-  listingId:z.uuid(),quantity:z.number().int().min(1).max(20),
+  listingId:z.uuid(),quantity:z.number().int().min(1).max(maxBagQuantity),
 }).strict()).min(1).max(20)}).strict();
 
 export const POST=endpoint(async request=>{

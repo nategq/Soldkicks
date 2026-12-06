@@ -1,5 +1,5 @@
 export const bagLimit=20;
-export const maxBagQuantity=10;
+export const maxBagQuantity=10_000;
 export const bagStorageKey='soldkicks_shopping_bag_v1';
 export const bagPendingKey='soldkicks_shopping_bag_pending_v1';
 export type BagEntry={listingId:string;quantity:number};

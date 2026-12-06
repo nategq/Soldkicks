@@ -22,6 +22,7 @@ globalThis[scope]={
  },
 };
 const wires={
+ '@/lib/shopping-bag':'export const maxBagQuantity=10000;',
  '@/lib/server':"export const {RequestError,account,endpoint,admin,requireListingTradeAccess}=globalThis[Symbol.for('soldkicks.buyer-cart-route.mocks')];",
  '@/app/api/checkout/route':"export const POST=globalThis[Symbol.for('soldkicks.buyer-cart-route.mocks')].checkoutOne;",
 };
