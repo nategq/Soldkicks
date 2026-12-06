@@ -31,7 +31,7 @@ test('only the approved Footwear Library section is added between DropWatch and 
  const communityBefore='    {/* Community-only section: start */}';
  const communityAfter='    {/* Community-only section: end */}';
  const memberOnly=home.slice(home.indexOf(communityBefore),home.indexOf(communityAfter));
- assert.ok(memberOnly.includes('communityPreviewEnabled()&&await viewer()&&<Community/>'));
+ assert.ok(memberOnly.includes('communityEnabled()&&await viewer()&&<Community/>'));
  const core=withoutCommunity(withoutCommunity(home,'/* Community-only import: start */','/* Community-only import: end */'),communityBefore,communityAfter);
  assert.equal(digest(core.replace(approved,'')),locked[path],'Everything else on the homepage must remain unchanged');
  assert.ok(home.lastIndexOf('<DropWatch',section.index)>=0,'Library must follow DropWatch');
