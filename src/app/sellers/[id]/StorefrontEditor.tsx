@@ -31,6 +31,7 @@ export default function StorefrontEditor({sellerId,username,bannerUrl,settings,l
     const file=chooser.current?.files?.[0];
     let banner=removeBanner?null:storedBanner;
     const newUploads:string[]=[];
+    let attemptedSave=false;
     setBusy(true);
     setNote('');
     try{
@@ -48,6 +49,7 @@ export default function StorefrontEditor({sellerId,username,bannerUrl,settings,l
       const boutique=boutiqueAvailable&&!officialPreview;
       const avatar=boutique?await upload(fields.get('boutique_avatar'),'store logo')??draft.store_avatar_path??null:undefined;
       const wallpaper=boutique?await upload(fields.get('boutique_wallpaper'),'wallpaper')??draft.store_wallpaper_path??null:undefined;
+      attemptedSave=true;
       const result=await saveStorefront({
         store_name:fields.get('store_name'),store_tagline:fields.get('store_tagline'),
         store_accent:fields.get('store_accent'),store_banner_path:banner,bio:fields.get('bio'),
@@ -77,7 +79,7 @@ export default function StorefrontEditor({sellerId,username,bannerUrl,settings,l
       setNote('Storefront saved.');
       router.refresh();
     }catch(error){
-      if(newUploads.length)await browserDb().storage.from('sneaker-photos').remove(newUploads).catch(()=>null);
+      if(!attemptedSave&&newUploads.length)await browserDb().storage.from('sneaker-photos').remove(newUploads).catch(()=>null);
       setNote(error instanceof Error?error.message:'Your storefront could not be saved.');
     }finally{
       setBusy(false);
