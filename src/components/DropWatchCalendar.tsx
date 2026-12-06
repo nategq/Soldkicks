@@ -2,7 +2,7 @@ import Link from 'next/link';
 import DropWatchMonthSelect from './DropWatchMonthSelect';
 import {ReleaseGrid} from '@/components/DropWatch';
 import {calendarBrands,forwardCalendarSelection,easternCalendarDay,months,type CalendarBrand} from '@/lib/dropwatch-calendar';
-import {findPublicDrop,listForwardCalendar,type DisplayDrop} from '@/lib/dropwatch-public';
+import {findPublicDrop,listForwardCalendar,listForwardCalendarMonths,type DisplayDrop} from '@/lib/dropwatch-public';
 import {configured,db} from '@/lib/server';
 
 const pill='inline-flex min-h-10 items-center shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] ';
@@ -36,7 +36,11 @@ async function featuredDrop(brand:CalendarBrand,featured:string|undefined,year:n
 export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;params:Record<string,string|string[]|undefined>}){
   const now=new Date();
   const selectedRelease=brand&&typeof params.featured==='string'?params.featured:undefined;
-  const {current:{year,month},periods,previous,next,page}=forwardCalendarSelection(params,now);
+  const availableMonths=await listForwardCalendarMonths(brand,now).catch(error=>{
+    console.error('DropWatch calendar month lookup failed',error);
+    return new Set([easternCalendarDay(now).slice(0,7)]);
+  });
+  const {current:{year,month},periods,previous,next,page}=forwardCalendarSelection(params,now,availableMonths);
   const base=brand?'/releases/'+brand.slug:'/releases';
   const href=(nextYear:number,nextMonth:number,nextPage=1,featured?:string)=>{
     const query=new URLSearchParams({year:String(nextYear)});
@@ -47,7 +51,9 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
   };
   const feature=brand?await featuredDrop(brand,selectedRelease,year,month):null;
   const limit=48;
-  const {drops,error,more}=await listForwardCalendar({brand,year,month,offset:(page-1)*limit,limit,excludeId:feature?.id,now});
+  const {drops,error,more}=periods.length
+    ?await listForwardCalendar({brand,year,month,offset:(page-1)*limit,limit,excludeId:feature?.id,now})
+    :{drops:[],error:false,more:false};
   const byMonth=new Map<number,DisplayDrop[]>();
   for(const drop of drops){
     const key=Number(drop.release_date?.slice(5,7));
@@ -62,13 +68,13 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
       <Link href="/releases/alerts" className="button">My Drop Alerts</Link>
     </header>
     <BrandPills selected={brand} year={year} month={month}/>
-    <nav aria-label="Calendar month and year" className="flex items-center justify-center gap-2">
-      {previous?<Link href={href(previous.year,previous.month)} className={inactivePill} aria-label="Previous month">‹</Link>:
+    {periods.length>0&&<nav aria-label="Calendar month and year" className="flex items-center justify-center gap-2">
+      {previous?<Link href={href(previous.year,previous.month)} className={inactivePill} aria-label="Previous month with releases">‹</Link>:
         <span className={inactivePill+' opacity-50'} aria-hidden="true">‹</span>}
       <DropWatchMonthSelect base={base} year={year} month={month} periods={periods} labels={months}/>
-      {next?<Link href={href(next.year,next.month)} className={inactivePill} aria-label="Next month">›</Link>:
+      {next?<Link href={href(next.year,next.month)} className={inactivePill} aria-label="Next month with releases">›</Link>:
         <span className={inactivePill+' opacity-50'} aria-hidden="true">›</span>}
-    </nav>
+    </nav>}
     {feature&&<section aria-labelledby="selected-release-heading" className="space-y-3">
       <h2 id="selected-release-heading">Selected sneaker</h2>
       <ReleaseGrid drops={[feature]} showOfficialLinks requirePhoto/>
