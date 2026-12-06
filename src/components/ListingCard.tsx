@@ -5,6 +5,8 @@ import LocalizedListingSize from './LocalizedListingSize';
 import ListingSizePicker from './ListingSizePicker';
 import ShoeSizeGuide from './ShoeSizeGuide';
 import Image from 'next/image';
+import ListingPhotoGallery from './ListingPhotoGallery';
+import SneakerListingDetails from './SneakerListingDetails';
 import {useSavedItems} from '@/app/profile/saved-store';
 import AdminRemoveListing from './AdminListingModeration';
 import {CheckoutAvailability} from '@/components/CheckoutAvailability';
@@ -90,21 +92,17 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   }
   return <article className={compact?'rounded-xl bg-zinc-950/85 p-4 backdrop-blur-md':'panel p-0 overflow-hidden'}>
     {compact&&item.photo_urls[0]&&<Image unoptimized width={80} height={80} src={item.photo_urls[0]} alt={item.brand+' '+item.model_name} className="mb-2 size-20 rounded-lg object-cover"/>}
-    {!compact&&<div className="grid grid-cols-4 gap-px bg-zinc-800">
-      {item.photo_urls.map((url,index)=><a key={url} href={url} target="_blank" rel="noreferrer" className={index===0?'col-span-4':''}>
-        <Image unoptimized width={index===0?640:160} height={index===0?480:160} src={url} alt={item.model_name+' photo '+(index+1)} className={index===0?'aspect-[4/3] w-full object-cover':'aspect-square w-full object-cover'} loading="lazy"/>
-      </a>)}
-    </div>}
+    {!compact&&<ListingPhotoGallery key={item.id} photos={item.photo_urls} title={item.brand+' '+item.model_name}/>}
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':storefrontBid?'Open for Bids':item.listing_type.replaceAll('_',' ')}</p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
-      <p className="muted text-sm">{!picker&&<><LocalizedListingSize item={item}/> · </>}{[item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>
+      {(compact||item.product_category==='streetwear')&&<p className="muted text-sm">{!picker&&<><LocalizedListingSize item={item}/> · </>}{[item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>}
       {!compact&&item.product_category!=='streetwear'&&<ShoeSizeGuide brand={item.brand}/>}
-      {!compact&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
+      {!compact&&item.product_category==='streetwear'&&item.description&&<p className="wrap-break-word whitespace-pre-wrap">{item.description}</p>}
       <p className="muted text-sm">Sold by {item.is_official?<Link className="underline" href="/marketplace?shop=official">SoldKicks Official</Link>:item.seller?<Link className="underline" href={'/sellers/'+item.seller_id}>@{item.seller.username}</Link>:'seller'}</p>
       {picker?<ListingSizePicker key={item.id} item={item} userId={userId} testCheckout={availability.variantTestCheckout}/>:
         <p className="font-bold tabular-nums">{dollars(item.high_bid_cents??item.price_cents)} {item.leader&&<small className="muted"> · @{item.leader.username}</small>}</p>}
-      {item.is_dropship&&item.shipping_min_days!=null&&item.shipping_max_days!=null&&
+      {(compact||item.product_category==='streetwear')&&item.is_dropship&&item.shipping_min_days!=null&&item.shipping_max_days!=null&&
         <p className="muted text-sm">Ships from a supplier · Estimated to ship in {item.shipping_min_days===item.shipping_max_days?item.shipping_min_days:`${item.shipping_min_days}–${item.shipping_max_days}`} days</p>}
       {item.retail_price_cents!=null&&<p className="muted text-xs">Suggested retail: {dollars(item.retail_price_cents)}</p>}
       {openFlash&&!hideLiveCountdown&&<p className="text-sm text-emerald-400">Open · No Timer</p>}
@@ -135,6 +133,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
         {canBuy&&checkoutEnabled&&userId!==item.seller_id&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out'||note===storefrontTestCardRequired)&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>{storefrontBid?'Set up a Stripe test card':'Add card securely'}</button>}</p>}
       </div>
+      {!compact&&item.product_category!=='streetwear'&&<SneakerListingDetails item={item} chooseSize={picker} checkoutEnabled={checkoutEnabled}/>}
       <AdminRemoveListing listingId={item.id} compact={compact} showEnd={active&&(live?liveOffer:item.listing_type==='timed_auction')&&(seconds===null||seconds>0)}/>
     </div>
   </article>;

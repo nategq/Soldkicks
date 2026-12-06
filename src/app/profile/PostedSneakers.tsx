@@ -7,6 +7,7 @@ import {useRouter} from 'next/navigation';
 import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,send,sizeSystems} from '@/lib/market';
 import type {ManagedListing} from '@/lib/studio-inventory';
 import FootwearSizingField from '@/components/FootwearSizingField';
+import {descriptionLimits,formatListingDescription,readListingDescription} from '@/lib/structured-listing-description';
 import {useClock} from '@/components/ListingCard';
 import StorefrontSellerSettlement from './StorefrontSellerSettlement';
 import StorefrontBidSettings,{type EndStorefrontBidResult} from './StorefrontBidSettings';
@@ -39,6 +40,10 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
   const [endedEarly,setEndedEarly]=useState(false);
   const noteRef=useRef<HTMLParagraphElement>(null);
 
+  const details=readListingDescription(item.description);
+  // Never shorten an older single-field description when editing other listing details.
+  const structuredEditor=item.product_category!=='streetwear'&&Object.entries(descriptionLimits)
+    .every(([field,max])=>details[field as keyof typeof descriptionLimits].length<=max);
   const duration=item.storefront_duration_seconds;
   const managed=item.listing_type==='timed_auction'&&duration!=null;
   const closed=managed&&(suppressed||(now!==null&&Boolean(item.ends_at&&Date.parse(item.ends_at)<=now)));
@@ -73,6 +78,17 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
     event.preventDefault();
     const form=new FormData(event.currentTarget);
     const text=(field:string)=>String(form.get(field)??'');
+    const nextDetails={
+      colorway:text('listing_colorway'),about:text('listing_about'),included:text('listing_included'),
+      flaws:text('listing_flaws'),noLid:text('listing_no_lid')==='on',
+    };
+    if(structuredEditor&&item.condition!=='Pre-Owned'&&text('condition')==='Pre-Owned'&&!nextDetails.flaws.trim()){
+      setNote('Add flaw notes for this pre-owned pair.');
+      return;
+    }
+    const description=structuredEditor
+      ?(Object.entries(details).every(([key,value])=>value===nextDetails[key as keyof typeof nextDetails])?item.description??'':formatListingDescription(nextDetails))
+      :text('description');
     setBusy(true);
     setNote('');
     try{
@@ -82,7 +98,7 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
         ...(form.has('footwear_sizing')&&text('footwear_sizing')?{footwear_sizing:text('footwear_sizing')}:{}),
         condition:text('condition'),box_status:text('box_status'),
         price_cents:Math.round(Number(text('price'))*100),listing_type:text('listing_type'),
-        description:text('description'),
+        description,
       },'PATCH');
       setEditing(false);
       setNote('Listing saved.');
@@ -168,9 +184,16 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
           <option value="buy_now">Fixed price</option>
           {!hasStock&&<option value="live_auction">Queue for live</option>}
         </select></label>
-        <label className="sm:col-span-2">Description / Notes (Optional)
+        {structuredEditor?<fieldset className="grid gap-2 sm:col-span-2">
+          <legend className="font-bold">Listing description</legend>
+          <label>Official Colorway<input name="listing_colorway" maxLength={descriptionLimits.colorway} defaultValue={details.colorway}/></label>
+          <label>About This Pair<textarea name="listing_about" rows={3} maxLength={descriptionLimits.about} defaultValue={details.about}/></label>
+          <label>Included in Box<textarea name="listing_included" rows={2} maxLength={descriptionLimits.included} defaultValue={details.included}/></label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" name="listing_no_lid" defaultChecked={details.noLid}/> Box is missing its lid</label>
+          <label>Flaw Notes<textarea name="listing_flaws" rows={2} maxLength={descriptionLimits.flaws} defaultValue={details.flaws}/></label>
+        </fieldset>:<label className="sm:col-span-2">Description / Notes (Optional)
           <textarea className="w-full" name="description" rows={3} maxLength={2000} defaultValue={item.description??''}/>
-        </label>
+        </label>}
         <button className="primary sm:col-span-2">{busy?'Saving…':'Save changes'}</button>
       </fieldset>
     </form>}
