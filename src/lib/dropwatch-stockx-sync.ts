@@ -3,13 +3,16 @@ import {fetchStockXExact} from './dropwatch-stockx-client';
 import {stockXPhotosLicensed,rapidApiCredentialVerified} from './dropwatch-photo-rights';
 
 export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),oneOff=false){
-  const apiKey=process.env.RAPIDAPI_KEY?.trim();
-  if(!apiKey||(!oneOff&&!rapidApiCredentialVerified()))return {status:'off'};
   // The proxy’s display flag does not itself verify a commercial license.
   if(!oneOff&&stockXPhotosLicensed()&&process.env.DROPWATCH_STOCKX_SOURCE_LICENSE_CONFIRMED==='verified'){
     const {error:publishError}=await client.rpc('dropwatch_autopublish_month_stockx_photos').abortSignal(AbortSignal.timeout(4000));
     if(publishError)throw publishError;
   }
+  const apiKey=process.env.RAPIDAPI_KEY?.trim();
+  if(!apiKey||(!oneOff&&!rapidApiCredentialVerified()))return {status:'off'};
+  // The app ledger does not see usage by other projects sharing this provider account.
+  if(!oneOff&&process.env.DROPWATCH_STOCKX_PROVIDER_HARD_CAP_CONFIRMED!=='verified')
+    return {status:'provider-hard-cap-unverified'};
   const budget=oneOff?30:Number(process.env.DROPWATCH_STOCKX_REQUEST_BUDGET);
   if(!Number.isInteger(budget)||budget<1||budget>30)return {status:'budget-not-configured'};
   const {data,error}=await client.rpc('dropwatch_claim_stockx_exact',{p_manual:oneOff,p_max:budget})
@@ -20,7 +23,7 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
   const {product,remaining}=await fetchStockXExact({apiKey,brand:target.target_brand,sku:target.target_sku});
   if(!product)return {status:'no-exact-match',sku:target.target_sku,remaining};
   // StockX studio asset links can be discovered privately during a one-off test.
-  // The current-month publishing step separately handles licensed first-25 images.
+  // The publishing step separately handles licensed first-25 and recent-week images.
   const photoCandidate=product.image_url;
   const {error:cacheError}=await client.from('dropwatch_stockx_catalog').upsert({
     brand_key:product.brand.toLowerCase(),style_key:target.target_sku.toUpperCase().replace(/[^A-Z0-9]/g,''),
