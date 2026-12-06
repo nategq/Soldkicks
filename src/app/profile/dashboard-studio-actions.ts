@@ -6,7 +6,7 @@ import {db,viewer} from '@/lib/server';
 import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
 import {dashboardThemes,normalizeDashboardPreferences} from '@/lib/dashboard-studio';
 
-const ids=z.array(z.string().max(32)).max(12);
+const ids=z.array(z.string().max(32)).max(20);
 const request=z.object({kind:z.enum(['buyer','seller']),theme:z.enum(dashboardThemes.map(theme=>theme.id)),
   order:ids,pinned:ids,hidden:ids,removeImage:z.boolean()}).strict();
 const bad={ok:false as const,message:'Dashboard settings could not be saved.'};

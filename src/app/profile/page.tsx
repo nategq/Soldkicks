@@ -69,6 +69,9 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
         <p className="muted mt-1 text-sm">Your purchases, saved sneakers, and account settings.</p>
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+        <Link href={role?.seller_verified?'/sell':'/profile?view=seller'} className="button min-h-11 border-[#F58426]/70">
+          {role?.seller_verified?'Open Seller Studio':'Become a Seller / Open Your Store'}
+        </Link>
         <DashboardMailLink/>
         {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="button min-h-11">SoldKicks Footwear Library™</Link>}
         <DashboardDrawer items={[...dashboardItems,...(communityEnabled()?[{label:'Community™ Live Chat',href:'/community'}]:[]),{label:'SmartScan™ — Automatic Scan',href:'/scan'},{label:'Take or Upload a Photo',href:'/scan/photo'},{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
@@ -85,7 +88,6 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       <p><strong>Active restrictions: </strong>{restrictions.map(scope=>scopeLabels[scope]).join(', ')}.</p>
       <Link href="/profile?view=notices" className="underline">Read your account notices</Link>
     </aside>}
-    {enhanced&&<Link href="/profile?view=seller" className="underline text-sm">Seller account &amp; onboarding</Link>}
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} enhanced={enhanced}/>}
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}

@@ -2,7 +2,7 @@ import DashboardStudio from '@/components/DashboardStudio';
 import {loadDashboardStudio} from '@/lib/dashboard-studio-store';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
-import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
+import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
 import Link from 'next/link';
 import SellerDrawer from '@/components/SellerDrawer';
@@ -37,17 +37,16 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   if (!user) redirect('/login');
 
   const client = await db();
-  const access=buyerDashboardPreview()?await sellerDashboardAccess(client,user.id):null;
+  const access=await sellerDashboardAccess(client,user.id).catch(()=> 'buyer');
   if(access==='buyer')redirect('/profile?view=seller');
   const {shipping,view}=await searchParams;
-  const studioAccess=access??await sellerDashboardAccess(client,user.id).catch(()=> 'buyer');
-  const studio=studioAccess==='buyer'?null:await loadDashboardStudio(client,user.id,'seller',studioAccess==='verified');
+  const studio=await loadDashboardStudio(client,user.id,'seller',access==='verified');
   if(view==='listings'&&!shipping){
     const [listings,dropNotices,suppressed]=await Promise.all([loadInventory(client,user.id,false,listingVariantsPreview()),readStorefrontDropInbox().catch(()=>[]),loadSuppressedStorefrontStarts(client)]);
     return <section className="space-y-5">
       <DashboardStudio initial={studio} heading={<div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings" canTrade={access!=='legacy'}/><h1>My Listings</h1></div>
-        <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">{footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}<DashboardMailLink/></div>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell?view=listings" canTrade={access==='verified'}/><h1>My Listings</h1></div>
+        <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">{footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}<DashboardMailLink/><Link href="/profile" className="button min-h-11">Buyer Dashboard</Link></div>
       </div>}>
       <StorefrontDropInbox initial={dropNotices}/>
       <LivePaymentRecovery/>
@@ -69,8 +68,8 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
 
   return <section className="space-y-5">
     <DashboardStudio initial={studio} heading={<div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell" canTrade={access!=='legacy'}/><h1>Orders &amp; Payouts</h1></div>
-      <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">{footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}<DashboardMailLink/></div>
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell" canTrade={access==='verified'}/><h1>Orders &amp; Payouts</h1></div>
+      <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">{footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}<DashboardMailLink/><Link href="/profile" className="button min-h-11">Buyer Dashboard</Link></div>
     </div>}>
     {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">
       <div className="panel"><h2>Store visitors</h2><p className="text-2xl font-semibold">{stats.data.visiting_sessions}</p><p className="muted text-sm">Unique browsing sessions in the last 30 days</p></div>
@@ -82,6 +81,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
         <h2>My Orders &amp; Shipping</h2>
         {sellerProfile.data?.seller_verified?<PayoutButton/>:<Link href="/profile?view=seller" className="underline">Set up seller payouts</Link>}
       </div>
+      <p className="muted text-sm">Independent-seller marketplace fee: <strong>7%</strong> when enabled; payment processing fees are separate. {!independentSellerOnboardingEnabled(process.env)?'Live independent seller Stripe onboarding and payouts are not open.':'See your Stripe account for current verification and payout requirements.'}</p>
       {shipping && Object.hasOwn(feedback, shipping) && <p role="status">{feedback[shipping]}</p>}
       {(error || addresses.error) && <p role="alert">Some order information is temporarily unavailable.</p>}
       {!error && !orders?.length && <p className="muted">No paid orders yet.</p>}
