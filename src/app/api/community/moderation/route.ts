@@ -3,11 +3,18 @@ import {communityAdminClient,communityError,communityHandler,communityJson} from
 import {RequestError} from '@/lib/server';
 
 type Report={id:number;message_id:number;author_id:string;username?:string;body:string;message_body:string;created_at:string;resolved_at:string|null};
+type Recent={id:number;author_id:string;username:string;body:string;created_at:string;listing_id:string|null};
 export const GET=(request:Request)=>communityHandler(request,async()=>{
-  const {data,error}=await communityAdminClient().rpc('community_reports');
+  const admin=communityAdminClient();
+  const [{data,error},recent]=await Promise.all([
+    admin.rpc('community_reports'),
+    admin.rpc('community_moderation_recent'),
+  ]);
   communityError(error);
+  communityError(recent.error);
+  const messages:Recent[]=Array.isArray(recent.data)?recent.data:[];
   const reports:Report[]=Array.isArray(data)?data:[];
-  return {reports:reports.filter(x=>!x.resolved_at).map(x=>({id:String(x.id),messageId:String(x.message_id),
+  return {messages:messages.map(m=>({id:String(m.id),messageId:String(m.id),authorId:m.author_id,username:m.username,body:m.body,createdAt:m.created_at,listingId:m.listing_id})),reports:reports.filter(x=>!x.resolved_at).map(x=>({id:String(x.id),messageId:String(x.message_id),
     authorId:x.author_id,username:x.username??'Community member',body:x.message_body,
     reason:x.body,createdAt:x.created_at}))};
 },true);

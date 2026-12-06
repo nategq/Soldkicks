@@ -1,6 +1,7 @@
 import 'server-only';
-import {admin,db,RequestError,validRequestOrigin} from './server';
+import {db,RequestError,validRequestOrigin} from './server';
 import {communityPreviewEnabled} from './community-environment';
+import {communityPhotoWriter} from './community-photo';
 import {listingSize,type Listing} from './market';
 
 type Client=Awaited<ReturnType<typeof db>>;
@@ -20,17 +21,7 @@ export function isCommunityAdministrator(user:{email?:string;email_confirmed_at?
   const expected=process.env.ADMIN_EMAIL?.trim().toLowerCase();
   return Boolean(expected&&user.email_confirmed_at&&user.email?.toLowerCase()===expected);
 }
-function communityAdminConfigured(){
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if(!key)return false;
-  if(/^sb_secret_[A-Za-z0-9_-]{24,}$/.test(key))return true;
-  try{
-    const parts=key.split('.');
-    if(parts.length!==3)return false;
-    const payload=JSON.parse(Buffer.from(parts[1],'base64url').toString());
-    return payload.role==='service_role'&&payload.ref==='uorfkmptxsgwdkezacyc';
-  }catch{return false;}
-}
+function communityAdminConfigured(){return Boolean(communityPhotoWriter());}
 export async function communityHandler(request:Request,run:(client:Client,user:{id:string;email?:string;email_confirmed_at?:string})=>Promise<unknown>,moderating=false){
   const noStore={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Vary':'Cookie'};
   try{
@@ -57,7 +48,11 @@ export async function communityHandler(request:Request,run:(client:Client,user:{
     return Response.json({error:message},{status,headers:noStore});
   }
 }
-export const communityAdminClient=()=>admin();
+export function communityAdminClient(){
+  const client=communityPhotoWriter();
+  if(!client)throw new RequestError('Community moderation is not available.',404);
+  return client;
+}
 export async function communityJson(request:Request,maxBytes=4096){
   const stream=request.body?.getReader();
   if(!stream)throw new RequestError('Invalid request data.',400);
