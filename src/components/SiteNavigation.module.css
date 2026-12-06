@@ -13,7 +13,7 @@
 .newsShort{display:none}
 .flyout{position:absolute;z-index:55;inset-block-start:calc(100% + .35rem);inset-inline-start:0;width:min(15.5rem,calc(100vw - 2rem));max-height:min(65dvh,26rem);overflow:auto;overscroll-behavior:contain;border:1px solid #006BB6;border-radius:.75rem;background:#081c31;padding:.45rem;box-shadow:0 12px 30px #000a}
 .menuCell[data-utility] .flyout{inset-inline-start:auto;inset-inline-end:0}
-.menuTitle{padding:.4rem .55rem;color:#e3eef8;font-size:.72rem;font-weight:750}
+.menuTitle{margin:-.45rem -.45rem .24rem;padding:.64rem 1rem;background:#F58426;color:#09090b;cursor:default;font-size:.72rem;font-weight:750}
 .item{display:flex;align-items:center;min-height:44px;border-radius:.4rem;padding:.45rem .55rem;color:#f4f8fc;font-size:.89rem;font-weight:620;text-decoration:none}
 .item:hover{background:#103e64;color:#ffa350}
 .accountActions{display:flex;flex-wrap:wrap;gap:.35rem;border-top:1px solid #27272a;margin:.4rem .25rem 0;padding-top:.45rem}
