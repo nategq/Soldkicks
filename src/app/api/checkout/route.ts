@@ -8,7 +8,8 @@ import {account,admin,endpoint,origin,RequestError,requireListingTradeAccess,str
 
 export const POST=endpoint(async request=>{
   const buyer=await account();
-  const {listingId,roomId}=z.object({listingId:z.uuid(),roomId:z.uuid().optional()}).strict().parse(await request.json());
+  const {listingId,roomId,fromCart}=z.object({listingId:z.uuid(),roomId:z.uuid().optional(),fromCart:z.literal(true).optional()}).strict().parse(await request.json());
+  if(fromCart&&roomId)throw new RequestError('Auction checkout cannot start from the shopping bag.',400);
   const client=admin();
   const itemState=await client.from('sneaker_listings').select('listing_type,live_auto_payment,is_official,storefront_duration_seconds,moderated_at,seller_id').eq('id',listingId).maybeSingle();
   if(listingVariantSandbox()||productionStorefrontEnabled()){
@@ -56,6 +57,7 @@ export const POST=endpoint(async request=>{
       shippingCopy='Ships from a supplier. Estimated to ship in '+range+' days.';
     }
   }
+  const returnOrigin=fromCart?request.headers.get('origin')??origin():origin();
   const session=purchase.stripe_session_id ? await billing.checkout.sessions.retrieve(purchase.stripe_session_id) :
     await billing.checkout.sessions.create({
       mode:'payment',
@@ -66,7 +68,8 @@ export const POST=endpoint(async request=>{
         ...checkoutPaymentData(purchase),metadata:{soldkicks_order_id:purchase.id},
       },
       metadata:{order_id:purchase.id}, expires_at:Math.floor(Date.parse(purchase.checkout_expires_at)/1000),
-      success_url:origin()+'/profile?checkout=complete',cancel_url:origin()+'/profile?checkout=cancelled',
+      success_url:returnOrigin+'/checkout/success?order='+encodeURIComponent(purchase.id),
+      cancel_url:returnOrigin+(fromCart?'/cart?checkout=cancelled':'/profile?checkout=cancelled'),
     },{idempotencyKey:'order-'+purchase.id});
   if(session.livemode!==livemode || session.metadata?.order_id!==purchase.id) throw new Error('Checkout session mismatch');
   const binding=client.from('orders').update({stripe_session_id:session.id}).eq('id',purchase.id)
@@ -76,5 +79,5 @@ export const POST=endpoint(async request=>{
   if (saveError) throw saveError;
   if (!bound || !session.url || session.status!=='open') throw new RequestError('This checkout has closed. Refresh your profile.',409);
   await requireListingTradeAccess(listingId,buyer.id);
-  return {url:session.url};
+  return {url:session.url,orderId:purchase.id};
 });

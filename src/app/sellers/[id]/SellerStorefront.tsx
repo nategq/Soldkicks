@@ -1,3 +1,5 @@
+import VerifiedBuyerReviews,{VerifiedStoreRating} from '@/components/VerifiedBuyerReviews';
+import {verifiedBuyerReviews} from '@/lib/verified-buyer-review-server';
 import {footwearBrowseCategory} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import ShopSizeCategoryFilter from '@/components/ShopSizeCategoryFilter';
@@ -45,13 +47,13 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   };
   const [seller,summary,user,room,layout,boutiqueRow]=await Promise.all([
     shopProfile(),
-    client.rpc('seller_rating_summary',{p_seller:id}).single<{rating:number|null;review_count:number}>(),
+    view!=='settings'?verifiedBuyerReviews(client,{official:false,sellerId:id}):null,
     viewer(),
     !selected&&view!=='settings'?loadSellerLiveRoom(client,id).catch(()=>null):null,
     client.from('marketplace_profiles').select('store_live_position').eq('id',id).maybeSingle<{store_live_position:unknown}>(),
     client.from('marketplace_profiles').select('store_avatar_path,store_wallpaper_path,store_background_color,store_custom_accent,store_boutique_layout,store_social_links').eq('id',id).maybeSingle<BoutiqueSettings>(),
   ]);
-  if(seller.error||summary.error) throw seller.error||summary.error;
+  if(seller.error) throw seller.error;
   if(!seller.data) notFound();
 
   const boutiqueAvailable=!boutiqueRow.error&&Boolean(boutiqueRow.data);
@@ -120,7 +122,6 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   }));
   const scopedHref=currentHref+(footwear==='all'?'':'?footwear='+footwear);
   const pageLink=(next:number)=>sellerCatalogHref(scopedHref,validId.success?validId.data:null,next,'catalog');
-  const reviews=summary.data?.review_count??0;
   const catalog=<>{production&&!selected&&<ShopSizeCategoryFilter selected={footwear}
     href={category=>currentHref+(category==='all'?'':'?footwear='+category)+'#seller-catalog'}/>}<StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
     banner={banner} ownsStore={ownsStore} currentHref={scopedHref} userId={user?.id??null} renderedAt={renderedAt}
@@ -144,9 +145,8 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       {catalog}
     </>:<>
       <StorefrontBrand shop={shop} username={shop.username} banner={banner} avatar={avatar}>
-        <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block text-sm underline">
-          {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
-        </Link>
+        {summary&&<a href="#verified-buyer-reviews" className="inline-block"><VerifiedStoreRating page={summary}/></a>}
+        <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block text-sm underline">Member profile</Link>
         {favorite&&!favorite.error&&<FavoriteSellerButton sellerId={id} initial={Boolean(favorite.data?.favorite_since)} storeName={shop.store_name||'@'+shop.username}/>}
         {canEdit&&<Link className="button min-h-11" href={currentHref+'?view=settings'}>Edit My Storefront</Link>}
       </StorefrontBrand>
@@ -161,6 +161,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       {presentation==='live'&&!room&&<p className="panel muted">This shop isn’t live right now. Browse available pairs below.</p>}
       <StorefrontHomeGrid position={position} live={<StorefrontLive key={id} sellerId={id} initial={room} banner={position==='top-banner'}/>}>{catalog}</StorefrontHomeGrid>
     </>}
+    <VerifiedBuyerReviews page={summary}/>
     <footer className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-700/70 pt-3 text-sm">
       <Link href="/buyer-protection" className={styles.platformBadge}>{platformLabel}</Link>
       <Link href="/seller-guide" className="inline-flex min-h-11 items-center underline">About SoldKicks checkout and seller fees</Link>

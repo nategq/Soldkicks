@@ -2,6 +2,7 @@
 import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
 import LocalizedListingSize from './LocalizedListingSize';
+import AddToShoppingBag from './AddToShoppingBag';
 import ListingSizePicker from './ListingSizePicker';
 import ShoeSizeGuide from './ShoeSizeGuide';
 import Image from 'next/image';
@@ -132,6 +133,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
           <button disabled={busy||userId===item.seller_id||userId!==null&&(userId===item.high_bidder_id||testSettlement&&!consent)} className="primary" aria-describedby={item.live_auto_payment?'live-hold-'+item.id:storefrontBid?'storefront-preview-'+item.id:undefined} onClick={()=>act('bids')}>{busy&&(item.live_auto_payment||storefrontBid)?'Checking card…':storefrontBid?'Preview bid · '+dollars(nextBidCents):item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>
           {item.live_auto_payment&&<p id={'live-hold-'+item.id} className="muted text-xs">{liveBidHoldNotice}</p>}
         </div>}
+        {!compact&&!roomId&&!grouped&&active&&item.listing_type==='buy_now'&&userId!==item.seller_id&&<AddToShoppingBag key={item.id} listingId={item.id}/>}
         {canBuy&&!checkoutEnabled&&<span className="muted text-sm">Preview · checkout not available</span>}
         {canBuy&&checkoutEnabled&&userId!==item.seller_id&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out'||note===storefrontTestCardRequired)&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>{storefrontBid?'Set up a Stripe test card':'Add card securely'}</button>}</p>}

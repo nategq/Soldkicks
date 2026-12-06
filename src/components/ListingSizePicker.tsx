@@ -1,9 +1,11 @@
 'use client';
 import Link from 'next/link';
+import AddToShoppingBag from './AddToShoppingBag';
 import {useEffect,useState} from 'react';
-import {availableQuantity,buyableVariants,maximumVariantQuantity,selectedVariant,type BuyableVariant} from '@/lib/buyer-listing-variants';
+import {buyableVariants,maximumVariantQuantity,selectedVariant,type BuyableVariant} from '@/lib/buyer-listing-variants';
 import {dollars,send,type Listing} from '@/lib/market';
 import {localizedFootwear} from '@/lib/localized-footwear';
+import {maxBagQuantity} from '@/lib/shopping-bag';
 
 type Stock={options:BuyableVariant[];error:boolean};
 export default function ListingSizePicker({item,userId,testCheckout}:{item:Listing;userId:string|null;testCheckout:boolean}){
@@ -37,13 +39,15 @@ export default function ListingSizePicker({item,userId,testCheckout}:{item:Listi
   },[item.id,item.listing_group_id,revision]);
 
   const option=selectedVariant(stock?.options??[],listingId,item.id);
-  const quantity=availableQuantity(requested,option);
+  const stockLimit=option?Math.min(maxBagQuantity,option.available_units):1;
+  const quantity=Math.min(requested,stockLimit);
   if(!stock)return <p role="status" className="muted text-sm">Checking sizes…</p>;
   if(stock.error)return <p role="status" className="muted text-sm">Size availability could not load. <button type="button" onClick={()=>setRevision(i=>i+1)}>Try again</button></p>;
   if(!option)return <p role="status" className="muted text-sm">No sizes are currently in stock.</p>;
   const confirmable=testCheckout&&item.is_official&&item.model_name.startsWith('Sandbox QA ')&&userId!==item.seller_id;
+  const testLimit=maximumVariantQuantity(option);
   async function buy(){
-    if(!confirmable||!userId||!option||busy)return;
+    if(!confirmable||!userId||!option||busy||quantity>testLimit)return;
     setBusy(true);setMessage('');
     try{
       const response=await send('official-variant-sandbox',{action:'start',listingId:option.listing_id,quantity});
@@ -63,14 +67,15 @@ export default function ListingSizePicker({item,userId,testCheckout}:{item:Listi
         </select>
       </label>
       <label className="w-28">Quantity
-        <input type="number" min={1} max={maximumVariantQuantity(option)} step={1} value={quantity} disabled={busy}
-          onChange={event=>setRequested(availableQuantity(event.currentTarget.valueAsNumber,option))}/>
+        <input type="number" min={1} max={stockLimit} step={1} value={quantity} disabled={busy}
+          onChange={event=>{const n=event.currentTarget.valueAsNumber;setRequested(Number.isInteger(n)?Math.max(1,Math.min(n,stockLimit)):1);}}/>
       </label>
     </div>
-    <p className="muted text-sm">{option.available_units} available{maximumVariantQuantity(option)<option.available_units?' · '+maximumVariantQuantity(option)+' per order':''}</p>
+    <p className="muted text-sm">{option.available_units} available{confirmable&&testLimit<stockLimit?' · '+testLimit+' per test payment':''}</p>
     <p className="font-bold tabular-nums" aria-live="polite">{dollars(option.price_cents*quantity)}{quantity>1&&<small className="muted"> · {dollars(option.price_cents)} each</small>}</p>
-    {confirmable&&(userId?<button className="primary" type="button" disabled={busy} onClick={()=>void buy()}>{busy?'Starting test checkout…':'Test Buy Now · '+dollars(option.price_cents*quantity)}</button>:<Link href="/login" className="button">Sign in with a Sandbox test account</Link>)}
-    {!confirmable&&<p className="muted text-sm">Preview · checkout not available</p>}
+    {userId!==item.seller_id&&<AddToShoppingBag key={option.listing_id} listingId={option.listing_id} quantity={quantity} available={stockLimit}/>}
+    {confirmable&&(userId?<button className="primary" type="button" disabled={busy||quantity>testLimit} onClick={()=>void buy()}>{busy?'Starting test checkout…':'Test Buy Now · '+dollars(option.price_cents*quantity)}</button>:<Link href="/login" className="button">Sign in with a Sandbox test account</Link>)}
+    {!confirmable&&<p className="muted text-sm">Save in-stock sizes to your bag. Direct checkout is not available for this listing yet.</p>}
     {message&&<p role="status" className="text-sm">{message}</p>}
   </section>;
 }
