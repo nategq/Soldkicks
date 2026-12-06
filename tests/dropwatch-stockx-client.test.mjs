@@ -76,3 +76,25 @@ test('supports letter-only New Balance styles without relaxing other brands',()=
   assert.throws(()=>stockXExactUrl('UADWHTW','Nike'),/Invalid/);
   assert.equal(normalizeStockXProduct({...product,brand:'New Balance',styleId:'UADWHTW'},'New Balance').style_code_sku,'UADWHTW');
 });
+
+test('StockX 40-call evidence retains the strictest applicable provider buffer',async()=>{
+  const {readStockXQuota}=await import('../src/lib/dropwatch-stockx-client.ts');
+  const both=new Headers({
+    'x-ratelimit-requests-limit':'40',
+    'x-ratelimit-requests-remaining':'10',
+    'x-ratelimit-requests-reset':'90',
+    'x-rate-limit-rapid-free-plans-hard-limit-limit':'40',
+    'x-rate-limit-rapid-free-plans-hard-limit-remaining':'4',
+    'x-rate-limit-rapid-free-plans-hard-limit-reset':'900',
+  });
+  assert.deepEqual(readStockXQuota(both),{remaining:4,resetSeconds:900,free40:true});
+  both.set('x-ratelimit-requests-remaining','4');
+  assert.equal(readStockXQuota(both).resetSeconds,900);
+  both.delete('x-rate-limit-rapid-free-plans-hard-limit-reset');
+  assert.equal(readStockXQuota(both).resetSeconds,null);
+  both.set('x-ratelimit-requests-remaining','7');
+  both.set('x-rate-limit-rapid-free-plans-hard-limit-remaining','5');
+  assert.deepEqual(readStockXQuota(both),{remaining:5,resetSeconds:90,free40:true});
+  both.delete('x-rate-limit-rapid-free-plans-hard-limit-remaining');
+  assert.equal(readStockXQuota(both).free40,false);
+});

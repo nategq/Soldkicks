@@ -38,8 +38,8 @@ begin
   then raise exception 'Future monthly photo publication failed'; end if;
 
   select count(*) into rolling_cap from public.dropwatch_stockx_requests where request_day between today-30 and today;
-  if exists(select 1 from public.dropwatch_claim_stockx_exact(true,31))
-  then raise exception 'Claim exceeded the 30-request ceiling'; end if;
+  if exists(select 1 from public.dropwatch_claim_stockx_exact(true,37))
+  then raise exception 'Claim exceeded the 36-request ceiling'; end if;
   if rolling_cap<30 then
     select target_id into picked from public.dropwatch_claim_stockx_exact(true,30);
     if picked is null or picked in (old_id,elapsed_id,far_id,jan_id)

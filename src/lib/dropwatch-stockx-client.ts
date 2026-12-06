@@ -123,9 +123,30 @@ async function boundedJson(response:Response){
   catch{throw new Error('Invalid StockX catalog JSON');}
 }
 
-function quotaRemaining(headers:Headers){
-  const raw=headers.get('x-ratelimit-requests-remaining');
+function quotaNumber(headers:Headers,name:string){
+  const raw=headers.get(name);
   return raw&&/^\d{1,12}$/.test(raw)?Number(raw):null;
+}
+const quotaRemaining=(headers:Headers)=>quotaNumber(headers,'x-ratelimit-requests-remaining');
+
+export function readStockXQuota(headers:Headers){
+  const requests=quotaRemaining(headers);
+  const free=quotaNumber(headers,'x-rate-limit-rapid-free-plans-hard-limit-remaining');
+  const limit=quotaNumber(headers,'x-ratelimit-requests-limit');
+  const freeLimit=quotaNumber(headers,'x-rate-limit-rapid-free-plans-hard-limit-limit');
+  const rawResets=[quotaNumber(headers,'x-ratelimit-requests-reset'),
+    quotaNumber(headers,'x-rate-limit-rapid-free-plans-hard-limit-reset')];
+  const resets=rawResets.map(x=>x!==null&&x>0&&x<=2678400?x:null);
+  const actualResets=resets.filter((x):x is number=>x!==null);
+  const lowResets=[requests,free].flatMap((balance,index)=>balance!==null&&balance<=4?[resets[index]]:[]);
+  const resetSeconds=lowResets.length
+    ?lowResets.some(x=>x===null)?null:Math.max(...lowResets.filter((x):x is number=>x!==null))
+    :actualResets.length?Math.min(...actualResets):null;
+  return {
+    remaining:requests===null?free:free===null?requests:Math.min(requests,free),
+    resetSeconds,
+    free40:free!==null&&((limit===40&&requests!==null&&requests<=40)||(freeLimit===40&&free<=40)),
+  };
 }
 
 export async function fetchStockXPage({apiKey,brand,page=1}:{apiKey:string;brand:string;page?:number}){
@@ -174,9 +195,11 @@ export async function fetchStockXExact({apiKey,brand,sku}:{apiKey:string;brand:s
     headers:{'X-RapidAPI-Host':host,'X-RapidAPI-Key':apiKey,Accept:'application/json'},
     redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000),
   });
-  const remaining=quotaRemaining(response.headers);
-  if(response.status===404){await response.body?.cancel();return {product:null,remaining};}
-  if(!response.ok||response.headers.get('x-rapidapi-mock-response')?.toLowerCase()==='true'){
+  const quota=readStockXQuota(response.headers);
+  const remaining=quota.remaining;
+  const isMock=response.headers.get('x-rapidapi-mock-response')?.toLowerCase()==='true';
+  if(response.status===404&&!isMock){await response.body?.cancel();return {product:null,remaining,quota};}
+  if(!response.ok||isMock){
     await response.body?.cancel();
     throw new Error('StockX exact request failed (HTTP '+response.status+')');
   }
@@ -185,5 +208,5 @@ export async function fetchStockXExact({apiKey,brand,sku}:{apiKey:string;brand:s
   const envelope=object(document.data)??document;
   const row=normalizeStockXProduct(envelope.product??envelope,brand);
   const product=row?.style_code_sku&&skuKey(row.style_code_sku)===skuKey(sku)?row:null;
-  return {product,remaining};
+  return {product,remaining,quota};
 }
