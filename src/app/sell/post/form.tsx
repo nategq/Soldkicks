@@ -10,6 +10,7 @@ import FootwearSizingField from '@/components/FootwearSizingField';
 import PhotoLibrary from '@/components/PhotoLibrary';
 import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
+import {attachListingShipping,defaultShippingPresets,deliveryPresets,dispatchPresets,draftPairDescription,parseShippingPreset,type ShippingPresets} from '@/lib/seller-listing-presets';
 import {descriptionLimits,formatListingDescription} from '@/lib/structured-listing-description';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
@@ -62,6 +63,33 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [brand,setBrand]=useState(suggestedBrand);
   const [mainColor,setMainColor]=useState('');
   const [condition,setCondition]=useState('');
+  const [boxStatus,setBoxStatus]=useState<string>('Not specified');
+  const [extras,setExtras]=useState<string[]>([]);
+  const [shipping,setShipping]=useState<ShippingPresets>(defaultShippingPresets);
+  const [presetStatus,setPresetStatus]=useState('');
+  const [savingPreset,setSavingPreset]=useState(false);
+  const shippingChanged=useRef(false);
+  useEffect(()=>{
+    let active=true;
+    void (async()=>{
+      try{
+        const {data}=await browserDb().from('seller_listing_shipping_preferences').select('dispatch,delivery')
+          .eq('user_id',sellerId).maybeSingle();
+        const saved=parseShippingPreset(data?.dispatch,data?.delivery);
+        if(active&&!shippingChanged.current&&saved)setShipping(saved);
+      }catch{/* Continue with the default if this Preview has no settings storage. */}
+    })();
+    return ()=>{active=false;};
+  },[sellerId]);
+  async function saveShippingPreset(){
+    setSavingPreset(true);setPresetStatus('');
+    try{
+      const {error}=await browserDb().from('seller_listing_shipping_preferences').upsert({user_id:sellerId,...shipping});
+      if(error)throw error;
+      setPresetStatus('Saved to your SoldKicks account.');
+    }catch{setPresetStatus('Could not save this preset. Your current listing choices are still here.');}
+    finally{setSavingPreset(false);}
+  }
   const [referenceBusy,setReferenceBusy]=useState(false);
   const [referenceAdded,setReferenceAdded]=useState(false);
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
@@ -111,7 +139,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     if(result.model)setModel(result.model);
     if(result.styleCode)setSku(result.styleCode);
     if(result.colorway)setColorway(current=>current||result.colorway!.slice(0,descriptionLimits.colorway));
-    if(result.description)setDescription(current=>current||result.description!.slice(0,descriptionLimits.about));
+    setDescription(current=>current||(result.description??draftPairDescription({
+      brand:result.brand??'',model:result.model??'',colorway:result.colorway??'',sku:result.styleCode??'',
+    })).slice(0,descriptionLimits.about));
     const photoFits=Boolean(photo&&extensions[photo.type]&&photo.size>0&&photo.size<=8388608);
     if(photo&&photoFits&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
     setScanNotice(photo&&!photoFits?'Sneaker matched — details filled. Choose a JPG, PNG, or WebP listing photo no larger than 8 MB.'
@@ -151,6 +181,12 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       return;
     }
     const supplierListing=dropship&&mode==='buy_now';
+    const about=referenceDisclaimer
+      ?((description.trim().slice(0,914)+'\n\nIncludes catalog reference photo; not a photograph of the actual item.').trim())
+      :description;
+    const boxContents=[boxStatus==='OG All'?'Original box':'',...extras,included].filter(Boolean).join(' · ');
+    const formatted=formatListingDescription({colorway,about,included:boxContents,flaws,noLid:condition==='Deadstock'&&noLid});
+    const publicDescription=supplierListing?formatted:attachListingShipping(formatted,shipping);
     if(supplierListing&&Number(text('shipping_min_days'))>Number(text('shipping_max_days'))){
       setNote('The minimum shipping time cannot exceed the maximum.');
       return;
@@ -180,11 +216,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
           size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:text('footwear_sizing'),main_color:text('color'),
-          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:formatListingDescription({
-            colorway,about:referenceDisclaimer
-              ?((description.trim().slice(0,914)+'\n\nIncludes catalog reference photo; not a photograph of the actual item.').trim())
-              :description,included,flaws,noLid:condition==='Deadstock'&&noLid,
-          }),
+          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:publicDescription,
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
           ...(variants?{variants}:{}),
@@ -279,7 +311,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     <label>Model name (optional)<input name="model_name" value={model} onChange={e=>setModel(e.target.value)} maxLength={100}/></label>
     <label>Style code / SKU (optional)<input name="sku" value={sku} onChange={e=>setSku(e.target.value)} maxLength={64}/></label>
     <label>Condition<select name="condition" value={condition} onChange={e=>setCondition(e.target.value)} required><option value="">Select condition</option>{conditions.filter(value=>value!=='Not specified').map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
-    <label>Box status (optional)<select name="box">{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
+    <label>Box status (optional)<select name="box" value={boxStatus} onChange={e=>setBoxStatus(e.target.value)}>{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
     {!studio&&!onMarketplacePosted&&<fieldset className="grid gap-2 sm:col-span-2">
       <legend className="font-bold">List On</legend>
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="List On">
@@ -311,6 +343,20 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         <DropshipMargin price={salePrice} cost={supplierCost}/></>}
     </div>}
 
+    {!(dropship&&mode==='buy_now')&&<fieldset id="shipping-presets" className="grid gap-2 scroll-mt-28 sm:col-span-2">
+      <legend className="font-bold">Shipping &amp; Returns</legend>
+      <label>Dispatch time<select value={shipping.dispatch} onChange={e=>{
+        const value=parseShippingPreset(e.currentTarget.value,shipping.delivery);
+        if(value){shippingChanged.current=true;setShipping(value);setPresetStatus('');}
+      }}>{dispatchPresets.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <label>U.S. delivery estimate<select value={shipping.delivery} onChange={e=>{
+        const value=parseShippingPreset(shipping.dispatch,e.currentTarget.value);
+        if(value){shippingChanged.current=true;setShipping(value);setPresetStatus('');}
+      }}>{deliveryPresets.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <p className="muted text-xs">Only choose a delivery estimate your carrier supports. The listing keeps an estimate separate from dispatch and links to SoldKicks Buyer Protection &amp; Refunds.</p>
+      <button type="button" className="w-fit" disabled={savingPreset} onClick={()=>void saveShippingPreset()}>{savingPreset?'Saving…':'Save as my shipping preset'}</button>
+      {presetStatus&&<p role="status" className="text-sm">{presetStatus}</p>}
+    </fieldset>}
     <fieldset className="grid gap-3 sm:col-span-2">
       <legend className="font-bold">Listing description</legend>
       <p className={'w-fit rounded-full border px-2 py-0.5 text-xs font-bold '+(mode==='buy_now'?'border-[#006BB6]/85 text-sky-200':'border-[#F58426]/70 text-orange-200')} aria-live="polite">
@@ -319,6 +365,19 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       <label>Official Colorway <span className="muted">(if known)</span><input value={colorway} onChange={e=>setColorway(e.target.value)} maxLength={descriptionLimits.colorway}/></label>
       <label>About This Pair<textarea className="w-full resize-y !min-h-0" value={description} onChange={e=>setDescription(e.target.value)} maxLength={descriptionLimits.about} rows={3}
         placeholder="Write 2–3 short sentences about known materials, colorway, and fit."/></label>
+      <button type="button" className="w-fit" disabled={!model.trim()} onClick={()=>{
+        const suggested=draftPairDescription({brand:brand==='Other Sneaker'?customBrand:brand,model,colorway,sku});
+        if(!description.trim())setDescription(suggested);
+        else setScanNotice('Your description was already filled in. Clear it to use a fresh draft.');
+      }}>Draft About This Pair</button>
+      <div className="flex flex-wrap gap-x-3 gap-y-2">
+        <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto"
+          checked={boxStatus==='OG All'} onChange={event=>setBoxStatus(event.target.checked?'OG All':'Not specified')}/> Original box</label>
+        {['Extra laces','Hangtags / accessories'].map(item=><label key={item} className="flex items-center gap-2">
+          <input type="checkbox" className="!w-auto" checked={extras.includes(item)}
+            onChange={event=>setExtras(current=>event.target.checked?[...current,item]:current.filter(entry=>entry!==item))}/> {item}
+        </label>)}
+      </div>
       <label>Included in Box<textarea className="w-full resize-y !min-h-0" value={included} onChange={e=>setIncluded(e.target.value)} maxLength={descriptionLimits.included} rows={2}
         placeholder="List the actual box, extra laces, hangtags, or accessories. Don't guess."/></label>
       {condition==='Deadstock'&&<label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={noLid} onChange={e=>setNoLid(e.target.checked)}/> Box is missing its lid</label>}
