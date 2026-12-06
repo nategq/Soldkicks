@@ -1,3 +1,7 @@
+/* Community-only import: start */
+import Community from '@/components/Community';
+import {communityEnabled} from '@/lib/community-environment';
+/* Community-only import: end */
 import type {Metadata} from 'next';
 import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
@@ -81,5 +85,8 @@ export default async function Home(){
     {footwearLibraryEnabled()&&<HomeFootwearLibrary/>}
     {/* Approved homepage Footwear Library section: end */}
     <Suspense fallback={null}><DropNews/></Suspense>
+    {/* Community-only section: start */}
+    {communityEnabled()&&await viewer()&&<Community/>}
+    {/* Community-only section: end */}
   </div>;
 }
