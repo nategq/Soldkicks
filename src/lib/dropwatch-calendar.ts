@@ -77,7 +77,8 @@ export function forwardCalendarSelection(params:{year?:string|string[];month?:st
   const first=periods.find(period=>period.month!==0&&periodKey(period)>=currentKey
     &&(!upcomingMonths||upcomingMonths.has(periodKey(period))))??allPeriods[0];
   const requested=calendarFilters(params,first.year);
-  const index=periods.findIndex(period=>period.year===requested.year&&period.month===requested.month);
+  const hasPeriod=typeof params.year==='string'||typeof params.month==='string';
+  const index=hasPeriod?periods.findIndex(period=>period.year===requested.year&&period.month===requested.month):-1;
   const current=index===-1?first:periods[index];
   const calendarMonths=periods.filter(period=>period.month!==0);
   const pivot=calendarMonths.findIndex(period=>period.year===current.year&&(!current.month||period.month===current.month));
