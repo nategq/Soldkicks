@@ -30,6 +30,6 @@ export default async function Post({searchParams}:PageProps<'/sell/post'>){
   }
   return <section className="mx-auto max-w-2xl space-y-5"><div className="flex flex-wrap items-center gap-3">{(!buyerDashboardPreview()||seller.seller_verified)&&<SellerDrawer sellerId={seller.id} active="/sell?view=listings"/>}<h1>Post Sneakers</h1>
       {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}</div>
-    {seller.seller_verified?<ListingForm sellerId={seller.id} initialMatch={initialMatch} variantsEnabled={listingVariantsPreview()}/>:<p className="panel">Complete <Link className="underline" href="/profile?view=seller">seller verification</Link> to list sneakers.</p>}
+    {seller.seller_verified?<ListingForm guided sellerId={seller.id} initialMatch={initialMatch} variantsEnabled={listingVariantsPreview()}/>:<p className="panel">Complete <Link className="underline" href="/profile?view=seller">seller verification</Link> to list sneakers.</p>}
   </section>;
 }

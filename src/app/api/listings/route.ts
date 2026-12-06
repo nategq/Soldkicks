@@ -3,11 +3,14 @@ import {listingVariantsInput,validateListingVariants} from '@/lib/listing-varian
 import {z} from 'zod';
 import {account,admin,db,endpoint,RequestError,viewer} from '@/lib/server';
 import {listingPhotoCount} from '@/lib/listing-photos';
+import {guidedKidsSize,listingPhotoSlots,validateListingPhotoSlots,validateListingBGrade} from '@/lib/listing-photo-slots';
+import {readListingDescription} from '@/lib/structured-listing-description';
 import {colors,sizeRanges} from '@/lib/market';
 import {listingDetails} from '@/lib/listing-input';
 import {dropshipInput} from '@/lib/dropship-input';
 import {maxStorefrontBidSeconds,minStorefrontBidSeconds,storefrontBidWindow} from '@/lib/storefront-bid-window';
 
+const slotIds=listingPhotoSlots.map(slot=>slot.id);
 const input=listingDetails.extend({
   is_official:z.never().optional(),
   variants:listingVariantsInput.optional(),
@@ -23,6 +26,9 @@ const input=listingDetails.extend({
   box_status:listingDetails.shape.box_status.default('Not specified'),
   scan_memory:z.object({embedding:z.array(z.number().finite()).length(512).optional(),colorway:z.string().trim().max(150).optional(),retailPrice:z.number().positive().max(10000).optional()}).optional(),
   photos:z.array(z.string().min(1).max(200)).min(listingPhotoCount.min).max(listingPhotoCount.max),
+  photo_slots:z.partialRecord(z.enum(slotIds),z.string().min(1).max(200)).optional(),
+  listing_condition_detail:z.literal('b-grade').optional(),
+  footwear_category:z.literal('kids').optional(),
   listing_type:listingDetails.shape.listing_type.default('buy_now'),
   buy_now_cents:z.number().int().min(500).max(1000000).optional(),
   days:z.union([z.literal(1),z.literal(3),z.literal(7)]).optional(),
@@ -33,12 +39,25 @@ export const POST=endpoint(async request=>{
   const user=await account();
   if (!user.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
   const payload=input.parse(await request.json());
-  const {photos,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,variants,...listing}=payload;
+  const {photos,photo_slots,listing_condition_detail,footwear_category,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,variants,...listing}=payload;
   if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
   const {min,max}=sizeRanges[listing.size_system];
-  if (listing.us_size<min || listing.us_size>max) throw new RequestError(`Choose a ${listing.size_system} size from ${min} to ${max}`);
+  if(footwear_category==='kids'){
+    if(!photo_slots||dropship)throw new RequestError('GS / Kids sizing is available for guided, in-hand listings only.');
+    if(!guidedKidsSize(listing.size_system,listing.us_size,listing.footwear_sizing))
+      throw new RequestError('Choose a US youth size from 3.5Y to 7Y.');
+    if(variants)throw new RequestError('Additional stock sizes are not available for GS / Kids listings yet.');
+  }
+  if (footwear_category!=='kids' && (listing.us_size<min || listing.us_size>max)) throw new RequestError(`Choose a ${listing.size_system} size from ${min} to ${max}`);
   if (new Set(photos).size!==photos.length || photos.some(p=>!p.startsWith(user.id+'/') || !/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/.test(p))) {
     throw new RequestError('Upload distinct photos from your account');
+  }
+  if(listing_condition_detail==='b-grade'&&!validateListingBGrade(listing.condition,readListingDescription(listing.description).flaws))
+    throw new RequestError('Confirm the pair is unworn and describe its factory defect in Flaw Notes.');
+  // Guided Marketplace listings supply slot evidence; preserve legacy clients and the separate Studio uploader.
+  if(photo_slots||listing_condition_detail){
+    const error=validateListingPhotoSlots(photos,photo_slots??{},listing.condition,listing_condition_detail);
+    if(error)throw new RequestError(error);
   }
   if (listing.listing_type!=='timed_auction' && (days!==undefined||duration_seconds!==undefined||publish_at||buy_now_cents!==undefined))
     throw new RequestError('Bid scheduling is only available for Open for Bids.');
@@ -70,7 +89,7 @@ export const POST=endpoint(async request=>{
     try{bidWindow=storefrontBidWindow(duration,publish_at);}
     catch(error){throw new RequestError((error as Error).message);}
   }
-  const values={...listing,retail_price_cents:scan_memory?.retailPrice?Math.round(scan_memory.retailPrice*100):null,price_cents:listing.price_cents??500,
+  const values={...listing,...(footwear_category==='kids'?{footwear_category}:{}),retail_price_cents:scan_memory?.retailPrice?Math.round(scan_memory.retailPrice*100):null,price_cents:listing.price_cents??500,
     buy_now_cents:null,model_name:listing.model_name||'Sneaker',seller_id:user.id,
     photo_urls:photos.map(path=>bucket.getPublicUrl(path).data.publicUrl),
     status:listing.listing_type==='live_auction'?'queued':'active',
