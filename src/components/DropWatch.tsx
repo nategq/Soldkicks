@@ -92,7 +92,7 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
         className="button w-fit text-sm">{official.exact?'Official Brand Release Page':'Official Brand Release Calendar'} <span className="ml-1" aria-hidden="true">↗</span></a>}
     </li>})}
   </ul>;
-  return requirePhoto?<>{grid}<p className="panel">No approved product photos could load for these releases.</p></>:grid;
+  return requirePhoto?<>{grid}<p className="panel">Check back for more release photos.</p></>:grid;
 }
 
 export default async function DropWatch(){
