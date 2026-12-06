@@ -14,8 +14,8 @@ const hooks=registerHooks({resolve(s,c,n){
   if(/dropwatch-sneakerdb-sync\.ts$/.test(c.parentURL??'')&&s.startsWith('./')&&!s.endsWith('.ts'))return n(s+'.ts',c);
   return n(s,c);
 }});
-let syncSneakerDb;
-try{({syncSneakerDb}=await import('../src/lib/dropwatch-sneakerdb-sync.ts'));}
+let syncSneakerDb,tg4RequestBudget;
+try{({syncSneakerDb,tg4RequestBudget}=await import('../src/lib/dropwatch-sneakerdb-sync.ts'));}
 finally{hooks.deregister();}
 
 test('Eastern today through day 60 includes February and does not drift across DST',()=>{
@@ -73,6 +73,15 @@ test('TG4 queries the Eastern future only, skips unnecessary pages and never imp
   assert.deepEqual([...new Set(written.map(row=>row.release_date))],['2027-01-04','2027-02-04']);
 });
 
+test('TG4 can never be configured to claim a local budget above 38',()=>{
+  for(const raw of [undefined,'','11','39','40','100','38.0','3e1']){
+    assert.equal(tg4RequestBudget({RAPIDAPI_MONTHLY_REQUEST_BUDGET:raw}),null);
+  }
+  for(const budget of [12,30,38]){
+    assert.equal(tg4RequestBudget({RAPIDAPI_MONTHLY_REQUEST_BUDGET:String(budget)}),budget);
+  }
+});
+
 test('TG4 never contacts the provider without separate plan confirmation, and stops at missing or low quota',async t=>{
   const values={
     RAPIDAPI_KEY:'mock-credential',DROPWATCH_RAPIDAPI_KEY_ROTATED:'verified',RAPIDAPI_MONTHLY_REQUEST_BUDGET:'30',
@@ -92,6 +101,10 @@ test('TG4 never contacts the provider without separate plan confirmation, and st
   assert.equal(fetch.mock.callCount(),0);
 
   process.env.DROPWATCH_TG4_FREE_HARD_CAP_VERIFIED='verified';
+  process.env.RAPIDAPI_MONTHLY_REQUEST_BUDGET='39';
+  assert.equal((await syncSneakerDb(client,now)).status,'budget-not-configured');
+  assert.equal(fetch.mock.callCount(),0);
+  process.env.RAPIDAPI_MONTHLY_REQUEST_BUDGET='38';
   assert.equal((await syncSneakerDb(client,now)).pages,1);
   assert.equal(fetch.mock.callCount(),1);
   const insufficient=[

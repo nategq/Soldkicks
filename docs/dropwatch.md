@@ -31,7 +31,7 @@ Run all three migrations in chronological order, including [the provider switch]
 The daily production job uses [The Sneaker Database's Basic endpoint](https://rapidapi.com/tg4-solutions-tg4-solutions-default/api/the-sneaker-database). It skips the provider until these server-only Production settings are configured in Vercel:
 
 - `RAPIDAPI_KEY`: a dedicated subscribed RapidAPI application key. Do not place it in source, client-side environment variables, or logs.
-- `RAPIDAPI_MONTHLY_REQUEST_BUDGET`: an integer between 12 and 372, no higher than the verified Basic quota. Confirm that the account's plan has a provider hard cap and does not allow billable overages before enabling. RapidAPI freemium enrollment can involve a card hold and usage charges, so do not enable it by default.
+- `RAPIDAPI_MONTHLY_REQUEST_BUDGET`: an integer between 12 and 38, no higher than the verified Basic quota. Confirm that the account's plan has a provider hard cap and does not allow billable overages before enabling. RapidAPI freemium enrollment can involve a card hold and usage charges, so do not enable it by default.
 
 The adapter checks Eastern today through 60 days ahead, inclusive, for six brands with Jordan first. It requests only upcoming pages, and only requests page two when the first page indicates more coverage. The existing rolling 31-day budget reserves up to twelve attempts per run before requesting upstream data. Only products with exact dates/SKUs are imported; provider-only dates remain unconfirmed and are not pushed to social feeds. Coverage depends on the upstream data. Admin edits and confirmed dates take precedence.
 

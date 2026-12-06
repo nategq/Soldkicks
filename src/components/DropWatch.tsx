@@ -29,7 +29,7 @@ export function ReleaseBadge({drop}:{drop:Pick<PublicDrop,'status'>}){
     : <span className="w-fit rounded-full border border-orange-300/60 bg-[#3b2516] px-2.5 py-1 text-xs font-semibold text-orange-200">Rumored / Unconfirmed</span>;
 }
 
-export function ReleaseTiming({drop,retail}:{drop:PublicDrop;retail?:ReactNode}){
+export function ReleaseTiming({drop,retail,releasedLabel}:{drop:PublicDrop;retail?:ReactNode;releasedLabel?:string}){
   const eligible=drop.status==='confirmed'&&drop.release_at;
   const dateTime=eligible||drop.release_date;
   return <div className="space-y-0.5">
@@ -38,7 +38,7 @@ export function ReleaseTiming({drop,retail}:{drop:PublicDrop;retail?:ReactNode})
         :<p className="text-sm text-blue-100">{formatLaunch(drop)}</p>}
       {retail}
     </div>
-    {eligible?<DropWatchCountdown launch={eligible}/>:drop.status==='confirmed'&&drop.release_date?
+    {releasedLabel?<p className="text-xs font-semibold text-blue-200">{releasedLabel}</p>:eligible?<DropWatchCountdown launch={eligible}/>:drop.status==='confirmed'&&drop.release_date?
       <p className="text-xs text-zinc-300">Launch time not announced</p>:null}
   </div>;
 }
@@ -91,7 +91,7 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
             <h3 className="mt-1 text-lg font-extrabold leading-tight wrap-break-word">{drop.model_name}</h3>
             {drop.colorway&&<p className="mt-1 text-sm text-zinc-300 wrap-break-word">{drop.colorway}</p>}
           </div>
-          <ReleaseTiming drop={drop} retail={drop.retail_price_cents!==null?<span className="text-xs text-blue-100">{dollars(drop.retail_price_cents)} US retail</span>:null}/>
+          <ReleaseTiming drop={drop} releasedLabel={drop.homepageReleaseLabel} retail={drop.retail_price_cents!==null?<span className="text-xs text-blue-100">{dollars(drop.retail_price_cents)} US retail</span>:null}/>
           {drop.style_code_sku&&<p className="text-xs text-zinc-300 wrap-break-word">{drop.style_code_sku}</p>}
         </div>
       </Link>

@@ -79,7 +79,22 @@ test('default calendar keeps cleared late launches in a separate grace row and d
   assert.match(calendar,/if\(recentIds\.has\(drop\.id\)\)continue/);
   assert.match(calendar,/calendar-recent-heading">Just Released/);
   const months=listing.slice(listing.indexOf('export async function listForwardCalendarMonths'));
-  assert.match(months,/\.gte\('release_date',today\)\.or\(forwardPhotoPredicate\(fields\)\)/);
+  assert.match(months,/\.gte\('release_date',firstAllowed\)\.or\(forwardPhotoPredicate\(fields\)\)/);
   assert.match(months,/\.range\(offset,offset\+pageSize-1\)/);
   assert.doesNotMatch(months,/\.lt\('release_date',/);
+});
+
+test('month archive is explicit, cache-only, and never replaces the default grace row',()=>{
+  const calendar=source('src/components/DropWatchCalendar.tsx');
+  assert.match(calendar,/listForwardCalendarMonths\(brand,now,true\)/);
+  assert.match(calendar,/includeRecentArchive:explicitPeriod/);
+  assert.match(calendar,/rows\.map\(withArchiveLabel\)/);
+  assert.match(calendar,/showRecent=!brand&&Object.keys\(params\).length===0/);
+  assert.match(calendar,/previous three calendar months/);
+  const listing=source('src/lib/dropwatch-public.ts');
+  const scoped=listing.slice(listing.indexOf('export async function listForwardCalendar('));
+  assert.match(scoped,/firstAllowed=includeRecentArchive\?dropwatchRecentArchiveStart\(now\):today/);
+  assert.match(scoped,/release_at.gt\.'\+now\.toISOString\(\)/);
+  assert.match(scoped,/includeRecentArchive\?',status.eq.confirmed'/);
+  assert.doesNotMatch(scoped,/fetchRapid|syncStockX|syncSneakerDb|\.insert\(|\.upsert\(/);
 });

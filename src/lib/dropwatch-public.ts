@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {configured,db} from '@/lib/server';
 import {rapidApiPhotosLicensed,licensedRssPublishers,stockXPhotosLicensed} from './dropwatch-photo-rights';
-import {calendarDateRange,easternCalendarDay,homepageRecentStart,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
+import {calendarDateRange,dropwatchRecentArchiveStart,easternCalendarDay,homepageRecentStart,homepageReleaseHasLaunched,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
 
 export type PublicDrop={
   id:string; brand:string; model_name:string; colorway:string|null; style_code_sku:string;
@@ -127,17 +127,19 @@ export async function findPublicReleaseSizing(client:SupabaseClient,drop:PublicD
   return pair&&(drop.id===pair.mens.id||drop.id===pair.womens.id)?pair:null;
 }
 
-export async function listForwardCalendar({brand,year,month,offset,limit,excludeId,now=new Date()}:{
-  brand?:CalendarBrand;year:number;month:number;offset:number;limit:number;excludeId?:string;now?:Date;
+export async function listForwardCalendar({brand,year,month,offset,limit,excludeId,now=new Date(),includeRecentArchive=false}:{
+  brand?:CalendarBrand;year:number;month:number;offset:number;limit:number;excludeId?:string;now?:Date;includeRecentArchive?:boolean;
 }){
   if(!configured())return {drops:[],error:false,more:false};
   try {
     const client=await db();
     const {start,end}=calendarDateRange(year,month);
     const today=easternCalendarDay(now);
+    const firstAllowed=includeRecentArchive?dropwatchRecentArchiveStart(now):today;
     const {data,error}=await withOptionalPhoto(fields=>{
       const query=client.from('releases').select(fields).eq('published',true)
-        .gte('release_date',start>today?start:today).lt('release_date',end).or(forwardPhotoPredicate(fields));
+        .gte('release_date',start>firstAllowed?start:firstAllowed).lt('release_date',end).or(forwardPhotoPredicate(fields));
+      query.or(calendarTimingPredicate(now,today,includeRecentArchive));
       if(brand)query.eq('brand_key',brand.key);
       if(excludeId)query.neq('id',excludeId);
       return query.order('release_date').order('release_at',{nullsFirst:false}).order('id')
@@ -153,6 +155,13 @@ export async function listForwardCalendar({brand,year,month,offset,limit,exclude
   }
 }
 
+
+function calendarTimingPredicate(now:Date,today:string,includeRecentArchive:boolean){
+  const upcoming='release_at.gt.'+now.toISOString()+',and(release_at.is.null,release_date.gte.'+today+')';
+  // Old rumors are not promoted to released cards. Current-date date-only
+  // entries remain upcoming until Eastern midnight; exact future times stay active.
+  return upcoming+(includeRecentArchive?',status.eq.confirmed':'');
+}
 
 function forwardPhotoPredicate(fields:string){
   const fieldNames=new Set(fields.split(','));
@@ -171,16 +180,19 @@ function forwardPhotoPredicate(fields:string){
 }
 
 // Only read the approved release cache. Calendar browsing never calls a paid provider.
-export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,now:Date){
+export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,now:Date,includeRecentArchive=false){
   const months=new Set<string>();
-  if(!configured())return months;
+  const upcomingMonths=new Set<string>();
+  if(!configured())return {months,upcomingMonths};
   const client=await db();
   const today=easternCalendarDay(now);
+  const firstAllowed=includeRecentArchive?dropwatchRecentArchiveStart(now):today;
   const pageSize=400;
   for(let offset=0;;offset+=pageSize){
     const {data,error}=await withOptionalPhoto(fields=>{
       const query=client.from('releases').select(fields)
-        .eq('published',true).gte('release_date',today).or(forwardPhotoPredicate(fields));
+        .eq('published',true).gte('release_date',firstAllowed).or(forwardPhotoPredicate(fields));
+      query.or(calendarTimingPredicate(now,today,includeRecentArchive));
       if(brand)query.eq('brand_key',brand.key);
       return query.order('release_date').order('id').range(offset,offset+pageSize-1).abortSignal(AbortSignal.timeout(4000));
     });
@@ -188,8 +200,12 @@ export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,no
     const rows=(data??[]) as unknown as PublicDrop[];
     for(const row of rows){
       const {imageUrl,rssPhotoUrl}=asDisplayDrop(client,row);
-      if(row.release_date&&(imageUrl||rssPhotoUrl))months.add(row.release_date.slice(0,7));
+      if(row.release_date&&(imageUrl||rssPhotoUrl)){
+        const month=row.release_date.slice(0,7);
+        months.add(month);
+        if(!homepageReleaseHasLaunched(row,now))upcomingMonths.add(month);
+      }
     }
-    if(rows.length<pageSize)return months;
+    if(rows.length<pageSize)return {months,upcomingMonths};
   }
 }
