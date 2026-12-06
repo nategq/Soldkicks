@@ -229,7 +229,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   </section>;
 
   return <div className="space-y-4">
-    {initialMatch&&<p className="panel text-sm">Catalog details filled from your scan. Check the details and add your own listing photos, size, condition, and price.</p>}
+    {initialMatch&&<p className="panel text-sm">Product details prefilled. Check the details and add your own listing photos, size, condition, and price.</p>}
     {!studio?<SmartScan onMatch={applyScan} onManual={manualEntry} disabled={busy||Boolean(savedId)}/>:<>
       {studio.getVideoSource&&<SharedScanner autoStart getVideoSource={studio.getVideoSource}
         onCameraClose={studio.onScannerClose} submitContextActions={(match,photo)=><>

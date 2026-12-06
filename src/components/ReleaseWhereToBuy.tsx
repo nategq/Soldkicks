@@ -3,7 +3,7 @@ import { releaseRetailLinks, type RetailRelease } from "@/lib/dropwatch-retail-l
 
 export default function ReleaseWhereToBuy({ drop }: { drop: RetailRelease }) {
   return (
-    <div className="space-y-6">
+    <div id="where-to-buy" className="scroll-mt-32 space-y-6">
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Buy online</h2>
         <p className="text-sm opacity-80">Check official launches and retailer searches. Availability and prices vary.</p>

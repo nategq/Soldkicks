@@ -4,21 +4,29 @@ import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import SellerDrawer from '@/components/SellerDrawer';
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
-import {admin,syncSeller,viewer} from '@/lib/server';
+import {admin,db,syncSeller,viewer} from '@/lib/server';
 import ListingForm from './form';
 import {z} from 'zod';
 import type {SneakerDetails} from '@/lib/smartscan';
+import {findPublicDrop} from '@/lib/dropwatch-public';
+import {listingMatchFromRelease} from '@/lib/dropwatch-release-actions';
 
 export default async function Post({searchParams}:PageProps<'/sell/post'>){
   if(!await viewer()) redirect('/login');
   const seller=await syncSeller();
-  const parsed=z.uuid().safeParse((await searchParams).catalog);
+  const params=await searchParams;
+  const parsed=z.uuid().safeParse(params.catalog);
+  const releaseId=z.uuid().safeParse(params.release);
   let initialMatch:SneakerDetails|undefined;
   if(seller.seller_verified&&parsed.success){
     const {data}=await admin().from('sneaker_catalog').select('brand,model,style_code,colorway,description')
       .eq('id',parsed.data).eq('review_status','approved').maybeSingle();
     if(data)initialMatch={brand:data.brand,model:data.model,styleCode:data.style_code,colorway:data.colorway,
       description:data.description,retailPrice:null};
+  }
+  if(seller.seller_verified&&!initialMatch&&releaseId.success){
+    const release=await findPublicDrop(await db(),releaseId.data).catch(()=>null);
+    if(release)initialMatch=listingMatchFromRelease(release);
   }
   return <section className="mx-auto max-w-2xl space-y-5"><div className="flex flex-wrap items-center gap-3">{(!buyerDashboardPreview()||seller.seller_verified)&&<SellerDrawer sellerId={seller.id} active="/sell?view=listings"/>}<h1>Post Sneakers</h1>
       {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}</div>

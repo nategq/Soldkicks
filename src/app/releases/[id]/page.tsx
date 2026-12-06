@@ -3,10 +3,11 @@ import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {cache} from 'react';
 import {BrandReleaseCalendar} from '@/components/DropWatchCalendar';
-import {calendarBrandBySlug,calendarBrandForName,calendarYear,easternCalendarDay} from '@/lib/dropwatch-calendar';
+import {calendarBrandBySlug,calendarBrandForName,calendarYear,easternCalendarDay,homepageReleaseHasLaunched} from '@/lib/dropwatch-calendar';
 import DropWatchEmailFollow from '@/components/DropWatchEmailFollow';
 import {emailAlertsConfigured} from '@/lib/dropwatch-email';
 import ReleaseWhereToBuy from '@/components/ReleaseWhereToBuy';
+import DropWatchReleaseActions from '@/components/DropWatchReleaseActions';
 import DropWatchFollow from '@/components/DropWatchFollow';
 import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
 import ShoeSizeGuide from '@/components/ShoeSizeGuide';
@@ -97,10 +98,7 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
     <ShoeSizeGuide brand={drop.brand}/>
     <section aria-labelledby="shop-release" className="panel space-y-4">
       <h2 id="shop-release">SoldKicks Marketplace</h2>
-      <div className="flex flex-wrap gap-3">
-        <Link className="button" href="/marketplace">Shop on SoldKicks</Link>
-        <Link className="button" href="/sell/post">List This Sneaker on SoldKicks</Link>
-      </div>
+      <DropWatchReleaseActions drop={drop} detail released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,now)}/>
       {matches?.catalogMatch&&<p className="text-sm text-blue-200">Matched to the SmartScan™ catalog by style code.</p>}
       {!matches?<p className="text-sm text-zinc-300">Marketplace matches are temporarily unavailable.</p>
         :matches.listings.length===0?<p className="text-sm text-zinc-300">No active marketplace listings match this style code yet.</p>

@@ -2,12 +2,13 @@ import DropWatchProductImage from './DropWatchProductImage';
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
-import {formatLaunch,listHomepageDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
+import {formatLaunch,listHomepageDrops,releaseSource,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
 import {easternCalendarDay,homepageReleaseHasLaunched,illustratedHomepageDrops,officialBrandRelease,recentHomepagePhotoReplacements,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 import DropWatchDisclosure from './DropWatchDisclosure';
+import DropWatchReleaseActions from './DropWatchReleaseActions';
 import calendarPhotoStyles from './DropWatchCalendarPhotos.module.css';
 
 export function ReleasePhoto({drop,showcase=false}:{drop:DisplayDrop;showcase?:boolean}){
@@ -46,7 +47,9 @@ type ReleaseCardDrop=DisplayDrop&{sharedSizing?:true;homepageReleaseLabel?:strin
 
 function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;keepLaunchDay?:boolean}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
-  return <Link href={'/releases/'+drop.id} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
+  const source=releaseSource(drop.source_url);
+  return <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
+  <Link href={'/releases/'+drop.id} className="flex min-w-0 flex-1 flex-col">
     <ReleasePhoto drop={drop} showcase/>
     <div className="min-w-0 space-y-1 px-2 py-2 sm:p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold leading-tight">
@@ -63,7 +66,10 @@ function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;kee
       {drop.homepageReleaseLabel?<p className="text-[11px] font-semibold text-blue-200">{drop.homepageReleaseLabel}</p>:
         drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact releasedLabel={keepLaunchDay?'Released today':undefined}/>}
     </div>
-  </Link>;
+  </Link>
+    <DropWatchReleaseActions drop={drop} compact released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,new Date())}
+      official={source?{url:source,label:drop.status==='confirmed'?'Official release source':'Release source'}:null}/>
+  </div>;
 }
 
 export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false,requirePhoto=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean;requirePhoto?:boolean}){
@@ -74,8 +80,9 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
   const grid=<ul className={"grid gap-4 sm:grid-cols-2 xl:grid-cols-4"+(requirePhoto?" "+calendarPhotoStyles.verified:"")}>
     {listed.map(drop=>{
       const official=showOfficialLinks?officialBrandRelease(drop):null;
-      return <li key={drop.id} className={'min-w-0'+(official?' flex flex-col gap-2':'')}>
-      <Link href={'/releases/'+drop.id} className="block h-full overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
+      const source=releaseSource(drop.source_url);
+      return <li key={drop.id} className="flex min-w-0 flex-col gap-2">
+      <Link href={'/releases/'+drop.id} className="block flex-1 overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
         <ReleasePhoto drop={drop} showcase/>
         <div className="space-y-3 p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2"><ReleaseBadge drop={drop}/>{drop.featured&&<span className="text-xs font-semibold uppercase text-[#ffac63]">Featured</span>}</div>
@@ -90,6 +97,8 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
       </Link>
       {official&&<a href={official.url} target="_blank" rel="noopener noreferrer"
         className="button w-fit text-sm">{official.exact?'Official Brand Release Page':'Official Brand Release Calendar'} <span className="ml-1" aria-hidden="true">↗</span></a>}
+      <DropWatchReleaseActions drop={drop} released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,new Date())}
+        official={source&&source!==official?.url?{url:source,label:drop.status==='confirmed'?'Official release source':'Release source'}:null}/>
     </li>})}
   </ul>;
   return requirePhoto?<>{grid}<p className="panel">Check back for more release photos.</p></>:grid;
