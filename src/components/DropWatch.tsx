@@ -8,10 +8,11 @@ import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 import DropWatchDisclosure from './DropWatchDisclosure';
+import calendarPhotoStyles from './DropWatchCalendarPhotos.module.css';
 
 export function ReleasePhoto({drop,showcase=false}:{drop:DisplayDrop;showcase?:boolean}){
   return <div className={'flex w-full items-center justify-center overflow-hidden bg-[#081c31] '+(showcase?'aspect-square sm:aspect-[5/4]':'aspect-[4/3]')}>
-    <DropWatchProductImage width={640} height={480} src={drop.imageUrl??drop.rssPhotoUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
+    <DropWatchProductImage width={640} height={480} src={drop.imageUrl??drop.rssPhotoUrl} alternateSrc={drop.imageUrl?drop.rssPhotoUrl:null} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
       className="h-full w-full object-contain" fallback={<div data-dropwatch-photo-missing="" className="space-y-2 p-6 text-center">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="mx-auto size-10 text-[#ffac63]">
             <path strokeLinecap="round" strokeLinejoin="round" d="m2.5 15.5 1.8-3 4 1 2.7-6 3 1.5 3 4.5 4 1.3.5 3.2H2.5zm9.8-5.2-2 .7m3.3 1.3-2.1.7M3 16.3h18"/>
@@ -69,8 +70,9 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
   if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} requirePhoto={requirePhoto} cards={drops.map(drop=>({
     id:drop.id,launchAt:!keepLaunchDay&&drop.release_at?Date.parse(drop.release_at):null,content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay}/>,
   }))}/>;
-  return <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    {drops.map(drop=>{
+  const listed=requirePhoto?drops.filter(drop=>drop.imageUrl||drop.rssPhotoUrl):drops;
+  const grid=<ul className={"grid gap-4 sm:grid-cols-2 xl:grid-cols-4"+(requirePhoto?" "+calendarPhotoStyles.verified:"")}>
+    {listed.map(drop=>{
       const official=showOfficialLinks?officialBrandRelease(drop):null;
       return <li key={drop.id} className={'min-w-0'+(official?' flex flex-col gap-2':'')}>
       <Link href={'/releases/'+drop.id} className="block h-full overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
@@ -90,6 +92,7 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
         className="button w-fit text-sm">{official.exact?'Official Brand Release Page':'Official Brand Release Calendar'} <span className="ml-1" aria-hidden="true">↗</span></a>}
     </li>})}
   </ul>;
+  return requirePhoto?<>{grid}<p className="panel">No approved product photos could load for these releases.</p></>:grid;
 }
 
 export default async function DropWatch(){

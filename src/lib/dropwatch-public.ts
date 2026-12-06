@@ -126,3 +126,41 @@ export async function findPublicReleaseSizing(client:SupabaseClient,drop:PublicD
   const pair=sharedReleaseSizing(drop,data??[]);
   return pair&&(drop.id===pair.mens.id||drop.id===pair.womens.id)?pair:null;
 }
+
+export async function listForwardCalendar({brand,year,month,offset,limit,excludeId,now=new Date()}:{
+  brand?:CalendarBrand;year:number;month:number;offset:number;limit:number;excludeId?:string;now?:Date;
+}){
+  if(!configured())return {drops:[],error:false,more:false};
+  try {
+    const client=await db();
+    const {start,end}=calendarDateRange(year,month);
+    const today=easternCalendarDay(now);
+    const {data,error}=await withOptionalPhoto(fields=>{
+      const fieldNames=new Set(fields.split(','));
+      const photos=['image_path.not.is.null'];
+      if(fieldNames.has('image_url'))photos.push('image_url.not.is.null');
+      if(fieldNames.has('stockx_image_url')&&stockXPhotosLicensed())photos.push('stockx_image_url.not.is.null');
+      if(fieldNames.has('sneakerdb_image_url')&&rapidApiPhotosLicensed())photos.push('sneakerdb_image_url.not.is.null');
+      const publishers=licensedRssPublishers();
+      if(fieldNames.has('rss_auto_image_url')&&fieldNames.has('rss_auto_publisher')){
+        for(const publisher of publishers){
+          const safe=publisher.replace(/["\\]/g,'\\$&');
+          photos.push('and(rss_auto_image_url.not.is.null,rss_auto_publisher.eq."'+safe+'")');
+        }
+      }
+      const query=client.from('releases').select(fields).eq('published',true)
+        .gte('release_date',start>today?start:today).lt('release_date',end).or(photos.join(','));
+      if(brand)query.eq('brand_key',brand.key);
+      if(excludeId)query.neq('id',excludeId);
+      return query.order('release_date').order('release_at',{nullsFirst:false}).order('id')
+        .range(offset,offset+limit).abortSignal(AbortSignal.timeout(4000));
+    });
+    if(error)throw error;
+    const rows=(data??[]) as unknown as PublicDrop[];
+    return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)).filter(drop=>drop.imageUrl||drop.rssPhotoUrl),
+      error:false,more:rows.length>limit};
+  }catch(error){
+    console.error('DropWatch upcoming calendar lookup failed',error);
+    return {drops:[],error:true,more:false};
+  }
+}

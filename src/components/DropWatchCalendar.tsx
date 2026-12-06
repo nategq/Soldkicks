@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import DropWatchMonthSelect from './DropWatchMonthSelect';
 import {ReleaseGrid} from '@/components/DropWatch';
-import {calendarBrands,calendarFilters,easternCalendarDay,maxCalendarYear,minCalendarYear,months,shiftCalendarMonth,type CalendarBrand} from '@/lib/dropwatch-calendar';
-import {findPublicDrop,listBrandCalendar,type DisplayDrop} from '@/lib/dropwatch-public';
+import {calendarBrands,forwardCalendarSelection,easternCalendarDay,months,type CalendarBrand} from '@/lib/dropwatch-calendar';
+import {findPublicDrop,listForwardCalendar,type DisplayDrop} from '@/lib/dropwatch-public';
 import {configured,db} from '@/lib/server';
 
 const pill='inline-flex min-h-10 items-center shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] ';
@@ -12,7 +12,7 @@ const inactivePill=pill+'border-[#006BB6] bg-[#0b233b] text-blue-100 hover:borde
 export function BrandPills({selected,year,month}:{selected?:CalendarBrand;year?:number;month?:number}){
   const yearQuery=year===undefined?'':'?year='+year+(month===undefined?'':'&month='+month);
   return <nav aria-label="Release calendar brands" className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto whitespace-nowrap py-1 pl-1">
-    <Link href="/releases" className={!selected?activePill:inactivePill} aria-current={!selected?'page':undefined}>All brands</Link>
+    <Link href={'/releases'+yearQuery} className={!selected?activePill:inactivePill} aria-current={!selected?'page':undefined}>All brands</Link>
     {calendarBrands.map(brand=><Link key={brand.slug} href={'/releases/'+brand.slug+yearQuery}
       className={selected?.slug===brand.slug?activePill:inactivePill} aria-current={selected?.slug===brand.slug?'page':undefined}>{brand.label}</Link>)}
   </nav>;
@@ -23,8 +23,9 @@ async function featuredDrop(brand:CalendarBrand,featured:string|undefined,year:n
   try {
     const drop=await findPublicDrop(await db(),featured);
     if(!drop||drop.brand.trim().toLowerCase()!==brand.key)return null;
-    if(drop.release_date&&!drop.release_date.startsWith(String(year)+(month?'-'+String(month).padStart(2,'0'):'-')))return null;
-    if(!drop.release_date&&month)return null;
+    if(!drop.release_date||drop.release_date<easternCalendarDay(new Date())||
+      !drop.release_date.startsWith(String(year)+(month?'-'+String(month).padStart(2,'0'):'-'))||
+      (!drop.imageUrl&&!drop.rssPhotoUrl))return null;
     return drop;
   } catch (error) {
     console.error('DropWatch selected release lookup failed',error);
@@ -32,17 +33,11 @@ async function featuredDrop(brand:CalendarBrand,featured:string|undefined,year:n
   }
 }
 
-export async function BrandReleaseCalendar({brand,params}:{brand:CalendarBrand;params:Record<string,string|string[]|undefined>}){
-  const today=easternCalendarDay(new Date());
-  const currentYear=Number(today.slice(0,4));
-  const currentMonth=Number(today.slice(5,7));
-  const selectedRelease=typeof params.featured==='string'?params.featured:undefined;
-  const selectedParams=params.month===undefined&&params.year===undefined&&!selectedRelease?{...params,month:String(currentMonth)}:params;
-  const {year,month,page}=calendarFilters(selectedParams,currentYear);
-  const pivot=month||(year===currentYear?currentMonth:1);
-  const previous=shiftCalendarMonth(year,pivot,-1);
-  const next=shiftCalendarMonth(year,pivot,1);
-  const base='/releases/'+brand.slug;
+export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;params:Record<string,string|string[]|undefined>}){
+  const now=new Date();
+  const selectedRelease=brand&&typeof params.featured==='string'?params.featured:undefined;
+  const {current:{year,month},periods,previous,next,page}=forwardCalendarSelection(params,now);
+  const base=brand?'/releases/'+brand.slug:'/releases';
   const href=(nextYear:number,nextMonth:number,nextPage=1,featured?:string)=>{
     const query=new URLSearchParams({year:String(nextYear)});
     query.set('month',String(nextMonth));
@@ -50,9 +45,9 @@ export async function BrandReleaseCalendar({brand,params}:{brand:CalendarBrand;p
     if(featured)query.set('featured',featured);
     return base+'?'+query;
   };
-  const feature=await featuredDrop(brand,selectedRelease,year,month);
+  const feature=brand?await featuredDrop(brand,selectedRelease,year,month):null;
   const limit=48;
-  const {drops,error,more}=await listBrandCalendar(brand,year,month,(page-1)*limit,limit,feature?.id);
+  const {drops,error,more}=await listForwardCalendar({brand,year,month,offset:(page-1)*limit,limit,excludeId:feature?.id,now});
   const byMonth=new Map<number,DisplayDrop[]>();
   for(const drop of drops){
     const key=Number(drop.release_date?.slice(5,7));
@@ -62,7 +57,7 @@ export async function BrandReleaseCalendar({brand,params}:{brand:CalendarBrand;p
   return <section className="space-y-6" aria-labelledby="brand-calendar-heading">
     <header className="space-y-3 rounded-2xl border border-[#006BB6] bg-gradient-to-br from-[#081c31] via-[#103e64] to-[#006BB6] p-5 sm:p-8">
       <p className="text-xs font-black uppercase tracking-[0.2em] text-[#ffac63]">SoldKicks DropWatch™</p>
-      <h1 id="brand-calendar-heading" className="text-3xl sm:text-5xl">{brand.label} Release Calendar</h1>
+      <h1 id="brand-calendar-heading" className="text-3xl sm:text-5xl">{brand?.label??'Sneaker'} Release Calendar</h1>
       <p className="max-w-xl text-sm text-blue-50 sm:text-base">Browse releases listed for the U.S. by month. Unconfirmed dates may change.</p>
       <Link href="/releases/alerts" className="button">My Drop Alerts</Link>
     </header>
@@ -70,19 +65,23 @@ export async function BrandReleaseCalendar({brand,params}:{brand:CalendarBrand;p
     <nav aria-label="Calendar month and year" className="flex items-center justify-center gap-2">
       {previous?<Link href={href(previous.year,previous.month)} className={inactivePill} aria-label="Previous month">‹</Link>:
         <span className={inactivePill+' opacity-50'} aria-hidden="true">‹</span>}
-      <DropWatchMonthSelect base={base} year={year} month={month} minYear={minCalendarYear} maxYear={maxCalendarYear} labels={months}/>
+      <DropWatchMonthSelect base={base} year={year} month={month} periods={periods} labels={months}/>
       {next?<Link href={href(next.year,next.month)} className={inactivePill} aria-label="Next month">›</Link>:
         <span className={inactivePill+' opacity-50'} aria-hidden="true">›</span>}
     </nav>
     {feature&&<section aria-labelledby="selected-release-heading" className="space-y-3">
       <h2 id="selected-release-heading">Selected sneaker</h2>
-      <ReleaseGrid drops={[feature]} showOfficialLinks/>
+      <ReleaseGrid drops={[feature]} showOfficialLinks requirePhoto/>
     </section>}
     {error?<p role="status" className="panel">The release calendar is temporarily unavailable.</p>
-      :byMonth.size===0?<p className="panel">{page>1?'No more results on this page.':feature?'No other releases are listed for this period.':'No releases are listed for this period yet.'}</p>
+      :byMonth.size===0?<div className="panel space-y-2">
+        <p>{page>1?'No more releases on this page.':feature?'No other releases with verified photos are listed for this period.':'New releases will appear when we have an approved product photo.'}</p>
+        {brand?<Link className="underline" href={'/releases?year='+year+'&month='+month}>See all brands for this period</Link>:
+          <Link className="underline" href="/releases">Back to the current month</Link>}
+      </div>
       :Array.from(byMonth,([number,rows])=><section key={number} className="space-y-3" aria-labelledby={'brand-month-'+number}>
         <h2 id={'brand-month-'+number}>{months[number-1]} {year}</h2>
-        <ReleaseGrid drops={rows} showOfficialLinks/>
+        <ReleaseGrid drops={rows} showOfficialLinks={Boolean(brand)} requirePhoto/>
       </section>)}
     {(page>1||more)&&<nav aria-label="Brand calendar pagination" className="flex flex-wrap items-center gap-3">
       {page>1&&<Link className="button" href={href(year,month,page-1,feature?.id)}>Previous page</Link>}

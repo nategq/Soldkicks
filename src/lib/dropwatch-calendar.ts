@@ -50,6 +50,31 @@ export function calendarFilters(params:{year?:string|string[];month?:string|stri
   return {year,month,page:Math.min(10000,Math.max(1,p))};
 }
 
+
+// DropWatch navigation rolls over at midnight in the U.S. Eastern release calendar.
+export function forwardCalendarPeriods(now=new Date()){
+  const today=easternCalendarDay(now);
+  const currentYear=Number(today.slice(0,4));
+  const currentMonth=Number(today.slice(5,7));
+  return [currentYear,currentYear+1].flatMap(year=>[
+    ...months.flatMap((_,index)=>year===currentYear&&index+1<currentMonth?[]:[{year,month:index+1}]),
+    ...(year>currentYear?[{year,month:0}]:[]),
+  ]);
+}
+
+export function forwardCalendarSelection(params:{year?:string|string[];month?:string|string[];page?:string|string[]},now=new Date()){
+  const periods=forwardCalendarPeriods(now);
+  const first=periods[0];
+  const requested=calendarFilters(params,first.year);
+  const index=periods.findIndex(period=>period.year===requested.year&&period.month===requested.month);
+  const current=index===-1?first:periods[index];
+  const calendarMonths=periods.filter(period=>period.month!==0);
+  const pivot=calendarMonths.findIndex(period=>period.year===current.year&&period.month===(current.month||1));
+  return {current,periods,page:index===-1?1:requested.page,
+    previous:pivot>0?calendarMonths[pivot-1]:null,
+    next:calendarMonths[pivot+1]??null};
+}
+
 export function calendarDateRange(year:number,month:number){
   const day=(y:number,m:number)=>y+'-'+String(m).padStart(2,'0')+'-01';
   return {start:day(year,month||1),end:month&&month<12?day(year,month+1):day(year+1,1)};
