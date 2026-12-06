@@ -18,6 +18,7 @@ test('social links may only target matching HTTPS profile URLs',()=>{
 test('seller aliases cannot intercept Official Drops or redirect off-site',()=>{
   assert.equal(sellerShopHandle('Official'),null);
   assert.equal(sellerShopHandle('@official'),null);
+  assert.equal(sellerShopHandle('all'),null);
   assert.equal(sellerShopHandle('@shop_owner'),'shop_owner');
   assert.equal(sellerShopHandle('https://soldkicks.com'),null);
   assert.equal(sellerShopHandle('x/../../login'),null);

@@ -49,7 +49,7 @@ export function publicSocialLinks(value:BoutiqueSettings['store_social_links']){
 }
 
 export const sellerShopHandle=(value:unknown)=>{
-  if(typeof value!=='string'||!/^@?[A-Za-z0-9_]{3,38}$/.test(value)||value.replace(/^@/,'').toLowerCase()==='official')return null;
+  if(typeof value!=='string'||!/^@?[A-Za-z0-9_]{3,38}$/.test(value)||['official','all'].includes(value.replace(/^@/,'').toLowerCase()))return null;
   return value.replace(/^@/,'');
 };
 
