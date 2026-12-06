@@ -13,7 +13,7 @@ export default function DropWatchReleaseActions({drop,released,compact=false,off
     <Link className={linkClass} href={detail?'#where-to-buy':links.nearby}>Where to Buy / Nearby Stores on Map</Link>
     <Link className={linkClass} href={links.marketplace}>Check SoldKicks Marketplace</Link>
     <Link className={linkClass} href={detail?'#drop-alerts':links.alerts}>My Drop Alert</Link>
-    <Link className={linkClass} href={links.sell}>List / Sell Your Pair</Link>
+    <Link className={linkClass} href={links.sell} prefetch={false}>List / Sell Your Pair</Link>
   </nav>;
   return <div className="min-w-0 space-y-1 border-t border-[#006BB6]/50 p-2 sm:p-3">
     {released&&<p className={compact?'text-xs text-[#ffac63]':'text-sm font-semibold text-[#ffac63]'}>{alreadyReleasedPrompt}</p>}
