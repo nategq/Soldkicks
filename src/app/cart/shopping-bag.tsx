@@ -94,7 +94,7 @@ export default function ShoppingBag({userId,cancelled}:{userId:string|null;cance
           </ul>
           <dl className="space-y-1 border-t border-zinc-700 pt-3 text-sm">
             <div className="flex justify-between gap-3"><dt>Item subtotal</dt><dd className="font-bold">{dollars(subtotal)}</dd></div>
-            <div className="flex justify-between gap-3"><dt>Shipping cost</dt><dd className="text-right">{single?'$0.00 additional':'Review final total in checkout'}</dd></div>
+            <div className="flex justify-between gap-3"><dt>Shipping cost</dt><dd className="text-right">{single?'$0.00 additional':'Not available for combined checkout yet'}</dd></div>
           </dl>
           <Link href="/buyer-protection" className="inline-flex w-fit rounded-full border border-[#006BB6]/85 px-2 py-0.5 text-xs font-semibold text-sky-200">SoldKicks Buyer Protection</Link>
           {notice?.key===group.key&&<p role="status" className="text-sm">{notice.message}</p>}

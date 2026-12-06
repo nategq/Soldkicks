@@ -37,3 +37,12 @@ test('checkout cancellation leaves bag intact; cleanup requires a matching verif
   assert.match(success,/orderStripeMode\(ownOrder\)===true/);
   assert.match(success,/paid&&ownOrder\?\.listing_id&&<OrderBagCleanup/);
 });
+
+test('same-style size variants stay separate and one size can be added twice',()=>{
+  const sizeA='11111111-1111-4111-8111-111111111111';
+  const sizeB='22222222-2222-4222-8222-222222222222';
+  const one=addBagEntry([],sizeA,1,2);
+  const mixed=addBagEntry(one,sizeB,1,1);
+  assert.deepEqual(addBagEntry(mixed,sizeA,1,2),[{listingId:sizeA,quantity:2},{listingId:sizeB,quantity:1}]);
+  assert.equal(addBagEntry(mixed,sizeB,1,1),null);
+});
