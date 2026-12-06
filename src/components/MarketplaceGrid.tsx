@@ -105,7 +105,7 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
             {!item.is_official&&item.seller&&<> · <Link href={storefrontHref(item.seller.username)} prefetch={false}
               className="relative z-10 underline">@{item.seller.username}</Link></>}</>}
           price={dollars(item.high_bid_cents??item.price_cents)} timed={item.listing_type==='timed_auction'}
-          status={item.listing_type==='timed_auction'?'Timed auction':item.is_official?'Official Drop':'Fixed Price'}/>
+          status={item.listing_type==='live_auction'?'Live Auction':item.listing_type==='timed_auction'?'Timed Auction':item.is_official?'Buy Now · Official':'Buy Now'}/>
         <AdminRemoveListing listingId={item.id} compact showEnd={item.listing_type==='timed_auction'}/>
       </li>)}
     </ul>:!showError&&<p className="panel muted">No {label.toLowerCase()} match this view.</p>}
