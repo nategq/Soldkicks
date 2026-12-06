@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import {redirect} from 'next/navigation';
+import {sellerShopHandle} from '@/lib/storefront-boutique';
+import {storefrontHref} from '@/lib/storefront';
 import controls from '@/components/MarketplaceControls.module.css';
 import {homepageBrand} from '@/lib/inventory-feed';
 import {withCardDetails} from '@/lib/listing-card-data';
@@ -13,6 +16,11 @@ import {configured,db} from '@/lib/server';
 
 export default async function Browse({searchParams}:{searchParams:Promise<MarketplaceParams>}){
   const params=await searchParams;
+  const sellerHandle=sellerShopHandle(params.shop);
+  if(sellerHandle){
+    const listing=z.uuid().safeParse(params.listing);
+    redirect(storefrontHref(sellerHandle)+(listing.success?'?listing='+encodeURIComponent(listing.data):''));
+  }
   if(z.uuid().safeParse(params.listing).success||params.shop==='official'||homepageBrand(params.brand)||params.budget==='under-150'){
     return <div data-browse-page="marketplace"><MarketplaceBrowse params={params} view="shop"/></div>;
   }

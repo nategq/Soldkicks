@@ -84,3 +84,56 @@
   .live { position: static; }
   .homeGrid:has(> .live) :global(#seller-catalog) { scroll-margin-top: 1rem; }
 }
+
+/* Public boutique only. Background choices never change app styling or text colors. */
+.boutiqueShell {
+  position: relative;
+  isolation: isolate;
+  color: #fafafa;
+  border: 1px solid var(--shop-theme-accent, #006bb6);
+  border-radius: 1.125rem;
+  padding: clamp(.75rem, 2.5vw, 1.5rem);
+  background-color: color-mix(in srgb, var(--shop-bg, #0a0e16) 18%, #080b10);
+}
+.boutiqueWallpaper {
+  z-index: -1;
+  opacity: .13;
+  pointer-events: none;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.platformBadge {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 999px;
+  border: 1px solid #006bb6;
+  padding: .25rem .75rem;
+  color: #e0f2fe;
+  background: #0b233b;
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.featuredPair {
+  display: flex;
+  min-height: 5rem;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  border: 1px solid #396e9b;
+  border-inline-start: 3px solid var(--shop-theme-accent, #f58426);
+  border-radius: .75rem;
+  padding: .75rem;
+  background: #0a0e16;
+}
+.featuredPhoto, .avatar {
+  width: clamp(3rem, 15vw, 5.5rem);
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: cover;
+  border-radius: .625rem;
+}
+.avatar {border: 1px solid #98bdd9; background: #0a0e16;}
+.heroBody[data-boutique-preview] {background: #0a0e16dc;}
