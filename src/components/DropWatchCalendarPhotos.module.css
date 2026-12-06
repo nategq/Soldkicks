@@ -1,0 +1,7 @@
+/* The shared placeholder remains on detail pages, not in photo-only calendar grids. */
+.verified > li:has([data-dropwatch-photo-missing]) {
+  display: none;
+}
+.verified:has(> li:not(:has([data-dropwatch-photo-missing]))) + p {
+  display: none;
+}
