@@ -2,14 +2,16 @@ import DropWatchProductImage from './DropWatchProductImage';
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
-import {formatLaunch,listHomepageDrops,releaseSource,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {activeDropWatchExpiry,dropwatchLaunchExpiry,easternCalendarDay,groupPublishedHomepageDrops,homepageReleaseHasLaunched,illustratedHomepageDrops,officialBrandRelease,recentHomepagePhotoReplacements,releaseModelTitle,selectActiveDropWatch,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
+import {formatLaunch,listHomepageDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
+import {activeDropWatchExpiry,dropwatchLaunchExpiry,easternCalendarDay,groupPublishedHomepageDrops,homepageReleaseHasLaunched,illustratedHomepageDrops,recentHomepagePhotoReplacements,releaseModelTitle,selectActiveDropWatch,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 import DropWatchDisclosure from './DropWatchDisclosure';
 import DropWatchReleaseActions from './DropWatchReleaseActions';
 import calendarPhotoStyles from './DropWatchCalendarPhotos.module.css';
+import FootwearCommunityFeedback from './FootwearCommunityFeedback';
+import {footwearCommunityEnabled} from '@/lib/footwear-community-environment';
 
 const homepageShelfCapacity=8;
 const homepageFeaturedMix={jordan:50,nike:25,other:25}; // Four, two, and two when all eight slots can be filled.
@@ -51,7 +53,6 @@ type ReleaseCardDrop=DisplayDrop&{sharedSizing?:true;homepageReleaseLabel?:strin
 
 function CompactReleaseCard({drop,keepLaunchDay=false,square=false}:{drop:ReleaseCardDrop;keepLaunchDay?:boolean;square?:boolean}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
-  const source=releaseSource(drop.source_url);
   return <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
   <Link href={'/releases/'+drop.id} className="flex min-w-0 flex-1 flex-col">
     <ReleasePhoto drop={drop} showcase square={square}/>
@@ -71,21 +72,19 @@ function CompactReleaseCard({drop,keepLaunchDay=false,square=false}:{drop:Releas
         drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact releasedLabel={keepLaunchDay?'Released today':undefined}/>}
     </div>
   </Link>
-    <DropWatchReleaseActions drop={drop} compact released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,new Date())}
-      official={source?{url:source,label:drop.status==='confirmed'?'Official release source':'Release source'}:null}/>
+    <DropWatchReleaseActions drop={drop} compact released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,new Date())}/>
+    {footwearCommunityEnabled()&&<FootwearCommunityFeedback kind="release" id={drop.id} compact/>}
   </div>;
 }
 
-export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false,requirePhoto=false,postReleaseGrace=false,shelfLabel}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean;requirePhoto?:boolean;postReleaseGrace?:boolean;shelfLabel?:string}){
+export function ReleaseGrid({drops,compact=false,refreshOnExpire=false,keepLaunchDay=false,requirePhoto=false,postReleaseGrace=false,shelfLabel}:{drops:ReleaseCardDrop[];compact?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean;requirePhoto?:boolean;postReleaseGrace?:boolean;shelfLabel?:string}){
   if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} requirePhoto={requirePhoto} shelfLabel={shelfLabel} cards={drops.map(drop=>({
     id:drop.id,launchAt:keepLaunchDay?null:postReleaseGrace?activeDropWatchExpiry(drop):dropwatchLaunchExpiry(drop),content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay} square={Boolean(shelfLabel)}/>,
   }))}/>;
   const listed=requirePhoto?drops.filter(drop=>drop.imageUrl||drop.rssPhotoUrl):drops;
   const grid=<ul className={"grid gap-4 sm:grid-cols-2 xl:grid-cols-4"+(requirePhoto?" "+calendarPhotoStyles.verified:"")}>
     {listed.map(drop=>{
-      const official=showOfficialLinks?officialBrandRelease(drop):null;
-      const source=releaseSource(drop.source_url);
-      return <li key={drop.id} className="flex min-w-0 flex-col gap-2">
+          return <li key={drop.id} className="flex min-w-0 flex-col gap-2">
       <Link href={'/releases/'+drop.id} className="block flex-1 overflow-hidden rounded-2xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
         <ReleasePhoto drop={drop} showcase/>
         <div className="space-y-3 p-3 sm:p-4">
@@ -99,10 +98,8 @@ export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refresh
           {drop.style_code_sku&&<p className="text-xs text-zinc-300 wrap-break-word">{drop.style_code_sku}</p>}
         </div>
       </Link>
-      {official&&<a href={official.url} target="_blank" rel="noopener noreferrer"
-        className="button w-fit text-sm">{official.exact?'Official Brand Release Page':'Official Brand Release Calendar'} <span className="ml-1" aria-hidden="true">↗</span></a>}
-      <DropWatchReleaseActions drop={drop} released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,new Date())}
-        official={source&&source!==official?.url?{url:source,label:drop.status==='confirmed'?'Official release source':'Release source'}:null}/>
+      <DropWatchReleaseActions drop={drop} released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,new Date())}/>
+      {footwearCommunityEnabled()&&<FootwearCommunityFeedback kind="release" id={drop.id} compact/>}
     </li>})}
   </ul>;
   return requirePhoto?<>{grid}<p className="panel">Check back for more release photos.</p></>:grid;

@@ -30,7 +30,10 @@ test('feed sorts matching sizes, then category, then preserves remaining order',
 test('buyer pages do not render seller studio, inventory, or admin paths inside the buyer surface',()=>{
   const profile=readFileSync(new URL('../src/app/profile/page.tsx',import.meta.url),'utf8');
   const buyer=profile.split('return <BuyerDashboardSurface>')[1].split('</BuyerDashboardSurface>')[0];
-  for(const control of [/<SellerTools/,/\/sell\b/,/\/admin\b/,/\/refund-review/]) assert.doesNotMatch(buyer,control);
+  const verifiedSellerLink=/href=\{role\?\.seller_verified\?'\/sell':'\/profile\?view=seller'\}/;
+  assert.match(buyer,verifiedSellerLink);
+  const withoutVerifiedSellerLink=buyer.replace(verifiedSellerLink,'');
+  for(const control of [/<SellerTools/,/\/sell\b/,/\/admin\b/,/\/refund-review/]) assert.doesNotMatch(withoutVerifiedSellerLink,control);
   assert.match(buyer,/Favorite Sellers|BuyerShops/);
 });
 

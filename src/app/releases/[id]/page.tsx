@@ -1,3 +1,5 @@
+import FootwearCommunityFeedback from '@/components/FootwearCommunityFeedback';
+import {footwearCommunityEnabled} from '@/lib/footwear-community-environment';
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
@@ -11,8 +13,9 @@ import DropWatchReleaseActions from '@/components/DropWatchReleaseActions';
 import DropWatchFollow from '@/components/DropWatchFollow';
 import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
 import ShoeSizeGuide from '@/components/ShoeSizeGuide';
-import {findPublicDrop,findPublicReleaseSizing,releaseSource} from '@/lib/dropwatch-public';
-import {getDropWatchMatches} from '@/lib/dropwatch-matches';
+import {findPublicDrop,findPublicReleaseSizing} from '@/lib/dropwatch-public';
+import {directDropDestination} from '@/lib/directdrop';
+import {getDirectDropOffers,getDropWatchMatches} from '@/lib/dropwatch-matches';
 import {dollars} from '@/lib/market';
 import {configured,db} from '@/lib/server';
 
@@ -45,7 +48,6 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
   if(brand)return <BrandReleaseCalendar brand={brand} params={await searchParams}/>;
   const drop=await readDrop(id);
   if(!drop)notFound();
-  const source=releaseSource(drop.source_url);
   const releaseBrand=calendarBrandForName(drop.brand);
   const now=new Date();
   const mayFollow=drop.release_at?Date.parse(drop.release_at)>now.getTime():
@@ -57,6 +59,11 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
     getDropWatchMatches(client,drop.brand,drop.style_code_sku).catch(()=>null),
     findPublicReleaseSizing(client,drop).catch(()=>null),
   ]);
+  const offers=await getDirectDropOffers(matches).catch(()=>null);
+  const purchase=directDropDestination(drop,offers);
+  const listings=matches?.listings??[];
+  const inStock=new Set(offers?.map(offer=>offer.id));
+  const orderedListings=[...listings].sort((a,b)=>Number(inStock.has(b.id))-Number(inStock.has(a.id)));
   return <article className="space-y-6">
     <nav aria-label="DropWatch navigation" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
       <Link href="/releases" className="underline underline-offset-4">← Release calendar</Link>
@@ -84,7 +91,9 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
           {drop.style_code_sku&&<div><dt className="text-zinc-300">Style code / SKU</dt><dd className="font-bold">{drop.style_code_sku}</dd></div>}
           <div><dt className="text-zinc-300">U.S. retail price</dt><dd className="font-bold">{drop.retail_price_cents!==null?dollars(drop.retail_price_cents):'Not announced'}</dd></div>
         </dl>
-        {source&&<a href={source} target="_blank" rel="noopener noreferrer" className="w-fit text-sm text-blue-100 underline underline-offset-4">{drop.status==='confirmed'?'Official release source':'Release source'} ↗</a>}
+        {purchase&&(purchase.kind==='soldkicks'
+          ?<Link className="button primary w-fit" href={purchase.url}>{purchase.label}</Link>
+          :<a className="button primary w-fit" href={purchase.url} target="_blank" rel="noopener noreferrer">{purchase.label} ↗</a>)}
       </div>
     </header>
     {releaseSizing&&<section aria-label="Men’s and Women’s versions" className="space-y-2">
@@ -96,25 +105,26 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
       <p className="muted text-xs">Choose a version to see its own style code and any matching listings.</p>
     </section>}
     <ShoeSizeGuide brand={drop.brand}/>
+    {footwearCommunityEnabled()&&<FootwearCommunityFeedback kind="release" id={drop.id}/>}
     <section aria-labelledby="shop-release" className="panel space-y-4">
       <h2 id="shop-release">SoldKicks Marketplace</h2>
       <DropWatchReleaseActions drop={drop} detail released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,now)}/>
       {matches?.catalogMatch&&<p className="text-sm text-blue-200">Matched to the SmartScan™ catalog by style code.</p>}
       {!matches?<p className="text-sm text-zinc-300">Marketplace matches are temporarily unavailable.</p>
         :matches.listings.length===0?<p className="text-sm text-zinc-300">No active marketplace listings match this style code yet.</p>
-        :<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{matches.listings.map(listing=>
+        :<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{orderedListings.map(listing=>
           <li key={listing.id} className="min-w-0 rounded-xl border border-[#006BB6] bg-[#0b233b] p-4">
             <p className="font-bold">{listing.size_system??'US'} {listing.us_size} · {dollars(listing.price_cents)}</p>
-            <p className="mb-2 text-xs text-blue-200">{listing.listing_type==='timed_auction'?'Timed auction':'Buy now'}</p>
+            <p className="mb-2 text-xs text-blue-200">{inStock.has(listing.id)?'Buy now · In stock':listing.listing_type==='timed_auction'?'Timed auction':'Marketplace listing'}</p>
             <Link href={'/marketplace?listing='+listing.id} className="button">Open listing <span aria-hidden="true" className="ml-2">↗</span></Link>
           </li>)}</ul>}
     </section>
-    <ReleaseWhereToBuy drop={drop}/>
+    <ReleaseWhereToBuy/>
     <section aria-labelledby="drop-alerts" className="panel space-y-3">
       <h2 id="drop-alerts">Get drop alerts</h2>
       <p className="text-sm text-zinc-300">Follow this sneaker, this brand, or SoldKicks for reminders across all brands.</p>
       <div className="flex flex-wrap items-start gap-3">
-        {mayFollow&&drop.status==='confirmed'&&drop.release_date&&source&&
+        {mayFollow&&drop.status==='confirmed'&&drop.release_date&&
           <DropWatchEmailFollow releaseId={drop.id} enabled={emailAlertsConfigured()} timed={Boolean(drop.release_at)}/>}
         {mayFollow&&<DropWatchFollow kind="release" target={drop.id}/>}
         <DropWatchFollow kind="brand" target={drop.brand}/>

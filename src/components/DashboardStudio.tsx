@@ -78,6 +78,11 @@ function Workspace({initial,heading,children}:{initial:StudioState;heading:React
         <p className="text-xs font-semibold uppercase tracking-widest text-zinc-300">{kind==='seller'?'Seller Studio':'Buyer Studio'}</p>
       </div>
       {heading}
+      <nav aria-label="Community and live shortcuts" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {modules.some(module=>module.id==='chat')&&<Link className="inline-flex min-h-11 items-center underline underline-offset-4" href="/community">Community Chat</Link>}
+        <Link className="inline-flex min-h-11 items-center underline underline-offset-4" href="/live-rooms">Live Rooms</Link>
+        <Link className="inline-flex min-h-11 items-center underline underline-offset-4" href="/auctions">Auctions</Link>
+      </nav>
     </div>
     <section aria-label="Dashboard workspace" className="panel min-w-0 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2">

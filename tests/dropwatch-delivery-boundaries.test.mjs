@@ -38,13 +38,13 @@ function fixture(t,mode='production'){
   const old=Object.fromEntries(Object.keys(env).map(name=>[name,process.env[name]]));
   Object.assign(process.env,env);
   Object.assign(state,{requests:[],claims:[],updates:[],http:202,active:true,destination:endpoint,hidden:false,
-    release:{id:releaseId,...copy,colorway:'Demo',status:'confirmed',featured:false,image_path:null,retail_price_cents:22500}});
+    kind:'hour-before',release:{id:releaseId,...copy,colorway:'Demo',status:'confirmed',featured:false,image_path:null,retail_price_cents:22500}});
   const fakeDbKey=Symbol.for('soldkicks.dropwatch.boundary-db');
   globalThis[fakeDbKey]=()=>({
     rpc(name){
       state.claims.push(name);
       if(name==='dropwatch_claim_email_alerts')return {abortSignal:async()=>({data:[
-        {job_id:noticeId,subscription_id:recipientId,kind:'hour-before',email:recipient,zip:null,release_id:releaseId,source_url:null,...copy},
+        {job_id:noticeId,subscription_id:recipientId,kind:state.kind,email:recipient,zip:'11201',release_id:releaseId,source_url:'https://sneaker-news-fixture.example.invalid/',...copy},
       ],error:null})};
       if(name==='dropwatch_social_claim')return Promise.resolve({data:[{
         id:noticeId,release_id:releaseId,destination_version:destinationId,kind:'published',attempts:1,
@@ -126,6 +126,21 @@ test('a refused email is not marked sent; an accepted fixture gets the same retr
   }
   assert.equal(state.updates[0].table,'dropwatch_email_jobs');
   assert.deepEqual(state.updates[0].filters,[['id',noticeId]]);
+});
+
+test('all three timed reminders direct shoppers to SoldKicks, not source links or ZIP maps',async t=>{
+  fixture(t);
+  for(const [kind,subject] of [['day-before','Upcoming in about 24 hours: '],['hour-before','Upcoming in about an hour: '],['launch-day','Dropping now: ']]){
+    state.kind=kind;
+    assert.deepEqual(await (await mail(request(token))).json(),{claimed:1,accepted:1});
+    const body=state.requests.at(-1).body;
+    assert.equal(body.subject,subject+'Nike Fixture Shoe');
+    assert.ok(body.text.includes('View Drop on SoldKicks: https://soldkicks.com/releases/'+releaseId));
+    assert.ok(body.text.indexOf('/releases/'+releaseId)<body.text.indexOf('Unsubscribe:'));
+    assert.ok(body.html.includes('href="https://soldkicks.com/releases/'+releaseId+'">View Drop on SoldKicks'));
+    assert.doesNotMatch(body.html,/sneaker-news-fixture|google\.com|11201/);
+    assert.doesNotMatch(body.text,/sneaker-news-fixture|google\.com|11201/);
+  }
 });
 
 test('social posts are not attempted for disabled, rejected-origin or unpublished targets',async t=>{

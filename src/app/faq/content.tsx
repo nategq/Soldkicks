@@ -29,6 +29,14 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
 
   {
+    id: 'community-world',
+    question: 'What can I do in the SoldKicks community today?',
+    answer: <div className="space-y-2">
+      <p>Anyone can browse the <Link className="underline" href="/marketplace">marketplace</Link>, watch <Link className="underline" href="/live-rooms">Live Rooms</Link>, and identify pairs for free with <Link className="underline" href="/scan">SmartScan™</Link>. Sign in to join <Link className="underline" href="/community">Community Chat</Link> and talk about pickups, releases, and listings. You can find chat under Live in the navigation and in Buyer or Seller Studio.</p>
+      <p>Verified sellers can customize their storefront, create eligible timed auction listings, and host through <Link className="underline" href="/sell/studio">Seller Studio</Link>. A regular member account is enough to chat, but it doesn’t unlock seller hosting or posting. Eligible Official Drops are Buy Now; independent seller onboarding, live checkout, and payouts remain on hold. Preview auctions don’t accept real payments.</p>
+    </div>,
+  },
+  {
     id: 'listing-formats',
     question: 'What do Buy Now, Timed Auction, and Live Auction mean?',
     answer: <ul className="list-disc space-y-1 pl-5">
@@ -40,7 +48,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   {
     id: 'nearby-stores',
     question: 'Can I find nearby stores or the official release source?',
-    answer: <p>Open a pair in <Link className="underline" href="/releases">DropWatch™</Link> and look for <strong>Where to Buy</strong>, the official release source, or <strong>Nearby Stores on Map</strong>. Your browser may ask whether you want to share your location for the map. You can still use the release source if you decline. A retailer result does not confirm they have your size in stock; check with the retailer before visiting.</p>,
+    answer: <p>Open a pair in <Link className="underline" href="/releases">DropWatch™</Link> and look for <strong>Where to Buy</strong>, <strong>Shop on SoldKicks</strong> if a matching pair is in stock, or a verified official product page if one is available. <strong>Nearby Stores on Map</strong> works separately. Your browser may ask whether you want to share your location; you can also search by ZIP. A retailer result does not confirm they have your size in stock; check with the retailer before visiting.</p>,
   },
   {
     id: 'footwear-library',

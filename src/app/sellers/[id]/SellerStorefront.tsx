@@ -22,6 +22,8 @@ import StorefrontEditor from './StorefrontEditor';
 import {storefrontHref,storefrontLivePosition,type StorefrontSettings} from '@/lib/storefront';
 import {sellerCatalogHref,sellerCatalogPage,sellerCatalogPageSize,sellerCatalogWindow} from '@/lib/seller-catalog-navigation';
 import SellerDrawer from '@/components/SellerDrawer';
+import PurchasedSneakerRotation from '@/components/PurchasedSneakerRotation';
+import {Suspense} from 'react';
 
 export type StorefrontSearch={listing?:string;page?:string;view?:string;from?:string;footwear?:string};
 
@@ -160,6 +162,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       </Link>}
       {presentation==='live'&&!room&&<p className="panel muted">This shop isn’t live right now. Browse available pairs below.</p>}
       <StorefrontHomeGrid position={position} live={<StorefrontLive key={id} sellerId={id} initial={room} banner={position==='top-banner'}/>}>{catalog}</StorefrontHomeGrid>
+      {handleRoute&&<Suspense fallback={null}><PurchasedSneakerRotation ownerId={id}/></Suspense>}
     </>}
     <footer className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-700/70 pt-3 text-sm">
       <Link href="/buyer-protection" className={styles.platformBadge}>{platformLabel}</Link>

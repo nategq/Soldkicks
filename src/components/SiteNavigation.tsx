@@ -88,7 +88,7 @@ export default function SiteNavigation({signedIn,community,modelLibrary}:{signed
     const id=prefix+key;
     const items:readonly Destination[]=key==='profile'?profile:key==='shop'&&!modelLibrary
         ?group.items.map(item=>item.label==='Browse by Brand'?{...item,href:'/#browse-by-brand'}:item)
-        :group.items;
+        :key==='live'&&signedIn&&community?[...group.items,{label:'Community Chat',href:'/community'}]:group.items;
     return <div className={styles.menuCell} data-utility={utility||undefined}>
       <button type="button" id={id+'-button'} className={utility?styles.utilityButton:styles.navButton}
         aria-label={group.label} title={utility?group.label:undefined} aria-expanded={open===key} aria-controls={id}

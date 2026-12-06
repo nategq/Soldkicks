@@ -23,7 +23,7 @@ export async function POST(request:Request){
     if(typeof id==='string'){
       const sent=await sendDropWatchEmail({
         to,subject:'Confirm your SoldKicks DropWatch release alert',
-        text:'Confirm that you want up to two email alerts for this sneaker release on SoldKicks:\n\n'+emailLink('confirm',id)+'\n\nThis link expires in 24 hours. Ignore this message if you did not request it.',
+        text:'Confirm that you want up to three email alerts for this sneaker release on SoldKicks:\n\n'+emailLink('confirm',id)+'\n\nThis link expires in 24 hours. Ignore this message if you did not request it.',
         idempotency:'dropwatch-confirm-'+id+'-'+Math.floor(Date.now()/43200000),
       });
       if(sent){

@@ -1,4 +1,5 @@
 import DashboardStudio from '@/components/DashboardStudio';
+import VaultShortcut from '@/components/VaultShortcut';
 import {loadDashboardStudio} from '@/lib/dashboard-studio-store';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
@@ -76,6 +77,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
       <div className="panel"><h2>Paid sales</h2><p className="text-2xl font-semibold">{stats.data.paid_sales}</p><p className="muted text-sm">All-time orders after recorded full refunds · live payments</p></div>
     </section>}
     <LivePaymentRecovery/>
+    <VaultShortcut/>
     <section id="orders-shipping" className="panel space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2>My Orders &amp; Shipping</h2>

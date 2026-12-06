@@ -37,6 +37,10 @@ export default function SneakerListingDetails({item,chooseSize,checkoutEnabled}:
     <section className="space-y-2 rounded-xl border border-zinc-800 p-3" aria-label="Listing description">
       <h4 className="font-bold">About This Pair</h4>
       <p className="whitespace-pre-wrap wrap-break-word">{about||'Materials and fit details were not provided for this listing.'}</p>
+      {!item.is_official&&item.listing_type!=='buy_now'&&<p className="muted text-xs">
+        {item.listing_type==='timed_auction'?'Timed Auction: follow this listing’s countdown and check its bidding status.':'Live Auction: watch the host and follow the clock in their Live Room.'}
+        {' '}Preview auctions don’t accept real payments. <Link className="underline" href="/auction-rules">Auction Rules</Link>
+      </p>}
       <h4 className="font-bold">Included in Box</h4>
       <p className="whitespace-pre-wrap wrap-break-word">{details.included||originalBox}{details.noLid&&' · Box lid not included'}</p>
       {(details.flaws||item.condition==='Pre-Owned')&&<><h4 className="font-bold">Flaw Notes</h4>

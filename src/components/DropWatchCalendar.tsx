@@ -97,7 +97,7 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
     </section>}
     {feature&&<section aria-labelledby="selected-release-heading" className="space-y-3">
       <h2 id="selected-release-heading">Selected sneaker</h2>
-      <ReleaseGrid drops={[withArchiveLabel(feature)]} showOfficialLinks requirePhoto/>
+      <ReleaseGrid drops={[withArchiveLabel(feature)]} requirePhoto/>
     </section>}
     {error?<p role="status" className="panel">The release calendar is temporarily unavailable.</p>
       :byMonth.size===0?<div className="panel space-y-2">
@@ -107,7 +107,7 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
       </div>
       :Array.from(byMonth,([number,rows])=><section key={number} className="space-y-3" aria-labelledby={'brand-month-'+number}>
         <h2 id={'brand-month-'+number}>{months[number-1]} {year}</h2>
-        <ReleaseGrid drops={rows.map(withArchiveLabel)} showOfficialLinks={Boolean(brand)} requirePhoto/>
+        <ReleaseGrid drops={rows.map(withArchiveLabel)} requirePhoto/>
       </section>)}
     {(page>1||more)&&<nav aria-label="Brand calendar pagination" className="flex flex-wrap items-center gap-3">
       {page>1&&<Link className="button" href={href(year,month,page-1,feature?.id)}>Previous page</Link>}

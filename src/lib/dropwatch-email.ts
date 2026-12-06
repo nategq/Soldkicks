@@ -29,15 +29,15 @@ export function validEmailLink(mode:string,id:string,token:string,now=Math.floor
   return equal(parts[2],signature(mode+':'+id+':'+issue));
 }
 
-export async function sendDropWatchEmail({to,subject,text,idempotency,unsubscribe}:{
-  to:string;subject:string;text:string;idempotency:string;unsubscribe?:string;
+export async function sendDropWatchEmail({to,subject,text,html,idempotency,unsubscribe}:{
+  to:string;subject:string;text:string;html?:string;idempotency:string;unsubscribe?:string;
 }){
   if(!emailAlertsConfigured())return false;
   try{
     const response=await fetch('https://api.resend.com/emails',{
       method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4500),
       headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY?.trim(),'Content-Type':'application/json','Idempotency-Key':idempotency},
-      body:JSON.stringify({from:process.env.RESEND_FROM_EMAIL?.trim(),to:[to],subject,text,
+      body:JSON.stringify({from:process.env.RESEND_FROM_EMAIL?.trim(),to:[to],subject,text,...(html?{html}:{}),
         ...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>'}}:{})}),
     });
     await response.body?.cancel();

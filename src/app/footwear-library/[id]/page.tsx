@@ -1,3 +1,5 @@
+import FootwearCommunityFeedback from '@/components/FootwearCommunityFeedback';
+import {footwearCommunityEnabled} from '@/lib/footwear-community-environment';
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
@@ -77,6 +79,7 @@ export default async function FootwearLibraryProductPage({params,searchParams}:P
       {photos.length?photos.map((path,index)=><ProductPhoto key={path} path={path} alt={title+' approved reference '+(index+1)}/>):
         <ProductPhoto path={null} alt={title}/>}
     </section>
+    {footwearCommunityEnabled()&&<FootwearCommunityFeedback kind="catalog" id={product.id}/>}
     <section className="panel space-y-3" aria-labelledby="library-sellers">
       <h2 id="library-sellers">Available from sellers</h2>
       {product.offers.length?<ul className="grid gap-3">

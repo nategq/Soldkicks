@@ -211,7 +211,7 @@ export default function Community(){
     </summary>
     {open&&<section aria-label="SoldKicks Community live chat" className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="muted text-sm">Newest messages first. Use @username to mention someone. Never share personal or payment details.</p>
+        <p className="muted text-sm">Talk kicks, share pickups, and post your SoldKicks listings. Newest first. Use @username to mention someone. Never share personal or payment details.</p>
         <button type="button" className="min-h-11" onClick={close}>Close chat</button>
       </div>
       <div ref={feed} tabIndex={0} aria-label="Community messages" className="max-h-[min(44dvh,26rem)] space-y-2 overflow-auto overscroll-contain rounded-lg border border-zinc-700 bg-zinc-950/70 p-2">

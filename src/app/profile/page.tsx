@@ -1,4 +1,5 @@
 import DashboardStudio from '@/components/DashboardStudio';
+import VaultShortcut from '@/components/VaultShortcut';
 import {loadDashboardStudio} from '@/lib/dashboard-studio-store';
 import {communityEnabled} from '@/lib/community-environment';
 import {listingVariantSandbox} from '@/lib/listing-variant-rollout';
@@ -88,6 +89,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       <p><strong>Active restrictions: </strong>{restrictions.map(scope=>scopeLabels[scope]).join(', ')}.</p>
       <Link href="/profile?view=notices" className="underline">Read your account notices</Link>
     </aside>}
+    {current.key==='purchases'&&<VaultShortcut/>}
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} enhanced={enhanced}/>}
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
