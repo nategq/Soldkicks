@@ -70,6 +70,7 @@ export default async function Home(){
     {/* Community-only section: start */}
     {communityEnabled()&&await viewer()&&<Community/>}
     {/* Community-only section: end */}
+    <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
     <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
@@ -101,7 +102,6 @@ export default async function Home(){
         <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>
       </div>
     </section>}
-    <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     {/* Approved homepage Footwear Library section: start */}
     {footwearLibraryEnabled()&&<HomeFootwearLibrary/>}
     {/* Approved homepage Footwear Library section: end */}
