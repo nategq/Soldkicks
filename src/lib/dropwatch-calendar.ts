@@ -235,3 +235,25 @@ export function shiftCalendarMonth(year:number,month:number,delta:-1|1){
 export function illustratedHomepageDrops<T extends {imageUrl:string|null;rssPhotoUrl:string|null}>(drops:readonly T[]):T[]{
   return drops.filter(drop=>Boolean(drop.imageUrl||drop.rssPhotoUrl));
 }
+
+/** Fill genuine homepage gaps without assigning another brand to the missing shoe. */
+export function recentHomepagePhotoReplacements<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored'}>(
+  published:readonly T[], now:Date, shown:ReturnType<typeof selectPublishedHomepageDrops<T>>,
+){
+  const baseline=selectPublishedHomepageDrops(published,now);
+  const counts=new Map(shown.map(group=>[group.slug||group.label,group.drops.length]));
+  const gaps=baseline.reduce((sum,group)=>{
+    const missing=group.drops.filter(drop=>homepageReleaseHasLaunched(drop,now)&&!drop.imageUrl&&!drop.rssPhotoUrl).length;
+    return sum+Math.min(missing,Math.max(0,group.drops.length-(counts.get(group.slug||group.label)??0)));
+  },0);
+  if(!gaps)return [];
+  const ids=new Set(shown.flatMap(group=>group.drops.map(drop=>drop.id)));
+  const start=homepageRecentStart(now);
+  const today=easternCalendarDay(now);
+  return oneHomepageCardPerRelease(illustratedHomepageDrops(published))
+    .filter(drop=>!ids.has(drop.id)&&drop.status==='confirmed'&&drop.release_date!==null
+      &&drop.release_date>=start&&drop.release_date<=today&&homepageReleaseHasLaunched(drop,now))
+    .sort((a,b)=>(b.release_date??'').localeCompare(a.release_date??'')
+      ||(b.release_at??'').localeCompare(a.release_at??'')||a.id.localeCompare(b.id))
+    .slice(0,Math.min(4,gaps));
+}

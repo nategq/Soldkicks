@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listHomepageDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {easternCalendarDay,homepageReleaseHasLaunched,illustratedHomepageDrops,officialBrandRelease,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
+import {easternCalendarDay,homepageReleaseHasLaunched,illustratedHomepageDrops,officialBrandRelease,recentHomepagePhotoReplacements,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
@@ -97,6 +97,7 @@ export default async function DropWatch(){
   const {drops:published,error}=await listHomepageDrops(now);
   const today=easternCalendarDay(now);
   const groups=selectPublishedHomepageDrops(illustratedHomepageDrops(published),now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
+  const replacements=recentHomepagePhotoReplacements(published,now,groups);
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <DropWatchCalendarRefresh initialDay={easternCalendarDay(now)}/>
     <DropWatchDisclosure calendarLink={<Link href="/releases" className="inline-flex min-h-11 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>}>
@@ -109,6 +110,11 @@ export default async function DropWatch(){
         {group.drops.length?<ReleaseGrid drops={group.drops.map(drop=>homepageReleaseHasLaunched(drop,now)
           ?{...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}:drop)} compact keepLaunchDay requirePhoto/>:<p className="text-sm text-zinc-300">No releases with photos to show. Check the full calendar.</p>}
       </section>)}
+      {replacements.length>0&&<section className="space-y-2" aria-label="More Recent Releases">
+        <h3 className="text-base font-extrabold sm:text-lg">More Recent Releases</h3>
+        <ReleaseGrid drops={replacements.map(drop=>({...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}))}
+          compact keepLaunchDay requirePhoto/>
+      </section>}
       {error&&<p className="text-sm text-zinc-300">Some releases could not load. Try the full release calendar.</p>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}
     </DropWatchDisclosure>
