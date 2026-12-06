@@ -5,6 +5,15 @@ import {fetchRapidApiPage,type RapidApiRelease} from './dropwatch-rapidapi-clien
 
 // Keep the existing vendor rotation; new brand calendars use reviewed first-party release facts.
 const providerBuffer=4;
+const tg4MinReservation=12;
+const tg4MaxRequests=38;
+
+export function tg4RequestBudget(env:Record<string,string|undefined>=process.env){
+  const raw=env.RAPIDAPI_MONTHLY_REQUEST_BUDGET?.trim();
+  if(!raw||!/^\d{1,2}$/.test(raw))return null;
+  const budget=Number(raw);
+  return budget>=tg4MinReservation&&budget<=tg4MaxRequests?budget:null;
+}
 const tg4Brands=calendarBrands.filter(brand=>['jordan','nike','reebok','adidas','new-balance','asics'].includes(brand.slug));
 
 export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date()){
@@ -13,8 +22,8 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
   // A free headline price is not confirmation of an overage hard stop.
   if(process.env.DROPWATCH_TG4_FREE_HARD_CAP_VERIFIED!=='verified')return {status:'provider-cap-unverified'};
   const {start:today,end:upcomingEnd}=dropwatchUpcomingWindow(now);
-  const budget=Number(process.env.RAPIDAPI_MONTHLY_REQUEST_BUDGET);
-  if(!Number.isInteger(budget)||budget<12||budget>372)return {status:'budget-not-configured'};
+  const budget=tg4RequestBudget();
+  if(budget===null)return {status:'budget-not-configured'};
   const {data:claim,error:claimError}=await client.rpc('dropwatch_claim_sneakerdb_run',{day_requested:today,max_requests:budget})
     .abortSignal(AbortSignal.timeout(4000));
   if(claimError)throw claimError;
@@ -28,7 +37,7 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
       if(!rows.has(key))rows.set(key,row);
     }
   };
-  // A fixed maximum of twelve calls per day (372 in a 31-day month).
+  // A fixed maximum of twelve calls per day, inside the rolling 38-call ceiling.
   // Only fetch upcoming pages. Skip page 2 unless page 1 indicates that more
   // in-window results may exist. Jordan remains first in the existing rotation.
   let nextStart=Date.now();

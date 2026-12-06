@@ -62,26 +62,38 @@ export function forwardCalendarPeriods(now=new Date()){
   ]);
 }
 
-export function forwardCalendarSelection(params:{year?:string|string[];month?:string|string[];page?:string|string[]},now=new Date(),availableMonths?:ReadonlySet<string>){
+export function forwardCalendarSelection(params:{year?:string|string[];month?:string|string[];page?:string|string[]},now=new Date(),availableMonths?:ReadonlySet<string>,includeRecentArchive=false,upcomingMonths?:ReadonlySet<string>){
   const allPeriods=forwardCalendarPeriods(now);
   const currentKey=easternCalendarDay(now).slice(0,7);
   const currentYear=Number(currentKey.slice(0,4));
+  const earliestKey=includeRecentArchive?dropwatchRecentArchiveStart(now).slice(0,7):currentKey;
   const cachedMonths=availableMonths?[...availableMonths]
-    .filter(key=>/^\d{4}-(0[1-9]|1[0-2])$/.test(key)&&key>=currentKey&&Number(key.slice(0,4))<=maxCalendarYear)
+    .filter(key=>/^\d{4}-(0[1-9]|1[0-2])$/.test(key)&&key>=earliestKey&&Number(key.slice(0,4))<=maxCalendarYear)
     .sort()
     .map(key=>({year:Number(key.slice(0,4)),month:Number(key.slice(5,7))})):null;
   const periods=cachedMonths?cachedMonths.flatMap((period,index)=>[
     period,...(period.year>currentYear&&cachedMonths[index+1]?.year!==period.year?[{year:period.year,month:0}]:[]),
   ]):allPeriods;
-  const first=periods[0]??allPeriods[0];
+  const first=periods.find(period=>period.month!==0&&periodKey(period)>=currentKey
+    &&(!upcomingMonths||upcomingMonths.has(periodKey(period))))??allPeriods[0];
   const requested=calendarFilters(params,first.year);
-  const index=periods.findIndex(period=>period.year===requested.year&&period.month===requested.month);
+  const hasPeriod=typeof params.year==='string'||typeof params.month==='string';
+  const index=hasPeriod?periods.findIndex(period=>period.year===requested.year&&period.month===requested.month):-1;
   const current=index===-1?first:periods[index];
   const calendarMonths=periods.filter(period=>period.month!==0);
   const pivot=calendarMonths.findIndex(period=>period.year===current.year&&(!current.month||period.month===current.month));
   return {current,periods,page:index===-1?1:requested.page,
-    previous:pivot>0?calendarMonths[pivot-1]:null,
+    previous:pivot>0?calendarMonths[pivot-1]:pivot<0&&includeRecentArchive
+      ?calendarMonths.filter(period=>periodKey(period)<periodKey(current)).at(-1)??null:null,
     next:pivot<0?null:calendarMonths[pivot+1]??null};
+}
+
+const periodKey=({year,month}:{year:number;month:number})=>year+'-'+String(month).padStart(2,'0');
+
+export function dropwatchRecentArchiveStart(now:Date){
+  const first=new Date(easternCalendarDay(now).slice(0,7)+'-01T00:00:00Z');
+  first.setUTCMonth(first.getUTCMonth()-3);
+  return first.toISOString().slice(0,10);
 }
 
 export function calendarDateRange(year:number,month:number){
