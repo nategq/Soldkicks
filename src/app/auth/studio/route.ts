@@ -1,18 +1,27 @@
+import {type NextRequest,NextResponse} from 'next/server';
 import {configured,db} from '@/lib/server';
 import {linkHeaders} from '@/lib/auth-link-response';
+import {findPublicDrop} from '@/lib/dropwatch-public';
 import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
 import {studioDestination} from '@/lib/studio-signin';
+import {listingIntentCookie,listingIntentPath,releaseIntentId,releaseListingResume} from '@/lib/dropwatch-listing-intent';
 
-const redirect=(path:'/login'|ReturnType<typeof studioDestination>)=>
-  new Response(null,{status:303,headers:{...linkHeaders,Location:path}});
+const redirect=(path:string)=>new NextResponse(null,{status:303,headers:{...linkHeaders,Location:path}});
 
-export async function GET() {
+export async function GET(request:NextRequest) {
   if(!configured())return redirect('/login');
   const client=await db();
   const {data,error}=await client.auth.getUser();
   if(error||!data.user)return redirect('/login');
-  // Use the existing authenticated profile RPC; don't lookup Stripe or mutate roles.
-  // Legacy sellers can still open the existing seller dashboard manually.
+  // Use the existing authenticated profile RPC; don't look up billing or mutate roles.
   const access=await sellerDashboardAccess(client,data.user.id,false).catch(()=> 'buyer');
-  return redirect(studioDestination(access));
+  const rawIntent=request.cookies.get(listingIntentCookie)?.value;
+  const releaseId=releaseIntentId(rawIntent);
+  const drop=releaseId?await findPublicDrop(client,releaseId).catch(()=>null):null;
+  const response=redirect(releaseListingResume(access,drop?.id)??studioDestination(access));
+  if(rawIntent!==undefined)response.cookies.set(listingIntentCookie,'',{
+    path:listingIntentPath,httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'||request.nextUrl.protocol==='https:',
+    maxAge:0,
+  });
+  return response;
 }
