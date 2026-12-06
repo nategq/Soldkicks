@@ -8,7 +8,7 @@ const tag = 'soldkicks_seller_direct_sandbox_v1';
 export function directSandboxEnabled(env = process.env) {
   return env.VERCEL_ENV === 'preview' && env.STRIPE_MODE === 'test' &&
     env.SOLDKICKS_CONNECT_DIRECT_SANDBOX === 'enabled' &&
-    /^sk_test_[A-Za-z0-9]{8,}$/.test(env.SOLDKICKS_CONNECT_SANDBOX_KEY ?? '') &&
+    /^(?:sk|rk)_test_[A-Za-z0-9]{8,}$/.test(env.SOLDKICKS_CONNECT_SANDBOX_KEY ?? '') &&
     accountPattern.test(env.SOLDKICKS_CONNECT_SANDBOX_SELLER ?? '') &&
     env.NEXT_PUBLIC_SUPABASE_URL === 'https://uorfkmptxsgwdkezacyc.supabase.co';
 }

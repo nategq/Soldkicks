@@ -15,7 +15,7 @@ export function assertDirectPreview(env) {
     !/^sk_live_|^rk_live_/.test(env.SOLDKICKS_CONNECT_SANDBOX_KEY ?? '');
   if (!safe) throw new Error('Dedicated SoldKicks direct checkout Preview is not isolated.');
   if (env.SOLDKICKS_CONNECT_DIRECT_SANDBOX === 'enabled' &&
-      (!env.SOLDKICKS_CONNECT_SANDBOX_KEY?.startsWith('sk_test_') ||
+      (!/^(?:sk|rk)_test_[A-Za-z0-9]{8,}$/.test(env.SOLDKICKS_CONNECT_SANDBOX_KEY ?? '') ||
        !env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_WEBHOOK_SECRET?.startsWith('whsec_') ||
        !env.SOLDKICKS_CONNECT_SANDBOX_SELLER?.startsWith('acct_') ||
        !env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_BUYER_ID ||

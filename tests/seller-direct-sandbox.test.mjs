@@ -143,3 +143,8 @@ test('the actual Stripe SDK validates fixture signatures without contacting Stri
   assert.equal(readSellerDirectSandboxEvent(input).account,acct.id);
   assert.throws(()=>readSellerDirectSandboxEvent({...input,rawBody:rawBody+' '}),/signature/i);
 });
+test('allows a restricted credential only in the isolated test lane', () => {
+  assert.equal(directSandboxEnabled({...env,SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_test_FixtureRestricted'}),true);
+  assert.equal(directSandboxEnabled({...env,SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_live_FixtureRestricted'}),false);
+  assert.equal(directSandboxEnabled({...env,VERCEL_ENV:'production',SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_test_FixtureRestricted'}),false);
+});

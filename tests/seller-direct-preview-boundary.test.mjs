@@ -23,3 +23,13 @@ for (const [key,value] of Object.entries({
   LIVE_AUCTION_AUTOPAY_ENABLED:'enabled',
   SOLDKICKS_CONNECT_DIRECT_SANDBOX:'enabled',
 })) test(`rejects unexpected ${key}`, () => assert.throws(() => assertDirectPreview({...base,[key]:value})));
+test('allows a least-privilege restricted test credential but never a live credential', () => {
+  const isolated={...base,SOLDKICKS_CONNECT_DIRECT_SANDBOX:'enabled',
+    SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_test_FixtureOnly123',
+    SOLDKICKS_CONNECT_DIRECT_SANDBOX_WEBHOOK_SECRET:'whsec_fixture',
+    SOLDKICKS_CONNECT_SANDBOX_SELLER:'acct_fixture',
+    SOLDKICKS_CONNECT_DIRECT_SANDBOX_BUYER_ID:'sandbox-fixture',
+    SUPABASE_SERVICE_ROLE_KEY:'sandbox-fixture'};
+  assert.doesNotThrow(()=>assertDirectPreview(isolated));
+  assert.throws(()=>assertDirectPreview({...isolated,SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_live_FixtureOnly123'}));
+});
