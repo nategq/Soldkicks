@@ -5,6 +5,7 @@ import {activeDropWatchExpiry,calendarBrands,dropwatchLaunchExpiry,forwardCalend
 import {findPublicDrop,listForwardCalendar,listForwardCalendarMonths,listPublicDrops,type DisplayDrop} from '@/lib/dropwatch-public';
 import {configured,db} from '@/lib/server';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
+import DropWatchReportedReleases from './DropWatchReportedReleases';
 
 const pill='inline-flex min-h-10 items-center shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] ';
 const activePill=pill+'border-[#F58426] bg-[#3b2516] text-[#ffac63]';
@@ -109,6 +110,7 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
         <h2 id={'brand-month-'+number}>{months[number-1]} {year}</h2>
         <ReleaseGrid drops={rows.map(withArchiveLabel)} requirePhoto/>
       </section>)}
+    {page===1&&<DropWatchReportedReleases today={easternCalendarDay(now)} brandKey={brand?.key} visibleSkus={[...drops,...recent,...(feature?[feature]:[])].map(drop=>drop.style_code_sku)}/>}
     {(page>1||more)&&<nav aria-label="Brand calendar pagination" className="flex flex-wrap items-center gap-3">
       {page>1&&<Link className="button" href={href(year,month,page-1,feature?.id)}>Previous page</Link>}
       <span className="text-sm text-zinc-300">Page {page}</span>
