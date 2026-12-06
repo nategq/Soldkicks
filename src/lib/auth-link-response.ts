@@ -1,5 +1,6 @@
 import type {SupabaseClient,Session,User} from '@supabase/supabase-js';
 import {cookies} from 'next/headers';
+import {studioLandingPath} from '@/lib/studio-signin';
 import {origin} from '@/lib/server';
 import {makeRecoveryToken,recoveryCookie,recoveryLifetime,recoveryPath} from '@/lib/recovery-token';
 
@@ -14,7 +15,7 @@ export function authRedirect(path:string) {
 }
 
 export async function finishEmailLink(auth:SupabaseClient['auth'],session:Session,user:User|null,recovery:boolean) {
-  if(!recovery) return authRedirect('/profile');
+  if(!recovery) return authRedirect(studioLandingPath);
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
   const {data:verified}=await auth.getClaims(session.access_token);
   const {sub,session_id:sessionId}=verified?.claims??{};
