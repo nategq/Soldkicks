@@ -67,7 +67,18 @@ function Workspace({initial,heading,children}:{initial:StudioState;heading:React
       {activeImage&&<Image unoptimized fill alt="" sizes="100vw" src={'data:image/webp;base64,'+activeImage} className="object-cover"/>}
       <div className={'absolute inset-0 '+(activeImage?'bg-zinc-950/85':'bg-zinc-950/50')}/>
     </div>}
-    {heading}
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-[1] overflow-hidden">
+      <Image src="/sold-kicks-mark.webp" alt="" width={260} height={260} unoptimized
+        className="absolute right-1 top-3 h-auto w-32 opacity-[.09] grayscale sm:right-6 sm:w-64"/>
+    </div>
+    <div className="relative min-w-0 space-y-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <Image src="/sold-kicks-mark.webp" alt="SoldKicks" width={38} height={38} unoptimized
+          className="size-9 object-contain grayscale"/>
+        <p className="text-xs font-semibold uppercase tracking-widest text-zinc-300">{kind==='seller'?'Seller Studio':'Buyer Studio'}</p>
+      </div>
+      {heading}
+    </div>
     <section aria-label="Dashboard workspace" className="panel min-w-0 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div><h2 className="text-lg">My Workspace</h2><p className="muted text-sm">Your private dashboard shortcuts. Making changes here won’t change your public profile or storefront.</p></div>
