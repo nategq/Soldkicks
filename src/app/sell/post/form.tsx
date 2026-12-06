@@ -313,6 +313,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
 
     <fieldset className="grid gap-3 sm:col-span-2">
       <legend className="font-bold">Listing description</legend>
+      <p className={'w-fit rounded-full border px-2 py-0.5 text-xs font-bold '+(mode==='buy_now'?'border-[#006BB6]/85 text-sky-200':'border-[#F58426]/70 text-orange-200')} aria-live="polite">
+        {mode==='buy_now'?'Buy Now':mode==='live_auction'?'Live Auction':'Timed Auction'}
+      </p>
       <label>Official Colorway <span className="muted">(if known)</span><input value={colorway} onChange={e=>setColorway(e.target.value)} maxLength={descriptionLimits.colorway}/></label>
       <label>About This Pair<textarea className="w-full resize-y !min-h-0" value={description} onChange={e=>setDescription(e.target.value)} maxLength={descriptionLimits.about} rows={3}
         placeholder="Write 2–3 short sentences about known materials, colorway, and fit."/></label>
