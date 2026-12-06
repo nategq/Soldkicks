@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import AddToShoppingBag from './AddToShoppingBag';
 import {useEffect,useState} from 'react';
 import {availableQuantity,buyableVariants,maximumVariantQuantity,selectedVariant,type BuyableVariant} from '@/lib/buyer-listing-variants';
 import {dollars,send,type Listing} from '@/lib/market';
@@ -69,6 +70,7 @@ export default function ListingSizePicker({item,userId,testCheckout}:{item:Listi
     </div>
     <p className="muted text-sm">{option.available_units} available{maximumVariantQuantity(option)<option.available_units?' · '+maximumVariantQuantity(option)+' per order':''}</p>
     <p className="font-bold tabular-nums" aria-live="polite">{dollars(option.price_cents*quantity)}{quantity>1&&<small className="muted"> · {dollars(option.price_cents)} each</small>}</p>
+    {confirmable&&<AddToShoppingBag key={option.listing_id} listingId={option.listing_id} quantity={quantity} available={maximumVariantQuantity(option)}/>}
     {confirmable&&(userId?<button className="primary" type="button" disabled={busy} onClick={()=>void buy()}>{busy?'Starting test checkout…':'Test Buy Now · '+dollars(option.price_cents*quantity)}</button>:<Link href="/login" className="button">Sign in with a Sandbox test account</Link>)}
     {!confirmable&&<p className="muted text-sm">Preview · checkout not available</p>}
     {message&&<p role="status" className="text-sm">{message}</p>}

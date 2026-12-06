@@ -1,3 +1,5 @@
+import VerifiedBuyerReviews from './VerifiedBuyerReviews';
+import {verifiedBuyerReviews} from '@/lib/verified-buyer-review-server';
 import {footwearBrowseCategory} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import ShopSizeCategoryFilter from './ShopSizeCategoryFilter';
@@ -53,6 +55,7 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
       if(item)browse?.neq('id',item.id);
       if(footwear==='kids')browse?.eq('footwear_category','kids');
       else if(footwear!=='all')browse?.in('footwear_category',[footwear,'unisex']);
+      const reviews=client?verifiedBuyerReviews(client,{official:true}):null;
       const grouped=client?await groupedStorefrontPage(client,{excluded:item?.id??null,offset:start,limit:end-start+1,footwear}):null;
       const official=grouped??await browse?.order('created_at',{ascending:false}).order('id',{ascending:false}).range(start,end);
       const catalog=(official?.data??[]) as unknown as Listing[];
@@ -74,8 +77,14 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
         {allOfficial
           ?<OfficialShopHome client={client} administratorId={administratorId}>{catalogView}</OfficialShopHome>
           :catalogView}
+        <VerifiedBuyerReviews page={await reviews}/>
       </div>;
     }
   }
-  return <Feed key={JSON.stringify(query)} initial={items} enabled={enabled} view={view} options={query}/>;
+  const selectedItem=query.selected?items[0]:undefined;
+  const reviews=client&&selectedItem?await verifiedBuyerReviews(client,selectedItem.is_official
+    ?{official:true}:{official:false,sellerId:selectedItem.seller_id}):null;
+  return <><Feed key={JSON.stringify(query)} initial={items} enabled={enabled} view={view} options={query}/>
+    <VerifiedBuyerReviews page={reviews}/>
+  </>;
 }

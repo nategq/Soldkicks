@@ -26,6 +26,7 @@ const groups={
     {label:'Release Calendar',href:'/releases'},{label:'Sneaker News Feed',href:'/#drop-news'},
     {label:'DropWatch™',href:'/#dropwatch'}]},
   bids:{label:'Purchases & Bids',items:[
+    {label:'Shopping Bag',href:'/cart'},
     {label:'Buy Now',href:'/marketplace?tab=sneakers&type=buy_now'},{label:'My Purchases & Bids',href:'/profile?view=purchases'},
     {label:'Saved Items',href:'/profile?view=saved'}]},
   notifications:{label:'Notifications',items:[

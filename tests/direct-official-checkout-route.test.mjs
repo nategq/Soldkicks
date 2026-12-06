@@ -128,3 +128,20 @@ test('storefront-only production preserves ungrouped Official checkout but never
   assert.match((await blocked.json()).error,/Multi-size checkout is not available/);
   assert.deepEqual([state.reservations,state.sessions],[[],[]]);
 });
+
+test('one-pair bag Checkout returns to the same shopping bag and an owned order reference',async()=>{
+  fixture();
+  const result=await POST(new Request('https://soldkicks.test/api/checkout',{
+    method:'POST',headers:{Origin:'https://soldkicks.test'},body:JSON.stringify({listingId:itemId,fromCart:true}),
+  }));
+  assert.equal(result.status,200);
+  assert.equal(state.sessions[0].payload.success_url,'https://soldkicks.test/checkout/success?order=order-fixture');
+  assert.equal(state.sessions[0].payload.cancel_url,'https://soldkicks.test/cart?checkout=cancelled');
+  assert.deepEqual(await result.json(),{url:'https://checkout.stripe.test/official',orderId:'order-fixture'});
+  fixture();
+  await checkout();
+  assert.equal(state.sessions[0].payload.cancel_url,'https://soldkicks.test/profile?checkout=cancelled');
+  fixture();
+  assert.equal((await checkout({roomId,fromCart:true})).status,400);
+  assert.deepEqual(state.sessions,[]);
+});

@@ -1,3 +1,5 @@
+import {db} from '@/lib/server';
+import {buyerReviewStates} from '@/lib/verified-buyer-review-server';
 import type {FootwearSizing} from '@/lib/footwear-sizing';
 import Link from 'next/link';
 import OrderSneaker from '@/components/OrderSneaker';
@@ -28,9 +30,11 @@ type Purchase = {
   refund_cases: {status: string} | {status: string}[] | null;
 };
 
-export default function Purchases({orders, unavailable, delivery}: {
+export default async function Purchases({orders, unavailable, delivery}: {
   orders: Purchase[] | null; unavailable: boolean; delivery?: string;
 }) {
+  const delivered=orders?.filter(order=>order.status==='delivered'&&!order.official_variant_sandbox).map(order=>order.id)??[];
+  const reviews=delivered.length?await buyerReviewStates(await db(),delivered):new Map();
   return <section id="purchases" className="panel space-y-3 border-[#006BB6]/35 bg-zinc-900/85">
     <h2>My Purchases</h2>
     <p className="muted text-sm">See what you bought and check its delivery status.</p>
@@ -55,6 +59,8 @@ export default function Purchases({orders, unavailable, delivery}: {
           {verified&&!order.official_variant_sandbox&&<>
             <a className="button" href={orderUrl + '/receipt'}>Payment receipt</a>
             <Link className="button" href={orderUrl}>Order help</Link>
+            {reviews.get(order.id)==='eligible'&&<Link className="button" href={orderUrl+'#review-seller'}>Leave a Review</Link>}
+            {reviews.get(order.id)==='submitted'&&<span className="muted self-center text-sm">Review submitted</span>}
             <Link className="button" href={orderUrl + '#report-a-problem'}>Report a Problem</Link>
           </>}
           {order.status === 'shipped' && <form action={confirmDelivery.bind(null, order.id)}><button>Confirm Delivery</button></form>}
