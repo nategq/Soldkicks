@@ -1,3 +1,4 @@
+import {appShareTitle,appShareDescription,appShareImage} from '@/lib/app-sharing';
 import type {Metadata,Viewport} from 'next';
 import Link from 'next/link';
 import {viewer} from '@/lib/server';
@@ -17,7 +18,7 @@ import SiteFooter from '@/components/SiteFooter';
 import {communityEnabled} from '@/lib/community-environment';
 import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
 
-export const metadata:Metadata={verification:{google:'-mDLIIQwhv46fxBLFwietT-lyTT--pGXf-yTMkE0KuY'},title:{default:'SoldKicks | Sneaker Marketplace',template:'%s | SoldKicks'},metadataBase:new URL('https://soldkicks.com'),applicationName:'SoldKicks',description:'Shop and sell sneakers, watch live auctions, and track upcoming sneaker releases with DropWatch™ on SoldKicks.',openGraph:{type:'website',siteName:'SoldKicks',title:'SoldKicks | Buy, Sell & Bid on Sneakers',description:'Explore sneaker listings, auctions and live seller rooms on SoldKicks.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]},twitter:{card:'summary',title:'SoldKicks | Sneaker Marketplace',description:'Explore sneaker listings, auctions and live seller rooms.',images:['https://soldkicks.com/sold-kicks-mark.webp?v=2']},manifest:'/manifest.json',appleWebApp:{capable:true,title:'SoldKicks'},icons:{icon:{url:'/sold-kicks-mark.webp?v=2',type:'image/webp'},apple:{url:'/app-icons/soldkicks-apple-180.png',type:'image/png',sizes:'180x180'}}};
+export const metadata:Metadata={verification:{google:'-mDLIIQwhv46fxBLFwietT-lyTT--pGXf-yTMkE0KuY'},title:{default:appShareTitle,template:'%s | SoldKicks'},metadataBase:new URL('https://soldkicks.com'),applicationName:'SoldKicks',description:appShareDescription,openGraph:{type:'website',siteName:'SoldKicks',title:appShareTitle,description:appShareDescription,images:[appShareImage]},twitter:{card:'summary_large_image',title:appShareTitle,description:appShareDescription,images:[appShareImage]},manifest:'/manifest.json',appleWebApp:{capable:true,title:'SoldKicks'},icons:{icon:{url:'/sold-kicks-mark.webp?v=2',type:'image/webp'},apple:{url:'/app-icons/soldkicks-apple-180.png',type:'image/png',sizes:'180x180'}}};
 export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:'cover',themeColor:'#006BB6'};
 
 export default async function Layout({children}:{children:React.ReactNode}) {

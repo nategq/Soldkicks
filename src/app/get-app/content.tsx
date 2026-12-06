@@ -2,16 +2,14 @@ import type {Metadata} from 'next';
 import Image from 'next/image';
 import HomeLink from '@/components/HomeLink';
 import AppShare from '@/components/AppShare';
-import {appInstallUrl,appShareTitle} from '@/lib/app-sharing';
+import {appInstallUrl,appShareTitle,appShareDescription,appShareImage} from '@/lib/app-sharing';
 import InstallExperience from './InstallExperience';
 
-const description='Browse sneakers and live auctions on SoldKicks right away, or add the free app to your Home Screen. No app store download needed.';
-const socialImage={url:'/app-icons/soldkicks-app-share.png',width:1200,height:630,alt:'SoldKicks: Buy, Sell & Bid on Sneakers'};
 export const metadata:Metadata={
-  title:'Get the SoldKicks app',description,
+  title:{absolute:appShareTitle},description:appShareDescription,
   alternates:{canonical:appInstallUrl},
-  openGraph:{type:'website',url:appInstallUrl,siteName:'SoldKicks',title:appShareTitle,description,images:[socialImage]},
-  twitter:{card:'summary_large_image',title:appShareTitle,description,images:[socialImage]},
+  openGraph:{type:'website',url:appInstallUrl,siteName:'SoldKicks',title:appShareTitle,description:appShareDescription,images:[appShareImage]},
+  twitter:{card:'summary_large_image',title:appShareTitle,description:appShareDescription,images:[appShareImage]},
 };
 
 export default function GetApp(){
@@ -21,7 +19,7 @@ export default function GetApp(){
         <Image unoptimized src="/sold-kicks-mark.webp" alt="SoldKicks" width={108} height={54}/>
         <div>
           <h1 id="app-welcome-title">Get the SoldKicks app</h1>
-          <p className="font-semibold">{appShareTitle}</p>
+          <p className="font-semibold">Buy, sell &amp; bid in Live Auctions</p>
         </div>
       </header>
       <p>Add SoldKicks to your Home Screen for free. No app store download needed. No account or installation is needed to browse.</p>
