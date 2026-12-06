@@ -98,3 +98,24 @@ test('month archive is explicit, cache-only, and never replaces the default grac
   assert.match(scoped,/includeRecentArchive\?',status.eq.confirmed'/);
   assert.doesNotMatch(scoped,/fetchRapid|syncStockX|syncSneakerDb|\.insert\(|\.upsert\(/);
 });
+
+
+test('homepage offers buyable pairs first and compact, capped release shelves with full calendar links',()=>{
+  const page=source('src/app/page.tsx');
+  const home=source('src/components/DropWatch.tsx');
+  const shelf=source('src/components/DropWatchShelf.module.css');
+  const grid=source('src/components/DropWatchUpcomingGrid.tsx');
+  assert.ok(page.indexOf('<HomeSneakers initial={official}')<page.indexOf('<DropWatch/>'));
+  assert.ok(page.indexOf('<HomeSneakers initial={listings}')<page.indexOf('<DropWatch/>'));
+  assert.match(home,/homepageShelfCapacity=8/);
+  assert.match(home,/group\.drops\.slice\(0,homepageShelfCapacity\)/);
+  assert.match(home,/\.filter\(group=>group\.drops\.length>0\)\.map\(/);
+  assert.match(home,/href="\/releases">View Full Calendar/);
+  assert.match(home,/href=\{group\.slug\?'\/releases\/'\+group\.slug:'\/releases'\}>View All/);
+  assert.match(home,/square\?'aspect-square'/);
+  assert.match(home,/shelfLabel=\{shelfLabel\}/);
+  assert.match(grid,/tabIndex=\{shelfLabel\?0:undefined\}/);
+  assert.match(shelf,/grid-auto-flow:\s*column/);
+  assert.match(shelf,/grid-auto-columns:\s*42%/);
+  assert.match(shelf,/overflow-x:\s*auto/);
+});
