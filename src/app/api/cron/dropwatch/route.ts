@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { admin } from '@/lib/server';
 import { syncStockX, syncStockXBackfill, syncStockXScheduled } from '@/lib/dropwatch-stockx-sync';
+import { syncKicksDbDiscovery } from '@/lib/dropwatch-kicksdb-discovery';
 import { syncSneakerDb } from '@/lib/dropwatch-sneakerdb-sync';
 import { discoverDropwatchPhotos } from '@/lib/dropwatch-photo-sync';
 import approvedReleases from '@/data/dropwatch-approved.json';
@@ -34,9 +35,9 @@ export async function GET(request: Request) {
     const client = admin();
     const { data, error } = await client.rpc('dropwatch_import_approved', { payload: approvedReleases });
     if (error) throw error;
-    let sneakerDb:Awaited<ReturnType<typeof syncSneakerDb>>={status:'unavailable'};
-    try { sneakerDb=manual?{status:'skipped-one-off'}:await syncSneakerDb(client); }
-    catch { console.error('DropWatch Sneaker Database sync unavailable'); }
+    let kicksDb:Awaited<ReturnType<typeof syncKicksDbDiscovery>>={status:'unavailable'};
+    try { kicksDb=manual?{status:'skipped-one-off'}:await syncKicksDbDiscovery(client); }
+    catch { console.error('DropWatch KicksDB discovery unavailable'); }
     let stockX:Awaited<ReturnType<typeof syncStockX>>|Awaited<ReturnType<typeof syncStockXBackfill>>|Awaited<ReturnType<typeof syncStockXScheduled>>={status:'unavailable'};
     try {
       stockX=manual&&request.headers.get('x-dropwatch-backfill')==='1'
@@ -44,10 +45,13 @@ export async function GET(request: Request) {
         :manual?await syncStockX(client,new Date(),true):await syncStockXScheduled(client);
     }
     catch { console.error('DropWatch StockX sync unavailable'); }
+    let sneakerDb:Awaited<ReturnType<typeof syncSneakerDb>>={status:'unavailable'};
+    try { sneakerDb=manual?{status:'skipped-one-off'}:await syncSneakerDb(client); }
+    catch { console.error('DropWatch Sneaker Database sync unavailable'); }
     let photoCandidates:number|null=null;
     try { photoCandidates=await discoverDropwatchPhotos(client); }
     catch { console.error('DropWatch RSS photo discovery unavailable'); }
-    return Response.json({ updated: data, sneakerDb, stockX, photoCandidates });
+    return Response.json({ updated: data, sneakerDb, kicksDb, stockX, photoCandidates });
   } catch {
     console.error('DropWatch approved release sync failed');
     return Response.json({ error: 'Release sync failed' }, { status: 500 });
