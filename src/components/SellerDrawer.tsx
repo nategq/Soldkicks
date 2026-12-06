@@ -14,6 +14,6 @@ export default async function SellerDrawer({sellerId,active,hideStudio=false,can
     ...(canTrade?[{label:'Dropship Suppliers',href:'/sell/studio/dropship-suppliers'}]:[]),
     {label:'Orders & Payouts',href:'/sell'},
     ...(canTrade?[{label:'Storefront Settings',href:'/sellers/'+sellerId+'?view=settings'}]:[]),
-    ...(user?.id===sellerId?[{label:'SmartScan™ — Automatic Scan',href:'/scan'},{label:'Take or Upload a Photo',href:'/scan/photo'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]:[]),
+    ...(user?.id===sellerId?[{label:'SmartScan™ — Automatic Scan',href:'/scan'},{label:'Take or Upload a Photo',href:'/scan/photo'},{label:'Seller Tools',href:'/seller-tools'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]:[]),
   ]}/>;
 }
