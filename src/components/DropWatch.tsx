@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listHomepageDrops,releaseSource,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {easternCalendarDay,homepageReleaseHasLaunched,illustratedHomepageDrops,officialBrandRelease,recentHomepagePhotoReplacements,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
+import {dropwatchLaunchExpiry,easternCalendarDay,homepageReleaseHasLaunched,illustratedHomepageDrops,officialBrandRelease,recentHomepagePhotoReplacements,releaseModelTitle,selectActiveDropWatch,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
@@ -74,7 +74,7 @@ function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;kee
 
 export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false,requirePhoto=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean;requirePhoto?:boolean}){
   if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} requirePhoto={requirePhoto} cards={drops.map(drop=>({
-    id:drop.id,launchAt:!keepLaunchDay&&drop.release_at?Date.parse(drop.release_at):null,content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay}/>,
+    id:drop.id,launchAt:keepLaunchDay?null:dropwatchLaunchExpiry(drop),content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay}/>,
   }))}/>;
   const listed=requirePhoto?drops.filter(drop=>drop.imageUrl||drop.rssPhotoUrl):drops;
   const grid=<ul className={"grid gap-4 sm:grid-cols-2 xl:grid-cols-4"+(requirePhoto?" "+calendarPhotoStyles.verified:"")}>
@@ -109,24 +109,39 @@ export default async function DropWatch(){
   const {drops:published,error}=await listHomepageDrops(now);
   const today=easternCalendarDay(now);
   const groups=selectPublishedHomepageDrops(illustratedHomepageDrops(published),now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
-  const replacements=recentHomepagePhotoReplacements(published,now,groups);
+  const active=selectActiveDropWatch(groups.flatMap(group=>group.drops),now);
+  const activeIds=new Set(active.map(drop=>drop.id));
+  const nextLaunchAt=groups.flatMap(group=>group.drops)
+    .filter(drop=>!homepageReleaseHasLaunched(drop,now))
+    .reduce<number|null>((next,drop)=>{
+      const expiry=dropwatchLaunchExpiry(drop);
+      return expiry!==null&&(next===null||expiry<next)?expiry:next;
+    },null);
+  const recent=[...groups.flatMap(group=>group.drops.filter(drop=>homepageReleaseHasLaunched(drop,now))),
+    ...recentHomepagePhotoReplacements(published,now,groups)];
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
-    <DropWatchCalendarRefresh initialDay={easternCalendarDay(now)}/>
+    <DropWatchCalendarRefresh initialDay={today} nextLaunchAt={nextLaunchAt}/>
     <DropWatchDisclosure calendarLink={<Link href="/releases" className="inline-flex min-h-11 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>}>
     {!error||published.length>0?<div className="space-y-5">
-      {groups.map(group=><section key={group.slug||group.label} className="space-y-2" aria-label={group.label+' New Releases'}>
+      {active.length>0&&<section className="space-y-2" aria-label="Active upcoming releases">
+        <h3 className="text-base font-extrabold sm:text-lg">Up Next</h3>
+        <ReleaseGrid drops={active} compact requirePhoto/>
+      </section>}
+      {groups.map(group=>({...group,drops:group.drops.filter(drop=>!activeIds.has(drop.id)&&!homepageReleaseHasLaunched(drop,now))}))
+        .filter(group=>group.drops.length>0).map(group=><section key={group.slug||group.label} className="space-y-2" aria-label={group.label+' New Releases'}>
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-base font-extrabold sm:text-lg">{group.label} New Releases</h3>
           {group.slug&&<Link className="text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm" href={'/releases/'+group.slug}>View calendar</Link>}
         </div>
-        {group.drops.length?<ReleaseGrid drops={group.drops.map(drop=>homepageReleaseHasLaunched(drop,now)
-          ?{...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}:drop)} compact keepLaunchDay requirePhoto/>:<p className="text-sm text-zinc-300">No releases with photos to show. Check the full calendar.</p>}
+        <ReleaseGrid drops={group.drops} compact requirePhoto/>
       </section>)}
-      {replacements.length>0&&<section className="space-y-2" aria-label="More Recent Releases">
-        <h3 className="text-base font-extrabold sm:text-lg">More Recent Releases</h3>
-        <ReleaseGrid drops={replacements.map(drop=>({...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}))}
+      {recent.length>0&&<section className="space-y-2" aria-label="Recent Releases">
+        <h3 className="text-base font-extrabold sm:text-lg">Recent Releases</h3>
+        <ReleaseGrid drops={recent.map(drop=>({...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}))}
           compact keepLaunchDay requirePhoto/>
       </section>}
+      {!active.length&&!groups.some(group=>group.drops.length)&&!recent.length&&
+        <p className="text-sm text-zinc-300">No releases with photos to show. Check the full calendar.</p>}
       {error&&<p className="text-sm text-zinc-300">Some releases could not load. Try the full release calendar.</p>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}
     </DropWatchDisclosure>

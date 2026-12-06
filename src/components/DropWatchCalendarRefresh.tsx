@@ -4,20 +4,25 @@ import {useEffect,useRef} from 'react';
 import {useRouter} from 'next/navigation';
 import {easternCalendarDay,nextEasternCalendarDay} from '@/lib/dropwatch-calendar';
 
-export default function DropWatchCalendarRefresh({initialDay}:{initialDay:string}){
+export default function DropWatchCalendarRefresh({initialDay,nextLaunchAt=null}:{initialDay:string;nextLaunchAt?:number|null}){
   const router=useRouter();
   const refreshedDay=useRef(initialDay);
+  const refreshedLaunch=useRef<number|null>(null);
   useEffect(()=>{
     let timer:number|undefined;
     const tick=()=>{
       if(timer!==undefined)window.clearTimeout(timer);
       const now=Date.now();
       const today=easternCalendarDay(new Date(now));
-      if(today!==initialDay&&refreshedDay.current!==today){
-        refreshedDay.current=today;
+      const dayChanged=today!==initialDay&&refreshedDay.current!==today;
+      const launched=nextLaunchAt!==null&&now>=nextLaunchAt&&refreshedLaunch.current!==nextLaunchAt;
+      if(dayChanged||launched){
+        if(dayChanged)refreshedDay.current=today;
+        if(launched)refreshedLaunch.current=nextLaunchAt;
         router.refresh();
       }
-      timer=window.setTimeout(tick,Math.max(1,nextEasternCalendarDay(now)-now));
+      const deadline=Math.min(nextEasternCalendarDay(now),nextLaunchAt!==null&&nextLaunchAt>now?nextLaunchAt:Infinity);
+      timer=window.setTimeout(tick,Math.max(1,deadline-now));
     };
     const updateWhenVisible=()=>{if(!document.hidden)tick();};
     tick();
@@ -28,6 +33,6 @@ export default function DropWatchCalendarRefresh({initialDay}:{initialDay:string
       document.removeEventListener('visibilitychange',updateWhenVisible);
       window.removeEventListener('pageshow',tick);
     };
-  },[initialDay,router]);
+  },[initialDay,nextLaunchAt,router]);
   return null;
 }

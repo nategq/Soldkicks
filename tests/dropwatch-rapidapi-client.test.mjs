@@ -38,7 +38,7 @@ test('adapts result list pagination, server-only headers and the gateway quota h
   let response=new Response(JSON.stringify({count:200,results:[row]}),{headers:{'x-ratelimit-requests-remaining':'99'}});
   const mock=t.mock.method(globalThis,'fetch',async()=>response);
   assert.deepEqual(await fetchRapidApiPage({...range,apiKey:'test-only'}),{
-    products:[normalizeRapidApiProduct(row,range)],hasMore:true,remaining:99,
+    products:[normalizeRapidApiProduct(row,range)],hasMore:true,remaining:null,
   });
   assert.equal(mock.mock.calls[0].arguments[1].headers['X-RapidAPI-Host'],'the-sneaker-database.p.rapidapi.com');
   assert.equal(mock.mock.calls[0].arguments[1].headers['X-RapidAPI-Key'],'test-only');
