@@ -6,11 +6,11 @@
   "public/app-icons/soldkicks-apple-180.png": "303410d4e7d0d4749c3ced94d29ad4ca8795f3669209fadb208d5e36454691d3",
   "public/app-icons/soldkicks-maskable-512.png": "ae16d79f25ca6084bfb679e221d6be5f3755da626b28e326934568b231a43919",
   "src/app/globals.css": "e2f946175faf6f69c8c3706b69ecd407934d4fe6d250afd76adcebbae88daa62",
-  "src/app/page.tsx": "f411e08cbb32ff5fe1ada7575e2226b9defaaabd8b22f84368a6f6cc0a16d7ed",
+  "src/app/page.tsx": "b98f4cce9dd99ca9d9c8bf551c11d15993cf6bbe5f4b1106c59b0508697f72ef",
   "src/components/DashboardDrawer.module.css": "b61adbc57153be88ddb04e335fa9a0d839973fe069aa25c827417e69b59afa05",
   "src/components/InfoDrawer.module.css": "2231ccdfdd64a375a29b7c0aa60059a0162cc65ef78cddd4a7b8dccbf23789df",
   "src/components/SmartScanCameraView.module.css": "50b646f796824a89145c50e61f63cb4f4a11c1f830c70e3ea0f18429252a1ed9",
   "src/components/SmartScanCameraView.tsx": "942a80c8d243093eaa4117a880daba6a5d04fb70f64183bba8e8631a91633b70",
-  "src/app/layout.tsx#site-header": "6207d82e701ac7bebe1fff1ff2be7cc1327b6cbbaf6144e6aad65ff36335fab5",
+  "src/app/layout.tsx#site-header": "bf816d56eac3621bb3aaeca1834b3ef38a7725c686ce79c6aa2180223a0b6558",
   "src/app/page.tsx#footwear-library": "cc7f4c11dcd826d49e946fe62d8354765a917a1466aa69d882e9f8a328709a9f"
 }

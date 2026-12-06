@@ -1,0 +1,46 @@
+.navigation{display:flex;align-items:center;justify-content:space-between;gap:clamp(.25rem,1.2vw,1rem);padding-block:.5rem}
+.brand{display:inline-flex;flex:none;align-items:center;min-height:44px}
+.brand img{width:clamp(4rem,9vw,6.75rem);height:auto;object-fit:contain}
+.destinations,.utilities{display:flex;align-items:center;gap:clamp(.05rem,.35vw,.3rem);min-width:0}
+.utilities{flex:none;gap:0}
+.menuCell{position:relative;min-width:0}
+.navButton,.utilityButton{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:.25rem;min-height:44px;margin:0;border:1px solid transparent;border-radius:.625rem;background:transparent;color:#f4f8fc;font-weight:750;line-height:1;white-space:nowrap;text-decoration:none}
+.navButton{padding:.5rem clamp(.22rem,.55vw,.56rem);font-size:clamp(.695rem,.95vw,.87rem)}
+.navButton svg{width:17px;height:17px;flex:none}
+.utilityButton{width:44px;padding:0}
+.navButton:hover,.utilityButton:hover,.navButton[aria-expanded=true],.utilityButton[aria-expanded=true]{border-color:#006bb6;background:#142c46;color:#F58426}
+.navButton:focus-visible,.utilityButton:focus-visible,.item:focus-visible{outline:2px solid #f58426;outline-offset:2px}
+.newsShort{display:none}
+.flyout{position:absolute;z-index:55;inset-block-start:calc(100% + .35rem);inset-inline-start:0;width:min(15.5rem,calc(100vw - 2rem));max-height:min(65dvh,26rem);overflow:auto;overscroll-behavior:contain;border:1px solid #006BB6;border-radius:.75rem;background:#081c31;padding:.45rem;box-shadow:0 12px 30px #000a}
+.menuCell[data-utility] .flyout{inset-inline-start:auto;inset-inline-end:0}
+.menuTitle{padding:.4rem .55rem;color:#e3eef8;font-size:.72rem;font-weight:750}
+.item{display:flex;align-items:center;min-height:44px;border-radius:.4rem;padding:.45rem .55rem;color:#f4f8fc;font-size:.89rem;font-weight:620;text-decoration:none}
+.item:hover{background:#103e64;color:#ffa350}
+.accountActions{display:flex;flex-wrap:wrap;gap:.35rem;border-top:1px solid #27272a;margin:.4rem .25rem 0;padding-top:.45rem}
+.footer{padding-bottom:2rem}
+.footerNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem;border-top:1px solid #27272a;padding-top:1rem}
+.footerNav ul{display:grid;gap:.25rem;padding:0;margin:.55rem 0 0;list-style:none}
+.footerNav a{display:inline-flex;align-items:center;min-height:2.35rem;text-decoration:underline;text-underline-offset:.2em}
+.footerNav a:hover{color:#F58426}
+.footerNav h2{font-size:.94rem;color:#f4f8fc}
+@media(max-width:899px){
+  .navigation{gap:.25rem}
+  .destinations{position:fixed;z-index:45;inset-inline:0;inset-block-end:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));justify-items:stretch;gap:0;border-top:1px solid #006bb6;background:#09090b;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+  .destinations .menuCell{position:static}
+  .navButton{display:flex;flex-direction:column;justify-content:center;gap:.25rem;width:100%;min-height:3.6rem;padding:.125rem 0;border-radius:0;font-size:clamp(.59rem,2.24vw,.75rem)}
+  .navButton svg{width:19px;height:19px}
+  .navText{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .destinations .flyout{position:absolute;inset-block-start:auto;inset-block-end:calc(100% + .35rem);inset-inline-start:clamp(.5rem,4vw,1rem);width:min(19rem,calc(100vw - 1.2rem));max-height:min(65dvh,28rem)}
+  .menuCell[data-utility] .flyout{position:fixed;inset-block-start:calc(var(--site-safe-top,0px) + 3.5rem);inset-inline-start:auto;inset-inline-end:max(.6rem,env(safe-area-inset-right,0px));width:min(17rem,calc(100vw - 1.2rem))}
+  :global(.site-back-bar) + :global(.site-header) .menuCell[data-utility] .flyout{inset-block-start:calc(var(--site-safe-top,0px) + 6.25rem)}
+  :global(body:has(.smartscan-camera-view[open])) .destinations,
+  :global(body:has(main :is(input,textarea,select):focus)) .destinations{display:none}
+  .footer{padding-bottom:calc(4.6rem + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:580px){
+  .footerNav{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.75rem;row-gap:1.15rem}
+}
+@media(max-width:420px){
+  .newsFull{display:none}
+  .newsShort{display:inline}
+}

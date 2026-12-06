@@ -3,7 +3,7 @@
 import AdminRemoveListing from '@/components/AdminListingModeration';
 import {CheckoutAvailability} from '@/components/CheckoutAvailability';
 import {useContext,useEffect,useRef,useState} from 'react';
-import Image from 'next/image';
+import ProductPreviewCard from '@/components/ProductPreviewCard';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useClock} from '@/components/ListingCard';
@@ -12,8 +12,8 @@ import {conditionLabels,dollars,type Listing} from '@/lib/market';
 import {featuredListingId,sellerCatalogHref,sellerCatalogId} from '@/lib/seller-catalog-navigation';
 import FeaturedSneaker from './FeaturedSneaker';
 import {RemoveStorefrontListing} from './StorefrontSellerActions';
-import {storefrontAuctionSeconds} from './storefront-timers';
-import StorefrontSwipe,{StorefrontListingStatus,type SwipeListing} from './StorefrontSwipe';
+import {formatStorefrontCountdown,storefrontAuctionSeconds} from './storefront-timers';
+import StorefrontSwipe,{type SwipeListing} from './StorefrontSwipe';
 
 type CatalogListing=SwipeListing & {managed:boolean};
 
@@ -103,20 +103,12 @@ export default function StorefrontCatalog({items,featured,selected,ownsStore,cur
       {!inventoryFailed&&visible.length===0&&<p className="muted">No {highlighted?'other ':''}items for sale right now.</p>}
       <ul className="space-y-3">
         {visible.map(item=><li key={item.id} className="min-w-0">
-          <Link href={sellerCatalogHref(currentHref,item.id,1,'featured')}
-            className="grid min-h-24 grid-cols-[minmax(5rem,32%)_minmax(0,1fr)] overflow-hidden rounded-xl border border-[#006BB6]/40 bg-zinc-950/90 transition-colors hover:border-sky-400">
-            <div className="relative min-h-24 self-stretch bg-zinc-900">
-              {item.photo_urls[0]&&<Image src={item.photo_urls[0]} alt={item.brand+' '+item.model_name} fill unoptimized
-                sizes="(max-width: 767px) 30vw, 220px" className="object-contain"/>}
-            </div>
-            <div className="min-w-0 space-y-1 self-center p-2.5 sm:p-3">
-              {item.style_code_sku&&<p className="text-xs font-semibold tracking-wide text-sky-200">{item.style_code_sku}</p>}
-              <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p>
-              <p className="text-sm text-zinc-300">{variants&&item.listing_group_id?'Multiple sizes':<LocalizedListingSize item={item}/>}{item.condition&&<> · {conditionLabels[item.condition]}</>}</p>
-              <p className="font-bold text-[#F58426]">{variants&&item.listing_group_id?'From ':''}{dollars(item.high_bid_cents??item.price_cents)}</p>
-              <StorefrontListingStatus item={item} now={now}/>
-            </div>
-          </Link>
+          <ProductPreviewCard secondary href={sellerCatalogHref(currentHref,item.id,1,'featured')}
+            title={item.brand+' '+item.model_name} photo={item.photo_urls[0]}
+            metadata={<>{item.style_code_sku&&<>{item.style_code_sku} · </>}{variants&&item.listing_group_id?'Multiple sizes':<LocalizedListingSize item={item}/>}{item.condition&&<> · {conditionLabels[item.condition]}</>}</>}
+            price={(variants&&item.listing_group_id?'From ':'')+dollars(item.high_bid_cents??item.price_cents)}
+            timed={item.listing_type==='timed_auction'}
+            status={item.listing_type==='timed_auction'?<><span className="sr-only">Open for Bids · </span><span role="timer" aria-live="off">{formatStorefrontCountdown(storefrontAuctionSeconds(item.ends_at,now))} left</span></>:official?'Official Drop':'Fixed Price'}/>
           <AdminRemoveListing listingId={item.id} compact showEnd={item.listing_type==='timed_auction'}/>
           {ownsStore&&!item.managed&&<RemoveStorefrontListing id={item.id} name={item.brand+' '+item.model_name}/>}
         </li>)}

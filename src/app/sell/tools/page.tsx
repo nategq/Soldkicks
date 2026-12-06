@@ -14,7 +14,7 @@ const sellerTools = [
 ] as const;
 
 export default function SellerToolsPage(){
-  return <main className="mx-auto max-w-5xl space-y-6 py-4">
+  return <div className="mx-auto max-w-5xl space-y-6 py-4">
     <header className="space-y-2">
       <h1>SoldKicks Seller Tools</h1>
       <p className="muted">Identify what you sell, check your listing details, and manage your seller account.</p>
@@ -26,9 +26,14 @@ export default function SellerToolsPage(){
         <Link href={tool.href} className="button mt-auto min-h-11">{tool.action}</Link>
       </article>)}
     </section>
+    <section className="panel space-y-2" aria-labelledby="seller-supplier-heading">
+      <h2 id="seller-supplier-heading">Supplier catalog</h2>
+      <p className="muted text-sm">Tradegrid+ is not connected. Eligible sellers can still open the existing supplier workspace, but no Tradegrid inventory is published automatically.</p>
+      <Link href="/sell/studio/dropship-suppliers" className="button min-h-11">Open supplier workspace</Link>
+    </section>
     <section className="panel space-y-2" aria-labelledby="seller-automation-heading">
       <h2 id="seller-automation-heading">AI Agents &amp; Code Bots</h2>
       <p className="muted text-sm">Not available on SoldKicks yet. No agents, code bots, or third-party model connections are enabled here.</p>
     </section>
-  </main>;
+  </div>;
 }

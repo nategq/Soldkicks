@@ -126,9 +126,12 @@ test('signature action colors override the global button layer with readable con
 
 test('footer places the single share button directly before Follow and above policy links',()=>{
   const layout=readFileSync(new URL('../src/app/layout.tsx',import.meta.url),'utf8');
+  const footer=readFileSync(new URL('../src/components/SiteFooter.tsx',import.meta.url),'utf8');
   const install=readFileSync(new URL('../src/components/Install.tsx',import.meta.url),'utf8');
-  assert.equal([...layout.matchAll(/<Install\/>/g)].length,1);
-  assert.match(layout,/<Install\/><section aria-label="Social media"/);
+  assert.equal([...layout.matchAll(/<SiteFooter\b/g)].length,1);
+  assert.equal([...footer.matchAll(/<Install\/>/g)].length,1);
+  assert.match(footer,/<Install\/><section aria-label="Social media"/);
+  assert.ok(footer.indexOf('<Install/>')<footer.indexOf('<nav className='));
   assert.match(install,/data-footer-app-share/);
   assert.doesNotMatch(install,/<footer/);
 });

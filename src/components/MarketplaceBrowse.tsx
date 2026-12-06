@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {redirect} from 'next/navigation';
 import Feed from './Feed';
 import {configured,db,viewer} from '@/lib/server';
-import {marketplaceItems,type MarketParams,type MarketQuery} from '@/lib/inventory-feed';
+import {homepageBrand,marketplaceItems,type MarketParams,type MarketQuery} from '@/lib/inventory-feed';
 import {storefrontHref} from '@/lib/storefront';
 import StorefrontCatalog from '@/app/sellers/[id]/StorefrontCatalog';
 import OfficialShopHome from './OfficialShopHome';
@@ -20,12 +20,16 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
   const enabled=configured();
   const user=await viewer();
   const selected=z.uuid().safeParse(params.listing);
+  const brand=homepageBrand(params.brand);
   const query:MarketQuery={
     selected:selected.success?selected.data:null,
     page:selected.success?1:Math.min(1000000,Math.max(1,Number.parseInt(params.page??'',10)||1)),
     search:typeof params.q==='string'?params.q.trim().slice(0,100):'',
     type:view==='auctions'||params.type==='timed_auction'?'timed_auction':params.type==='buy_now'?'buy_now':'all',
     userId:user?.id??null,
+    ...(!selected.success&&brand?{brand}:{}),
+    ...(!selected.success&&params.budget==='under-150'?{budget:'under-150' as const}:{}),
+    ...(!selected.success&&view==='auctions'&&params.sort==='ending'?{sort:'ending' as const}:{}),
   };
   const client=enabled?await db():null;
   const allOfficial=view==='shop'&&!query.selected&&params.shop==='official';

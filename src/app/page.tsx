@@ -16,7 +16,7 @@ import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import {defaultFeedPreference,loadBuyerFeedPreference} from '@/lib/buyer-feed';
 import {configured,db,viewer} from '@/lib/server';
-import {homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
+import {homepageBrands,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 
 export const metadata: Metadata = {alternates:{canonical:'https://soldkicks.com/'},openGraph:{url:'https://soldkicks.com/',siteName:'SoldKicks',type:'website',title:'SoldKicks | Sneaker Marketplace',description:'Buy, sell, bid and discover live sneaker auctions.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]}};
 
@@ -45,7 +45,7 @@ export default async function Home(){
       <h1>Find your <em>next pair.</em></h1>
       <p>Buy, sell, and bid on sneakers in real-time live rooms, peer-to-peer storefronts, and SoldKicks Official Drops.</p>
       <div className="flex flex-wrap justify-center gap-2">
-        <Link href="/marketplace" className="button primary">Shop sneakers <span aria-hidden="true" className="ml-3">↗</span></Link>
+        <Link href="/marketplace?shop=official" className="button primary">Shop Drops <span aria-hidden="true" className="ml-3">↗</span></Link>
         <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">SoldKicks SmartScan™ (Free)</Link>
       </div>
       <nav aria-label="Footwear discovery" className="mt-2 flex flex-wrap gap-x-4">
@@ -83,6 +83,24 @@ export default async function Home(){
       </div>
     </section>}
     <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
+    <nav id="browse-by-brand" aria-label="Browse by brand or price" className="min-w-0 space-y-2">
+      <h2>Find your favorites</h2>
+      <div className="flex max-w-full gap-2 overflow-x-auto p-1 pb-2 sm:flex-wrap" tabIndex={0}>
+        {homepageBrands.map(brand=><Link key={brand} href={'/marketplace?brand='+encodeURIComponent(brand)} className="button min-h-11 shrink-0 whitespace-nowrap">{brand}</Link>)}
+        <Link href="/marketplace?budget=under-150" className="button min-h-11 shrink-0 whitespace-nowrap">Under $150</Link>
+        <Link href="/auctions?sort=ending" className="button min-h-11 shrink-0 whitespace-nowrap">Ending Soon</Link>
+      </div>
+    </nav>
+    <section aria-labelledby="home-seller-tools-title" className="panel flex min-w-0 flex-wrap items-center justify-between gap-3 border-[#006BB6]/70">
+      <div className="min-w-0">
+        <h2 id="home-seller-tools-title">SmartScan™ &amp; Seller Tools</h2>
+        <p className="muted text-sm">Identify sneakers and box barcodes, then find the tools to list and manage your stock.</p>
+      </div>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <Link href="/scan" className="button min-h-11">Open SmartScan™</Link>
+        <Link href="/sell/tools" className="button min-h-11">Explore Seller Tools</Link>
+      </div>
+    </section>
     <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     {/* Approved homepage Footwear Library section: start */}
     {footwearLibraryEnabled()&&<HomeFootwearLibrary/>}
