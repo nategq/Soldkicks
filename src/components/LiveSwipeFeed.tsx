@@ -10,7 +10,7 @@ import type {LiveFeedRoom} from '@/lib/live-feed';
 
 const Player=dynamic(()=>import('./Video').then(video=>video.Player),{ssr:false});
 
-export default function LiveSwipeFeed({rooms,more}:{rooms:LiveFeedRoom[];more:ReactNode}){
+export default function LiveSwipeFeed({rooms,more,horizontal=false}:{rooms:LiveFeedRoom[];more:ReactNode;horizontal?:boolean}){
   const feed=useRef<HTMLOListElement>(null);
   const [active,setActive]=useState<string|null>(null);
 
@@ -42,9 +42,9 @@ export default function LiveSwipeFeed({rooms,more}:{rooms:LiveFeedRoom[];more:Re
   },[rooms]);
 
   return <ol ref={feed} aria-label="Swipe through live sellers"
-    className="h-[min(58svh,32rem)] snap-y snap-mandatory space-y-2 overflow-y-auto rounded-2xl md:hidden" tabIndex={0}>
+    className={'h-[min(58svh,32rem)] rounded-2xl md:hidden '+(horizontal?'flex snap-x snap-mandatory gap-2 overflow-x-auto':'snap-y snap-mandatory space-y-2 overflow-y-auto')} tabIndex={0}>
     {rooms.map(room=><li key={room.id} data-live-room={room.id}
-      className="relative h-full snap-start overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
+      className={'relative h-full snap-start overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 '+(horizontal?'w-[min(86%,26rem)] shrink-0':'')}>
       <div className="str-video absolute inset-0">
         {active===room.id?<Player key={room.id} roomId={room.id} spectator muted/>:
           room.pinned?.photo_urls[0]&&<Image unoptimized fill loading="lazy" sizes="100vw" src={room.pinned.photo_urls[0]}
@@ -61,6 +61,6 @@ export default function LiveSwipeFeed({rooms,more}:{rooms:LiveFeedRoom[];more:Re
         {room.pinned&&<AdminRemoveListing listingId={room.pinned.id} compact/>}
       </div>
     </li>)}
-    {more&&<li className="snap-end">{more}</li>}
+    {more&&<li className={horizontal?'w-full shrink-0 snap-end':'snap-end'}>{more}</li>}
   </ol>;
 }
