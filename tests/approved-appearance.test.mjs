@@ -12,7 +12,7 @@ test('approved SoldKicks logo, colors, homepage, shared drawers and camera prese
    assert.equal(digest(read(path)),hash,path+' needs explicit visual approval before updating the baseline');
  }
 });
-test('only the approved Footwear Library section is added between DropWatch and News',()=>{
+test('the approved library placement and buyable-first homepage stay locked',()=>{
  const path='src/app/page.tsx';
  const home=read(path).toString('utf8');
  const approved=/^    \{\/\* Approved homepage Footwear Library section: start \*\/\}\n[\s\S]*?^    \{\/\* Approved homepage Footwear Library section: end \*\/\}\n/gm;
@@ -34,7 +34,7 @@ test('only the approved Footwear Library section is added between DropWatch and 
  assert.ok(memberOnly.includes('communityEnabled()&&await viewer()&&<Community/>'));
  assert.equal(home.indexOf(communityAfter)+communityAfter.length+1,home.indexOf('    <LiveFeed initial='),'Member chat sits immediately above Live Now');
  const core=withoutCommunity(withoutCommunity(home,'/* Community-only import: start */','/* Community-only import: end */'),communityBefore,communityAfter);
- assert.equal(digest(core.replace(approved,'')),locked[path],'Everything else on the homepage must remain unchanged');
+ assert.equal(digest(core.replace(approved,'')),locked[path],'Preserve the approved homepage with buyable pairs before DropWatch');
  assert.ok(home.lastIndexOf('<DropWatch',section.index)>=0,'Library must follow DropWatch');
  assert.ok(home.slice(section.index+section[0].length).startsWith('    <Suspense fallback={null}><DropNews/></Suspense>'),'Library must directly precede News');
  assert.match(section[0],/footwearLibraryEnabled\(\)&&/);

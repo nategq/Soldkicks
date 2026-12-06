@@ -303,7 +303,7 @@ const activeMixWeight={jordan:38,nike:28,other:34};
 
 /** Rotate only published, photo-cleared records already in the local releases cache. */
 export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored';featured:boolean}>(
-  published:readonly T[],now:Date,limit=activeDropWatchCapacity,
+  published:readonly T[],now:Date,limit=activeDropWatchCapacity,mix:Readonly<typeof activeMixWeight>=activeMixWeight,
 ){
   const {end}=dropwatchUpcomingWindow(now);
   const seen=new Set<string>();
@@ -330,7 +330,7 @@ export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;statu
   const used={jordan:0,nike:0,other:0};
   const selected:typeof candidates=[];
   while(selected.length<limit&&selected.length<candidates.length){
-    const score=(bucket:(typeof activeMix)[number])=>activeMixWeight[bucket]*(selected.length+1)-100*used[bucket];
+    const score=(bucket:(typeof activeMix)[number])=>mix[bucket]*(selected.length+1)-100*used[bucket];
     const target=[...activeMix].sort((a,b)=>score(b)-score(a))[0];
     // No purchase/API request to chase the mix. Favor the best cached lane left.
     const bucket=[target,...activeMix].find(lane=>used[lane]<buckets[lane].length);

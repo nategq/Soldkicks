@@ -3,10 +3,11 @@
 import {useEffect,useState,useRef,type ReactNode} from 'react';
 import {useRouter} from 'next/navigation';
 import {upcomingGridState} from '@/lib/dropwatch-calendar';
+import styles from './DropWatchShelf.module.css';
 
 type Card={id:string;launchAt:number|null;content:ReactNode};
 
-export default function DropWatchUpcomingGrid({cards,refreshOnExpire=false,requirePhoto=false}:{cards:readonly Card[];refreshOnExpire?:boolean;requirePhoto?:boolean}){
+export default function DropWatchUpcomingGrid({cards,refreshOnExpire=false,requirePhoto=false,shelfLabel}:{cards:readonly Card[];refreshOnExpire?:boolean;requirePhoto?:boolean;shelfLabel?:string}){
   const router=useRouter();
   const [now,setNow]=useState<number|null>(null);
   const handled=useRef(new Set<string>());
@@ -44,7 +45,7 @@ export default function DropWatchUpcomingGrid({cards,refreshOnExpire=false,requi
   },[cards,refreshOnExpire,router]);
 
   if(!visible.length)return <p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>;
-  return <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 xl:grid-cols-6">
+  return <ul aria-label={shelfLabel} tabIndex={shelfLabel?0:undefined} className={shelfLabel?styles.shelf:"grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 xl:grid-cols-6"}>
     {visible.map(card=><li key={card.id} className={requirePhoto?'min-w-0 [&:has([data-dropwatch-photo-missing])]:hidden':'min-w-0'}>{card.content}</li>)}
   </ul>;
 }

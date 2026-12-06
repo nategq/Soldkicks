@@ -11,8 +11,12 @@ import DropWatchDisclosure from './DropWatchDisclosure';
 import DropWatchReleaseActions from './DropWatchReleaseActions';
 import calendarPhotoStyles from './DropWatchCalendarPhotos.module.css';
 
-export function ReleasePhoto({drop,showcase=false}:{drop:DisplayDrop;showcase?:boolean}){
-  return <div className={'flex w-full items-center justify-center overflow-hidden bg-[#081c31] '+(showcase?'aspect-square sm:aspect-[5/4]':'aspect-[4/3]')}>
+const homepageShelfCapacity=8;
+const homepageFeaturedMix={jordan:50,nike:25,other:25}; // Four, two, and two when all eight slots can be filled.
+const shelfLinkClass='shrink-0 text-right text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm';
+
+export function ReleasePhoto({drop,showcase=false,square=false}:{drop:DisplayDrop;showcase?:boolean;square?:boolean}){
+  return <div className={'flex w-full items-center justify-center overflow-hidden bg-[#081c31] '+(square?'aspect-square':showcase?'aspect-square sm:aspect-[5/4]':'aspect-[4/3]')}>
     <DropWatchProductImage width={640} height={480} src={drop.imageUrl??drop.rssPhotoUrl} alternateSrc={drop.imageUrl?drop.rssPhotoUrl:null} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
       className="h-full w-full object-contain" fallback={<div data-dropwatch-photo-missing="" className="space-y-2 p-6 text-center">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="mx-auto size-10 text-[#ffac63]">
@@ -45,12 +49,12 @@ export function ReleaseTiming({drop,retail,releasedLabel}:{drop:PublicDrop;retai
 
 type ReleaseCardDrop=DisplayDrop&{sharedSizing?:true;homepageReleaseLabel?:string};
 
-function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;keepLaunchDay?:boolean}){
+function CompactReleaseCard({drop,keepLaunchDay=false,square=false}:{drop:ReleaseCardDrop;keepLaunchDay?:boolean;square?:boolean}){
   const price=drop.retail_price_cents!==null?dollars(drop.retail_price_cents):null;
   const source=releaseSource(drop.source_url);
   return <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
   <Link href={'/releases/'+drop.id} className="flex min-w-0 flex-1 flex-col">
-    <ReleasePhoto drop={drop} showcase/>
+    <ReleasePhoto drop={drop} showcase square={square}/>
     <div className="min-w-0 space-y-1 px-2 py-2 sm:p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold leading-tight">
         <span className="uppercase tracking-wide text-blue-100">{drop.brand}</span>
@@ -72,9 +76,9 @@ function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;kee
   </div>;
 }
 
-export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false,requirePhoto=false,postReleaseGrace=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean;requirePhoto?:boolean;postReleaseGrace?:boolean}){
-  if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} requirePhoto={requirePhoto} cards={drops.map(drop=>({
-    id:drop.id,launchAt:keepLaunchDay?null:postReleaseGrace?activeDropWatchExpiry(drop):dropwatchLaunchExpiry(drop),content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay}/>,
+export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false,requirePhoto=false,postReleaseGrace=false,shelfLabel}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean;requirePhoto?:boolean;postReleaseGrace?:boolean;shelfLabel?:string}){
+  if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} requirePhoto={requirePhoto} shelfLabel={shelfLabel} cards={drops.map(drop=>({
+    id:drop.id,launchAt:keepLaunchDay?null:postReleaseGrace?activeDropWatchExpiry(drop):dropwatchLaunchExpiry(drop),content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay} square={Boolean(shelfLabel)}/>,
   }))}/>;
   const listed=requirePhoto?drops.filter(drop=>drop.imageUrl||drop.rssPhotoUrl):drops;
   const grid=<ul className={"grid gap-4 sm:grid-cols-2 xl:grid-cols-4"+(requirePhoto?" "+calendarPhotoStyles.verified:"")}>
@@ -109,7 +113,7 @@ export default async function DropWatch(){
   const {drops:published,error}=await listHomepageDrops(now);
   const today=easternCalendarDay(now);
   const groups=selectPublishedHomepageDrops(illustratedHomepageDrops(published),now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
-  const active=selectActiveDropWatch(groupPublishedHomepageDrops(illustratedHomepageDrops(published)).flatMap(group=>group.drops),now);
+  const active=selectActiveDropWatch(groupPublishedHomepageDrops(illustratedHomepageDrops(published)).flatMap(group=>group.drops),now,homepageShelfCapacity,homepageFeaturedMix);
   const activeIds=new Set(active.map(drop=>drop.id));
   const nowMs=now.getTime();
   const nextLaunchAt=[
@@ -124,21 +128,27 @@ export default async function DropWatch(){
     <DropWatchDisclosure calendarLink={<Link href="/releases" className="inline-flex min-h-11 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>}>
     {!error||published.length>0?<div className="space-y-5">
       {active.length>0&&<section className="space-y-2" aria-label="Active upcoming releases">
-        <h3 className="text-base font-extrabold sm:text-lg">Up Next</h3>
-        <ReleaseGrid drops={active.map(drop=>homepageReleaseHasLaunched(drop,now)?releasedLabel(drop):drop)} compact requirePhoto postReleaseGrace/>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-base font-extrabold sm:text-lg">Up Next</h3>
+          <Link className={shelfLinkClass} href="/releases">View Full Calendar <span aria-hidden="true">→</span></Link>
+        </div>
+        <ReleaseGrid drops={active.map(drop=>homepageReleaseHasLaunched(drop,now)?releasedLabel(drop):drop)} compact requirePhoto postReleaseGrace shelfLabel="Swipe or scroll through featured upcoming releases"/>
       </section>}
       {groups.map(group=>({...group,drops:group.drops.filter(drop=>!activeIds.has(drop.id)&&!homepageReleaseHasLaunched(drop,now))}))
         .filter(group=>group.drops.length>0).map(group=><section key={group.slug||group.label} className="space-y-2" aria-label={group.label+' New Releases'}>
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-base font-extrabold sm:text-lg">{group.label} New Releases</h3>
-          {group.slug&&<Link className="text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm" href={'/releases/'+group.slug}>View calendar</Link>}
+          <Link className={shelfLinkClass} href={group.slug?'/releases/'+group.slug:'/releases'}>View All {group.slug?group.label:'Releases'} <span aria-hidden="true">→</span></Link>
         </div>
-        <ReleaseGrid drops={group.drops} compact requirePhoto/>
+        <ReleaseGrid drops={group.drops.slice(0,homepageShelfCapacity)} compact requirePhoto shelfLabel={group.label+' releases, swipe or scroll'}/>
       </section>)}
       {recent.length>0&&<section className="space-y-2" aria-label="Recent Releases">
-        <h3 className="text-base font-extrabold sm:text-lg">Recent Releases</h3>
-        <ReleaseGrid drops={recent.map(releasedLabel)}
-          compact keepLaunchDay requirePhoto/>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-base font-extrabold sm:text-lg">Recent Releases</h3>
+          <Link className={shelfLinkClass} href={'/releases?year='+today.slice(0,4)+'&month='+Number(today.slice(5,7))}>View Release Archive <span aria-hidden="true">→</span></Link>
+        </div>
+        <ReleaseGrid drops={recent.slice(0,homepageShelfCapacity).map(releasedLabel)}
+          compact keepLaunchDay requirePhoto shelfLabel="Swipe or scroll through recent releases"/>
       </section>}
       {!active.length&&!groups.some(group=>group.drops.length)&&!recent.length&&
         <p className="text-sm text-zinc-300">No releases with photos to show. Check the full calendar.</p>}

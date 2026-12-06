@@ -161,6 +161,19 @@ test('the active homepage mix uses the existing six-card row and published cache
     selectActiveDropWatch(candidates,now).map(row=>row.id));
 });
 
+test('the eight-card homepage shelf favors four Jordans, two Nikes and two other releases, with cache-only fallback',()=>{
+  const now=new Date('2026-12-05T22:00:00Z');
+  const rows=['Jordan','Nike','Adidas'].flatMap(brand=>
+    Array.from({length:8},(_,i)=>activeFixture(brand+'-'+i,brand)));
+  const mix={jordan:50,nike:25,other:25};
+  const normally=selectActiveDropWatch(rows,now,8,mix);
+  assert.deepEqual(['Jordan','Nike','Adidas'].map(brand=>normally.filter(r=>r.brand===brand).length),[4,2,2]);
+  const sparse=selectActiveDropWatch(rows.filter(r=>r.brand!=='Jordan'||r.id==='Jordan-0'),now,8,mix);
+  assert.equal(sparse.length,8);
+  assert.equal(new Set(sparse.map(r=>r.id)).size,8);
+  assert.equal(sparse.filter(r=>r.brand==='Jordan').length,1);
+});
+
 test('an exact launch stays for 24 hours then refills from the cleared local cache',()=>{
   const launch='2026-12-05T22:00:00Z';
   const now=new Date(launch);

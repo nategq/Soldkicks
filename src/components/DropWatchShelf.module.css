@@ -1,0 +1,31 @@
+.shelf {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 42%;
+  gap: .5rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline proximity;
+  scroll-padding-inline: .125rem;
+  padding: .125rem .125rem .5rem;
+}
+
+.shelf > li {
+  scroll-snap-align: start;
+}
+
+.shelf:focus-visible {
+  outline: 2px solid #F58426;
+  outline-offset: 2px;
+  border-radius: .5rem;
+}
+
+@media (min-width: 40rem) {
+  .shelf { grid-auto-columns: 28%; gap: .75rem; }
+}
+
+@media (min-width: 64rem) {
+  .shelf { grid-auto-columns: calc((100% - 3.75rem) / 6); }
+}

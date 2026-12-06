@@ -76,10 +76,10 @@ export default async function Home(){
     {/* Community-only section: start */}
     {communityEnabled()&&await viewer()&&<Community/>}
     {/* Community-only section: end */}
-    <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
     <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
+    <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     <nav id="browse-by-brand" aria-label="Browse by brand or price" className="min-w-0 space-y-2">
       <h2>Find your favorites</h2>
       <div className="flex max-w-full gap-2 overflow-x-auto p-1 pb-2 sm:flex-wrap" tabIndex={0}>
