@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useEffect,useState,type FormEvent} from 'react';
+import {studioLandingPath} from '@/lib/studio-signin';
 import {signInWithReporting} from '@/lib/password-signin';
 import {browserDb} from '@/lib/browser';
 import {recoveryNotice,recoveryRetrySeconds} from '@/lib/password-recovery-request.mjs';
@@ -41,14 +42,14 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       } else if (mode==='login') {
         await signInWithReporting(email,password);
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
-        window.location.assign('/profile');
+        window.location.assign(studioLandingPath);
       } else {
         const {data,error}=mode==='magic'
           ? await auth.signInWithOtp({email,options:{emailRedirectTo,shouldCreateUser:false}})
           : await auth.signUp({email,password,options:{emailRedirectTo,data:{signup_intent:signupIntent,terms_version:"2026-11-30",terms_accepted_at:new Date().toISOString()}}});
         if (error) throw error;
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Reload server-rendered navigation with the updated session.
-        if (data.session) window.location.assign('/profile');
+        if (data.session) window.location.assign(studioLandingPath);
         else setNote(mode==='signup'?'If a verification email is sent, open the most recent email to finish setting up your account.':'Check your email and open the most recent sign-in link.');
       }
     } catch(error){
