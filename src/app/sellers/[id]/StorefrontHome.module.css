@@ -93,6 +93,7 @@
   border: 1px solid var(--shop-theme-accent, #006bb6);
   border-radius: 1.125rem;
   padding: clamp(.75rem, 2.5vw, 1.5rem);
+  background-color: #080b10;
   background-color: color-mix(in srgb, var(--shop-bg, #0a0e16) 18%, #080b10);
 }
 .boutiqueWallpaper {

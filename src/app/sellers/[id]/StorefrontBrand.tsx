@@ -16,7 +16,7 @@ export default function StorefrontBrand({shop,username,banner,avatar,preview=fal
     <div className={styles.art} aria-hidden="true">
       {banner&&<Image src={banner} alt="" fill unoptimized sizes="100vw" className={styles.banner}/>}
     </div>
-    <div className={styles.heroBody} data-boutique-preview={customAccent?true:undefined}>
+    <div className={styles.heroBody} data-boutique-preview={!hideHandle&&(customAccent||banner||avatar)?true:undefined}>
       <p className="mb-3 text-xs font-bold uppercase tracking-widest text-[#ffae6c]">Seller storefront</p>
       {avatar&&<Image src={avatar} width={96} height={96} unoptimized alt="" className={styles.avatar+' mb-3'}/>}
       <Title className={styles.title}>{shop.store_name||'@'+username}</Title>
