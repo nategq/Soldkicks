@@ -1,6 +1,7 @@
 'use client';
 
-import {useCallback} from 'react';
+import {useCallback,useId,useState} from 'react';
+import controls from './MarketplaceControls.module.css';
 import ProductPreviewCard from './ProductPreviewCard';
 import {cardDetailText,withCardDetails} from '@/lib/listing-card-data';
 import Link from 'next/link';
@@ -18,6 +19,12 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
   initial:BrowseItem[];options:BrowseOptions;enabled:boolean;initialFailed?:boolean;
 }){
   const {tab,type,category,search,page}=options;
+  const [filterOpen,setFilterOpen]=useState(false);
+  const filterId=useId();
+  const activeFilters=[category==='streetwear'?'Streetwear':null,
+    options.productionCategories&&category==='sneakers'&&options.footwear&&options.footwear!=='all'
+      ?footwearBrowseCategories.find(([key])=>key===options.footwear)?.[1]:null,
+    type==='buy_now'?'Buy Now':type==='timed_auction'?'Timed Auctions':null].filter(Boolean);
   const load=useCallback(async (signal:AbortSignal)=>{
     const client=browserDb();
     return withCardDetails(client,await loadMarketplaceCards(client,options,signal),signal);
@@ -43,33 +50,50 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
       href={marketplaceHref({tab:'sneakers',category:category==='streetwear'?'sneakers':'streetwear'})}>
       {category==='streetwear'?'Shop Sneakers':'Shop Streetwear'}
     </Link>:<>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <nav aria-label="Product category" className="flex flex-wrap gap-2">
-          {(['sneakers','streetwear'] as const).map(key=><Link key={key}
-            className={'button min-h-11 '+(category===key?'primary':'')}
-            aria-current={category===key?'page':undefined} href={marketplaceHref({...options,category:key,page:1})}>
-            {key==='sneakers'?'Sneakers':'Streetwear'}
-          </Link>)}
-        </nav>
-        <form action="/marketplace" className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
-          <input type="hidden" name="tab" value="sneakers"/>
-          {category==='streetwear'&&<input type="hidden" name="category" value="streetwear"/>}
-          {options.footwear&&options.footwear!=='all'&&category==='sneakers'&&<input type="hidden" name="footwear" value={options.footwear}/>}
-          {type!=='all'&&<input type="hidden" name="type" value={type}/>}
-          <label className="min-w-0 flex-1">Search {label.toLowerCase()}
-            <input type="search" name="q" defaultValue={search} maxLength={100} placeholder="Brand, model, or SKU"/>
-          </label>
-          <button type="submit" className="min-h-11">Search</button>
-        </form>
+      <div className={controls.browseControls}>
+        <div className={controls.toolbar}>
+          <form action="/marketplace" className={controls.search}>
+            <input type="hidden" name="tab" value="sneakers"/>
+            {category==='streetwear'&&<input type="hidden" name="category" value="streetwear"/>}
+            {options.footwear&&options.footwear!=='all'&&category==='sneakers'&&<input type="hidden" name="footwear" value={options.footwear}/>}
+            {type!=='all'&&<input type="hidden" name="type" value={type}/>}
+            <label className="sr-only" htmlFor={filterId+'-search'}>Search {label.toLowerCase()}</label>
+            <input id={filterId+'-search'} type="search" name="q" defaultValue={search} maxLength={100} placeholder="Brand, model, or SKU"/>
+            <button type="submit" className="min-h-11">Search</button>
+          </form>
+          <button type="button" className={controls.filterButton} aria-expanded={filterOpen} aria-controls={filterId}
+            onClick={()=>setFilterOpen(open=>!open)}>
+            Filters{activeFilters.length>0&&<span aria-hidden="true" className={controls.count}>{activeFilters.length}</span>}
+          </button>
+        </div>
+        {activeFilters.length>0&&<p className={controls.filterStatus} title={activeFilters.join(' · ')}>{activeFilters.join(' · ')}</p>}
+        <div className={controls.filterPanel} id={filterId} hidden={!filterOpen}>
+          <div className={controls.filterGroup}>
+            <p>Category</p>
+            <nav aria-label="Product category" className={controls.choices}>
+              {(['sneakers','streetwear'] as const).map(key=><Link key={key}
+                className={'button min-h-11 '+(category===key?'primary':'')}
+                aria-current={category===key?'page':undefined} href={marketplaceHref({...options,category:key,page:1})}>
+                {key==='sneakers'?'Sneakers':'Streetwear'}
+              </Link>)}
+            </nav>
+          </div>
+          {options.productionCategories&&category==='sneakers'&&<div className={controls.filterGroup}>
+            <p>Size group</p>
+            <nav aria-label="Footwear sizing category" className={controls.choices}>
+              {footwearBrowseCategories.map(([key,title])=><Link key={key} href={marketplaceHref({...options,footwear:key,page:1})}
+                className={'button min-h-11 '+(options.footwear===key?'primary':'')} aria-current={options.footwear===key?'page':undefined}>{title}</Link>)}
+            </nav>
+          </div>}
+          <div className={controls.filterGroup}>
+            <p>Listing type</p>
+            <nav aria-label="Listing type" className={controls.choices}>
+              {([['all','All listings'],['buy_now','Buy Now'],['timed_auction','Timed Auctions']] as const).map(([key,title])=>
+                <Link key={key} href={listingType(key)} className={'button min-h-11 '+(type===key?'primary':'')} aria-current={type===key?'page':undefined}>{title}</Link>)}
+            </nav>
+          </div>
+        </div>
       </div>
-      {options.productionCategories&&category==='sneakers'&&<nav aria-label="Footwear sizing category" className="flex flex-wrap gap-2">
-        {footwearBrowseCategories.map(([key,title])=><Link key={key} href={marketplaceHref({...options,footwear:key,page:1})}
-          className={'button min-h-11 '+(options.footwear===key?'primary':'')} aria-current={options.footwear===key?'page':undefined}>{title}</Link>)}
-      </nav>}
-      <nav aria-label="Listing type" className="flex flex-wrap gap-2">
-        {([['all','All listings'],['buy_now','Buy Now'],['timed_auction','Timed Auctions']] as const).map(([key,title])=>
-          <Link key={key} href={listingType(key)} className={'button min-h-11 '+(type===key?'primary':'')} aria-current={type===key?'page':undefined}>{title}</Link>)}
-      </nav>
     </>}
     {showError&&<p role="status">Listings could not refresh. Retrying automatically.</p>}
     {items.length?<ul aria-label={label+' listings'}

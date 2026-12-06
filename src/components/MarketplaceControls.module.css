@@ -1,0 +1,16 @@
+/* Match the Buyer Dashboard surface without changing the global theme. */
+.heading{min-width:0;display:grid;gap:.8rem;border:1px solid #006bb6a6;border-radius:1.5rem;background:linear-gradient(135deg,#102239,#0c111b 65%);padding:clamp(.9rem,3vw,1.35rem)}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;min-width:0;width:min(100%,25rem)}
+.tabs a{width:100%;min-width:0;white-space:nowrap}
+.browseControls{min-width:0;display:grid;gap:.5rem}
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.375rem;min-width:0}
+.search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.375rem;min-width:0}
+.search input{min-width:0;min-height:44px;font-size:16px;padding-inline:.55rem}
+.search button,.filterButton{white-space:nowrap;padding-inline:clamp(.38rem,2.1vw,.75rem)}
+button.filterButton{min-height:44px;gap:.25rem}
+.count{color:#F58426;font-variant-numeric:tabular-nums}
+.filterStatus{color:#a1a1aa;font-size:.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filterPanel{min-width:0;border:1px solid #006bb6a6;border-radius:.85rem;background:#0c111b;padding:.75rem;display:grid;gap:.7rem}
+.filterPanel[hidden]{display:none}
+.filterGroup p{font-size:.78rem;font-weight:650;margin-bottom:.3rem}
+.choices{display:flex;flex-wrap:wrap;gap:.35rem;min-width:0}
