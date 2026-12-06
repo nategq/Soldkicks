@@ -1,0 +1,27 @@
+[
+  {
+    "brand": "Jordan", "name": "Air Jordan 8 Retro “Hornets”", "sku": "JF9225-001",
+    "colorway": "Black / New Emerald / Tour Yellow", "reportedDate": "2027-01-02", "retailUsd": 215,
+    "sources": [["StockX catalog", "https://stockx.com/air-jordan-8-retro-hornets"], ["Nice Kicks reporting", "https://www.nicekicks.com/shoes/air-jordan-8-new-orleans-hornets-jf9225-001/"]]
+  },
+  {
+    "brand": "Jordan", "name": "Air Jordan 14 Retro “Chartreuse”", "sku": "IX0206-001",
+    "colorway": "Light Graphite / Chartreuse / Black / Metallic Silver", "reportedDate": "2027-01", "retailUsd": 215,
+    "sources": [["Nice Kicks reporting", "https://www.nicekicks.com/shoes/air-jordan-14-chartreuse-ix0206-001/"], ["Sneaker News reporting", "https://sneakernews.com/2026/11/11/air-jordan-14-chartreuse-ix0206-001/"]]
+  },
+  {
+    "brand": "Nike", "name": "Nike Air Tech Challenge II “Light Liquid Lime”", "sku": "JF4634-100",
+    "colorway": "White / Light Liquid Lime / Mean Green", "reportedDate": "2027-01-17", "retailUsd": 155,
+    "sources": [["Clientele NYC release page", "https://clientelenyc.com/pages/release-drop/release-drop-jf4634-100"], ["Nice Kicks reporting", "https://www.nicekicks.com/shoes/nike-air-tech-challenge-ii-light-liquid-lime-jf4634-100/"]]
+  },
+  {
+    "brand": "Jordan", "name": "Air Jordan 9 Retro “Super Freak”", "sku": "JK1415-100",
+    "colorway": "White / Multi-Color", "reportedDate": "2027-02-13", "retailUsd": 215,
+    "sources": [["StockX catalog", "https://stockx.com/air-jordan-9-retro-super-freak"], ["SneakerFiles reporting", "https://www.sneakerfiles.com/air-jordan-9-super-freak/"]]
+  },
+  {
+    "brand": "Jordan", "name": "Air Jordan 6 Retro “Carmine”", "sku": "CT8529-109",
+    "colorway": "White / Carmine / Black", "reportedDate": "2027-03-13", "retailUsd": 215,
+    "sources": [["Clientele NYC release page", "https://clientelenyc.com/pages/release-drop/release-drop-ct8529-109"], ["Sneaker News reporting", "https://sneakernews.com/2026/11/12/air-jordan-6-carmine-ct8529-109/"]]
+  }
+]
