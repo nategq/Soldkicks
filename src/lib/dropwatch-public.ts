@@ -136,20 +136,8 @@ export async function listForwardCalendar({brand,year,month,offset,limit,exclude
     const {start,end}=calendarDateRange(year,month);
     const today=easternCalendarDay(now);
     const {data,error}=await withOptionalPhoto(fields=>{
-      const fieldNames=new Set(fields.split(','));
-      const photos=['image_path.not.is.null'];
-      if(fieldNames.has('image_url'))photos.push('image_url.not.is.null');
-      if(fieldNames.has('stockx_image_url')&&stockXPhotosLicensed())photos.push('stockx_image_url.not.is.null');
-      if(fieldNames.has('sneakerdb_image_url')&&rapidApiPhotosLicensed())photos.push('sneakerdb_image_url.not.is.null');
-      const publishers=licensedRssPublishers();
-      if(fieldNames.has('rss_auto_image_url')&&fieldNames.has('rss_auto_publisher')){
-        for(const publisher of publishers){
-          const safe=publisher.replace(/["\\]/g,'\\$&');
-          photos.push('and(rss_auto_image_url.not.is.null,rss_auto_publisher.eq."'+safe+'")');
-        }
-      }
       const query=client.from('releases').select(fields).eq('published',true)
-        .gte('release_date',start>today?start:today).lt('release_date',end).or(photos.join(','));
+        .gte('release_date',start>today?start:today).lt('release_date',end).or(forwardPhotoPredicate(fields));
       if(brand)query.eq('brand_key',brand.key);
       if(excludeId)query.neq('id',excludeId);
       return query.order('release_date').order('release_at',{nullsFirst:false}).order('id')
@@ -162,5 +150,47 @@ export async function listForwardCalendar({brand,year,month,offset,limit,exclude
   }catch(error){
     console.error('DropWatch upcoming calendar lookup failed',error);
     return {drops:[],error:true,more:false};
+  }
+}
+
+
+function forwardPhotoPredicate(fields:string){
+  const fieldNames=new Set(fields.split(','));
+  const photos=['image_path.not.is.null'];
+  if(fieldNames.has('image_url'))photos.push('image_url.not.is.null');
+  if(fieldNames.has('stockx_image_url')&&stockXPhotosLicensed())photos.push('stockx_image_url.not.is.null');
+  if(fieldNames.has('sneakerdb_image_url')&&rapidApiPhotosLicensed())photos.push('sneakerdb_image_url.not.is.null');
+  const publishers=licensedRssPublishers();
+  if(fieldNames.has('rss_auto_image_url')&&fieldNames.has('rss_auto_publisher')){
+    for(const publisher of publishers){
+      const safe=publisher.replace(/["\\]/g,'\\$&');
+      photos.push('and(rss_auto_image_url.not.is.null,rss_auto_publisher.eq."'+safe+'")');
+    }
+  }
+  return photos.join(',');
+}
+
+// Only read the approved release cache. Calendar browsing never calls a paid provider.
+export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,now:Date){
+  const months=new Set<string>();
+  if(!configured())return months;
+  const client=await db();
+  const today=easternCalendarDay(now);
+  const end=(Number(today.slice(0,4))+2)+'-01-01';
+  const pageSize=400;
+  for(let offset=0;;offset+=pageSize){
+    const {data,error}=await withOptionalPhoto(fields=>{
+      const query=client.from('releases').select(fields)
+        .eq('published',true).gte('release_date',today).lt('release_date',end).or(forwardPhotoPredicate(fields));
+      if(brand)query.eq('brand_key',brand.key);
+      return query.order('release_date').order('id').range(offset,offset+pageSize-1).abortSignal(AbortSignal.timeout(4000));
+    });
+    if(error)throw error;
+    const rows=(data??[]) as unknown as PublicDrop[];
+    for(const row of rows){
+      const {imageUrl,rssPhotoUrl}=asDisplayDrop(client,row);
+      if(row.release_date&&(imageUrl||rssPhotoUrl))months.add(row.release_date.slice(0,7));
+    }
+    if(rows.length<pageSize)return months;
   }
 }
