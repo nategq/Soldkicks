@@ -1,3 +1,5 @@
+import DashboardStudio from '@/components/DashboardStudio';
+import {loadDashboardStudio} from '@/lib/dashboard-studio-store';
 import {communityEnabled} from '@/lib/community-environment';
 import {listingVariantSandbox} from '@/lib/listing-variant-rollout';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
@@ -58,8 +60,9 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
 
   const dashboardItems=accessibleViews.map(({key,label,href})=>key==='seller'&&role?.seller_verified
     ?{label:'Seller Dashboard',href:'/sell'}:{label:key==='seller'&&!independentSellerOnboardingEnabled(process.env)?'Seller Onboarding (Coming Soon)':label,href});
+  const studio=await loadDashboardStudio(await db(),user.id,'buyer');
   return <BuyerDashboardSurface>
-    <header className="flex flex-wrap items-center justify-between gap-3">
+    <DashboardStudio initial={studio} heading={<header className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <p className="text-xs font-bold tracking-widest text-[#ffad69] uppercase">SoldKicks account</p>
         <h1 id="buyer-dashboard-title" className="mt-1">Buyer Dashboard</h1>
@@ -70,7 +73,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
         {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="button min-h-11">SoldKicks Footwear Library™</Link>}
         <DashboardDrawer items={[...dashboardItems,...(communityEnabled()?[{label:'Community™ Live Chat',href:'/community'}]:[]),{label:'SmartScan™ — Automatic Scan',href:'/scan'},{label:'Take or Upload a Photo',href:'/scan/photo'},{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>
       </div>
-    </header>
+    </header>}>
     <nav aria-label="Buyer dashboard shortcuts" className="flex flex-wrap gap-2">
       {accessibleViews.slice(0,enhanced?4:3).map(item=><Link key={item.key} href={item.href}
         aria-current={current.key===item.key?'page':undefined}
@@ -89,6 +92,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     {current.key==='settings'&&<AccountSettings userId={user.id} result={params.username} enhanced={enhanced}/>}
     {!enhanced&&current.key==='seller'&&<LegacySellerAccount userId={user.id}/>}
     {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}
+    </DashboardStudio>
   </BuyerDashboardSurface>;
 }
 
