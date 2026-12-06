@@ -1,0 +1,27 @@
+// Guard the dedicated Preview before Next compiles or evaluates application routes.
+export function assertDirectPreview(env) {
+  if (env.VERCEL_GIT_COMMIT_REF !== 'soldkicks-direct-connect-qa') return;
+  const safe =
+    env.VERCEL_ENV === 'preview' &&
+    env.NEXT_PUBLIC_SUPABASE_URL === 'https://uorfkmptxsgwdkezacyc.supabase.co' &&
+    env.STRIPE_MODE === 'test' &&
+    env.RESEND_API_KEY === 'disabled-soldkicks-direct-qa-no-mail' &&
+    Object.keys(env).every((key) => !(
+      key.startsWith('STRIPE_LIVE_') && env[key] && !key.endsWith('_PREFLIGHT')
+    )) &&
+    ['OFFICIAL_CHECKOUT_ENABLED', 'OFFICIAL_LIVE_CHECKOUT_ENABLED', 'LIVE_AUCTION_AUTOPAY_ENABLED']
+      .every((key) => !/^(true|enabled|1)$/i.test(env[key] ?? '')) &&
+    !/^sk_live_|^rk_live_/.test(env.STRIPE_SECRET_KEY ?? '') &&
+    !/^sk_live_|^rk_live_/.test(env.SOLDKICKS_CONNECT_SANDBOX_KEY ?? '');
+  if (!safe) throw new Error('Dedicated SoldKicks direct checkout Preview is not isolated.');
+  if (env.SOLDKICKS_CONNECT_DIRECT_SANDBOX === 'enabled' &&
+      (!env.SOLDKICKS_CONNECT_SANDBOX_KEY?.startsWith('sk_test_') ||
+       !env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_WEBHOOK_SECRET?.startsWith('whsec_') ||
+       !env.SOLDKICKS_CONNECT_SANDBOX_SELLER?.startsWith('acct_') ||
+       !env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_BUYER_ID ||
+       !env.SUPABASE_SERVICE_ROLE_KEY)) {
+    throw new Error('Dedicated SoldKicks direct checkout Preview is missing test configuration.');
+  }
+}
+
+assertDirectPreview(process.env);
