@@ -10,7 +10,7 @@ export const homePageSize=20;
 export const homeIndependentLimit=50;
 export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'|'footwear_sizing'> & CardDetails & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
 
-async function homeFeedCards(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
+async function homeFeedCards(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal):Promise<HomeSneaker[]> {
   if(!official){
     const query=client.rpc('home_independent_sneakers',{p_limit:Math.min(homeIndependentLimit,count+1)});
     const {data,error}=await (signal?query.abortSignal(signal):query);
@@ -35,7 +35,7 @@ async function homeFeedCards(client:SupabaseClient,official:boolean,count:number
   });
 }
 
-export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal,preference?:FeedPreference){
+export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal,preference?:FeedPreference):Promise<HomeSneaker[]>{
   if(!preference?.category)return withCardDetails(client,await homeFeedCards(client,official,count,signal),signal);
   const pool=Math.max(count,official?79:homeIndependentLimit);
   const items=await homeFeedCards(client,official,pool,signal);
