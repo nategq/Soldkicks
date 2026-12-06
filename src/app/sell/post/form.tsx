@@ -12,7 +12,7 @@ import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
 import {attachListingShipping,defaultShippingPresets,deliveryPresets,dispatchPresets,draftPairDescription,parseShippingPreset,type ShippingPresets} from '@/lib/seller-listing-presets';
 import {descriptionLimits,formatListingDescription} from '@/lib/structured-listing-description';
-import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
+import {boxLabels,boxes,brands,colors,conditionLabels,conditions,dollars,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
 import SmartScan from '@/components/SmartScan';
 import SharedScanner from '@/app/scan/scanner';
@@ -20,6 +20,26 @@ import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import type {SmartScanResult,SneakerDetails} from '@/lib/smartscan';
 import AuctionTimingFields from './AuctionTimingFields';
 import {readAuctionTiming} from './auction-timing';
+import {previewSellerPayout} from '@/lib/seller-payout-preview';
+import {isListingPhotoSlotRequired,listingPhotoSlots,listingBGradePrefix,type ListingPhotoSlot,type ListingPhotoSlots} from '@/lib/listing-photo-slots';
+
+type SlotSelections=Partial<Record<ListingPhotoSlot,File|string>>;
+const wearLevels=['Light wear','Moderate wear','Heavy wear'] as const;
+const photoAccept='image/jpeg,image/png,image/webp';
+function ListingStep({number,title}:{number:number;title:string}){
+  return <h2 className="!text-base sm:col-span-2 mt-3 border-t border-[#006BB6]/45 pt-3"><span className="text-[#F58426]">Step {number} of 5</span> · {title}</h2>;
+}
+function ListingPayout({price,auction}:{price:string;auction:boolean}){
+  const quote=previewSellerPayout(price);
+  return <div className="mt-2 rounded-xl border border-[#006BB6]/45 bg-zinc-950/60 p-3 text-sm" aria-live="polite">
+    <p className="font-semibold">Estimated payout {auction?'at the starting bid':'at your asking price'}</p>
+    {quote?<dl className="mt-1 space-y-1">
+      <div className="flex flex-wrap justify-between gap-1"><dt>SoldKicks marketplace fee ({quote.feePercent}%)</dt><dd>−{dollars(quote.platformFeeCents)}</dd></div>
+      <div className="flex flex-wrap justify-between gap-1 font-semibold"><dt>Before Stripe processing</dt><dd>{dollars(quote.payoutBeforeProcessingCents)}</dd></div>
+    </dl>:<p className="muted">Enter an amount to see the 7% marketplace fee and your estimate.</p>}
+    <p className="muted mt-1 text-xs">Standard Stripe processing fees are separate. {auction?'Actual proceeds depend on the winning bid.':'This is an estimate, not a guaranteed deposit.'}</p>
+  </div>;
+}
 
 const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 
@@ -31,7 +51,7 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false,guided=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean;guided?:boolean}){
   const suggestedBrand=initialMatch?.brand
     ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
     :'';
@@ -63,6 +83,11 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [brand,setBrand]=useState(suggestedBrand);
   const [mainColor,setMainColor]=useState('');
   const [condition,setCondition]=useState('');
+  const [bGrade,setBGrade]=useState(false);
+  const [wear,setWear]=useState<(typeof wearLevels)[number]>();
+  const [youth,setYouth]=useState(false);
+  const [slots,setSlots]=useState<SlotSelections>({});
+  const [photoNote,setPhotoNote]=useState('');
   const [boxStatus,setBoxStatus]=useState<string>('Not specified');
   const [extras,setExtras]=useState<string[]>([]);
   const [shipping,setShipping]=useState<ShippingPresets>(defaultShippingPresets);
@@ -93,7 +118,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [referenceBusy,setReferenceBusy]=useState(false);
   const [referenceAdded,setReferenceAdded]=useState(false);
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
-  const {min,max}=sizeRanges[sizeSystem];
+  const {min,max}=guided&&youth?{min:3.5,max:7}:sizeRanges[sizeSystem];
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
   const [destination,setDestination]=useState('marketplace');
   const [marketMode,setMarketMode]=useState<'buy_now'|'timed_auction'>('buy_now');
@@ -109,6 +134,31 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [libraryOpen,setLibraryOpen]=useState(false);
   const [selectedPhotos,setSelectedPhotos]=useState<LibraryPhoto[]>([]);
   const photoCount=files.length+selectedPhotos.length;
+  const activeSlots=Object.fromEntries(Object.entries(slots).filter(([,value])=>
+    typeof value==='string'?selectedPhotos.some(photo=>photo.path===value):files.includes(value))) as SlotSelections;
+  function assignPhoto(slot:ListingPhotoSlot,value?:File|string){
+    setSlots(current=>{
+      const next={...current};
+      for(const key of Object.keys(next) as ListingPhotoSlot[]){
+        if(key===slot||next[key]===value)delete next[key];
+      }
+      if(value)next[slot]=value;
+      return next;
+    });
+  }
+  function uploadSlot(slot:ListingPhotoSlot,file?:File){
+    if(!file)return;
+    const previous=activeSlots[slot];
+    const replace=previous instanceof File;
+    if(!extensions[file.type]||file.size===0||file.size>8388608||(!replace&&photoCount>=listingPhotoCount.max)){
+      setPhotoNote('Choose a JPG, PNG or WebP up to 8 MB, within the eight-photo limit.');
+      return;
+    }
+    setFiles(current=>[...current.filter(item=>item!==previous),file]);
+    setPaths([]);
+    assignPhoto(slot,file);
+    setPhotoNote('');
+  }
   function togglePhoto(photo:LibraryPhoto){
     setSelectedPhotos(current=>current.some(item=>item.path===photo.path)
       ?current.filter(item=>item.path!==photo.path)
@@ -116,12 +166,12 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   }
   function choose(values:FileList|null){
     const next=Array.from(values??[]);
-    if(next.length+selectedPhotos.length>listingPhotoCount.max||next.some(file=>!extensions[file.type]||file.size>8388608)){
+    if((guided?files.length:0)+next.length+selectedPhotos.length>listingPhotoCount.max||next.some(file=>!extensions[file.type]||file.size===0||file.size>8388608)){
       setNote(`Choose up to ${listingPhotoCount.max} JPG, PNG, or WebP photos, each no larger than 8 MB.`);
       return;
     }
     setPaths([]);
-    setFiles(next);
+    setFiles(guided?[...files,...next]:next);
     setNote('');
   }
   function applyScan(result:SmartScanResult,photo?:File){
@@ -166,9 +216,20 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(!savedId&&(photoCount<listingPhotoCount.min||photoCount>listingPhotoCount.max)){
+    if(!savedId&&((!guided&&photoCount<listingPhotoCount.min)||photoCount>listingPhotoCount.max)){
       setNote(`Choose ${listingPhotoCount.min}–${listingPhotoCount.max} photos.`);
       return;
+    }
+    if(guided&&!savedId){
+      const missing=listingPhotoSlots.filter(slot=>isListingPhotoSlotRequired(slot.id,condition,bGrade?'b-grade':undefined)&&!activeSlots[slot.id]);
+      if(missing.length){
+        const message='Add the required photos: '+missing.map(slot=>slot.label).join(', ')+'.';
+        setPhotoNote(message);setNote(message);
+        document.getElementById('seller-photo-'+missing[0].id)?.focus();
+        return;
+      }
+      if(condition==='Pre-Owned'&&!wear){setNote('Select the wear level for this pre-owned pair.');document.getElementById('seller-wear-0')?.focus();return;}
+      if((bGrade||condition==='Pre-Owned')&&!flaws.trim()){setNote('Describe the flaw or wear before publishing.');return;}
     }
     const queueOnly=Boolean(studio&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='save-live-queue');
     if(busy||referenceBusy||pinned||studio&&!queueOnly&&!studio.canPin)return;
@@ -184,8 +245,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     const about=referenceDisclaimer
       ?((description.trim().slice(0,914)+'\n\nIncludes catalog reference photo; not a photograph of the actual item.').trim())
       :description;
-    const boxContents=[boxStatus==='OG All'?'Original box':'',...extras,included].filter(Boolean).join(' · ');
-    const formatted=formatListingDescription({colorway,about,included:boxContents,flaws,noLid:condition==='Deadstock'&&noLid});
+    const boxContents=[boxStatus==='OG All'?(guided&&noLid?'Original box (missing lid)':'Original box'):'',...extras,included].filter(Boolean).join(' · ');
+    const flawText=guided?[bGrade?listingBGradePrefix:'',condition==='Pre-Owned'&&wear?'Wear level: '+wear+'.':'',flaws].filter(Boolean).join(' '):flaws;
+    const formatted=formatListingDescription({colorway,about,included:boxContents,flaws:flawText,noLid:guided?boxStatus==='OG All'&&noLid:condition==='Deadstock'&&noLid});
     const publicDescription=supplierListing?formatted:attachListingShipping(formatted,shipping);
     if(supplierListing&&Number(text('shipping_min_days'))>Number(text('shipping_max_days'))){
       setNote('The minimum shipping time cannot exceed the maximum.');
@@ -194,7 +256,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     setBusy(true);
     setNote('');
     try{
-      const useVariants=variantsEnabled&&!studio&&!supplierListing&&mode==='buy_now';
+      const useVariants=variantsEnabled&&!studio&&!supplierListing&&mode==='buy_now'&&!youth;
       const extra=useVariants?readAdditionalListingVariants(form,{system:sizeSystem,footwear:text('footwear_sizing')}):[];
       const units=useVariants?Number(text('initial_variant_units')):1;
       const variants=useVariants&&(extra.length||units>1)?[
@@ -212,12 +274,22 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           uploaded.push(path);
           setPaths([...uploaded]);
         }
+        const photoSlots:ListingPhotoSlots={};
+        if(guided)for(const {id:slot} of listingPhotoSlots){
+          const item=activeSlots[slot];
+          if(item)photoSlots[slot]=typeof item==='string'?item:uploaded[files.indexOf(item)];
+        }
+        const photoPaths=[...new Set([
+          ...(guided?listingPhotoSlots.flatMap(({id:slot})=>photoSlots[slot]?[photoSlots[slot]]:[]):[]),
+          ...selectedPhotos.map(photo=>photo.path),...uploaded,
+        ])];
         const created=await send('listings',{
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
-          size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:text('footwear_sizing'),main_color:text('color'),
+          size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:guided&&youth?null:text('footwear_sizing'),...(guided&&youth?{footwear_category:'kids'}:{}),main_color:text('color'),
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:publicDescription,
-          photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
+          photos:photoPaths,
+           ...(guided?{photo_slots:photoSlots,...(bGrade?{listing_condition_detail:'b-grade'}:{})}:{}),
           authenticity_attested:form.get('authenticity')==='on',
           ...(variants?{variants}:{}),
           ...(supplierListing?{dropship:{
@@ -254,6 +326,33 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     setShowForm(true);
   }
 
+  const renderPhotoPicker=()=> <>
+    <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
+      {guided?'Add extra sneaker photos':<>Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files</>}
+      <span className="muted text-sm">Show the actual pair. Add side, heel, sole, size-tag and box-label photos where available.</span>
+      <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{choose(e.target.files);e.target.value='';}}/>
+      <span className="muted">{files.length} uploads selected</span>
+    </label>
+    <div className="space-y-2 sm:col-span-2">
+      <button type="button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(value=>!value)}>My Photo Library</button>
+      <p role="status">{photoCount} of {listingPhotoCount.max} photos selected</p>
+      {previews.length>0&&<ul aria-label="Selected sneaker photos" className="flex flex-wrap gap-2">
+        {previews.map((url,index)=><li key={url}><button type="button" aria-label={'Remove photo '+(index+1)} onClick={()=>{setFiles(current=>current.filter((_,i)=>i!==index));setPaths([]);}}><Image unoptimized src={url} width={80} height={80} alt={'Sneaker photo '+(index+1)} className="aspect-square rounded object-cover"/>Remove</button></li>)}
+      </ul>}
+      {selectedPhotos.length>0&&<ul aria-label="Selected library photos" className="flex flex-wrap gap-2">
+        {selectedPhotos.map((photo,index)=><li key={photo.path}>
+          <button type="button" aria-label={'Remove selected library photo '+(index+1)} onClick={()=>togglePhoto(photo)}>
+            <Image unoptimized src={photo.url} width={56} height={56} alt="" className="aspect-square rounded object-cover"/>
+            Remove
+          </button>
+        </li>)}
+      </ul>}
+    </div>
+    {libraryOpen&&<PhotoLibrary selected={selectedPhotos} onToggle={togglePhoto}
+      onHide={path=>setSelectedPhotos(current=>current.filter(photo=>photo.path!==path))}
+      full={photoCount>=listingPhotoCount.max} disabled={busy||Boolean(savedId)}/>}
+  </>;
+
   if(scheduleSaved) return <section className="panel space-y-3" aria-label="Scheduled listing">
     <p role="status" className="font-bold">Bidding scheduled</p>
     <p>Your listing will open for bids on <time dateTime={scheduleSaved}>{new Date(scheduleSaved).toLocaleString()}</time>.</p>
@@ -277,6 +376,35 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     </div>}
     {showForm&&!pinned&&<form ref={formRef} onSubmit={submit} className="panel">
     <fieldset disabled={busy||Boolean(savedId)} className="grid min-w-0 grid-cols-1 gap-2 sm:gap-4 sm:grid-cols-2">
+    {guided&&<>
+      <ListingStep number={1} title="Add your photos"/>
+      <p className="muted text-sm sm:col-span-2">Use distinct photos of the actual pair. You can assign a captured or library photo below. The outer side always becomes the cover.</p>
+      {listingPhotoSlots.map(({id,label,hint})=>{
+        const assigned=activeSlots[id];
+        const chosen=typeof assigned==='string'?'library:'+assigned:assigned?'upload:'+files.indexOf(assigned):'';
+        const preview=typeof assigned==='string'?selectedPhotos.find(photo=>photo.path===assigned)?.url:assigned?previews[files.indexOf(assigned)]:undefined;
+        return <div key={id} className="min-w-0 space-y-2 rounded-xl border border-zinc-700 p-3">
+          <label className="font-semibold" htmlFor={'seller-photo-'+id}>{label}
+            <span className="muted text-xs"> {isListingPhotoSlotRequired(id,condition,bGrade?'b-grade':undefined)?'· Required':id==='flaws'?'· Required for pre-owned or B-grade':'· Optional'}</span>
+          </label>
+          <p className="muted text-xs">{hint}</p>
+          {preview&&<Image src={preview} alt={label+' preview'} unoptimized width={96} height={96} className="aspect-square rounded object-cover"/>}
+          <input id={'seller-photo-'+id} aria-label={'Upload '+label} className="w-full min-w-0" type="file" accept={photoAccept}
+            onChange={e=>{uploadSlot(id,e.currentTarget.files?.[0]);e.currentTarget.value='';}}/>
+          {(files.length>0||selectedPhotos.length>0)&&<select aria-label={'Assign an existing photo to '+label} value={chosen} onChange={e=>{
+            const value=e.currentTarget.value;
+            assignPhoto(id,value.startsWith('upload:')?files[Number(value.slice(7))]:value.startsWith('library:')?value.slice(8):undefined);
+            setPhotoNote('');
+          }}><option value="">Assign an existing photo</option>
+            {files.map((file,index)=><option key={'upload:'+index} value={'upload:'+index} disabled={file.name.startsWith('catalog-reference.')}>Upload {index+1}: {file.name}</option>)}
+            {selectedPhotos.map((photo,index)=><option key={photo.path} value={'library:'+photo.path}>Library photo {index+1}</option>)}
+          </select>}
+        </div>;
+      })}
+      {photoNote&&<p role="status" className="sm:col-span-2">{photoNote}</p>}
+      {renderPhotoPicker()}
+      <ListingStep number={2} title="Describe the pair"/>
+    </>}
     {detected&&<div className="sm:col-span-2 space-y-1">
       <p role="status" className="rounded-lg border border-emerald-600 bg-emerald-950 p-3 text-emerald-200">{scanNotice}</p>
       <div className="grid grid-cols-2 gap-2">
@@ -294,14 +422,17 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     </select></label>
     {brand==='Other Sneaker'&&<label>Brand name<input name="custom_brand" value={customBrand} onChange={e=>setCustomBrand(e.target.value)} maxLength={64} required pattern={'.*\\S.*'}/></label>}
     <div className="sm:col-span-2 space-y-2">
-      <FootwearSizingField required brand={brand==='Other Sneaker'?customBrand:brand}/>
+      {guided&&<button type="button" aria-pressed={youth} className={'min-h-11 !rounded-full '+(youth?'primary':'')}
+        disabled={dropship&&mode==='buy_now'} onClick={()=>{setYouth(value=>!value);setSizeSystem('US');}}>{youth?'GS / Kids selected · Switch to adult sizes':'Use GS / Kids sizing'}</button>}
+      {guided&&dropship&&mode==='buy_now'&&<p className="muted text-xs">GS / Kids is available for in-hand pairs.</p>}
+      {(!guided||!youth)&&<FootwearSizingField required brand={brand==='Other Sneaker'?customBrand:brand}/>}
       <div className="mb-2 flex gap-2" role="group" aria-label="Sizing system">
-        {sizeSystems.map(system=><button type="button" key={system} aria-pressed={sizeSystem===system}
+        {(guided&&youth?(['US'] as const):sizeSystems).map(system=><button type="button" key={system} aria-pressed={sizeSystem===system}
           className={sizeSystem===system?'primary':''} onClick={()=>setSizeSystem(system)}>{system}</button>)}
       </div>
-      <label>{sizeSystem} size<select key={sizeSystem} name="size" defaultValue="" required>
+      <label>{guided&&youth?'US youth':sizeSystem} size<select key={sizeSystem+String(youth)} name="size" defaultValue="" required>
         <option value="">Select size</option>
-        {sizes.map(size=><option key={size} value={size}>{size}</option>)}
+        {sizes.map(size=><option key={size} value={size}>{size}{guided&&youth?'Y':''}</option>)}
       </select></label>
     </div>
     <label>Main Color<select name="color" value={mainColor} onChange={e=>setMainColor(e.target.value)} required>
@@ -310,8 +441,34 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     </select></label>
     <label>Model name (optional)<input name="model_name" value={model} onChange={e=>setModel(e.target.value)} maxLength={100}/></label>
     <label>Style code / SKU (optional)<input name="sku" value={sku} onChange={e=>setSku(e.target.value)} maxLength={64}/></label>
+    {guided?<div className="space-y-3 sm:col-span-2">
+      <fieldset><legend className="font-semibold">Condition</legend>
+        <div className="flex flex-wrap gap-2">
+          {([['Deadstock','Brand New / Deadstock'],['b-grade','New – Factory Defect / B-Grade'],['VNDS','Like New / Lightly Worn'],['Pre-Owned','Pre-Owned']] as const).map(([value,label])=>
+            <label key={value} className="cursor-pointer"><input type="radio" className="peer sr-only" name="condition_choice" required
+              checked={(bGrade?'b-grade':condition)===value} onChange={()=>{setBGrade(value==='b-grade');setCondition(value==='b-grade'?'Deadstock':value);setPhotoNote('');}}/>
+              <span className="flex min-h-11 items-center rounded-full border border-zinc-600 px-3 text-sm peer-checked:border-[#006BB6] peer-checked:bg-[#103e64] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-[#F58426]">{label}</span>
+            </label>)}
+        </div>
+        <input type="hidden" name="condition" value={condition}/>
+      </fieldset>
+      {condition==='Pre-Owned'&&<fieldset><legend className="font-semibold">Wear level</legend><div className="flex flex-wrap gap-2">
+        {wearLevels.map((value,index)=><label key={value} className="cursor-pointer"><input id={'seller-wear-'+index} type="radio" className="peer sr-only" name="wear_level" value={value} required
+          checked={wear===value} onChange={()=>setWear(value)}/>
+          <span className="flex min-h-11 items-center rounded-full border border-zinc-600 px-3 text-sm peer-checked:border-[#006BB6] peer-checked:bg-[#103e64] peer-focus-visible:ring-2 peer-focus-visible:ring-[#F58426]">{value}</span></label>)}
+      </div></fieldset>}
+      <fieldset><legend className="font-semibold">Box status</legend><div className="flex flex-wrap gap-2">
+        {([['OG All','Original Box'],['no-lid','Missing Lid'],['No Box','No Box'],['Replacement Box','Replacement Box']] as const).map(([value,label])=>
+          <label key={value} className="cursor-pointer"><input type="radio" className="peer sr-only" name="box_choice" required
+            checked={(noLid&&boxStatus==='OG All'?'no-lid':boxStatus)===value} onChange={()=>{setNoLid(value==='no-lid');setBoxStatus(value==='no-lid'?'OG All':value);}}/>
+            <span className="flex min-h-11 items-center rounded-full border border-zinc-600 px-3 text-sm peer-checked:border-[#006BB6] peer-checked:bg-[#103e64] peer-focus-visible:ring-2 peer-focus-visible:ring-[#F58426]">{label}</span></label>)}
+        <input name="box" type="hidden" value={boxStatus}/>
+      </div></fieldset>
+    </div>:<>
     <label>Condition<select name="condition" value={condition} onChange={e=>setCondition(e.target.value)} required><option value="">Select condition</option>{conditions.filter(value=>value!=='Not specified').map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
     <label>Box status (optional)<select name="box" value={boxStatus} onChange={e=>setBoxStatus(e.target.value)}>{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
+    </>}
+    {guided&&<ListingStep number={3} title="Choose format & price"/>}
     {!studio&&!onMarketplacePosted&&<fieldset className="grid gap-2 sm:col-span-2">
       <legend className="font-bold">List On</legend>
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="List On">
@@ -329,8 +486,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
               onClick={()=>{setMarketMode(value);setNote('');}}>{label}</button>)}
         </div>
       </fieldset>
-      <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
-      {variantsEnabled&&!studio&&mode==='buy_now'&&!dropship&&<ListingVariantRows seller/>}
+      <div><label>{mode==='buy_now'?(dropship?'Retail selling price':guided?'Asking Price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{guided&&<ListingPayout price={salePrice} auction={mode==='timed_auction'}/>} {detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
+      {variantsEnabled&&!studio&&mode==='buy_now'&&!dropship&&!youth&&<ListingVariantRows seller/>}
     </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
     {mode==='timed_auction'&&<>
       <AuctionTimingFields scheduled={isScheduled} onSchedule={setIsScheduled}/>
@@ -338,11 +495,12 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     </>}
     {mode==='buy_now'&&<div className="space-y-3 sm:col-span-2">
       <label className="flex items-center gap-2"><input className="!w-auto" type="checkbox" name="dropship" checked={dropship}
-        onChange={event=>setDropship(event.currentTarget.checked)}/> Dropship Item</label>
+        onChange={event=>{setDropship(event.currentTarget.checked);if(event.currentTarget.checked)setYouth(false);}}/> Dropship Item</label>
       {dropship&&<><DropshipFields supplierCost={supplierCost} onCost={setSupplierCost}/>
         <DropshipMargin price={salePrice} cost={supplierCost}/></>}
     </div>}
 
+    {guided&&<ListingStep number={4} title="Set shipping & finish the description"/>}
     {!(dropship&&mode==='buy_now')&&<fieldset id="shipping-presets" className="grid gap-2 scroll-mt-28 sm:col-span-2">
       <legend className="font-bold">Shipping &amp; Returns</legend>
       <div role="group" aria-label="Dispatch time" className="flex flex-wrap gap-2">
@@ -375,8 +533,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         else setScanNotice('Your description was already filled in. Clear it to use a fresh draft.');
       }}>Draft About This Pair</button>
       <div className="flex flex-wrap gap-x-3 gap-y-2">
-        <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto"
-          checked={boxStatus==='OG All'} onChange={event=>setBoxStatus(event.target.checked?'OG All':'Not specified')}/> Original box</label>
+        {!guided&&<label className="flex items-center gap-2"><input type="checkbox" className="!w-auto"
+          checked={boxStatus==='OG All'} onChange={event=>setBoxStatus(event.target.checked?'OG All':'Not specified')}/> Original box</label>}
         {['Extra laces','Hangtags / accessories'].map(item=><label key={item} className="flex items-center gap-2">
           <input type="checkbox" className="!w-auto" checked={extras.includes(item)}
             onChange={event=>setExtras(current=>event.target.checked?[...current,item]:current.filter(entry=>entry!==item))}/> {item}
@@ -384,35 +542,14 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       </div>
       <label>Included in Box<textarea className="w-full resize-y !min-h-0" value={included} onChange={e=>setIncluded(e.target.value)} maxLength={descriptionLimits.included} rows={2}
         placeholder="List the actual box, extra laces, hangtags, or accessories. Don't guess."/></label>
-      {condition==='Deadstock'&&<label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={noLid} onChange={e=>setNoLid(e.target.checked)}/> Box is missing its lid</label>}
-      <label>Flaw Notes <span className="muted">(required for pre-owned pairs)</span><textarea className="w-full resize-y !min-h-0" value={flaws} onChange={e=>setFlaws(e.target.value)}
-        required={condition==='Pre-Owned'} maxLength={descriptionLimits.flaws} rows={2} placeholder="Describe wear or damage and include clear photos."/></label>
+      {!guided&&condition==='Deadstock'&&<label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={noLid} onChange={e=>setNoLid(e.target.checked)}/> Box is missing its lid</label>}
+      <label>Flaw Notes <span className="muted">{guided?'(required for pre-owned and B-grade pairs)':'(required for pre-owned pairs)'}</span><textarea className="w-full resize-y !min-h-0" value={flaws} onChange={e=>setFlaws(e.target.value)}
+        required={condition==='Pre-Owned'||(guided&&bGrade)} maxLength={guided?descriptionLimits.flaws-40:descriptionLimits.flaws} rows={2} placeholder="Describe wear or damage and include clear photos."/></label>
       <p className="muted text-xs">SmartScan can suggest details. Confirm the match and only include information you can verify.</p>
     </fieldset>
-    <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
-      Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
-      <span className="muted text-sm">Show the actual pair. Add side, heel, sole, size-tag and box-label photos where available.</span>
-      <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{choose(e.target.files);e.target.value='';}}/>
-      <span className="muted">{files.length} uploads selected</span>
-    </label>
-    <div className="space-y-2 sm:col-span-2">
-      <button type="button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(value=>!value)}>My Photo Library</button>
-      <p role="status">{photoCount} of {listingPhotoCount.max} photos selected</p>
-      {previews.length>0&&<ul aria-label="Selected sneaker photos" className="flex flex-wrap gap-2">
-        {previews.map((url,index)=><li key={url}><button type="button" aria-label={'Remove photo '+(index+1)} onClick={()=>{setFiles(current=>current.filter((_,i)=>i!==index));setPaths([]);}}><Image unoptimized src={url} width={80} height={80} alt={'Sneaker photo '+(index+1)} className="aspect-square rounded object-cover"/>Remove</button></li>)}
-      </ul>}
-      {selectedPhotos.length>0&&<ul aria-label="Selected library photos" className="flex flex-wrap gap-2">
-        {selectedPhotos.map((photo,index)=><li key={photo.path}>
-          <button type="button" aria-label={'Remove selected library photo '+(index+1)} onClick={()=>togglePhoto(photo)}>
-            <Image unoptimized src={photo.url} width={56} height={56} alt="" className="aspect-square rounded object-cover"/>
-            Remove
-          </button>
-        </li>)}
-      </ul>}
-    </div>
-    {libraryOpen&&<PhotoLibrary selected={selectedPhotos} onToggle={togglePhoto}
-      onHide={path=>setSelectedPhotos(current=>current.filter(photo=>photo.path!==path))}
-      full={photoCount>=listingPhotoCount.max} disabled={busy||Boolean(savedId)}/>}
+    {!guided&&renderPhotoPicker()}
+    {guided&&<ListingStep number={5} title="Review & publish"/>}
+    {guided&&<p className="muted text-sm sm:col-span-2">Confirm the details above, or open <Link className="underline" href="/seller-tools#listing-check" target="_blank" rel="noreferrer">Listing Check</Link> in another tab without losing your draft.</p>}
     <label className="sm:col-span-2"><input className="!inline-block !w-auto" name="authenticity" type="checkbox" required/> I attest that these sneakers are authentic.</label>
     </fieldset>
     <fieldset disabled={busy} className="mt-4 grid gap-4 sm:grid-cols-2">
