@@ -6,7 +6,7 @@ import {upcomingGridState} from '@/lib/dropwatch-calendar';
 
 type Card={id:string;launchAt:number|null;content:ReactNode};
 
-export default function DropWatchUpcomingGrid({cards,refreshOnExpire=false}:{cards:readonly Card[];refreshOnExpire?:boolean}){
+export default function DropWatchUpcomingGrid({cards,refreshOnExpire=false,requirePhoto=false}:{cards:readonly Card[];refreshOnExpire?:boolean;requirePhoto?:boolean}){
   const router=useRouter();
   const [now,setNow]=useState<number|null>(null);
   const handled=useRef(new Set<string>());
@@ -45,6 +45,6 @@ export default function DropWatchUpcomingGrid({cards,refreshOnExpire=false}:{car
 
   if(!visible.length)return <p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>;
   return <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 xl:grid-cols-6">
-    {visible.map(card=><li key={card.id} className="min-w-0">{card.content}</li>)}
+    {visible.map(card=><li key={card.id} className={requirePhoto?'min-w-0 [&:has([data-dropwatch-photo-missing])]:hidden':'min-w-0'}>{card.content}</li>)}
   </ul>;
 }
