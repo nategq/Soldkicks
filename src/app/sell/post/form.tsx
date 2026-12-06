@@ -10,6 +10,7 @@ import FootwearSizingField from '@/components/FootwearSizingField';
 import PhotoLibrary from '@/components/PhotoLibrary';
 import {listingPhotoCount,type LibraryPhoto} from '@/lib/listing-photos';
 import {browserDb} from '@/lib/browser';
+import {descriptionLimits,formatListingDescription} from '@/lib/structured-listing-description';
 import {boxLabels,boxes,brands,colors,conditionLabels,conditions,send,sizeRanges,sizeSystems,type SizeSystem} from '@/lib/market';
 
 import SmartScan from '@/components/SmartScan';
@@ -43,7 +44,12 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [customBrand,setCustomBrand]=useState(suggestedBrand==='Other Sneaker'?initialMatch?.brand??'':'');
   const [model,setModel]=useState(initialMatch?.model??'');
   const [sku,setSku]=useState(initialMatch?.styleCode??'');
-  const [description,setDescription]=useState('');
+  const [colorway,setColorway]=useState(initialMatch?.colorway??'');
+  const [description,setDescription]=useState(initialMatch?.description??'');
+  const [included,setIncluded]=useState('');
+  const [flaws,setFlaws]=useState('');
+  const [noLid,setNoLid]=useState(false);
+  const [referenceDisclaimer,setReferenceDisclaimer]=useState(false);
   const formRef=useRef<HTMLFormElement>(null);
   const [files,setFiles]=useState<File[]>([]);
   const [previews,setPreviews]=useState<string[]>([]);
@@ -104,9 +110,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     setMainColor(color??'Other');
     if(result.model)setModel(result.model);
     if(result.styleCode)setSku(result.styleCode);
-    if(result.description||result.colorway)setDescription(
-      [result.colorway&&'Colorway: '+result.colorway,result.description].filter(Boolean).join('\n').slice(0,2000),
-    );
+    if(result.colorway)setColorway(current=>current||result.colorway!.slice(0,descriptionLimits.colorway));
+    if(result.description)setDescription(current=>current||result.description!.slice(0,descriptionLimits.about));
     const photoFits=Boolean(photo&&extensions[photo.type]&&photo.size>0&&photo.size<=8388608);
     if(photo&&photoFits&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}
     setScanNotice(photo&&!photoFits?'Sneaker matched — details filled. Choose a JPG, PNG, or WebP listing photo no larger than 8 MB.'
@@ -124,7 +129,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       if(!extensions[blob.type]||blob.size>8388608)throw new Error('Invalid reference photo');
       setFiles(current=>[...current,new File([blob],'catalog-reference.'+extensions[blob.type],{type:blob.type})]);
       setPaths([]);setReferenceAdded(true);
-      setDescription(current=>(current+'\nIncludes catalog reference photo; not a photograph of the actual item.').trim().slice(0,2000));
+      setReferenceDisclaimer(true);
     }catch(error){setNote(error instanceof Error?error.message:'Reference photo unavailable');}
     finally{setReferenceBusy(false);}
   }
@@ -175,7 +180,11 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
           size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:text('footwear_sizing'),main_color:text('color'),
-          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:text('description'),
+          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:formatListingDescription({
+            colorway,about:referenceDisclaimer
+              ?((description.trim().slice(0,914)+'\n\nIncludes catalog reference photo; not a photograph of the actual item.').trim())
+              :description,included,flaws,noLid:condition==='Deadstock'&&noLid,
+          }),
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
           ...(variants?{variants}:{}),
@@ -301,9 +310,22 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       {dropship&&<><DropshipFields supplierCost={supplierCost} onCost={setSupplierCost}/>
         <DropshipMargin price={salePrice} cost={supplierCost}/></>}
     </div>}
-    <label className="sm:col-span-2">Description / Notes (Optional)<textarea className="w-full resize-y !min-h-0" name="description" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={2}/></label>
+
+    <fieldset className="grid gap-3 sm:col-span-2">
+      <legend className="font-bold">Listing description</legend>
+      <label>Official Colorway <span className="muted">(if known)</span><input value={colorway} onChange={e=>setColorway(e.target.value)} maxLength={descriptionLimits.colorway}/></label>
+      <label>About This Pair<textarea className="w-full resize-y !min-h-0" value={description} onChange={e=>setDescription(e.target.value)} maxLength={descriptionLimits.about} rows={3}
+        placeholder="Write 2–3 short sentences about known materials, colorway, and fit."/></label>
+      <label>Included in Box<textarea className="w-full resize-y !min-h-0" value={included} onChange={e=>setIncluded(e.target.value)} maxLength={descriptionLimits.included} rows={2}
+        placeholder="List the actual box, extra laces, hangtags, or accessories. Don't guess."/></label>
+      {condition==='Deadstock'&&<label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" checked={noLid} onChange={e=>setNoLid(e.target.checked)}/> Box is missing its lid</label>}
+      <label>Flaw Notes <span className="muted">(required for pre-owned pairs)</span><textarea className="w-full resize-y !min-h-0" value={flaws} onChange={e=>setFlaws(e.target.value)}
+        required={condition==='Pre-Owned'} maxLength={descriptionLimits.flaws} rows={2} placeholder="Describe wear or damage and include clear photos."/></label>
+      <p className="muted text-xs">SmartScan can suggest details. Confirm the match and only include information you can verify.</p>
+    </fieldset>
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
+      <span className="muted text-sm">Show the actual pair. Add side, heel, sole, size-tag and box-label photos where available.</span>
       <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{choose(e.target.files);e.target.value='';}}/>
       <span className="muted">{files.length} uploads selected</span>
     </label>
