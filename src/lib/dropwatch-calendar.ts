@@ -64,9 +64,15 @@ export function forwardCalendarPeriods(now=new Date()){
 
 export function forwardCalendarSelection(params:{year?:string|string[];month?:string|string[];page?:string|string[]},now=new Date(),availableMonths?:ReadonlySet<string>){
   const allPeriods=forwardCalendarPeriods(now);
-  const periods=availableMonths?allPeriods.filter(({year,month})=>month===0
-    ?Array.from(availableMonths).some(key=>key.startsWith(year+'-'))
-    :availableMonths.has(year+'-'+String(month).padStart(2,'0'))):allPeriods;
+  const currentKey=easternCalendarDay(now).slice(0,7);
+  const currentYear=Number(currentKey.slice(0,4));
+  const cachedMonths=availableMonths?[...availableMonths]
+    .filter(key=>/^\d{4}-(0[1-9]|1[0-2])$/.test(key)&&key>=currentKey&&Number(key.slice(0,4))<=maxCalendarYear)
+    .sort()
+    .map(key=>({year:Number(key.slice(0,4)),month:Number(key.slice(5,7))})):null;
+  const periods=cachedMonths?cachedMonths.flatMap((period,index)=>[
+    period,...(period.year>currentYear&&cachedMonths[index+1]?.year!==period.year?[{year:period.year,month:0}]:[]),
+  ]):allPeriods;
   const first=periods[0]??allPeriods[0];
   const requested=calendarFilters(params,first.year);
   const index=periods.findIndex(period=>period.year===requested.year&&period.month===requested.month);
@@ -240,10 +246,14 @@ export function homepageReleaseHasLaunched(drop:ReleaseSizeIdentity,now:Date){
   return drop.release_date!==null&&drop.release_date<easternCalendarDay(now);
 }
 
+export function groupPublishedHomepageDrops<T extends HomepageDrop&{brand:string}>(drops:readonly T[]){
+  return groupUpcomingDrops(oneHomepageCardPerRelease(drops));
+}
+
 export function selectPublishedHomepageDrops<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored'}>(drops:readonly T[],now:Date){
   const start=homepageRecentStart(now);
   const today=easternCalendarDay(now);
-  return groupUpcomingDrops(oneHomepageCardPerRelease(drops)).map(group=>{
+  return groupPublishedHomepageDrops(drops).map(group=>{
     const upcoming=group.drops.filter(drop=>!homepageReleaseHasLaunched(drop,now));
     const recent=group.drops.filter(drop=>drop.status==='confirmed'&&drop.release_date!==null
       &&drop.release_date>=start&&drop.release_date<=today&&homepageReleaseHasLaunched(drop,now));
@@ -262,6 +272,20 @@ export function dropwatchLaunchExpiry(drop:ReleaseSizeIdentity):number|null{
   return Number.isFinite(noon)&&new Date(noon).toISOString().startsWith(drop.release_date)?nextEasternCalendarDay(noon):null;
 }
 
+export const dropwatchPostReleaseGraceMs=24*60*60*1000;
+
+export function activeDropWatchExpiry(drop:ReleaseSizeIdentity){
+  const launch=dropwatchLaunchExpiry(drop);
+  return launch===null?null:launch+dropwatchPostReleaseGraceMs;
+}
+
+export function selectDropWatchGraceReleases<T extends HomepageDrop&{status:'confirmed'|'rumored'}>(
+  past:readonly T[],now:Date,
+){
+  return illustratedHomepageDrops(past).filter(drop=>drop.status==='confirmed'
+    &&homepageReleaseHasLaunched(drop,now)&&(activeDropWatchExpiry(drop)??0)>now.getTime()).slice(0,activeDropWatchCapacity);
+}
+
 const activeMix=['jordan','nike','other'] as const;
 const activeMixWeight={jordan:38,nike:28,other:34};
 
@@ -269,11 +293,11 @@ const activeMixWeight={jordan:38,nike:28,other:34};
 export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored';featured:boolean}>(
   published:readonly T[],now:Date,limit=activeDropWatchCapacity,
 ){
-  const {start,end}=dropwatchUpcomingWindow(now);
+  const {end}=dropwatchUpcomingWindow(now);
   const seen=new Set<string>();
   const eligible=illustratedHomepageDrops(published).filter(drop=>{
-    if(seen.has(drop.id)||drop.status!=='confirmed'||!drop.release_date||drop.release_date<start||drop.release_date>=end)return false;
-    const expiry=dropwatchLaunchExpiry(drop);
+    if(seen.has(drop.id)||drop.status!=='confirmed'||!drop.release_date||drop.release_date>=end)return false;
+    const expiry=activeDropWatchExpiry(drop);
     if(expiry===null||expiry<=now.getTime())return false;
     seen.add(drop.id);
     return true;

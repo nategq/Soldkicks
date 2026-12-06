@@ -176,12 +176,11 @@ export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,no
   if(!configured())return months;
   const client=await db();
   const today=easternCalendarDay(now);
-  const end=(Number(today.slice(0,4))+2)+'-01-01';
   const pageSize=400;
   for(let offset=0;;offset+=pageSize){
     const {data,error}=await withOptionalPhoto(fields=>{
       const query=client.from('releases').select(fields)
-        .eq('published',true).gte('release_date',today).lt('release_date',end).or(forwardPhotoPredicate(fields));
+        .eq('published',true).gte('release_date',today).or(forwardPhotoPredicate(fields));
       if(brand)query.eq('brand_key',brand.key);
       return query.order('release_date').order('id').range(offset,offset+pageSize-1).abortSignal(AbortSignal.timeout(4000));
     });

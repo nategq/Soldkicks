@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import DropWatchMonthSelect from './DropWatchMonthSelect';
 import {ReleaseGrid} from '@/components/DropWatch';
-import {calendarBrands,forwardCalendarSelection,easternCalendarDay,months,type CalendarBrand} from '@/lib/dropwatch-calendar';
-import {findPublicDrop,listForwardCalendar,listForwardCalendarMonths,type DisplayDrop} from '@/lib/dropwatch-public';
+import {activeDropWatchExpiry,calendarBrands,dropwatchLaunchExpiry,forwardCalendarSelection,easternCalendarDay,months,selectDropWatchGraceReleases,type CalendarBrand} from '@/lib/dropwatch-calendar';
+import {findPublicDrop,listForwardCalendar,listForwardCalendarMonths,listPublicDrops,type DisplayDrop} from '@/lib/dropwatch-public';
 import {configured,db} from '@/lib/server';
+import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 
 const pill='inline-flex min-h-10 items-center shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] ';
 const activePill=pill+'border-[#F58426] bg-[#3b2516] text-[#ffac63]';
@@ -51,11 +52,19 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
   };
   const feature=brand?await featuredDrop(brand,selectedRelease,year,month):null;
   const limit=48;
-  const {drops,error,more}=periods.length
-    ?await listForwardCalendar({brand,year,month,offset:(page-1)*limit,limit,excludeId:feature?.id,now})
-    :{drops:[],error:false,more:false};
+  const showRecent=!brand&&Object.keys(params).length===0;
+  const [{drops,error,more},{drops:released}]=await Promise.all([
+    periods.length?listForwardCalendar({brand,year,month,offset:(page-1)*limit,limit,excludeId:feature?.id,now})
+      :{drops:[],error:false,more:false},
+    showRecent?listPublicDrops({past:true,now,limit}):{drops:[]},
+  ]);
+  const recent=selectDropWatchGraceReleases(released,now);
+  const recentIds=new Set(recent.map(drop=>drop.id));
+  const nextGraceExpiry=[...recent.map(activeDropWatchExpiry),...drops.map(dropwatchLaunchExpiry)]
+    .reduce<number|null>((next,event)=>event!==null&&event>now.getTime()&&(next===null||event<next)?event:next,null);
   const byMonth=new Map<number,DisplayDrop[]>();
   for(const drop of drops){
+    if(recentIds.has(drop.id))continue;
     const key=Number(drop.release_date?.slice(5,7));
     if(!key)continue;
     byMonth.set(key,[...(byMonth.get(key)??[]),drop]);
@@ -64,7 +73,7 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
     <header className="space-y-3 rounded-2xl border border-[#006BB6] bg-gradient-to-br from-[#081c31] via-[#103e64] to-[#006BB6] p-5 sm:p-8">
       <p className="text-xs font-black uppercase tracking-[0.2em] text-[#ffac63]">SoldKicks DropWatch™</p>
       <h1 id="brand-calendar-heading" className="text-3xl sm:text-5xl">{brand?.label??'Sneaker'} Release Calendar</h1>
-      <p className="max-w-xl text-sm text-blue-50 sm:text-base">Browse releases listed for the U.S. by month. Unconfirmed dates may change.</p>
+      <p className="max-w-xl text-sm text-blue-50 sm:text-base">Browse U.S. releases with approved photos through the end of the selected month, including dates beyond the next 60 days. Unconfirmed dates may change.</p>
       <Link href="/releases/alerts" className="button">My Drop Alerts</Link>
     </header>
     <BrandPills selected={brand} year={year} month={month}/>
@@ -75,6 +84,11 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
       {next?<Link href={href(next.year,next.month)} className={inactivePill} aria-label="Next month with releases">›</Link>:
         <span className={inactivePill+' opacity-50'} aria-hidden="true">›</span>}
     </nav>}
+    {showRecent&&<DropWatchCalendarRefresh initialDay={easternCalendarDay(now)} nextLaunchAt={nextGraceExpiry}/>}
+    {recent.length>0&&<section className="space-y-3" aria-labelledby="calendar-recent-heading">
+      <h2 id="calendar-recent-heading">Just Released</h2>
+      <ReleaseGrid drops={recent.map(drop=>({...drop,homepageReleaseLabel:'Released'}))} compact requirePhoto postReleaseGrace/>
+    </section>}
     {feature&&<section aria-labelledby="selected-release-heading" className="space-y-3">
       <h2 id="selected-release-heading">Selected sneaker</h2>
       <ReleaseGrid drops={[feature]} showOfficialLinks requirePhoto/>

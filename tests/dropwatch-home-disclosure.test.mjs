@@ -48,13 +48,38 @@ test('release pages keep separate guest email consent and account follows',()=>{
 
 test('homepage rotates the photo-cleared cache and never duplicates active and recently released cards',()=>{
   const board=source('src/components/DropWatch.tsx');
-  assert.match(board,/selectActiveDropWatch\(groups.flatMap\(group=>group.drops\),now\)/);
+  assert.match(board,/selectActiveDropWatch\(groupPublishedHomepageDrops/);
   assert.match(board,/!activeIds\.has\(drop\.id\)&&!homepageReleaseHasLaunched/);
   assert.match(board,/aria-label="Active upcoming releases"/);
   assert.match(board,/aria-label="Recent Releases"/);
+  assert.match(board,/\.filter\(drop=>!activeIds\.has\(drop\.id\)\)/);
+  assert.match(board,/active\.map\(activeDropWatchExpiry\)/);
   assert.match(board,/nextLaunchAt=\{nextLaunchAt\}/);
   assert.doesNotMatch(board,/syncSneakerDb|syncStockX|fetchRapidApiPage/);
   const refresh=source('src/components/DropWatchCalendarRefresh.tsx');
   assert.match(refresh,/now>=nextLaunchAt&&refreshedLaunch\.current!==nextLaunchAt/);
   assert.match(refresh,/router\.refresh\(\)/);
+});
+
+test('public all-brands calendar queries its full selected month without the 60-day provider cutoff',()=>{
+  const calendar=source('src/components/DropWatchCalendar.tsx');
+  const listing=source('src/lib/dropwatch-public.ts');
+  assert.match(calendar,/listForwardCalendar\(\{brand,year,month,offset/);
+  const query=listing.slice(listing.indexOf('export async function listForwardCalendar('),listing.indexOf('function forwardPhotoPredicate'));
+  assert.match(query,/calendarDateRange\(year,month\)/);
+  assert.match(query,/\.lt\('release_date',end\)\.or\(forwardPhotoPredicate\(fields\)\)/);
+  assert.doesNotMatch(query,/dropwatchUpcomingWindow|syncStockX|syncSneakerDb/);
+});
+
+test('default calendar keeps cleared late launches in a separate grace row and does not change archive pagination',()=>{
+  const calendar=source('src/components/DropWatchCalendar.tsx');
+  const listing=source('src/lib/dropwatch-public.ts');
+  assert.match(calendar,/showRecent=!brand&&Object.keys\(params\).length===0/);
+  assert.match(calendar,/listPublicDrops\(\{past:true,now,limit\}\)/);
+  assert.match(calendar,/if\(recentIds\.has\(drop\.id\)\)continue/);
+  assert.match(calendar,/calendar-recent-heading">Just Released/);
+  const months=listing.slice(listing.indexOf('export async function listForwardCalendarMonths'));
+  assert.match(months,/\.gte\('release_date',today\)\.or\(forwardPhotoPredicate\(fields\)\)/);
+  assert.match(months,/\.range\(offset,offset\+pageSize-1\)/);
+  assert.doesNotMatch(months,/\.lt\('release_date',/);
 });
