@@ -46,11 +46,11 @@ export default async function Browse({searchParams}:{searchParams:Promise<Market
       </nav>
     </div>
     {!enabled&&<p className="panel muted">The marketplace is waiting for its database connection.</p>}
+    {showListings&&<MarketplaceGrid key={JSON.stringify(options)} initial={items}
+      options={options} enabled={enabled} initialFailed={listingsError}/>}
     {showLive&&<div className="min-w-0 space-y-2">
       <LiveFeed key={options.tab} initial={rooms} enabled={enabled} initialFailed={roomsError}
         presentation={options.tab==='live'?'hosts-directory':'hosts-row'} directoryHref={marketplaceHref({tab:'live'})}/>
     </div>}
-    {showListings&&<MarketplaceGrid key={JSON.stringify(options)} initial={items}
-      options={options} enabled={enabled} initialFailed={listingsError}/>}
   </div>;
 }

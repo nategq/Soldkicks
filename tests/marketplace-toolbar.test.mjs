@@ -7,6 +7,7 @@ test('shop puts secondary filters behind one accessible toggle and keeps sneaker
  const grid=read('src/components/MarketplaceGrid.tsx');
  const page=read('src/app/marketplace/page.tsx');
  const css=read('src/components/MarketplaceControls.module.css');
+ assert.ok(page.indexOf('{showListings&&<MarketplaceGrid')<page.indexOf('{showLive&&<div'),'All tab leads with listings');
  assert.match(page,/aria-label="Marketplace view" className=\{controls\.tabs\}/);
  assert.match(grid,/\[filterOpen,setFilterOpen\]=useState\(false\)/);
  assert.match(grid,/aria-expanded=\{filterOpen\} aria-controls=\{filterId\}/);
