@@ -1,7 +1,8 @@
 'use client';
 
 import {useCallback} from 'react';
-import Image from 'next/image';
+import ProductPreviewCard from './ProductPreviewCard';
+import {cardDetailText,withCardDetails} from '@/lib/listing-card-data';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {
@@ -17,7 +18,10 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
   initial:BrowseItem[];options:BrowseOptions;enabled:boolean;initialFailed?:boolean;
 }){
   const {tab,type,category,search,page}=options;
-  const load=useCallback((signal:AbortSignal)=>loadMarketplaceCards(browserDb(),options,signal),[options]);
+  const load=useCallback(async (signal:AbortSignal)=>{
+    const client=browserDb();
+    return withCardDetails(client,await loadMarketplaceCards(client,options,signal),signal);
+  },[options]);
   const {value:items,failed}=useRealtimeRefresh(initial,enabled,load);
   const showError=failed||initialFailed&&items===initial;
   const preview=tab==='all';
@@ -70,22 +74,15 @@ export default function MarketplaceGrid({initial,options,enabled,initialFailed=f
     {showError&&<p role="status">Listings could not refresh. Retrying automatically.</p>}
     {items.length?<ul aria-label={label+' listings'}
       className={'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 '+(preview?'xl:grid-cols-6':'xl:grid-cols-5')}>
-      {items.slice(0,limit).map(item=><li key={item.id} className="min-w-0">
-        <article className="h-full overflow-hidden rounded-xl border border-[#006BB6]/50 bg-zinc-950 hover:border-[#F58426]">
-          <Link href={itemHref(item)} prefetch={false} className="block">
-            {item.photo_urls[0]?<Image unoptimized width={320} height={320} src={item.photo_urls[0]} alt=""
-              className="aspect-square w-full object-cover" loading="lazy"/>:<div aria-hidden="true" className="aspect-square bg-zinc-800"/>}
-            <div className="space-y-1 px-2.5 pt-2.5">
-              <h3 className="wrap-break-word text-sm font-bold leading-snug">{item.brand} {item.model_name}</h3>
-              <p className="muted text-xs"><LocalizedListingSize item={item}/>{item.listing_type==='timed_auction'?' · Timed auction':''}</p>
-              <p className="font-black tabular-nums text-[#F58426]">{dollars(item.high_bid_cents??item.price_cents)}</p>
-            </div>
-          </Link>
-          {item.is_official?<p className="muted px-2.5 pb-2.5 text-xs">SoldKicks Official</p>:
-            item.seller?<Link href={storefrontHref(item.seller.username)} prefetch={false} className="muted inline-block max-w-full wrap-break-word px-2.5 pb-2.5 text-xs underline">@{item.seller.username}</Link>:
-            <p className="muted px-2.5 pb-2.5 text-xs">Seller</p>}
-          <AdminRemoveListing listingId={item.id} compact showEnd={item.listing_type==='timed_auction'}/>
-        </article>
+      {items.slice(0,limit).map(item=><li key={item.id} className="flex min-w-0 flex-col">
+        <ProductPreviewCard href={itemHref(item)} title={item.brand+' '+item.model_name} photo={item.photo_urls[0]}
+          details={[cardDetailText(item),item.seller?'@'+item.seller.username:null].filter(Boolean).join(' · ')}
+          metadata={<>{cardDetailText(item)&&<>{cardDetailText(item)} · </>}<LocalizedListingSize item={item}/>
+            {!item.is_official&&item.seller&&<> · <Link href={storefrontHref(item.seller.username)} prefetch={false}
+              className="relative z-10 underline">@{item.seller.username}</Link></>}</>}
+          price={dollars(item.high_bid_cents??item.price_cents)} timed={item.listing_type==='timed_auction'}
+          status={item.listing_type==='timed_auction'?'Timed auction':item.is_official?'Official Drop':'Fixed Price'}/>
+        <AdminRemoveListing listingId={item.id} compact showEnd={item.listing_type==='timed_auction'}/>
       </li>)}
     </ul>:!showError&&<p className="panel muted">No {label.toLowerCase()} match this view.</p>}
     {!preview&&(page>1||items.length>limit)&&<nav aria-label="Marketplace pages" className="flex flex-wrap gap-3">

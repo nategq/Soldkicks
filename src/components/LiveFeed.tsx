@@ -238,18 +238,21 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
   return <section id={spotlight?'live-rooms':undefined} className={spotlight?'space-y-4':'mx-auto max-w-3xl space-y-5'}>
     {spotlight?<div className="flex flex-wrap items-center justify-between gap-3">
       <h2>Live Now</h2>
-      <Link className="button primary" href="/live-rooms">View All Live Sellers →</Link>
+      <nav className="flex flex-wrap gap-2" aria-label="Live and auction links">
+        <Link className="button primary min-h-11" href="/live-rooms">View All Live Sellers →</Link>
+        <Link className="button min-h-11" href="/auctions">Browse Auctions</Link>
+      </nav>
     </div>:<h1>Live Rooms</h1>}
     {rooms.length===0&&!hasMore?<p className="panel muted">No live rooms right now.</p>:<>
       {spotlight&&rooms.length>1&&<a href="#after-live-feed" className="underline md:hidden">Skip live previews</a>}
-      <LiveSwipeFeed rooms={rooms} more={more()}/>
-      <div aria-label="Live seller rooms" className={spotlight?'hidden max-h-[32rem] overflow-y-auto md:block':'hidden md:block'} tabIndex={spotlight?0:undefined}>
-        <ul className={spotlight?'grid gap-3 md:grid-cols-2 lg:grid-cols-4':'grid gap-5'}>
+      <LiveSwipeFeed rooms={rooms} more={more()} horizontal={spotlight}/>
+      <div aria-label="Live seller rooms" className={spotlight?'hidden overflow-x-auto pb-2 md:block':'hidden md:block'} tabIndex={spotlight?0:undefined}>
+        <ul className={spotlight?'grid grid-flow-col auto-cols-[minmax(14rem,1fr)] gap-3':'grid gap-5'}>
           {rooms.map(room=><li key={room.id} className="min-w-0"><LiveRoomCard room={room} spotlight={spotlight}/>{room.pinned&&<AdminRemoveListing listingId={room.pinned.id} compact/>}</li>)}
         </ul>
         {more()}
       </div>
     </>}
-    {spotlight&&<span id="after-live-feed"/>}
+    {spotlight&&<><p id="upcoming-shows" className="muted scroll-mt-28 text-xs">Scheduled live shows aren’t listed yet. <Link href="/auctions" className="underline">See timed auctions.</Link></p><span id="after-live-feed"/></>}
   </section>;
 }

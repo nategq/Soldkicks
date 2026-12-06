@@ -2,10 +2,13 @@ import {prioritizeBuyerFeed,type FeedPreference} from './buyer-feed';
 import type {LocalizedFootwearItem} from './localized-footwear';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {listingFields,type Listing} from './market';
+import {withCardDetails,type CardDetails} from './listing-card-data';
+import {under150PriceFilter,type HomeBrand} from './discovery-filters';
+export {homepageBrands,homepageBrand} from './discovery-filters';
 
 export const homePageSize=20;
 export const homeIndependentLimit=50;
-export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'|'footwear_sizing'> & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
+export type HomeSneaker=Pick<Listing,'id'|'seller_id'|'brand'|'model_name'|'photo_urls'|'price_cents'|'us_size'|'size_system'|'seller'|'product_category'|'apparel_size'|'footwear_sizing'> & CardDetails & {top_seller_bid?:boolean;ends_at?:string|null;high_bid_cents?:number|null};
 
 async function homeFeedCards(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal) {
   if(!official){
@@ -33,7 +36,7 @@ async function homeFeedCards(client:SupabaseClient,official:boolean,count:number
 }
 
 export async function homeSneakers(client:SupabaseClient,official:boolean,count:number,signal?:AbortSignal,preference?:FeedPreference){
-  if(!preference?.category)return homeFeedCards(client,official,count,signal);
+  if(!preference?.category)return withCardDetails(client,await homeFeedCards(client,official,count,signal),signal);
   const pool=Math.max(count,official?79:homeIndependentLimit);
   const items=await homeFeedCards(client,official,pool,signal);
   if(!items.length)return items;
@@ -41,19 +44,21 @@ export async function homeSneakers(client:SupabaseClient,official:boolean,count:
   const {data} = await (signal?query.abortSignal(signal):query).overrideTypes<({id:string}&Pick<LocalizedFootwearItem,'footwear_category'>)[],{merge:false}>();
   const tags=new Map(data?.map(({id,footwear_category})=>[id,footwear_category]));
   // Do not consult variant inventory or affect the age, status, or eligibility of a listing.
-  return prioritizeBuyerFeed(items.map(item=>({...item,footwear_category:tags.get(item.id)})),preference).slice(0,count+1);
+  return withCardDetails(client,prioritizeBuyerFeed(items.map(item=>({...item,footwear_category:tags.get(item.id)})),preference).slice(0,count+1),signal);
 }
 
 export const marketPageSize=24;
-export type MarketParams={listing?:string;page?:string;q?:string;type?:string;shop?:string;footwear?:string};
-export type MarketQuery={selected:string|null;page:number;search:string;type:'all'|'buy_now'|'timed_auction';userId:string|null};
+export type MarketParams={listing?:string;page?:string;q?:string;type?:string;shop?:string;footwear?:string;brand?:string;budget?:string;sort?:string};
+export type MarketQuery={selected:string|null;page:number;search:string;type:'all'|'buy_now'|'timed_auction';userId:string|null;brand?:HomeBrand;budget?:'under-150';sort?:'ending'};
 
 export async function marketplaceItems(client:SupabaseClient, options:MarketQuery, signal?:AbortSignal) {
-  const {page,search,type,selected,userId}=options;
+  const {page,search,type,selected,userId,brand,budget,sort}=options;
   const query=client.from('sneaker_listings').select(listingFields).eq('status','active');
   if(type==='all') query.in('listing_type',['buy_now','timed_auction']);
   else query.eq('listing_type',type);
   if(selected) query.eq('id',selected);
+  if(brand) query.ilike('brand',brand);
+  if(budget==='under-150') query.or(under150PriceFilter);
   const now=new Date().toISOString();
   query.or('storefront_starts_at.is.null,storefront_starts_at.lte.'+now);
   query.or('ends_at.is.null,ends_at.gt.'+now+(userId?',and(storefront_duration_seconds.is.null,high_bidder_id.eq.'+userId+')':''));
@@ -62,7 +67,9 @@ export async function marketplaceItems(client:SupabaseClient, options:MarketQuer
     query.or(['brand','model_name','style_code_sku','condition'].map(field=>field+'.ilike.'+pattern).join(','));
   }
   const from=(page-1)*marketPageSize;
-  query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+marketPageSize);
+  if(sort==='ending') query.gt('ends_at',now).order('ends_at',{ascending:true});
+  else query.order('created_at',{ascending:false});
+  query.order('id',{ascending:false}).range(from,from+marketPageSize);
   const {data,error}=await (signal?query.abortSignal(signal):query);
   if(error) throw error;
   return data as unknown as Listing[];

@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import {homepageBrand} from '@/lib/inventory-feed';
+import {withCardDetails} from '@/lib/listing-card-data';
 import {z} from 'zod';
 import LiveFeed from '@/components/LiveFeed';
 import MarketplaceBrowse from '@/components/MarketplaceBrowse';
@@ -10,7 +12,7 @@ import {configured,db} from '@/lib/server';
 
 export default async function Browse({searchParams}:{searchParams:Promise<MarketplaceParams>}){
   const params=await searchParams;
-  if(z.uuid().safeParse(params.listing).success||params.shop==='official'){
+  if(z.uuid().safeParse(params.listing).success||params.shop==='official'||homepageBrand(params.brand)||params.budget==='under-150'){
     return <div data-browse-page="marketplace"><MarketplaceBrowse params={params} view="shop"/></div>;
   }
   const options=parseMarketplaceParams(params,productionStorefrontEnabled());
@@ -25,7 +27,7 @@ export default async function Browse({searchParams}:{searchParams:Promise<Market
     const client=await db();
     const [live,listings]=await Promise.allSettled([
       showLive?loadLiveFeed(client,null,undefined,options.tab==='live'?liveDirectoryPageSize:marketplaceLivePreviewSize,'host'):rooms,
-      showListings?loadMarketplaceCards(client,options):items,
+      showListings?loadMarketplaceCards(client,options).then(rows=>withCardDetails(client,rows)):items,
     ]);
     if(live.status==='fulfilled') rooms=live.value;
     else roomsError=true;

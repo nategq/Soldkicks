@@ -1,7 +1,8 @@
 'use client';
 
 import {useCallback,useEffect,useState} from 'react';
-import Image from 'next/image';
+import ProductPreviewCard from './ProductPreviewCard';
+import {cardDetailText} from '@/lib/listing-card-data';
 import Link from 'next/link';
 import {browserDb} from '@/lib/browser';
 import {homeIndependentLimit,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
@@ -34,20 +35,17 @@ export default function HomeSneakers({initial,official=false,enabled,preference}
   return <section id={official?'official-drops':'sneaker-feed'} className="space-y-4">
     <h2>{official?'SoldKicks Official Drops':'Fresh on the Marketplace'}</h2>
     {failed&&<p role="status">Inventory could not refresh. Retrying automatically.</p>}
-    {!available.length?<p className="panel muted">No sneakers match this view.</p>:<div className="grid grid-cols-3 gap-2 sm:gap-4">
+    {!available.length?<p className="panel muted">No sneakers match this view.</p>:<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
       {available.slice(0,visibleCount).map(item=>{
         const remaining=item.top_seller_bid&&item.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
-        return <AdminModeratableCard key={item.id} listingId={item.id} showEnd={Boolean(item.top_seller_bid)}><Link
-        href={official?'/marketplace?listing='+item.id:'/sellers/'+item.seller_id+'?listing='+item.id}
-        className="min-w-0 space-y-1">
-        {item.photo_urls[0]?<Image unoptimized width={320} height={320} src={item.photo_urls[0]} alt={item.model_name} className="aspect-square w-full rounded-xl object-cover" loading="lazy"/>:<div className="aspect-square rounded-xl bg-zinc-800"/>}
-        {!official&&<p className="font-semibold truncate">@{item.seller?.username??'Seller'}</p>}
-        {item.top_seller_bid&&<p className="text-xs font-semibold text-orange-300">Top Seller Timed Bid</p>}
-        <p className="text-xs wrap-break-word">{item.brand} {item.model_name}</p>
-        <p className="muted text-xs">{listingSize(item)}</p>
-        <p className="font-black tabular-nums">{dollars(item.high_bid_cents??item.price_cents)}</p>
-        {item.top_seller_bid&&<p className="muted text-xs tabular-nums">{remaining===null?'Bidding open':'Ends in '+timeLeft(remaining)}</p>}
-      </Link></AdminModeratableCard>;})}
+        const size=listingSize(item);
+        const details=[cardDetailText(item),size,!official?'@'+(item.seller?.username??'Seller'):null].filter(Boolean).join(' · ');
+        return <AdminModeratableCard key={item.id} listingId={item.id} showEnd={Boolean(item.top_seller_bid)}>
+          <ProductPreviewCard href={official?'/marketplace?listing='+item.id:'/sellers/'+item.seller_id+'?listing='+item.id}
+            title={item.brand+' '+item.model_name} details={details} metadata={details} photo={item.photo_urls[0]}
+            price={dollars(item.high_bid_cents??item.price_cents)} timed={Boolean(item.top_seller_bid)}
+            status={item.top_seller_bid?<span title="Top Seller Timed Bid">{remaining===null?'Top Seller Bid':'Bid · '+timeLeft(remaining)+' left'}</span>:official?'Official Drop':'Fixed Price'}/>
+        </AdminModeratableCard>;})}
     </div>}
     {(canLoadMore||!official)&&<div className="flex flex-wrap items-center gap-4">
       {canLoadMore&&<button
