@@ -157,6 +157,15 @@ export function easternCalendarDay(now:Date){
   return ['year','month','day'].map(unit=>parts.find(part=>part.type===unit)?.value).join('-');
 }
 
+// API candidates are civil dates, not timestamps. Add in UTC after finding the
+// Eastern calendar date so daylight-saving changes do not change the range.
+export function dropwatchUpcomingWindow(now=new Date()){
+  const start=easternCalendarDay(now);
+  const first=Date.parse(start+'T00:00:00Z');
+  const fromDay=(offset:number)=>new Date(first+offset*86400000).toISOString().slice(0,10);
+  return {start,through:fromDay(60),end:fromDay(61)};
+}
+
 export function nextEasternCalendarDay(now:number){
   const today=easternCalendarDay(new Date(now));
   // A local day can last 25 hours when daylight saving time ends.
@@ -285,3 +294,4 @@ export function recentHomepagePhotoReplacements<T extends HomepageDrop&{brand:st
       ||(b.release_at??'').localeCompare(a.release_at??'')||a.id.localeCompare(b.id))
     .slice(0,Math.min(4,gaps));
 }
+

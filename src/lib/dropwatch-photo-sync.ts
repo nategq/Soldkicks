@@ -1,13 +1,15 @@
 import {admin} from '@/lib/server';
 import {getDropwatchRssPhotoCandidates} from './dropwatch-rss-photos';
 import {licensedRssPublishers} from './dropwatch-photo-rights';
+import {dropwatchUpcomingWindow} from './dropwatch-calendar';
 
-export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
-  const year=Number(new Intl.DateTimeFormat('en-US',{year:'numeric',timeZone:'America/New_York'}).format(new Date()));
+export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>,date=new Date()){
+  const {start,through}=dropwatchUpcomingWindow(date);
   const {data,error}=await client.from('releases').select('id,brand,brand_key,style_key,model_name,colorway')
     .eq('published',true).is('image_path',null).is('image_url',null).not('release_date','is',null)
-    .gte('release_date',year+'-01-01').lt('release_date',(year+2)+'-01-01')
-    .order('release_date',{ascending:false}).order('id').limit(1000)
+    .gte('release_date',start).lte('release_date',through)
+    .or('release_at.is.null,release_at.gt.'+date.toISOString())
+    .order('release_date').order('id').limit(1000)
     .abortSignal(AbortSignal.timeout(5000));
   if(error)throw error;
   const rows=(data??[]) as {id:string;brand:string;brand_key:string;style_key:string;model_name:string;colorway:string|null}[];
@@ -21,7 +23,7 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
   const permitted=licensedRssPublishers();
   const identities=rows.map(row=>({styleCode:row.style_key,brand:row.brand,model:row.model_name,colorway:row.colorway}));
   const matches=await getDropwatchRssPhotoCandidates([...groups.keys()],permitted,identities);
-  const now=new Date().toISOString();
+  const now=date.toISOString();
   const discovery=rows.flatMap(row=>{
     const match=matches.get(row.style_key);
     return match&&groups.get(row.style_key)?.length===1?[{
@@ -46,3 +48,4 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>){
   }
   return candidates.length;
 }
+
