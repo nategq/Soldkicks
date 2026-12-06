@@ -345,10 +345,14 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
 
     {!(dropship&&mode==='buy_now')&&<fieldset id="shipping-presets" className="grid gap-2 scroll-mt-28 sm:col-span-2">
       <legend className="font-bold">Shipping &amp; Returns</legend>
-      <label>Dispatch time<select value={shipping.dispatch} onChange={e=>{
-        const value=parseShippingPreset(e.currentTarget.value,shipping.delivery);
-        if(value){shippingChanged.current=true;setShipping(value);setPresetStatus('');}
-      }}>{dispatchPresets.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <div role="group" aria-label="Dispatch time" className="flex flex-wrap gap-2">
+        {dispatchPresets.map(item=><button key={item.id} type="button" aria-pressed={shipping.dispatch===item.id}
+          className={'min-h-11 '+(shipping.dispatch===item.id?'primary':'')} onClick={()=>{
+            shippingChanged.current=true;
+            setShipping(current=>({...current,dispatch:item.id}));
+            setPresetStatus('');
+          }}>{item.label}</button>)}
+      </div>
       <label>U.S. delivery estimate<select value={shipping.delivery} onChange={e=>{
         const value=parseShippingPreset(shipping.dispatch,e.currentTarget.value);
         if(value){shippingChanged.current=true;setShipping(value);setPresetStatus('');}
