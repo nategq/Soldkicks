@@ -14,7 +14,7 @@ import DropWatchFollow from '@/components/DropWatchFollow';
 import {ReleaseBadge,ReleasePhoto,ReleaseTiming} from '@/components/DropWatch';
 import ShoeSizeGuide from '@/components/ShoeSizeGuide';
 import {findPublicDrop,findPublicReleaseSizing} from '@/lib/dropwatch-public';
-import {directDropDestination} from '@/lib/directdrop';
+import {directDropDestination,directDropLaunchOpen} from '@/lib/directdrop';
 import {getDirectDropOffers,getDropWatchMatches} from '@/lib/dropwatch-matches';
 import {dollars} from '@/lib/market';
 import {configured,db} from '@/lib/server';
@@ -60,7 +60,7 @@ export default async function ReleaseDetail({params,searchParams}:PageProps<'/re
     findPublicReleaseSizing(client,drop).catch(()=>null),
   ]);
   const offers=await getDirectDropOffers(matches).catch(()=>null);
-  const purchase=directDropDestination(drop,offers);
+  const purchase=directDropDestination(drop,offers,directDropLaunchOpen(drop,now,easternCalendarDay(now)));
   const listings=matches?.listings??[];
   const inStock=new Set(offers?.map(offer=>offer.id));
   const orderedListings=[...listings].sort((a,b)=>Number(inStock.has(b.id))-Number(inStock.has(a.id)));

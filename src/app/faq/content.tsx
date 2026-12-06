@@ -48,7 +48,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   {
     id: 'nearby-stores',
     question: 'Can I find nearby stores or the official release source?',
-    answer: <p>Open a pair in <Link className="underline" href="/releases">DropWatch™</Link> and look for <strong>Where to Buy</strong>, <strong>Shop on SoldKicks</strong> if a matching pair is in stock, or a verified official product page if one is available. <strong>Nearby Stores on Map</strong> works separately. Your browser may ask whether you want to share your location; you can also search by ZIP. A retailer result does not confirm they have your size in stock; check with the retailer before visiting.</p>,
+    answer: <p>Open a pair in <Link className="underline" href="/releases">DropWatch™</Link> and look for <strong>Where to Buy</strong>, <strong>Shop on SoldKicks</strong> if a matching pair is in stock, or an exact verified product page from the release date if no matching pair is in stock. <strong>Nearby Stores on Map</strong> works separately. Your browser may ask whether you want to share your location; you can also search by ZIP. A retailer result does not confirm they have your size in stock; check with the retailer before visiting.</p>,
   },
   {
     id: 'footwear-library',

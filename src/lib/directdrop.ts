@@ -19,7 +19,7 @@ export const directDropBrandKey=(name:string)=>{
   const key=name.trim().toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ');
   return key==='air jordan'||key==='jordan brand'?'jordan':key;
 };
-type Release={brand:string;source_url:string|null;status:string;style_code_sku?:string|null};
+type Release={brand:string;source_url:string|null;status:string;style_code_sku?:string|null;release_date?:string|null;release_at?:string|null};
 export function verifiedReleaseDestination(drop:Release){
   if(drop.status!=='confirmed'||!drop.source_url)return null;
   try{
@@ -37,9 +37,18 @@ export function verifiedReleaseDestination(drop:Release){
   }catch{return null;}
 }
 
-export function directDropDestination(drop:Release,offers:readonly {id:string}[]|null){
+export function directDropLaunchOpen(drop:Release,now:Date,easternDay:string){
+  if(drop.status!=='confirmed')return false;
+  if(drop.release_at)return Date.parse(drop.release_at)<=now.getTime();
+  // If the brand announced a date but not a time, allow its exact product
+  // page on that Eastern calendar date without inventing a launch time.
+  return Boolean(drop.release_date&&/^\d{4}-\d{2}-\d{2}$/.test(drop.release_date)&&drop.release_date<=easternDay);
+}
+
+export function directDropDestination(drop:Release,offers:readonly {id:string}[]|null,launchOpen=false){
   if(offers===null)return null; // Do not send customers elsewhere just because our inventory was temporarily unavailable.
   if(offers.length)return {kind:'soldkicks' as const,url:'#shop-release',label:'Shop on SoldKicks'};
+  if(!launchOpen)return null;
   const source=verifiedReleaseDestination(drop);
   return source?{kind:'external' as const,url:source.url,label:'Shop with '+source.label}:null;
 }
