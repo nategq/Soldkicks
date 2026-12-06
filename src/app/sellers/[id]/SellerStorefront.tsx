@@ -6,6 +6,10 @@ import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import FavoriteSellerButton from '@/components/FavoriteSellerButton';
 import {notFound} from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
+import type {CSSProperties} from 'react';
+import {boutiqueColor,boutiqueLayout,ownedStorefrontAsset,type BoutiqueSettings} from '@/lib/storefront-boutique';
+import styles from './StorefrontHome.module.css';
 import {z} from 'zod';
 import {configured,db,viewer} from '@/lib/server';
 import {listingFields} from '@/lib/market';
@@ -39,21 +43,32 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       ...legacy.data,store_name:null,store_tagline:null,store_accent:null,store_banner_path:null,
     }};
   };
-  const [seller,summary,user,room,layout]=await Promise.all([
+  const [seller,summary,user,room,layout,boutiqueRow]=await Promise.all([
     shopProfile(),
     client.rpc('seller_rating_summary',{p_seller:id}).single<{rating:number|null;review_count:number}>(),
     viewer(),
     !selected&&view!=='settings'?loadSellerLiveRoom(client,id).catch(()=>null):null,
     client.from('marketplace_profiles').select('store_live_position').eq('id',id).maybeSingle<{store_live_position:unknown}>(),
+    client.from('marketplace_profiles').select('store_avatar_path,store_wallpaper_path,store_background_color,store_custom_accent,store_boutique_layout,store_social_links').eq('id',id).maybeSingle<BoutiqueSettings>(),
   ]);
   if(seller.error||summary.error) throw seller.error||summary.error;
   if(!seller.data) notFound();
 
-  const shop=seller.data;
-  const position=storefrontLivePosition(layout.data?.store_live_position);
+  const boutiqueAvailable=!boutiqueRow.error&&Boolean(boutiqueRow.data);
+  const shop={...seller.data,...boutiqueRow.data};
+  const presentation=boutiqueLayout(shop.store_boutique_layout);
+  const position=presentation==='live'?'top-banner':storefrontLivePosition(layout.data?.store_live_position);
   const publicHref=storefrontHref(shop.username);
   const currentHref=handleRoute?publicHref:'/sellers/'+id;
   const banner=shop.store_banner_path?client.storage.from('sneaker-photos').getPublicUrl(shop.store_banner_path).data.publicUrl:null;
+  const assetUrl=(path:unknown)=>ownedStorefrontAsset(path,id)?client.storage.from('sneaker-photos').getPublicUrl(path).data.publicUrl:null;
+  const avatar=assetUrl(shop.store_avatar_path);
+  const wallpaper=assetUrl(shop.store_wallpaper_path);
+  const themeStyle={
+    '--shop-bg':boutiqueColor(shop.store_background_color)??'#0a0e16',
+    '--shop-theme-accent':boutiqueColor(shop.store_custom_accent)??'#006bb6',
+  } as CSSProperties;
+  const themed=Boolean(wallpaper||shop.store_background_color||shop.store_custom_accent);
   const now=new Date().toISOString();
   const renderedAt=Date.parse(now);
   const ownsStore=user?.id===id;
@@ -66,9 +81,9 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     .select('favorite_since').eq('seller_id',id).maybeSingle<{favorite_since:string|null}>():null;
   if(view==='settings'&&ownsStore){
     return <section data-browse-page="storefront" className="space-y-5">
-      <div className="flex items-center gap-3">{(!enhanced||canEdit)&&<SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/>}<h1>Storefront Settings</h1></div>
+      <div className="flex items-center gap-3">{(!enhanced||canEdit)&&<SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/>}<h1>Edit My Storefront</h1></div>
       {canEdit
-        ?<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop} livePosition={position} layoutAvailable={!layout.error} officialPreview={from==='official'}/>
+        ?<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop} livePosition={position} layoutAvailable={!layout.error} officialPreview={from==='official'} boutiqueAvailable={boutiqueAvailable} avatarUrl={avatar} wallpaperUrl={wallpaper}/>
         :<p className="panel">{!seller.customizable||profile?.error?'Storefront settings are temporarily unavailable.':<Link href="/profile?view=seller" className="underline">Complete seller verification to customize your storefront.</Link>}</p>}
       <Link href={from==='official'?'/marketplace?shop=official':publicHref} className="underline">View public storefront</Link>
     </section>;
@@ -110,7 +125,15 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
     href={category=>currentHref+(category==='all'?'':'?footwear='+category)+'#seller-catalog'}/>}<StorefrontCatalog items={others} featured={highlighted} selected={Boolean(selected)}
     banner={banner} ownsStore={ownsStore} currentHref={scopedHref} userId={user?.id??null} renderedAt={renderedAt}
     previousHref={page>1?pageLink(page-1):null} nextHref={items.length>sellerCatalogPageSize?pageLink(page+1):null}/></>;
-  return <div data-browse-page="storefront" className="min-w-0 space-y-6">
+  const featuredPair=others[0];
+  const platformLabel='Powered by SoldKicks • Buyer Protection';
+  return <div data-browse-page="storefront" data-storefront-boutique={presentation??'standard'}
+    style={themed?themeStyle:undefined} className={'min-w-0 space-y-6 '+(themed?styles.boutiqueShell:'')}>
+    {themed&&wallpaper&&<Image src={wallpaper} alt="" fill unoptimized sizes="100vw" className={styles.boutiqueWallpaper}/>}
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      <Link href="/marketplace" className="inline-flex min-h-11 items-center text-sm underline">Back to SoldKicks Marketplace</Link>
+      <Link href="/buyer-protection" className={styles.platformBadge}>{platformLabel}</Link>
+    </div>
     {ownsStore&&(!enhanced||canEdit)&&<div className="flex flex-wrap items-center gap-3">
       <SellerDrawer sellerId={id} active="" hideStudio/>
       {!handleRoute&&<Link className="underline" href={publicHref}>Open public storefront link</Link>}
@@ -120,14 +143,27 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       <Link className="button min-h-11" href={publicHref}>Back to {shop.store_name||'@'+shop.username} storefront</Link>
       {catalog}
     </>:<>
-      <StorefrontBrand shop={shop} username={shop.username} banner={banner}>
+      <StorefrontBrand shop={shop} username={shop.username} banner={banner} avatar={avatar}>
         <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block text-sm underline">
           {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
         </Link>
         {favorite&&!favorite.error&&<FavoriteSellerButton sellerId={id} initial={Boolean(favorite.data?.favorite_since)} storeName={shop.store_name||'@'+shop.username}/>}
-        {canEdit&&<Link className="button min-h-11" href={currentHref+'?view=settings'}>Edit shop</Link>}
+        {canEdit&&<Link className="button min-h-11" href={currentHref+'?view=settings'}>Edit My Storefront</Link>}
       </StorefrontBrand>
+      {presentation==='featured'&&featuredPair&&<Link
+        href={sellerCatalogHref(scopedHref,featuredPair.id,1,'featured')}
+        className={styles.featuredPair} aria-label={'View featured pair '+featuredPair.brand+' '+featuredPair.model_name}>
+        {featuredPair.photo_urls[0]&&<Image src={featuredPair.photo_urls[0]} width={160} height={160}
+          sizes="160px" unoptimized alt="" className={styles.featuredPhoto}/>}
+        <span className="min-w-0 break-words"><span className="block text-xs font-bold uppercase tracking-wide text-orange-200">Featured grail</span>
+          <strong className="text-xl">{featuredPair.brand} {featuredPair.model_name}</strong><br/><span className="underline">View listing</span></span>
+      </Link>}
+      {presentation==='live'&&!room&&<p className="panel muted">This shop isn’t live right now. Browse available pairs below.</p>}
       <StorefrontHomeGrid position={position} live={<StorefrontLive key={id} sellerId={id} initial={room} banner={position==='top-banner'}/>}>{catalog}</StorefrontHomeGrid>
     </>}
+    <footer className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-700/70 pt-3 text-sm">
+      <Link href="/buyer-protection" className={styles.platformBadge}>{platformLabel}</Link>
+      <Link href="/seller-guide" className="inline-flex min-h-11 items-center underline">About SoldKicks checkout and seller fees</Link>
+    </footer>
   </div>;
 }

@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import {redirect} from 'next/navigation';
+import {sellerShopHandle} from '@/lib/storefront-boutique';
+import {storefrontHref} from '@/lib/storefront';
 import controls from '@/components/MarketplaceControls.module.css';
 import {homepageBrand} from '@/lib/inventory-feed';
 import {withCardDetails} from '@/lib/listing-card-data';
@@ -7,12 +10,29 @@ import LiveFeed from '@/components/LiveFeed';
 import MarketplaceBrowse from '@/components/MarketplaceBrowse';
 import MarketplaceGrid from '@/components/MarketplaceGrid';
 import {liveDirectoryPageSize,loadLiveFeed,marketplaceLivePreviewSize,type LiveFeedPage} from '@/lib/live-feed';
-import {loadMarketplaceCards,marketplaceHref,parseMarketplaceParams,type BrowseItem,type MarketplaceParams} from '@/lib/marketplace-browse';
+import {footwearBrowseCategory,loadMarketplaceCards,marketplaceHref,parseMarketplaceParams,type BrowseItem,type MarketplaceParams} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import {configured,db} from '@/lib/server';
 
 export default async function Browse({searchParams}:{searchParams:Promise<MarketplaceParams>}){
   const params=await searchParams;
+  const sellerHandle=sellerShopHandle(params.shop);
+  const publicSeller=await (async()=>{
+    if(!sellerHandle||!configured())return null;
+    const client=await db();
+    const {data}=await client.from('marketplace_profiles').select('username')
+      .ilike('username',sellerHandle.replaceAll('_','\\_')).maybeSingle();
+    return data?.username??null;
+  })();
+  if(publicSeller){
+    const listing=z.uuid().safeParse(params.listing);
+    const search=new URLSearchParams();
+    if(listing.success)search.set('listing',listing.data);
+    if(typeof params.page==='string'&&/^[1-9]\d{0,4}$/.test(params.page))search.set('page',params.page);
+    const footwear=footwearBrowseCategory(params.footwear);
+    if(footwear!=='all')search.set('footwear',footwear);
+    redirect(storefrontHref(publicSeller)+(search.size?'?'+search:''));
+  }
   if(z.uuid().safeParse(params.listing).success||params.shop==='official'||homepageBrand(params.brand)||params.budget==='under-150'){
     return <div data-browse-page="marketplace"><MarketplaceBrowse params={params} view="shop"/></div>;
   }
