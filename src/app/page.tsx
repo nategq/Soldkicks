@@ -49,8 +49,8 @@ export default async function Home(){
         <Link href="/scan" className="button min-h-11 border-[#F58426]/65 hover:border-[#F58426]">SoldKicks SmartScan™ (Free)</Link>
       </div>
       <nav aria-label="Footwear discovery" className="mt-2 flex flex-wrap gap-x-4">
+        <a href="#dropwatch" className="inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">New Releases · DropWatch™</a>
         {footwearLibraryEnabled()&&<HomeLibraryShortcut/>}
-        <a href="#dropwatch" className="inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">DropWatch™</a>
       </nav>
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
@@ -72,16 +72,6 @@ export default async function Home(){
     {/* Community-only section: end */}
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
-    {!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
-      <h2 id="top-seller-drops-heading">Top Seller Drops</h2>
-      <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
-        <div className="space-y-1">
-          <p className="font-semibold">Seller Onboarding Opening Soon (Planned 7% Fee)</p>
-          <p className="muted text-sm">Independent seller onboarding is pending Stripe Connect approval. Payment processing fees are separate.</p>
-        </div>
-        <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>
-      </div>
-    </section>}
     <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
     <nav id="browse-by-brand" aria-label="Browse by brand or price" className="min-w-0 space-y-2">
       <h2>Find your favorites</h2>
@@ -101,6 +91,16 @@ export default async function Home(){
         <Link href="/seller-tools" className="button min-h-11">Explore Seller Tools</Link>
       </div>
     </section>
+    {!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
+      <h2 id="top-seller-drops-heading">Top Seller Drops</h2>
+      <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
+        <div className="space-y-1">
+          <p className="font-semibold">Seller Onboarding Opening Soon (Planned 7% Fee)</p>
+          <p className="muted text-sm">Independent seller onboarding is pending Stripe Connect approval. Payment processing fees are separate.</p>
+        </div>
+        <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>
+      </div>
+    </section>}
     <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     {/* Approved homepage Footwear Library section: start */}
     {footwearLibraryEnabled()&&<HomeFootwearLibrary/>}
