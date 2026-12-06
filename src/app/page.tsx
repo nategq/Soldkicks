@@ -3,6 +3,7 @@ import Community from '@/components/Community';
 import {communityEnabled} from '@/lib/community-environment';
 /* Community-only import: end */
 import type {Metadata} from 'next';
+import {appShareTitle,appShareDescription,appShareImage,marketplaceHomeUrl} from '@/lib/app-sharing';
 import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
 import DropWatch from '@/components/DropWatch';
@@ -18,7 +19,12 @@ import {defaultFeedPreference,loadBuyerFeedPreference} from '@/lib/buyer-feed';
 import {configured,db,viewer} from '@/lib/server';
 import {homepageBrands,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 
-export const metadata: Metadata = {alternates:{canonical:'https://soldkicks.com/'},openGraph:{url:'https://soldkicks.com/',siteName:'SoldKicks',type:'website',title:'SoldKicks | Sneaker Marketplace',description:'Buy, sell, bid and discover live sneaker auctions.',images:[{url:'https://soldkicks.com/sold-kicks-mark.webp?v=2',alt:'SoldKicks'}]}};
+export const metadata: Metadata = {
+  title:{absolute:appShareTitle},
+  description:appShareDescription,
+  alternates:{canonical:marketplaceHomeUrl+'/'},
+  openGraph:{url:marketplaceHomeUrl+'/',siteName:'SoldKicks',type:'website',title:appShareTitle,description:appShareDescription,images:[appShareImage]},
+};
 
 export default async function Home(){
   const enabled=configured();
