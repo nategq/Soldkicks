@@ -13,6 +13,10 @@ export type DashboardTheme=typeof dashboardThemes[number]['id'];
 const buyerModules=[
   {id:'scan',label:'SmartScan™',href:'/scan',description:'Identify footwear without posting a listing.'},
   {id:'purchases',label:'Purchases & Active Bids',href:'/profile?view=purchases',description:'See your orders and bid activity.'},
+  {id:'library',label:'Footwear Library™',href:'/footwear-library',description:'Research footwear by name, brand or style code.'},
+  {id:'messages',label:'Messages',href:'/profile/mail',description:'Read your SoldKicks inbox and order conversations.'},
+  {id:'chat',label:'Community Live Chat',href:'/community',description:'Talk footwear and share marketplace finds.'},
+  {id:'marketplace',label:'Marketplace',href:'/marketplace',description:'Browse shops and available pairs.'},
   {id:'saved',label:'Saved Footwear',href:'/profile?view=saved',description:'Return to the pairs you saved.'},
   {id:'live',label:'Live Rooms',href:'/live-rooms',description:'Find a broadcast or auction to watch.'},
   {id:'alerts',label:'My DropWatch™ Alerts',href:'/releases/alerts',description:'Manage release follows and reminders.'},
@@ -24,17 +28,19 @@ const sellerModules=[
   {id:'ship',label:'Orders to Ship',href:'/sell#orders-shipping',description:'See paid orders and enter tracking.'},
   {id:'earnings',label:'Earnings & Stripe Connect Status',href:'/sell',description:'See orders and existing payout access.'},
   {id:'shipping-presets',label:'Saved Shipping Presets',href:'/sell/post#shipping-presets',description:'Reuse your preferred shipping estimate.'},
-  {id:'live',label:'Live Rooms',href:'/live-rooms',description:'Browse active and upcoming rooms.'},
-  {id:'alerts',label:'My DropWatch™ Alerts',href:'/releases/alerts',description:'Manage release follows and reminders.'},
+  {id:'host',label:'Timed Auctions & Live Studio',href:'/sell/studio',description:'Open existing hosting tools; payment availability is shown in Studio.'},
+  {id:'seller-tools',label:'Seller Tools & Listing Check',href:'/seller-tools#listing-check',description:'Check a listing before publishing it.'},
+  ...buyerModules,
 ] satisfies DashboardStudioModule[];
 
 export function dashboardModuleIds(kind:DashboardKind){
   return (kind==='buyer'?buyerModules:sellerModules).map(module=>module.id);
 }
 
-export function dashboardModules(kind:DashboardKind,userId:string,canTrade:boolean):DashboardStudioModule[]{
-  if(kind==='buyer')return buyerModules;
-  return sellerModules.filter(m=>canTrade||!['quick-list','storefront','shipping-presets'].includes(m.id))
+export function dashboardModules(kind:DashboardKind,userId:string,canTrade:boolean,available:{library?:boolean;chat?:boolean}={}):DashboardStudioModule[]{
+  const modules=kind==='buyer'?buyerModules:sellerModules;
+  return modules.filter(m=>(m.id!=='chat'||available.chat!==false)&&(m.id!=='library'||available.library!==false))
+    .filter(m=>canTrade||!['quick-list','storefront','shipping-presets','host','seller-tools'].includes(m.id))
     .map(m=>m.id==='storefront'?{...m,href:'/sellers/'+encodeURIComponent(userId)+'?view=settings'}:m);
 }
 
