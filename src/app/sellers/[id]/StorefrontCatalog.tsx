@@ -108,7 +108,7 @@ export default function StorefrontCatalog({items,featured,selected,ownsStore,cur
             metadata={<>{item.style_code_sku&&<>{item.style_code_sku} · </>}{variants&&item.listing_group_id?'Multiple sizes':<LocalizedListingSize item={item}/>}{item.condition&&<> · {conditionLabels[item.condition]}</>}</>}
             price={(variants&&item.listing_group_id?'From ':'')+dollars(item.high_bid_cents??item.price_cents)}
             timed={item.listing_type==='timed_auction'}
-            status={item.listing_type==='timed_auction'?<><span className="sr-only">Open for Bids · </span><span role="timer" aria-live="off">{formatStorefrontCountdown(storefrontAuctionSeconds(item.ends_at,now))} left</span></>:official?'Official Drop':'Fixed Price'}/>
+            status={item.listing_type==='timed_auction'?<><span>Timed Auction · </span><span role="timer" aria-live="off">{formatStorefrontCountdown(storefrontAuctionSeconds(item.ends_at,now))} left</span></>:official?'Buy Now · Official':'Buy Now'}/>
           <AdminRemoveListing listingId={item.id} compact showEnd={item.listing_type==='timed_auction'}/>
           {ownsStore&&!item.managed&&<RemoveStorefrontListing id={item.id} name={item.brand+' '+item.model_name}/>}
         </li>)}

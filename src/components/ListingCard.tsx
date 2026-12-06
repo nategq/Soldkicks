@@ -94,7 +94,10 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
     {compact&&item.photo_urls[0]&&<Image unoptimized width={80} height={80} src={item.photo_urls[0]} alt={item.brand+' '+item.model_name} className="mb-2 size-20 rounded-lg object-cover"/>}
     {!compact&&<ListingPhotoGallery key={item.id} photos={item.photo_urls} title={item.brand+' '+item.model_name}/>}
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
-      <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear · ':''}{live?'Live Flash Bid':storefrontBid?'Open for Bids':item.listing_type.replaceAll('_',' ')}</p>
+      <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear':'Sneakers'}</p>
+      <p className={'inline-flex w-fit rounded-full border px-2 py-0.5 text-xs font-bold '+(live||item.listing_type==='timed_auction'?'border-[#F58426]/70 text-orange-200':'border-[#006BB6]/85 text-sky-200')}>
+        {live?'Live Auction':item.listing_type==='timed_auction'?'Timed Auction':'Buy Now'}
+      </p>
       <h3 className="text-xl font-black">{item.model_name}</h3>
       {(compact||item.product_category==='streetwear')&&<p className="muted text-sm">{!picker&&<><LocalizedListingSize item={item}/> · </>}{[item.main_color,item.style_code_sku,conditionLabels[item.condition],item.product_category!=='streetwear'?boxLabels[item.box_status]:null].filter(Boolean).join(' · ')}</p>}
       {!compact&&item.product_category!=='streetwear'&&<ShoeSizeGuide brand={item.brand}/>}

@@ -27,6 +27,40 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
       <p>Live checkout for independent sellers is coming soon. Listings marked <strong>Preview</strong> can be browsed but don’t take real payments. If the site shows a test checkout, don’t enter real payment details. Find your orders and shipping updates in your <Link className="underline" href="/profile">profile</Link>.</p>
     </div>,
   },
+
+  {
+    id: 'listing-formats',
+    question: 'What do Buy Now, Timed Auction, and Live Auction mean?',
+    answer: <ul className="list-disc space-y-1 pl-5">
+      <li><strong>Buy Now:</strong> The listed price is fixed. Pick your size when offered and use the checkout button if available.</li>
+      <li><strong>Timed Auction:</strong> The listing has its own countdown and does not require a live broadcast. Read the auction terms and check whether it is marked Preview.</li>
+      <li><strong>Live Auction:</strong> Open the seller’s <Link className="underline" href="/marketplace?tab=live">Live Room</Link> to watch the broadcast and see the pinned item. When bidding is enabled, follow the room timer, minimum bid, and payment notices. Winning and payment are separate: check your order status for confirmation.</li>
+    </ul>,
+  },
+  {
+    id: 'nearby-stores',
+    question: 'Can I find nearby stores or the official release source?',
+    answer: <p>Open a pair in <Link className="underline" href="/releases">DropWatch™</Link> and look for <strong>Where to Buy</strong>, the official release source, or <strong>Nearby Stores on Map</strong>. Your browser may ask whether you want to share your location for the map. You can still use the release source if you decline. A retailer result does not confirm they have your size in stock; check with the retailer before visiting.</p>,
+  },
+  {
+    id: 'footwear-library',
+    question: 'What’s the difference between Footwear Library™, SmartScan™, and DropWatch™?',
+    answer: <ul className="list-disc space-y-1 pl-5">
+      <li><Link className="underline" href="/footwear-library">Footwear Library™</Link> is our free searchable catalog. Use names, brands, or style codes to find product details, even if a pair isn’t for sale.</li>
+      <li><Link className="underline" href="/scan">SmartScan™</Link> helps identify a pair from your camera or a code. Check the suggested match before using it; identification is not authentication.</li>
+      <li><Link className="underline" href="/releases">DropWatch™</Link> covers upcoming releases. Use <Link className="underline" href="/releases/alerts">My Drop Alerts</Link> to manage your follows and reminders.</li>
+    </ul>,
+  },
+  {
+    id: 'authenticity-and-buyer-protection',
+    question: 'How do authenticity, Stripe checkout, and buyer protection work?',
+    answer: <p>Sellers are required to list authentic items. Check the actual listing photos, style code, sizing, condition, and what’s included. SmartScan identifies models, not whether a specific pair is genuine. Pay only through the marketplace when checkout is available; Stripe processes eligible payments. Refund and order-issue eligibility comes from our <Link className="underline" href="/buyer-protection">Buyer Protection &amp; Refunds</Link> policy, not a blanket Stripe guarantee. See the <Link className="underline" href="/authenticity">Authenticity Policy</Link> for what to report.</p>,
+  },
+  {
+    id: 'shipping-estimates',
+    question: 'When will my sneakers ship, and where do I find tracking?',
+    answer: <p>Check <strong>Authenticity, Shipping &amp; Returns</strong> on the listing for the available estimate. A ship-by estimate is when the package is expected to leave; a delivery estimate is when it may arrive. Neither is guaranteed. After shipment, check your <Link className="underline" href="/profile">orders</Link> for tracking, or <a className="underline" href="mailto:support@soldkicks.com">contact support</a> if tracking is missing.</p>,
+  },
   {
     id: 'storefront-bids',
     question: 'How are storefront bids different from Live Room auctions?',
@@ -41,7 +75,7 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
   {
     question: 'How do I sell sneakers and get paid?',
-    answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>7% per sale</strong>, plus Stripe’s standard estimate of <strong>2.9% + $0.30</strong> for a successful U.S. domestic card payment. Actual processing rates may vary. Eligible SoldKicks Official Drops use a separate checkout and have no SoldKicks marketplace commission. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
+    answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>7% per sale</strong>, with Stripe processing fees separate. Actual processing rates depend on the payment method and account terms. Eligible SoldKicks Official Drops use a separate checkout and have no SoldKicks marketplace commission. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
   },
   {
     id: 'account-access',

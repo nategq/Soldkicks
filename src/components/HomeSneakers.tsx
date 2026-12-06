@@ -44,7 +44,7 @@ export default function HomeSneakers({initial,official=false,enabled,preference}
           <ProductPreviewCard href={official?'/marketplace?listing='+item.id:'/sellers/'+item.seller_id+'?listing='+item.id}
             title={item.brand+' '+item.model_name} details={details} metadata={details} photo={item.photo_urls[0]}
             price={dollars(item.high_bid_cents??item.price_cents)} timed={Boolean(item.top_seller_bid)}
-            status={item.top_seller_bid?<span title="Top Seller Timed Bid">{remaining===null?'Top Seller Bid':'Bid · '+timeLeft(remaining)+' left'}</span>:official?'Official Drop':'Fixed Price'}/>
+            status={item.top_seller_bid?<span title="Top Seller Timed Bid">{remaining===null?'Timed Auction':'Timed Auction · '+timeLeft(remaining)+' left'}</span>:official?'Buy Now · Official':'Buy Now'}/>
         </AdminModeratableCard>;})}
     </div>}
     {(canLoadMore||!official)&&<div className="flex flex-wrap items-center gap-4">
