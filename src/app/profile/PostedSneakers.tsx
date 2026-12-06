@@ -7,6 +7,7 @@ import {useRouter} from 'next/navigation';
 import {boxLabels,boxes,colors,conditionLabels,conditions,dollars,listingSize,send,sizeSystems} from '@/lib/market';
 import type {ManagedListing} from '@/lib/studio-inventory';
 import FootwearSizingField from '@/components/FootwearSizingField';
+import {attachListingShipping,readListingShipping} from '@/lib/seller-listing-presets';
 import {descriptionLimits,formatListingDescription,readListingDescription} from '@/lib/structured-listing-description';
 import {useClock} from '@/components/ListingCard';
 import StorefrontSellerSettlement from './StorefrontSellerSettlement';
@@ -40,7 +41,8 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
   const [endedEarly,setEndedEarly]=useState(false);
   const noteRef=useRef<HTMLParagraphElement>(null);
 
-  const details=readListingDescription(item.description);
+  const savedShipping=readListingShipping(item.description);
+  const details=readListingDescription(savedShipping.description);
   // Never shorten an older single-field description when editing other listing details.
   const structuredEditor=item.product_category!=='streetwear'&&Object.entries(descriptionLimits)
     .every(([field,max])=>details[field as keyof typeof descriptionLimits].length<=max);
@@ -86,9 +88,10 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
       setNote('Add flaw notes for this pre-owned pair.');
       return;
     }
-    const description=structuredEditor
-      ?(Object.entries(details).every(([key,value])=>value===nextDetails[key as keyof typeof nextDetails])?item.description??'':formatListingDescription(nextDetails))
+    const edited=structuredEditor
+      ?(Object.entries(details).every(([key,value])=>value===nextDetails[key as keyof typeof nextDetails])?savedShipping.description:formatListingDescription(nextDetails))
       :text('description');
+    const description=savedShipping.shipping?attachListingShipping(edited,savedShipping.shipping):edited;
     setBusy(true);
     setNote('');
     try{
@@ -192,7 +195,7 @@ function PostedSneaker({item,now,relisted,suppressed,variantsEnabled}:{item:Mana
           <label className="flex items-center gap-2"><input type="checkbox" className="!w-auto" name="listing_no_lid" defaultChecked={details.noLid}/> Box is missing its lid</label>
           <label>Flaw Notes<textarea name="listing_flaws" rows={2} maxLength={descriptionLimits.flaws} defaultValue={details.flaws}/></label>
         </fieldset>:<label className="sm:col-span-2">Description / Notes (Optional)
-          <textarea className="w-full" name="description" rows={3} maxLength={2000} defaultValue={item.description??''}/>
+          <textarea className="w-full" name="description" rows={3} maxLength={2000} defaultValue={savedShipping.description}/>
         </label>}
         <button className="primary sm:col-span-2">{busy?'Saving…':'Save changes'}</button>
       </fieldset>
