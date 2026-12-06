@@ -67,6 +67,9 @@ export default async function Home(){
     
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
+    {/* Community-only section: start */}
+    {communityEnabled()&&await viewer()&&<Community/>}
+    {/* Community-only section: end */}
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
     {!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
@@ -85,8 +88,5 @@ export default async function Home(){
     {footwearLibraryEnabled()&&<HomeFootwearLibrary/>}
     {/* Approved homepage Footwear Library section: end */}
     <Suspense fallback={null}><DropNews/></Suspense>
-    {/* Community-only section: start */}
-    {communityEnabled()&&await viewer()&&<Community/>}
-    {/* Community-only section: end */}
   </div>;
 }
