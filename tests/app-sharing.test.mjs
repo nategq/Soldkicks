@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {appDevice, appInstallUrl, copyAppLink, shareAppLink} from '../src/lib/app-sharing.ts';
+import {appDevice, appInstallUrl, appShareTitle, appShareInvitation, appShareImage, copyAppLink, shareAppLink} from '../src/lib/app-sharing.ts';
 
 test('native app share uses canonical production install URL even from a Preview', async () => {
   let payload;
   const result=await shareAppLink({share: async (value)=>{payload=value;},clipboard:{writeText(){assert.fail('unexpected copy');}}});
   assert.equal(result,'shared');
-  assert.equal(payload.title,'Buy, Sell & Bid on Sneakers');
+  assert.equal(payload.title,'Buy, Sell & Bid in Live Auctions on Sneakers | SoldKicks');
   assert.equal(payload.url,'https://soldkicks.com/get-app');
-  assert.match(payload.text,/Home Screen/);
+  assert.equal(payload.text,appShareInvitation);
+  assert.match(payload.text,/bid in Live Auctions on authentic sneakers/);
+  assert.match(payload.text,/Home Screen—no app store download needed: Sneaker Marketplace: https:\/\/soldkicks\.com$/);
 });
 
 test('dismissed share menu does not copy; unsupported sharing uses clipboard or manual copy',async()=>{
@@ -38,6 +40,8 @@ test('brand image matches link-preview dimensions and uses same-origin assets',(
   assert.match(page,/sold-kicks-mark\.webp/);
   assert.match(page,/app-icons\/soldkicks-app-qr\.svg/);
   assert.match(page,/canonical:appInstallUrl/);
+  assert.equal(appShareImage.url,'https://soldkicks.com/app-icons/soldkicks-app-share.png?v=live-auctions');
+  assert.deepEqual([appShareImage.width,appShareImage.height],[1200,630]);
 });
 
 test('the homepage footer mounts one signature share control; the invite keeps browsing public',()=>{
@@ -134,4 +138,15 @@ test('footer places the single share button directly before Follow and above pol
   assert.ok(footer.indexOf('<Install/>')<footer.indexOf('<nav className='));
   assert.match(install,/data-footer-app-share/);
   assert.doesNotMatch(install,/<footer/);
+});
+
+test('SoldKicks pages specify auction-forward OG titles and their own canonical URLs',()=>{
+  const paths=['page.tsx','marketplace/layout.tsx','get-app/content.tsx'];
+  for(const path of paths){
+    const page=readFileSync(new URL('../src/app/'+path,import.meta.url),'utf8');
+    assert.match(page,/title:\{absolute:appShareTitle\}/);
+    assert.match(page,/openGraph:\{[^\n]+title:appShareTitle[^\n]+images:\[appShareImage\]/);
+    assert.match(page,/alternates:\{canonical:/);
+  }
+  assert.equal(appShareTitle,'Buy, Sell & Bid in Live Auctions on Sneakers | SoldKicks');
 });
