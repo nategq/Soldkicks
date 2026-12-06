@@ -229,3 +229,9 @@ export function shiftCalendarMonth(year:number,month:number,delta:-1|1){
   const nextYear=Math.floor(offset/12);
   return nextYear<minCalendarYear||nextYear>maxCalendarYear?null:{year:nextYear,month:offset%12+1};
 }
+
+// Only the homepage picture showcase uses this gate. The full calendar still
+// lists published releases while their photography is being sourced.
+export function illustratedHomepageDrops<T extends {imageUrl:string|null;rssPhotoUrl:string|null}>(drops:readonly T[]):T[]{
+  return drops.filter(drop=>Boolean(drop.imageUrl||drop.rssPhotoUrl));
+}

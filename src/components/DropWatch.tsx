@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listHomepageDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {easternCalendarDay,homepageReleaseHasLaunched,officialBrandRelease,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
+import {easternCalendarDay,homepageReleaseHasLaunched,illustratedHomepageDrops,officialBrandRelease,releaseModelTitle,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
@@ -12,11 +12,11 @@ import DropWatchDisclosure from './DropWatchDisclosure';
 export function ReleasePhoto({drop,showcase=false}:{drop:DisplayDrop;showcase?:boolean}){
   return <div className={'flex w-full items-center justify-center overflow-hidden bg-[#081c31] '+(showcase?'aspect-square sm:aspect-[5/4]':'aspect-[4/3]')}>
     <DropWatchProductImage width={640} height={480} src={drop.imageUrl??drop.rssPhotoUrl} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
-      className="h-full w-full object-contain" fallback={<div className="space-y-2 p-6 text-center">
+      className="h-full w-full object-contain" fallback={<div data-dropwatch-photo-missing="" className="space-y-2 p-6 text-center">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="mx-auto size-10 text-[#ffac63]">
             <path strokeLinecap="round" strokeLinejoin="round" d="m2.5 15.5 1.8-3 4 1 2.7-6 3 1.5 3 4.5 4 1.3.5 3.2H2.5zm9.8-5.2-2 .7m3.3 1.3-2.1.7M3 16.3h18"/>
           </svg>
-          <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">DropWatch</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Photo pending</p>
         </div>}/>
   </div>;
 }
@@ -54,7 +54,7 @@ function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;kee
       </div>
       <h3 className="line-clamp-2 text-sm font-extrabold leading-snug wrap-break-word">{drop.sharedSizing?releaseModelTitle(drop.model_name):drop.model_name}</h3>
       {drop.sharedSizing&&<p className="text-xs font-semibold text-blue-200">Men’s / Women’s</p>}
-      {drop.colorway&&<p className="hidden truncate text-xs text-zinc-300 sm:block">{drop.colorway}</p>}
+      {drop.colorway&&<p className="truncate text-xs text-zinc-300">{drop.colorway}</p>}
       <div className="flex flex-wrap justify-between gap-x-2 text-xs text-blue-100">
         <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
         {price&&<span>{price}</span>}
@@ -65,8 +65,8 @@ function CompactReleaseCard({drop,keepLaunchDay=false}:{drop:ReleaseCardDrop;kee
   </Link>;
 }
 
-export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean}){
-  if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} cards={drops.map(drop=>({
+export function ReleaseGrid({drops,compact=false,showOfficialLinks=false,refreshOnExpire=false,keepLaunchDay=false,requirePhoto=false}:{drops:ReleaseCardDrop[];compact?:boolean;showOfficialLinks?:boolean;refreshOnExpire?:boolean;keepLaunchDay?:boolean;requirePhoto?:boolean}){
+  if(compact)return <DropWatchUpcomingGrid refreshOnExpire={refreshOnExpire} requirePhoto={requirePhoto} cards={drops.map(drop=>({
     id:drop.id,launchAt:!keepLaunchDay&&drop.release_at?Date.parse(drop.release_at):null,content:<CompactReleaseCard drop={drop} keepLaunchDay={keepLaunchDay}/>,
   }))}/>;
   return <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -96,7 +96,7 @@ export default async function DropWatch(){
   const now=new Date();
   const {drops:published,error}=await listHomepageDrops(now);
   const today=easternCalendarDay(now);
-  const groups=selectPublishedHomepageDrops(published,now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
+  const groups=selectPublishedHomepageDrops(illustratedHomepageDrops(published),now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <DropWatchCalendarRefresh initialDay={easternCalendarDay(now)}/>
     <DropWatchDisclosure calendarLink={<Link href="/releases" className="inline-flex min-h-11 items-center rounded-lg border border-[#F58426] px-3 py-2 text-xs font-bold text-[#ffac63] hover:bg-[#3b2516] sm:text-sm">Full Release Calendar <span aria-hidden="true" className="ml-2">↗</span></Link>}>
@@ -107,7 +107,7 @@ export default async function DropWatch(){
           {group.slug&&<Link className="text-xs font-semibold text-[#ffac63] hover:underline sm:text-sm" href={'/releases/'+group.slug}>View calendar</Link>}
         </div>
         {group.drops.length?<ReleaseGrid drops={group.drops.map(drop=>homepageReleaseHasLaunched(drop,now)
-          ?{...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}:drop)} compact keepLaunchDay/>:<p className="text-sm text-zinc-300">No upcoming drops listed yet.</p>}
+          ?{...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'}:drop)} compact keepLaunchDay requirePhoto/>:<p className="text-sm text-zinc-300">No releases with photos to show. Check the full calendar.</p>}
       </section>)}
       {error&&<p className="text-sm text-zinc-300">Some releases could not load. Try the full release calendar.</p>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}
