@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import controls from '@/components/MarketplaceControls.module.css';
 import {homepageBrand} from '@/lib/inventory-feed';
 import {withCardDetails} from '@/lib/listing-card-data';
 import {z} from 'zod';
@@ -35,13 +36,13 @@ export default async function Browse({searchParams}:{searchParams:Promise<Market
     else listingsError=true;
   }
 
-  return <div data-browse-page="marketplace" className="min-w-0 space-y-7">
-    <div className="space-y-3">
+  return <div data-browse-page="marketplace" className="min-w-0 space-y-4 sm:space-y-6">
+    <div className={controls.heading}>
       <h1>Marketplace</h1>
-      <nav aria-label="Marketplace view" className="flex flex-wrap gap-2">
+      <nav aria-label="Marketplace view" className={controls.tabs}>
         {([['all','All'],['live','Live'],['sneakers','Sneakers']] as const).map(([key,label])=><Link
           key={key} href={marketplaceHref({tab:key})} aria-current={options.tab===key?'page':undefined}
-          className={'button min-h-11 min-w-16 '+(options.tab===key?'primary':'')}>{label}</Link>)}
+          className={'button min-h-11 '+(options.tab===key?'primary':'')}>{label}</Link>)}
       </nav>
     </div>
     {!enabled&&<p className="panel muted">The marketplace is waiting for its database connection.</p>}
