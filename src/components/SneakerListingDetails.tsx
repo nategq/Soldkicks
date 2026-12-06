@@ -4,7 +4,7 @@ import {readListingDescription,separateOfficialDelivery} from '@/lib/structured-
 
 export default function SneakerListingDetails({item,chooseSize,checkoutEnabled}:{item:Listing;chooseSize:boolean;checkoutEnabled:boolean}){
   const details=readListingDescription(item.description);
-  const {about,delivery}=separateOfficialDelivery(details.about,item.is_official);
+  const {about,delivery}=separateOfficialDelivery(details.about,item.is_official===true);
   const category=item.footwear_category==='kids'?'GS / Kids':item.footwear_category==='women'?'Women’s':
     item.footwear_category==='men'?'Men’s':item.footwear_category==='unisex'?'Unisex':null;
   const size=chooseSize?'Choose an available size below':[
