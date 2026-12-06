@@ -98,3 +98,16 @@ test('StockX 40-call evidence retains the strictest applicable provider buffer',
   both.delete('x-rate-limit-rapid-free-plans-hard-limit-remaining');
   assert.equal(readStockXQuota(both).free40,false);
 });
+
+test('full 40 requires the explicit free hard-limit header and its reset',async()=>{
+  const {readStockXQuota}=await import('../src/lib/dropwatch-stockx-client.ts');
+  const quota=new Headers({'x-ratelimit-requests-limit':'40','x-ratelimit-requests-remaining':'2',
+    'x-ratelimit-requests-reset':'3600','x-rate-limit-rapid-free-plans-hard-limit-remaining':'1'});
+  assert.equal(readStockXQuota(quota,true).free40,false);
+  quota.set('x-rate-limit-rapid-free-plans-hard-limit-limit','40');
+  assert.equal(readStockXQuota(quota,true).free40,false);
+  quota.set('x-rate-limit-rapid-free-plans-hard-limit-reset','3600');
+  assert.deepEqual(readStockXQuota(quota,true),{remaining:1,resetSeconds:3600,free40:true});
+  quota.set('x-rate-limit-rapid-free-plans-hard-limit-remaining','0');
+  assert.equal(readStockXQuota(quota,true).remaining,0);
+});
