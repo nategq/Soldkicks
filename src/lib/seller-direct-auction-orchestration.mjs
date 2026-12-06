@@ -1,5 +1,5 @@
 import {directSandboxEnabled} from './seller-direct-sandbox.mjs';
-import {planAuctionBidAuthorization,planAuctionWinnerCapture,reconcileAuctionCapture} from './seller-direct-auction-sandbox.mjs';
+import {planAuctionBidAuthorization,planAuctionWinnerCapture,reconcileAuctionCapture,isMatchedUncapturedAuctionIntent} from './seller-direct-auction-sandbox.mjs';
 
 const pending={state:'reconcile',award:false};
 function matchesOpenIntent(plan,intent) {
@@ -39,9 +39,21 @@ export async function submitFundedAuctionBid({bid,account,paymentMethod,env,repo
         created.amount_received!==0 || created.amount_capturable!==0) return pending;
     const bound=await repo.bindIntent(bid.id,created.id);
     if (bound!==true) return pending;
-    const authorized=await provider.confirm(created.id,{payment_method:paymentMethod.id},{
-      ...scoped,idempotencyKey:'sk-auction-confirm-'+bid.id,
-    });
+    let authorized;
+    try {
+      authorized=await provider.confirm(created.id,{payment_method:paymentMethod.id},{
+        ...scoped,idempotencyKey:'sk-auction-confirm-'+bid.id,
+      });
+    } catch(error) {
+      if(error?.code!=='card_declined')return pending;
+      // A provider decline is definitive only when a fresh seller-scoped read
+      // confirms our own bound intent has no hold or captured funds.
+      const declined=await provider.retrieve(created.id,scoped);
+      if(declined?.status!=='requires_payment_method'||declined.amount_capturable!==0||
+          !isMatchedUncapturedAuctionIntent({bid:{...bid,intentId:created.id},intent:declined,env}))return pending;
+      const resolved=await repo.finalizeAuthorization({bidId:bid.id,intentId:created.id,authorized:false,authorizedCents:0});
+      return resolved?.state==='release_queued'?{state:'not_accepted',award:false}:pending;
+    }
     let exact=false;
     try {
       planAuctionWinnerCapture({bid:{...bid,intentId:created.id},account,intent:authorized,lockedWinnerBidId:bid.id,env});
@@ -73,6 +85,14 @@ export async function captureFundedAuctionWinner({roundId,account,env,repo,provi
     const current=await provider.retrieve(bid.intentId,options);
     // Never retry a capture after the provider already reports it paid. Signed
     // webhook/reconciliation handles exact matched paid/canceled transitions.
+    // An expired/canceled authorization might have delivered its webhook before
+    // this round acquired a capture lease. A fresh authoritative, exact-match
+    // no-charge terminal read can safely unlock restart, but never award.
+    if(current?.status==='canceled'&&current.amount_capturable===0&&
+        isMatchedUncapturedAuctionIntent({bid,intent:current,env})){
+      const failed=await repo.reconcileWinner({bidId:bid.id,intentId:bid.intentId,lease,status:'failed'});
+      return failed===true||failed==='duplicate'?{state:'failed',award:false,sellerAction:'offer_restart_or_relist'}:pending;
+    }
     if (current?.status!=='requires_capture') return pending;
     const plan=planAuctionWinnerCapture({bid,account,intent:current,lockedWinnerBidId,env});
     // Do not award from the synchronous response, even if it says succeeded.
@@ -89,5 +109,6 @@ export async function settleFundedAuctionWinner({claim,verifiedEvent,intent,env,
   if (result.status==='reconcile') return pending;
   const committed=await repo.reconcileWinner({bidId:claim.bid.id,intentId:claim.bid.intentId,
     lease:claim.lease,status:result.status});
+  if(committed==='duplicate')return {state:'duplicate',award:false};
   return committed===true?{...result,state:result.status}:pending;
 }

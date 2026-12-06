@@ -94,3 +94,22 @@ test('exact verified payment awards only if atomic compare and set commits',asyn
   ctx.repo.reconcileWinner=async()=>false;
   assert.equal((await settleFundedAuctionWinner({...ctx,verifiedEvent:event,intent:paid})).award,false);
 });
+test('capture safely unlocks restart if the exact bound intent expired before a lease existed',async()=>{
+  const {ctx,calls}=harness();
+  ctx.provider.retrieve=async(_id,opts)=>{
+    assert.equal(opts.stripeAccount,seller);
+    return {...intent,status:'canceled',amount_capturable:0};
+  };
+  assert.deepEqual(await captureFundedAuctionWinner(ctx),{state:'failed',award:false,sellerAction:'offer_restart_or_relist'});
+  assert.deepEqual(calls,['claim','reconcile']);
+  calls.length=0;
+  ctx.provider.retrieve=async()=>({...intent,status:'canceled',amount_capturable:0,amount_received:1});
+  assert.deepEqual(await captureFundedAuctionWinner(ctx),{state:'reconcile',award:false});
+  assert.deepEqual(calls,['claim']);
+});
+test('definitive Stripe decline only rejects after recovering exact no-funds evidence',async()=>{
+  const {ctx}=harness();
+  ctx.provider.confirm=async()=>{throw Object.assign(new Error('declined'),{code:'card_declined'});};
+  ctx.provider.retrieve=async()=>({...intent,status:'requires_payment_method',amount_capturable:0,payment_method:null});
+  assert.deepEqual(await submitFundedAuctionBid(ctx),{state:'not_accepted',award:false});
+});

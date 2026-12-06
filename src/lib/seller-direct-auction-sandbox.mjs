@@ -41,7 +41,7 @@ export function planAuctionBidAuthorization({bid,account,paymentMethod,env}) {
   }
   return {
     params:{amount:bid.amountCents,currency:'usd',customer:bid.stripeCustomerId,
-      payment_method:paymentMethod.id,payment_method_types:['card'],
+      payment_method:paymentMethod.id,automatic_payment_methods:{enabled:true,allow_redirects:'never'},
       capture_method:'manual',application_fee_amount:fee,metadata:marker(bid)},
     options:{stripeAccount:bid.sellerAccountId,idempotencyKey:'sk-auction-authorize-'+bid.id},
   };
@@ -55,6 +55,18 @@ function matchedIntent(bid,intent,fee) {
     intent.customer===bid.stripeCustomerId && intent.payment_method===bid.paymentMethodId &&
     intent.transfer_data==null && intent.on_behalf_of==null && intent.transfer_group==null &&
     Object.entries(tags).every(([k,v])=>intent.metadata?.[k]===v);
+}
+
+// Cancels only an exact seller-scoped nonwinner with no captured money.
+export function isMatchedUncapturedAuctionIntent({bid,intent,env}) {
+  let fee;
+  try { fee=identifiers(bid,env); } catch { return false; }
+  if (!intent || !['requires_payment_method','requires_confirmation','requires_action','requires_capture','canceled'].includes(intent.status) ||
+      intent.amount_received!==0) return false;
+  // Stripe can clear a failed/canceled intent's method; the bound intent ID,
+  // seller, customer, amount, fee and metadata still have to match exactly.
+  const forgotMethod=intent.payment_method==null&&['requires_payment_method','canceled'].includes(intent.status);
+  return matchedIntent(bid,forgotMethod?{...intent,payment_method:bid.paymentMethodId}:intent,fee);
 }
 
 // Lock the auction and persist its selected bid before calling; retrieve the

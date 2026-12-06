@@ -22,6 +22,12 @@ export function assertDirectPreview(env) {
        !env.SUPABASE_SERVICE_ROLE_KEY)) {
     throw new Error('Dedicated SoldKicks direct checkout Preview is missing test configuration.');
   }
+  if (env.SOLDKICKS_DIRECT_AUCTION_SANDBOX === 'enabled' &&
+      (env.SOLDKICKS_CONNECT_DIRECT_SANDBOX !== 'enabled' ||
+       !/^whsec_[A-Za-z0-9]{16,}$/.test(env.SOLDKICKS_DIRECT_AUCTION_SANDBOX_WEBHOOK_SECRET ?? '') ||
+       env.SOLDKICKS_DIRECT_AUCTION_SANDBOX_WEBHOOK_SECRET === env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_WEBHOOK_SECRET)) {
+    throw new Error('Isolated SoldKicks Sandbox auction needs its own signed webhook.');
+  }
 }
 
 assertDirectPreview(process.env);
