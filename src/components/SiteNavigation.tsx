@@ -21,7 +21,7 @@ const groups={
   sell:{label:'Sell',items:[
     {label:'List a Sneaker',href:'/sell/post'},{label:'Seller Dashboard',href:'/sell'},
     {label:'Go Live',href:'/sell/studio'},{label:'Stripe Seller Setup',href:'/profile?view=seller'},
-    {label:'AI Agents & Code Bots',href:'/sell/tools'},{label:'Seller Guide',href:'/seller-guide',info:true}]},
+    {label:'AI Agents & Code Bots',href:'/seller-tools'},{label:'Seller Guide',href:'/seller-guide',info:true}]},
   news:{label:'News & Releases',items:[
     {label:'Release Calendar',href:'/releases'},{label:'Sneaker News Feed',href:'/#drop-news'},
     {label:'DropWatch™',href:'/#dropwatch'}]},

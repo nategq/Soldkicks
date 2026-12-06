@@ -98,7 +98,7 @@ export default async function Home(){
       </div>
       <div className="flex min-w-0 flex-wrap gap-2">
         <Link href="/scan" className="button min-h-11">Open SmartScan™</Link>
-        <Link href="/sell/tools" className="button min-h-11">Explore Seller Tools</Link>
+        <Link href="/seller-tools" className="button min-h-11">Explore Seller Tools</Link>
       </div>
     </section>
     <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>

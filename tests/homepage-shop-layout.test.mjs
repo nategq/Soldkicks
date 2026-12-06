@@ -9,7 +9,7 @@ test('home browse order keeps members-only chat first and existing news/library 
   const sequence=['className="market-hero"','communityEnabled()&&await viewer()&&<Community/>','<LiveFeed','<HomeSneakers initial={official}','<HomeSneakers initial={listings}','id="browse-by-brand"','id="home-seller-tools-title"','id="dropwatch"','<HomeFootwearLibrary/>','<DropNews/>'];
   assert.ok(sequence.every((marker,index)=>home.indexOf(marker)>=(index?home.indexOf(sequence[index-1])+1:0)));
   assert.match(home,/href="\/marketplace\?shop=official"/);
-  assert.match(home,/href="\/sell\/tools"/);
+  assert.match(home,/href="\/seller-tools"/);
 });
 test('brand and budget filtering is scoped to existing eligible listings before pagination',()=>{
   assert.equal(homepageBrand('New Balance'),'New Balance');
