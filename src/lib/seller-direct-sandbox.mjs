@@ -44,7 +44,7 @@ export function sellerDirectCheckout(order, account, env) {
   // Supply line items and return URLs from the server. Don’t pass a platform
   // Customer or PaymentMethod ID across accounts, or transfer_data/on_behalf_of.
   return {
-    checkout: {mode:'payment', payment_method_types:['card'], metadata,
+    checkout: {mode:'payment', allowed_payment_method_types:['card'], metadata,
       payment_intent_data:{application_fee_amount:order.feeCents, metadata}},
     options:{stripeAccount:order.sellerAccountId,idempotencyKey:'direct-sandbox-checkout-'+order.id},
   };

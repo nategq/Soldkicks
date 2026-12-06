@@ -28,6 +28,8 @@ test('direct Checkout takes 7%, scopes the session and never carries platform ca
   assert.throws(()=>sellerDirectApplicationFee(Number.MAX_SAFE_INTEGER));
   const {checkout,options}=sellerDirectCheckout(order,acct,env);
   assert.equal(checkout.payment_intent_data.application_fee_amount,74);
+  assert.deepEqual(checkout.allowed_payment_method_types,['card']);
+  assert.equal('payment_method_types' in checkout,false);
   assert.equal(options.stripeAccount,acct.id);
   assert.match(options.idempotencyKey, new RegExp(order.id+'$'));
   for(const field of ['transfer_data','on_behalf_of','customer','payment_method']){
