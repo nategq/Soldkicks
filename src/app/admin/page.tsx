@@ -1,3 +1,4 @@
+import {communityEnabled} from '@/lib/community-environment';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import HomeLink from '@/components/HomeLink';
 import AdminListingFeed from './AdminListingFeed';
@@ -155,6 +156,7 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
      <UsersSettings designation={params.designation}/>
    </>}
    {selected==='moderation'&&<div className="space-y-4">
+     {communityEnabled()&&<Link className="button min-h-11" href="/admin/community">Community™ Moderation</Link>}
      <AdminActiveLiveRooms/>
      <AdminListingFeed/>
      <ModerationLog/>

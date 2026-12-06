@@ -7,7 +7,7 @@ export async function proxy(request: NextRequest) {
   const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const pathname=request.nextUrl.pathname;
   const matches=(prefix:string)=>pathname===prefix || pathname.startsWith(prefix+'/');
-  const privateRoute=['/admin','/profile','/sell','/orders','/refund-review','/account','/checkout','/releases/alerts','/scan/photo'].some(matches);
+  const privateRoute=['/admin','/profile','/sell','/orders','/refund-review','/account','/checkout','/releases/alerts','/scan/photo','/community'].some(matches);
   const qaRoute=matches('/official-grouped-sandbox');
   const noindex=qaRoute || privateRoute || matches('/login') || matches('/auth');
   const finish=(result:NextResponse)=>{
