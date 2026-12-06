@@ -16,7 +16,7 @@ const groups={
     {label:'Buy Now',href:'/marketplace?tab=sneakers&type=buy_now'},{label:'Live Auctions',href:'/auctions'},
     {label:'Browse by Brand',href:'/footwear-library'}]},
   live:{label:'Live',items:[
-    {label:'Live Selling Streams',href:'/live-rooms'},{label:'Active Bidding Rooms',href:'/marketplace?tab=live'},
+    {label:'Live Selling Streams',href:'/live-rooms'},{label:'Upcoming Shows',href:'/#upcoming-shows'},{label:'Active Bidding Rooms',href:'/marketplace?tab=live'},
     {label:'All Auctions',href:'/auctions'}]},
   sell:{label:'Sell',items:[
     {label:'List a Sneaker',href:'/sell/post'},{label:'Seller Dashboard',href:'/sell'},
@@ -49,7 +49,7 @@ function NavigationIcon({kind}:{kind:IconKey}){
   return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[kind]}</svg>;
 }
 
-export default function SiteNavigation({signedIn,community,modelLibrary,upcomingHref}:{signedIn:boolean;community:boolean;modelLibrary:boolean;upcomingHref?:string}){
+export default function SiteNavigation({signedIn,community,modelLibrary}:{signedIn:boolean;community:boolean;modelLibrary:boolean}){
   const prefix=useId();
   const navigation=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -86,9 +86,7 @@ export default function SiteNavigation({signedIn,community,modelLibrary,upcoming
   function renderGroup(key:Group,utility=false){
     const group=groups[key];
     const id=prefix+key;
-    const items:readonly Destination[]=key==='profile'?profile:key==='live'&&upcomingHref
-      ?[group.items[0],{label:'Upcoming Shows',href:upcomingHref},...group.items.slice(1)]
-      :key==='shop'&&!modelLibrary
+    const items:readonly Destination[]=key==='profile'?profile:key==='shop'&&!modelLibrary
         ?group.items.map(item=>item.label==='Browse by Brand'?{...item,href:'/#browse-by-brand'}:item)
         :group.items;
     return <div className={styles.menuCell} data-utility={utility||undefined}>
@@ -102,7 +100,6 @@ export default function SiteNavigation({signedIn,community,modelLibrary,upcoming
         <p className={styles.menuTitle}>{group.label}</p>
         <ul>{items.map(item=><li key={item.href}><Link href={item.href} className={styles.item} aria-haspopup={item.info?'dialog':undefined}
           data-install-app={item.install||undefined} prefetch={false} onNavigate={()=>setOpen(null)}>{item.label}</Link></li>)}</ul>
-        {key==='live'&&!upcomingHref&&<p className={styles.emptySlot}><strong>Upcoming Shows</strong><br/>No schedule is available yet.</p>}
         {key==='profile'&&signedIn&&<div className={styles.accountActions}><SignOut switchAccount/><SignOut/></div>}
       </div>}
     </div>;

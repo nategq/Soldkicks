@@ -16,7 +16,6 @@
 .menuTitle{padding:.4rem .55rem;color:#e3eef8;font-size:.72rem;font-weight:750}
 .item{display:flex;align-items:center;min-height:44px;border-radius:.4rem;padding:.45rem .55rem;color:#f4f8fc;font-size:.89rem;font-weight:620;text-decoration:none}
 .item:hover{background:#103e64;color:#ffa350}
-.emptySlot{margin:.2rem .55rem .45rem;color:#e3eef8;font-size:.75rem}
 .accountActions{display:flex;flex-wrap:wrap;gap:.35rem;border-top:1px solid #27272a;margin:.4rem .25rem 0;padding-top:.45rem}
 .footer{padding-bottom:2rem}
 .footerNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem;border-top:1px solid #27272a;padding-top:1rem}
