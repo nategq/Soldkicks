@@ -94,6 +94,20 @@ begin
     raise exception 'Unknown footwear identity cannot be published without a real style code' using errcode='23514';
   end if;
 
+  -- A row with the same normalized SKU cannot pass the unique index. Let
+  -- the native constraint report it before any softer namesake review.
+  if tg_table_name='releases' then
+    if exists(select 1 from public.releases r where r.id is distinct from candidate.id
+      and public.soldkicks_footwear_identity_key(r.brand)=candidate.brand
+      and public.soldkicks_footwear_identity_key(r.style_code_sku)=candidate.sku)
+    then return new; end if;
+  else
+    if exists(select 1 from public.sneaker_catalog r where r.id is distinct from candidate.id
+      and public.soldkicks_footwear_identity_key(r.brand)=candidate.brand
+      and public.soldkicks_footwear_identity_key(r.style_code)=candidate.sku)
+    then return new; end if;
+  end if;
+
   if variant_url is not null and not coalesce(public.soldkicks_footwear_identity_reviewed_url(candidate.brand,candidate.sku,variant_url),false) then
     raise exception 'Distinct variant evidence must identify this exact SKU on the reviewed manufacturer site' using errcode='23514';
   end if;
