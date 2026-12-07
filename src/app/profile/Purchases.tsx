@@ -6,6 +6,7 @@ import {paidOrderStatuses, orderStatusLabel} from '@/lib/orders';
 import {dollars} from '@/lib/market';
 import {confirmDelivery} from '@/app/orders/[id]/fulfillment';
 import {OrderPayment} from './actions';
+import {buyerReceiptPath} from '@/lib/order-receipt-link.mjs';
 
 type Purchase = {
   id: string;
@@ -28,8 +29,8 @@ type Purchase = {
   refund_cases: {status: string} | {status: string}[] | null;
 };
 
-export default function Purchases({orders, unavailable, delivery}: {
-  orders: Purchase[] | null; unavailable: boolean; delivery?: string;
+export default function Purchases({orders, unavailable, delivery, receiptOrderIds}: {
+  orders: Purchase[] | null; unavailable: boolean; delivery?: string; receiptOrderIds: ReadonlySet<string>;
 }) {
   return <section id="purchases" className="panel space-y-3 border-[#006BB6]/35 bg-zinc-900/85">
     <h2>My Purchases</h2>
@@ -42,6 +43,7 @@ export default function Purchases({orders, unavailable, delivery}: {
       const seller = Array.isArray(order.seller) ? order.seller[0] : order.seller;
       const claim = Array.isArray(order.refund_cases) ? order.refund_cases[0] : order.refund_cases;
       const orderUrl = '/orders/' + order.id;
+      const pdf = receiptOrderIds.has(order.id) ? buyerReceiptPath(order.id) : null;
       return <li key={order.id} className="space-y-2 py-4">
         <OrderSneaker item={order}/>
         <p>Seller <Link href={'/sellers/' + order.seller_id} className="underline">{seller ? '@' + seller.username : 'storefront'}</Link></p>
@@ -53,7 +55,8 @@ export default function Purchases({orders, unavailable, delivery}: {
           {order.official_variant_sandbox&&<Link href={'/official-variant-sandbox?order='+encodeURIComponent(order.id)} className="button">Verify test order</Link>}
           {!order.official_variant_sandbox&&order.status === 'pending' && order.listing_id && <OrderPayment listingId={order.listing_id} label="Resume checkout"/>}
           {verified&&!order.official_variant_sandbox&&<>
-            <a className="button" href={orderUrl + '/receipt'}>Payment receipt</a>
+            {pdf&&<a className="button primary min-h-11 inline-flex items-center" href={pdf}>Download proof of purchase</a>}
+            <a className="button" href={orderUrl + '/receipt'}>Stripe payment receipt</a>
             <Link className="button" href={orderUrl}>Order help</Link>
             <Link className="button" href={orderUrl + '#report-a-problem'}>Report a Problem</Link>
           </>}

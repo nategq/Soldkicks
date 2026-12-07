@@ -112,7 +112,10 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
               <label>Tracking number<input name="tracking" required maxLength={48} spellCheck={false} autoComplete="off"/></label>
               <button>Mark as Shipped</button>
             </form>)}
-          <Link href={'/orders/' + order.id} className="underline">Messages &amp; order help</Link>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            <Link href={'/orders/' + order.id} className="underline">Messages &amp; order help</Link>
+            <Link href={'/orders/' + order.id + '#sale-breakdown'} className="underline">View sale breakdown</Link>
+          </div>
         </li>;
       })}</ul>
     </section>
