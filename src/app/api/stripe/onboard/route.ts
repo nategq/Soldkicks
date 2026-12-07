@@ -1,8 +1,48 @@
+import Stripe from 'stripe';
+import {sandboxDirectOnboardingConfig,sandboxDirectOnboardingRequested,sandboxSellerAccountParams,sandboxSellerMatches,sandboxSellerReady} from '@/lib/soldkicks-sandbox-seller-onboarding';
 import {productionStorefrontEnabled} from '../../../../lib/storefront-production-rollout.mjs';
 import {z} from 'zod';
 import {liveBidShipping,startLiveCardSetup} from '@/lib/live-auction-payment';
 import {independentSellerComingSoon,independentSellerOnboardingEnabled,sellerOnboardingRoute,stripeCountry} from '@/lib/seller-country';
 import {account,admin,endpoint,origin,stripe,viewer,RequestError,requireMarketplaceAccess,syncSeller} from '@/lib/server';
+
+async function sandboxDirectOnboarding(action:'seller'|'payouts',country:string|undefined){
+  const actor=await viewer();
+  if(!actor?.email_confirmed_at)throw new RequestError('Sign in with the approved Sandbox seller.',403);
+  const config=sandboxDirectOnboardingConfig(process.env,actor.id);
+  if(!config||country&&country!=='US')throw new RequestError('This Sandbox seller onboarding is unavailable.',409);
+  const profile=await account();
+  if(profile.id!==actor.id||profile.stripe_preview_account_id||profile.stripe_account_country&&profile.stripe_account_country!=='US')
+    throw new RequestError('This profile is outside the Sandbox onboarding scope.',409);
+  const billing=new Stripe(config.key);
+  if((await billing.accounts.retrieve(null)).id!==config.platform)
+    throw new RequestError('Stripe Sandbox platform mismatch.',503);
+  let id=profile.stripe_account_id;
+  if(action==='payouts'&&!id)throw new RequestError('Complete Sandbox seller verification first.',403);
+  const connected=id?await billing.accounts.retrieve(id):await billing.accounts.create(sandboxSellerAccountParams(actor.id),{
+    idempotencyKey:'soldkicks-sandbox-direct-onboard-v1-'+actor.id,
+  });
+  if(!sandboxSellerMatches(connected,actor.id)||id&&connected.id!==id)
+    throw new RequestError('The linked account does not match this Sandbox configuration. It was not replaced.',409);
+  if(!id){
+    const {data,error}=await admin().from('marketplace_profiles').update({
+      stripe_account_id:connected.id,stripe_account_country:'US',seller_verified:false,
+    }).eq('id',actor.id).is('stripe_account_id',null).is('stripe_preview_account_id',null).select('id').maybeSingle();
+    if(error)throw error;
+    if(!data)throw new RequestError('Seller setup changed. Reload and continue with the linked account.',409);
+    id=connected.id;
+  }
+  if(action==='payouts'){
+    if(!sandboxSellerReady(connected,actor.id))throw new RequestError('Complete Sandbox seller verification first.',403);
+    return {url:'https://dashboard.stripe.com/'+id+'/test/dashboard'};
+  }
+  const link=await billing.accountLinks.create({account:id,type:'account_onboarding',
+    refresh_url:config.origin+'/profile?view=seller',return_url:config.origin+'/api/stripe/onboard'});
+  const url=new URL(link.url);
+  if(url.origin!=='https://connect.stripe.com'||url.username||url.password)
+    throw new RequestError('Stripe did not return a trusted hosted onboarding link.',503);
+  return {url:url.href};
+}
 
 export const POST=endpoint(async request=>{
   const profile=await account();
@@ -17,6 +57,9 @@ export const POST=endpoint(async request=>{
   if(productionStorefrontEnabled()&&['card','storefront_card','live_card'].includes(parsed.action))
     throw new RequestError('Saved-card setup is unavailable on this storefront. Official Drops use live Checkout.',409);
   if(parsed.action!=='payouts')await requireMarketplaceAccess(profile.id);
+  if(sandboxDirectOnboardingRequested(process.env)&&(parsed.action==='seller'||parsed.action==='payouts')){
+    return sandboxDirectOnboarding(parsed.action,parsed.action==='seller'?parsed.country:undefined);
+  }
   if(parsed.action==='live_card')return {url:await startLiveCardSetup(profile,parsed.shipping,parsed.returnRoomId)};
   const {action}=parsed;
   const returnRoomId='returnRoomId' in parsed?parsed.returnRoomId:undefined;
@@ -140,6 +183,23 @@ export const POST=endpoint(async request=>{
 
 export async function GET() {
   if (!(await viewer())) return Response.redirect(origin()+'/login',303);
+  if(sandboxDirectOnboardingRequested(process.env)){
+    const actor=await viewer();
+    const config=actor?.email_confirmed_at?sandboxDirectOnboardingConfig(process.env,actor.id):null;
+    if(!actor||!config)return new Response('Sandbox onboarding unavailable',{status:404});
+    const profile=await account();
+    if(profile.id===actor.id&&profile.stripe_account_id){
+      const billing=new Stripe(config.key);
+      if((await billing.accounts.retrieve(null)).id!==config.platform)return new Response('Sandbox onboarding unavailable',{status:409});
+      const connected=await billing.accounts.retrieve(profile.stripe_account_id);
+      if(connected.id===profile.stripe_account_id&&sandboxSellerMatches(connected,actor.id)){
+        const {error}=await admin().from('marketplace_profiles').update({seller_verified:sandboxSellerReady(connected,actor.id)})
+          .eq('id',actor.id).eq('stripe_account_id',connected.id);
+        if(error)throw error;
+      }
+    }
+    return Response.redirect(config.origin+'/profile?view=seller',303);
+  }
   if(independentSellerOnboardingEnabled(process.env))await syncSeller();
   return Response.redirect(origin()+'/profile?view=seller',303);
 }

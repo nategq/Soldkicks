@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate,liveSellerPilotEntryAllowed,liveSellerPilotEntryPath,safeSellerPilotHostedUrl,sellerPilotOwnsOfficialInventory} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
+const id='69b9ba14-2977-436c-ac6c-e4fefe2f50fb';
+const acct='acct_FIXTUREPILOT';
+const ctx={env:{VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
+  NEXT_PUBLIC_APP_URL:'https://soldkicks.com',STRIPE_MODE:'test',SOLDKICKS_LIVE_DIRECT_ONBOARDING_PILOT:'enabled',
+  SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY:'rk_live_FIXTUREONLYNOTAKEY001',SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE:id},
+  viewer:{id,email_confirmed_at:'2026-12-06T00:00:00Z'},profile:{id},
+  platform:{id:'acct_1UhWcfL3kS8Xmdg8',charges_enabled:true,payouts_enabled:true},
+  enrollment:{profileId:id,country:'US',sellerInitiated:true,ownerApproved:true}};
+const plan=planLiveSellerPilotCreate(ctx);
+const connected={id:acct,...plan.params,charges_enabled:true,payouts_enabled:true,details_submitted:true,
+  capabilities:{card_payments:'active',transfers:'active'},requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
+const read={...ctx,enrollment:{...ctx.enrollment,connectedAccountId:acct},connected};
+test('exact dedicated Stripe config, not Express, and stable idempotency',()=>{
+  assert.deepEqual(liveSellerPilotStripeContext(ctx.env),{platformAccountId:ctx.platform.id,keyEnvName:'SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY'});
+  assert.deepEqual(plan.params.controller,{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'}});
+  assert.deepEqual(plan.params.capabilities,{card_payments:{requested:true},transfers:{requested:true}});
+  assert.equal(plan.params.type,undefined);assert.deepEqual(planLiveSellerPilotCreate(ctx),plan);
+});
+for(const [key,value] of Object.entries({VERCEL_ENV:'preview',NEXT_PUBLIC_SUPABASE_URL:'https://example.supabase.co',
+  NEXT_PUBLIC_APP_URL:'https://another.example',STRIPE_MODE:'live',SOLDKICKS_LIVE_DIRECT_ONBOARDING_PILOT:undefined,
+  SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY:'sk_live_FIXTUREONLYNOTAKEY001',SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE:''})){
+  test('fails closed for '+key,()=>assert.equal(planLiveSellerPilotCreate({...ctx,env:{...ctx.env,[key]:value}}),null));
+}
+test('blocks legacy key reuse, wrong viewer/profile/platform, and missing consent',()=>{
+  for(const patch of [{env:{...ctx.env,STRIPE_LIVE_SECRET_KEY:ctx.env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY}},
+    {viewer:{...ctx.viewer,id:'wrong'}},{viewer:{...ctx.viewer,email_confirmed_at:null}},
+    {profile:{id:'wrong'}},{profile:{id,stripe_account_id:'acct_LEGACY'}},{platform:{...ctx.platform,id:'acct_OTHER'}},
+    {enrollment:{...ctx.enrollment,sellerInitiated:false}},{enrollment:{...ctx.enrollment,ownerApproved:false}}]){
+    assert.equal(planLiveSellerPilotCreate({...ctx,...patch}),null);
+  }
+  assert.equal(planLiveSellerPilotCreate(read),null);
+});
+test('readback fails closed for wrong owner, account, risk, or mode',()=>{
+  for(const patch of [{id:'acct_WRONG'},{livemode:false},{country:'CA'},{metadata:{}},
+    {controller:{...connected.controller,stripe_dashboard:{type:'express'}}},
+    {controller:{...connected.controller,losses:{payments:'application'}}},
+    {controller:{...connected.controller,fees:{payer:'application'}}}]){
+    assert.equal(inspectLiveSellerPilot({...read,connected:{...connected,...patch}}),null);
+  }
+  assert.deepEqual(inspectLiveSellerPilot(read),{connectedAccountId:acct,readiness:'verified',onboardingLinkParams:null});
+});
+test('pending KYC, missing requirements, and inactive capabilities never qualify',()=>{
+  for(const patch of [{charges_enabled:false},{payouts_enabled:false},{details_submitted:false},{requirements:undefined},
+    {requirements:{...connected.requirements,pending_verification:['verification.document']}},
+    {capabilities:{card_payments:'pending',transfers:'active'}},{capabilities:{card_payments:'active',transfers:'pending'}}]){
+    const result=inspectLiveSellerPilot({...read,connected:{...connected,...patch}});
+    assert.equal(result.readiness,'requirements_pending');
+    assert.equal(result.onboardingLinkParams?.account,acct);
+  }
+});
+
+test('an uncertain live create cannot retry outside the conservative Stripe idempotency window',()=>{
+  const reserved='2026-12-06T00:00:00Z';
+  assert.equal(livePilotCreationRetryAllowed(reserved,Date.parse('2026-12-06T11:59:59Z')),true);
+  assert.equal(livePilotCreationRetryAllowed(reserved,Date.parse('2026-12-06T12:00:00Z')),false);
+  assert.equal(livePilotCreationRetryAllowed(reserved,Date.parse('2026-12-05T23:59:59Z')),false);
+  assert.equal(livePilotCreationRetryAllowed(undefined),false);
+});
+
+test('pilot entry is limited to the exact authenticated seller; Stripe callbacks land on that page',()=>{
+  assert.equal(liveSellerPilotEntryAllowed(ctx.env,ctx.viewer),true);
+  assert.equal(liveSellerPilotEntryAllowed(ctx.env,{...ctx.viewer,id:acct}),false);
+  assert.equal(liveSellerPilotEntryAllowed({...ctx.env,VERCEL_ENV:'preview'},ctx.viewer),false);
+  assert.equal(liveSellerPilotEntryAllowed(ctx.env,{...ctx.viewer,email_confirmed_at:null}),false);
+  const link=inspectLiveSellerPilot({...read,connected:{...connected,details_submitted:false}}).onboardingLinkParams;
+  assert.equal(link.return_url,'https://soldkicks.com'+liveSellerPilotEntryPath);
+  assert.equal(link.refresh_url,link.return_url);
+});
+test('only the authenticated pilot can open the private page; status reads and return never auto-enroll',()=>{
+  const file=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+  const page=file('../src/app/profile/stripe-seller-pilot/page.tsx');
+  assert.match(page,/liveSellerPilotEntryAllowed\(process.env,actor\)/);
+  assert.match(page,/requireMarketplaceAccess\(actor.id,true\)/);
+  assert.match(page,/profile.stripe_account_id\|\|await sellerPilotOwnsOfficialInventory\(client,actor.id\)/);
+  assert.match(page,/index:false/);
+  assert.doesNotMatch(page,/syncSeller|\.update\(|\.insert\(/);
+  const form=file('../src/app/profile/stripe-seller-pilot/seller-pilot-form.tsx');
+  assert.match(form,/if\(!consented\|\|submitting.current/);
+  assert.match(form,/JSON.stringify\(\{consent:consentVersion,country:'US'\}\)/);
+  assert.match(form,/credentials:'same-origin',cache:'no-store'/);
+  assert.match(form,/window\.location\.assign\(url\)/);
+  const api=file('../src/app/api/stripe/direct-seller-pilot/route.ts');
+  assert.doesNotMatch(api.slice(api.indexOf('export async function GET')),/syncSeller|\.update\(|\.insert\(/);
+});
+test('Stripe link validation fails closed for foreign, lookalike and credentialized URLs',()=>{
+  const good='https://connect.stripe.com/setup/test/start';
+  assert.equal(safeSellerPilotHostedUrl(good),good);
+  for(const bad of ['http://connect.stripe.com/', 'https://stripe.com/', 'https://connect.stripe.com.example.com/',
+    'https://connect.stripe.com:123/', 'https://x:y@connect.stripe.com/', '//connect.stripe.com/', null]){
+    assert.equal(safeSellerPilotHostedUrl(bad),null);
+  }
+});
+
+test('the Official owner check is scoped to one actor, includes historical inventory and fails closed on database error',async()=>{
+  const touched=[];
+  function fake(data,error=null){
+    const q={select:(...a)=>{touched.push(a);return q;},eq:(...a)=>{touched.push(a);return q;},
+      limit:(...a)=>{touched.push(a);return q;},maybeSingle:async()=>({data,error})};
+    return {from:(...a)=>{touched.push(a);return q;}};
+  }
+  assert.equal(await sellerPilotOwnsOfficialInventory(fake({id:'official'}),id),true);
+  assert.deepEqual(touched,[['sneaker_listings'],['id'],['seller_id',id],['is_official',true],[1]]);
+  assert.equal(await sellerPilotOwnsOfficialInventory(fake(null),id),false);
+  await assert.rejects(sellerPilotOwnsOfficialInventory(fake(null,new Error('unavailable')),id));
+});

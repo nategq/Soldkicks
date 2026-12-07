@@ -1,0 +1,92 @@
+// Pure, dormant pilot contract. Callers own authentication and persistence.
+const platformId='acct_1UhWcfL3kS8Xmdg8';
+const site='https://soldkicks.com';
+export const liveSellerPilotEntryPath='/profile/stripe-seller-pilot';
+export const liveSellerPilotConsentVersion='soldkicks-live-direct-onboarding-v1';
+const database='https://aloahvgxogdhyflipppr.supabase.co';
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const accountId=/^acct_[A-Za-z0-9]{4,100}$/;
+const marker='soldkicks_live_direct_pilot_v1';
+const controller=()=>({
+  fees:{payer:'account'},losses:{payments:'stripe'},
+  requirement_collection:'stripe',stripe_dashboard:{type:'full'},
+});
+
+// Use only a separate restricted live key; retrieve the platform and seller
+// account using that same client. Do not use legacy/global Stripe clients.
+export function liveSellerPilotStripeContext(env) {
+  const key=env?.SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY;
+  if(env?.VERCEL_ENV!=='production'||env.STRIPE_MODE!=='test'||env.NEXT_PUBLIC_APP_URL!==site||
+    env.NEXT_PUBLIC_SUPABASE_URL!==database||env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PILOT!=='enabled'||
+    !uuid.test(env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE??'')||
+    !/^rk_live_[A-Za-z0-9]{16,}$/.test(key??'')||[env.STRIPE_LIVE_SECRET_KEY,env.STRIPE_SECRET_KEY].includes(key))return null;
+  return {platformAccountId:platformId,keyEnvName:'SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY'};
+}
+export function liveSellerPilotEntryAllowed(env,viewer){
+  return Boolean(liveSellerPilotStripeContext(env)&&viewer?.id===env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE&&
+    typeof viewer.email_confirmed_at==='string'&&Number.isFinite(Date.parse(viewer.email_confirmed_at)));
+}
+
+// Read-only and scoped to the authenticated profile. A historical Official
+// listing also excludes the account; this never changes listing ownership.
+export async function sellerPilotOwnsOfficialInventory(db,actorId){
+  const {data,error}=await db.from('sneaker_listings').select('id')
+    .eq('seller_id',actorId).eq('is_official',true).limit(1).maybeSingle();
+  if(error)throw error;
+  return Boolean(data);
+}
+
+export function safeSellerPilotHostedUrl(value){
+  if(typeof value!=='string'||value.includes('\\'))return null;
+  try{
+    const url=new URL(value);
+    return url.origin==='https://connect.stripe.com'&&!url.username&&!url.password?url.href:null;
+  }catch{return null;}
+}
+
+function verifiedEnrollment({env,viewer,profile,platform,enrollment}){
+  if(!liveSellerPilotStripeContext(env)||viewer?.id!==env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE||
+    typeof viewer.email_confirmed_at!=='string'||!Number.isFinite(Date.parse(viewer.email_confirmed_at))||
+    profile?.id!==viewer.id||platform?.id!==platformId||platform.charges_enabled!==true||platform.payouts_enabled!==true||
+    enrollment?.profileId!==viewer.id||enrollment.country!=='US'||
+    enrollment.ownerApproved!==true||enrollment.sellerInitiated!==true)return null;
+  return viewer.id;
+}
+
+// Stripe may prune idempotency keys after 24h; fail closed significantly earlier
+// and reconcile the first account manually after an uncertain response.
+export function livePilotCreationRetryAllowed(consentedAt,now=Date.now()){
+  if(typeof consentedAt!=='string')return false;
+  const elapsed=now-Date.parse(consentedAt);
+  return Number.isFinite(elapsed)&&elapsed>=0&&elapsed<12*60*60*1000;
+}
+
+// Enrollment must come from a trusted server-only store, never request JSON.
+// Reserve durably before create, then CAS-bind the exact returned account ID.
+// Stripe requires both capabilities for registration; payment routing stays separate.
+export function planLiveSellerPilotCreate(ctx){
+  const id=verifiedEnrollment(ctx);
+  if(!id||ctx.profile.stripe_account_id||ctx.enrollment.connectedAccountId)return null;
+  return {params:{country:'US',controller:controller(),capabilities:{card_payments:{requested:true},transfers:{requested:true}},
+    metadata:{profile_id:id,soldkicks_direct_scope:marker}},
+    options:{idempotencyKey:'soldkicks-live-direct-pilot-v1-'+id}};
+}
+
+// Stripe v1 Accounts lack a universal livemode boolean: the trusted client is
+// mandatory, and inputs must be Stripe readbacks, not browser or webhook data.
+export function inspectLiveSellerPilot(ctx){
+  const id=verifiedEnrollment(ctx);
+  const {connected:c,enrollment}=ctx;
+  if(!id||!accountId.test(enrollment.connectedAccountId??'')||c?.id!==enrollment.connectedAccountId||
+    c.id===platformId||c.livemode===false||c.country!=='US'||c.metadata?.profile_id!==id||
+    c.metadata?.soldkicks_direct_scope!==marker||
+    c.controller?.fees?.payer!=='account'||c.controller?.losses?.payments!=='stripe'||
+    c.controller?.requirement_collection!=='stripe'||c.controller?.stripe_dashboard?.type!=='full'||
+    (ctx.profile.stripe_account_id&&ctx.profile.stripe_account_id!==c.id))return null;
+  const ready=c.charges_enabled===true&&c.payouts_enabled===true&&c.details_submitted===true&&
+    c.capabilities?.card_payments==='active'&&c.capabilities?.transfers==='active'&&c.requirements?.disabled_reason===null&&
+    ['currently_due','past_due','pending_verification'].every(k=>Array.isArray(c.requirements?.[k])&&!c.requirements[k].length);
+  return {connectedAccountId:c.id,readiness:ready?'verified':'requirements_pending',
+    onboardingLinkParams:ready?null:{account:c.id,type:'account_onboarding',
+      refresh_url:site+liveSellerPilotEntryPath,return_url:site+liveSellerPilotEntryPath}};
+}

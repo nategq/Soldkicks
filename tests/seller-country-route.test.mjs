@@ -69,6 +69,8 @@ const live='data:text/javascript,'+encodeURIComponent(`
 const hooks=registerHooks({resolve(specifier,context,next){
   if(specifier==='@/lib/server')return {shortCircuit:true,url:wire};
   if(specifier==='@/lib/live-auction-payment')return {shortCircuit:true,url:live};
+  if(specifier==='@/lib/soldkicks-sandbox-seller-onboarding')
+    return {shortCircuit:true,url:new URL('../src/lib/soldkicks-sandbox-seller-onboarding.ts',import.meta.url).href};
   if(specifier==='@/lib/seller-country')
     return {shortCircuit:true,url:new URL('../src/lib/seller-country.ts',import.meta.url).href};
   return next(specifier,context);
