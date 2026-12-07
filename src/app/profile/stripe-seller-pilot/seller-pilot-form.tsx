@@ -8,8 +8,8 @@ type Status='loading'|'not_started'|'requirements_pending'|'verified'|'unavailab
 const messages:Record<Status,string>={
   loading:'Checking your onboarding status…',
   not_started:'Stripe onboarding has not started.',
-  requirements_pending:'Stripe still needs information or is reviewing your submission.',
-  verified:'Stripe verification is complete for this pilot account. This does not enable marketplace checkout.',
+  requirements_pending:'Stripe still needs information or is reviewing your submission. Stripe will show any outstanding steps when you continue.',
+  verified:'Stripe has verified this seller account for payments and payouts. There is nothing to resubmit. SoldKicks marketplace checkout is not enabled yet.',
   unavailable:'Your onboarding status is temporarily unavailable. Refresh to try again.',
 };
 function statusValue(value:unknown):Status{
@@ -63,7 +63,14 @@ export default function SellerPilotForm({consentVersion}:{consentVersion:string}
   return <section className="space-y-4" aria-labelledby="seller-pilot-title">
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
     <div className="panel space-y-4">
-      <h1 id="seller-pilot-title">Private seller onboarding</h1>
+      <h1 id="seller-pilot-title">Seller Setup</h1>
+      <p className="muted text-sm">Private access for your SoldKicks seller account.</p>
+      <ol className="list-inside list-decimal space-y-2 text-sm" aria-label="Setup steps">
+        <li>Confirm your SoldKicks seller profile.</li>
+        <li>Verify your identity securely on Stripe.</li>
+        <li>Connect your payout account on Stripe.</li>
+        <li>Start selling when SoldKicks enables independent checkout.</li>
+      </ol>
       <p role="status">{messages[status]}</p>
       {(status==='not_started'||status==='requirements_pending')&&<form onSubmit={start} className="space-y-4">
         <p>Stripe will ask for your identity, business, and payout information. Enter it only on Stripe. This step does not turn on checkout or bidding.</p>
@@ -73,7 +80,7 @@ export default function SellerPilotForm({consentVersion}:{consentVersion:string}
           <span>I am authorized to onboard this U.S. seller, and I agree to continue to Stripe to submit its verification and payout information.</span>
         </label>
         <button type="submit" className="primary min-h-11" disabled={!consented||pending}>
-          {pending?'Opening Stripe…':status==='requirements_pending'?'Resume with Stripe':'Continue to Stripe'}
+          {pending?'Opening Stripe…':'Complete Seller Setup'}
         </button>
       </form>}
       {error&&<p role="alert">{error}</p>}

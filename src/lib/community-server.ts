@@ -1,4 +1,5 @@
 import 'server-only';
+import {hasSoldKicksAdminAccess,pinnedSoldKicksProductionAdmin} from './soldkicks-admin-access.mjs';
 import {admin,db,RequestError,validRequestOrigin} from './server';
 import {communityEnabled,communityProductionEnabled} from './community-environment';
 import {communityPhotoWriter} from './community-photo';
@@ -17,9 +18,8 @@ export function communityError(error:{code?:string;message?:string}|null){
   // Never expose operational error details, database names, or SQL hints.
   throw new RequestError('Community chat is temporarily unavailable.',503);
 }
-export function isCommunityAdministrator(user:{email?:string;email_confirmed_at?:string}){
-  const expected=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  return Boolean(expected&&user.email_confirmed_at&&user.email?.toLowerCase()===expected);
+export function isCommunityAdministrator(user:{id:string;email?:string;email_confirmed_at?:string}){
+  return hasSoldKicksAdminAccess(user);
 }
 function communityAdminConfigured(){return communityProductionEnabled()||Boolean(communityPhotoWriter());}
 export async function communityHandler(request:Request,run:(client:Client,user:{id:string;email?:string;email_confirmed_at?:string})=>Promise<unknown>,moderating=false){
@@ -111,13 +111,13 @@ export async function currentCommunityListings(client:Client,ids:string[]){
   if(error)return new Map<string,ReturnType<typeof present>>();
   return new Map((data??[]).map(l=>[l.id,present(l)]));
 }
-export async function communityViewerRole(client:Client,user:{email?:string;email_confirmed_at?:string}){
+export async function communityViewerRole(client:Client,user:{id:string;email?:string;email_confirmed_at?:string}){
   if(isCommunityAdministrator(user))return 'admin';
   const {data}=await client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>();
   return data?.seller_verified?'seller':'buyer';
 }
 export async function communityAdminBadge(authorIds:string[]){
-  const id=process.env.SOLDKICKS_COMMUNITY_ADMIN_ID;
+  const id=pinnedSoldKicksProductionAdmin()??process.env.SOLDKICKS_COMMUNITY_ADMIN_ID;
   // At most one configured account lookup; never enumerate Auth users or expose email.
   if(!id||!authorIds.includes(id)||!communityAdminConfigured())return null;
   const {data,error}=await communityAdminClient().auth.admin.getUserById(id);

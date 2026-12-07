@@ -1,3 +1,5 @@
+import SellerSetupStatus from '@/components/SellerSetupStatus';
+import {canShowPrivateSellerSetup} from '@/lib/seller-setup-entry';
 import DashboardStudio from '@/components/DashboardStudio';
 import VaultShortcut from '@/components/VaultShortcut';
 import {loadDashboardStudio} from '@/lib/dashboard-studio-store';
@@ -41,6 +43,7 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   const access=await sellerDashboardAccess(client,user.id).catch(()=> 'buyer');
   if(access==='buyer')redirect('/profile?view=seller');
   const {shipping,view}=await searchParams;
+  const onboardingOpen=independentSellerOnboardingEnabled(process.env);
   const studio=await loadDashboardStudio(client,user.id,'seller',access==='verified');
   if(view==='listings'&&!shipping){
     const [listings,dropNotices,suppressed]=await Promise.all([loadInventory(client,user.id,false,listingVariantsPreview()),readStorefrontDropInbox().catch(()=>[]),loadSuppressedStorefrontStarts(client)]);
@@ -55,12 +58,12 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
       </DashboardStudio>
     </section>;
   }
-  const [{data: orders, error}, addresses, stats, sellerProfile] = await Promise.all([
+  const [{data: orders, error}, addresses, stats, privateSetup] = await Promise.all([
     client.from('orders').select('id,status,amount_cents,sneaker_title,sneaker_size,sneaker_size_system,sneaker_footwear_sizing,sneaker_photo,listing_apparel_size,is_dropship,shipping_carrier,tracking_number,shipped_at')
       .eq('seller_id', user.id).eq('is_official',false).in('status', paidOrderStatuses).order('created_at', {ascending: false}),
     client.rpc('seller_order_addresses'),
     client.rpc('my_storefront_stats').maybeSingle<{visiting_sessions:number;paid_sales:number}>(),
-    client.rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
+    onboardingOpen?false:canShowPrivateSellerSetup(user),
   ]);
   const supplierRecords=await loadSupplierOrders(user.id,false,(orders??[]).filter(o=>o.is_dropship).map(o=>o.id));
   const addressByOrder = new Map<string, Parameters<typeof OrderAddress>[0]['shipping']>(
@@ -68,10 +71,13 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
   );
 
   return <section className="space-y-5">
-    <DashboardStudio initial={studio} heading={<div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    <DashboardStudio initial={studio} heading={<>
+    <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3"><SellerDrawer sellerId={user.id} active="/sell" canTrade={access==='verified'}/><h1>Orders &amp; Payouts</h1></div>
       <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">{footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}<DashboardMailLink/><Link href="/profile" className="button min-h-11">Buyer Dashboard</Link></div>
-    </div>}>
+    </div>
+    {!onboardingOpen&&<SellerSetupStatus privateSetup={privateSetup} existingSeller={access==='verified'&&!privateSetup}/>}
+    </>}>
     {stats.data&&<section aria-label="Storefront activity" className="grid gap-3 sm:grid-cols-2">
       <div className="panel"><h2>Store visitors</h2><p className="text-2xl font-semibold">{stats.data.visiting_sessions}</p><p className="muted text-sm">Unique browsing sessions in the last 30 days</p></div>
       <div className="panel"><h2>Paid sales</h2><p className="text-2xl font-semibold">{stats.data.paid_sales}</p><p className="muted text-sm">All-time orders after recorded full refunds · live payments</p></div>
@@ -81,9 +87,9 @@ export default async function SellerDashboard({searchParams}: {searchParams: Pro
     <section id="orders-shipping" className="panel space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2>My Orders &amp; Shipping</h2>
-        {sellerProfile.data?.seller_verified?<PayoutButton/>:<Link href="/profile?view=seller" className="underline">Set up seller payouts</Link>}
+        {onboardingOpen&&(access==='verified'?<PayoutButton/>:<Link href="/profile?view=seller" className="underline">Set up seller payouts</Link>)}
       </div>
-      <p className="muted text-sm">Independent-seller marketplace fee: <strong>7%</strong> when enabled; payment processing fees are separate. {!independentSellerOnboardingEnabled(process.env)?'Live independent seller Stripe onboarding and payouts are not open.':'See your Stripe account for current verification and payout requirements.'}</p>
+      <p className="muted text-sm">Independent-seller marketplace fee: <strong>7%</strong> when enabled; payment processing fees are separate. {onboardingOpen?'See your Stripe account for current verification and payout requirements.':null}</p>
       {shipping && Object.hasOwn(feedback, shipping) && <p role="status">{feedback[shipping]}</p>}
       {(error || addresses.error) && <p role="alert">Some order information is temporarily unavailable.</p>}
       {!error && !orders?.length && <p className="muted">No paid orders yet.</p>}

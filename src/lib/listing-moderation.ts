@@ -1,15 +1,16 @@
+import {soldKicksAdminEmail} from './soldkicks-admin-access.mjs';
 import {admin,RequestError} from '@/lib/server';
 
-type Input={actorId:string;listingId:string;reason:string};
+type Input={actor:{id:string;email?:string|null;email_confirmed_at?:string|null};listingId:string;reason:string};
 type Takedown={listingId:string;roomId:string|null;alreadyHidden:boolean};
 
 // Only call this from an authenticated admin route. The RPC independently
 // checks the actor against the verified configured administrator as well.
-export async function moderateListingTakedown({actorId,listingId,reason}:Input):Promise<Takedown>{
-  const email=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if(!email)throw new RequestError('Listing moderation is temporarily unavailable.',503);
+export async function moderateListingTakedown({actor,listingId,reason}:Input):Promise<Takedown>{
+  const email=soldKicksAdminEmail(actor);
+  if(!email)throw new RequestError('Listing moderation is restricted to administrators.',403);
   const result=await admin().rpc('moderator_hide_listing',{
-    p_actor:actorId,p_admin_email:email,p_listing:listingId,p_reason:reason,
+    p_actor:actor.id,p_admin_email:email,p_listing:listingId,p_reason:reason,
   });
   if(result.error?.code==='P0001'){
     if(result.error.message==='Listing not found')throw new RequestError('Listing not found',404);

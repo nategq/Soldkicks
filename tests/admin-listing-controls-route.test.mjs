@@ -53,3 +53,27 @@ test('status, edit, and no-payment end use strict inputs and scoped authenticate
   state.error={code:'P0001',message:'Only an open bid can be ended here'};
   assert.equal((await send({action:'end_bid',listingId,reason:'Close open bid'})).status,409);
 });
+
+test('production listing RPCs deny the ordinary seller despite legacy admin email and authorize only the pinned account',async()=>{
+  const keys=['VERCEL_ENV','NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_APP_URL','SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID','ADMIN_EMAIL'];
+  const before=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+  const seller={...moderator,id:'dd000000-1111-4111-8111-000000000004',email:'seller@example.test'};
+  try{
+    Object.assign(process.env,{VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',ADMIN_EMAIL:seller.email});
+    delete process.env.SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID;
+    const count=state.calls.length;
+    state.error=null;
+    state.actor=seller;
+    assert.equal((await send({action:'status',listingId})).status,403);
+    process.env.SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID=actorId;
+    assert.equal((await send({action:'status',listingId})).status,403);
+    assert.equal((await send({action:'end_bid',listingId,reason:'Close open bid'})).status,403);
+    assert.equal(state.calls.length,count);
+    state.actor=moderator;
+    assert.equal((await send({action:'status',listingId})).status,200);
+    assert.deepEqual(state.calls.at(-1),['admin_listing_control_state',{p_actor:actorId,p_admin_email:'admin@example.test',p_listing:listingId}]);
+  }finally{
+    state.actor=moderator;
+    for(const [key,value] of Object.entries(before))if(value===undefined)delete process.env[key];else process.env[key]=value;
+  }
+});

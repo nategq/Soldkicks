@@ -8,18 +8,16 @@ const fragments = {
   'confirm-signup': 'signup',
   'magic-link': 'magiclink',
   'reset-password': 'recovery',
+  'invite': 'invite',
 };
-const inviteHref = '{{ .ConfirmationURL }}';
 const urls = html => Array.from(html.matchAll(/href="([^"]+)"/g), ([, href]) => href);
 
-for (const name of [...Object.keys(fragments), 'invite']) {
+for (const name of Object.keys(fragments)) {
   test(name + ': paid-order design, secure CTA, and no QA or external tracking', () => {
     const html = source(name);
-    const authHref = name === 'invite' ? inviteHref :
-      'https://soldkicks.com/auth/email?type=' + fragments[name] + '#token_hash={{ .TokenHash }}';
+    const authHref = 'https://soldkicks.com/auth/email?type=' + fragments[name] + '#token_hash={{ .TokenHash }}';
     assert.deepEqual(urls(html).filter(link => /ConfirmationURL|token_hash|\.Token/.test(link)), [authHref]);
-    assert.ok(urls(html).every(link => link === inviteHref ||
-      link === 'mailto:support@soldkicks.com' || link.startsWith('https://soldkicks.com/')));
+    assert.ok(urls(html).every(link => link === 'mailto:support@soldkicks.com' || link.startsWith('https://soldkicks.com/')));
     assert.doesNotMatch(html, /<script\b|<iframe\b|<form\b|(?:onerror|onclick)=|sandbox|private test|vercel\.app/i);
     assert.deepEqual(Array.from(html.matchAll(/\bsrc="([^"]+)"/g), ([, src]) => src),
       ['https://soldkicks.com/soldkicks-email-logo.png']);

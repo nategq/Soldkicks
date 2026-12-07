@@ -1,3 +1,4 @@
+import {pinnedSoldKicksProductionAdmin} from './soldkicks-admin-access.mjs';
 const sandbox='https://uorfkmptxsgwdkezacyc.supabase.co';
 export function communityPreviewEnabled(env:Readonly<Record<string,string|undefined>>=process.env){
   return env.VERCEL_ENV==='preview'
@@ -18,7 +19,7 @@ export function communityProductionEnabled(env:Readonly<Record<string,string|und
     && env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'')===production
     && env.NEXT_PUBLIC_APP_URL?.replace(/\/$/,'')===communityHost
     && env.SOLDKICKS_COMMUNITY_PRODUCTION==='enabled'
-    && Boolean(env.NEXT_PUBLIC_SUPABASE_ANON_KEY&&env.ADMIN_EMAIL?.trim())
+    && Boolean(env.NEXT_PUBLIC_SUPABASE_ANON_KEY&&(pinnedSoldKicksProductionAdmin(env)||env.ADMIN_EMAIL?.trim()))
     && trustedServiceKey;
 }
 

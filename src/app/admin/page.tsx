@@ -1,3 +1,4 @@
+import {hasSoldKicksAdminAccess} from '../../lib/soldkicks-admin-access.mjs';
 import {communityEnabled} from '@/lib/community-environment';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import HomeLink from '@/components/HomeLink';
@@ -122,8 +123,7 @@ async function ModerationLog(){
 
 export default async function Admin({searchParams}:{searchParams:Promise<Params>}) {
  const user=await viewer();if(!user)redirect('/login');
- const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
- if(!allowed||!user.email_confirmed_at||user.email?.toLowerCase()!==allowed)redirect('/profile');
+ if(!hasSoldKicksAdminAccess(user))redirect('/profile');
  const params=await searchParams;
  const fallback:Tab=params.photo_approvals||params.photo_count?'approvals':params.sync_result||params.sync?'releases':params.q||params.status?'marketplace':'overview';
  const selected=tabs.find(([id])=>id===params.tab)?.[0]??fallback;

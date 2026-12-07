@@ -70,4 +70,4 @@ export function independentSellerOnboardingEnabled(env:Record<string,string|unde
     (env.VERCEL_ENV!=='production'&&env.NODE_ENV!=='production'));
 }
 
-export const independentSellerComingSoon='Independent seller onboarding is coming soon. It will open after Stripe Connect approval.';
+export const independentSellerComingSoon='Public independent seller setup and payouts are not enabled on SoldKicks yet.';

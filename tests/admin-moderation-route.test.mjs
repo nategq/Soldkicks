@@ -54,7 +54,7 @@ test('reason, self-moderation and bigint validation fail closed; safe admin writ
   assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'private, no-store');
   assert.equal(state.calls.at(-1)[1].messageId,'9223372036854775807');
   await send({action:'remove_listing',listingId:targetId,reason:'Non-sneaker'});
-  assert.deepEqual(state.calls.at(-1),{actorId,listingId:targetId,reason:'Non-sneaker'});
+  assert.deepEqual(state.calls.at(-1),{actor:state.actor,listingId:targetId,reason:'Non-sneaker'});
 });
 
 test('marketplace bans stop commerce and live messages but do not block history and refund reads',()=>{
@@ -76,7 +76,7 @@ test('timed restrictions enforce allowed scopes and durations and cannot target 
   assert.equal((await send(timed)).status,200);
   assert.equal(state.calls.at(-1)[1].duration,'24h');
   assert.equal((await send({action:'warn_live',roomId,warningAudience:'host',reason:'Private warning'})).status,200);
-  assert.deepEqual(state.calls.at(-1),{actorId,roomId,audience:'host',reason:'Private warning'});
+  assert.deepEqual(state.calls.at(-1),{actor:state.actor,roomId,audience:'host',reason:'Private warning'});
   assert.equal(requiresMarketplaceTradeAccess('POST','/api/listings/relist'),true);
   assert.equal(requiresMarketplaceTradeAccess('POST','/api/checkout'),false);
 });

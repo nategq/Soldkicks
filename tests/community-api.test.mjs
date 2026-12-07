@@ -44,7 +44,7 @@ registerHooks({resolve(specifier,context,next){
   if(specifier==='@/lib/server'||(specifier==='./server'&&context.parentURL?.endsWith('/community-server.ts')))
     return {url:'data:text/javascript,'+encodeURIComponent('const api=globalThis.__soldkicksCommunityRouteTest;export const {RequestError,validRequestOrigin,db,admin}=api;'),shortCircuit:true};
   if(specifier.startsWith('@/'))return next(new URL('../src/'+specifier.slice(2)+'.ts',import.meta.url).href,context);
-  if(specifier.startsWith('./')&&context.parentURL?.includes('/community-')&&!specifier.includes('.ts'))
+  if(specifier.startsWith('./')&&context.parentURL?.includes('/community-')&&!specifier.includes('.ts')&&!specifier.endsWith('.mjs'))
     return next(new URL(specifier+'.ts',context.parentURL).href,context);
   return next(specifier,context);
 }});
@@ -55,7 +55,7 @@ const post=(body,{origin=primaryHost,path='/api/community'}={})=>new Request(pri
   method:'POST',headers:{'Content-Type':'application/json',origin},body:JSON.stringify(body),
 });
 function reset(){
-  for(const name of [...Object.keys(env),'ADMIN_EMAIL','SUPABASE_SERVICE_ROLE_KEY','SOLDKICKS_COMMUNITY_ADMIN_ID','SOLDKICKS_COMMUNITY_PRODUCTION','NEXT_PUBLIC_APP_URL'])delete process.env[name];
+  for(const name of [...Object.keys(env),'ADMIN_EMAIL','SUPABASE_SERVICE_ROLE_KEY','SOLDKICKS_COMMUNITY_ADMIN_ID','SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID','SOLDKICKS_COMMUNITY_PRODUCTION','NEXT_PUBLIC_APP_URL'])delete process.env[name];
   Object.assign(process.env,env);
   Object.assign(state,{user:signed,seller:false,dbCalls:0,adminCalls:0,rpc:[],messages:[],listings:[],reports:[],filters:{},error:null});
 }
@@ -103,6 +103,10 @@ test('moderation only runs for an explicitly configured confirmed administrator 
   assert.equal((await moderate(request())).status,404);
   process.env.SUPABASE_SERVICE_ROLE_KEY='sb_secret_'+('MockSandboxKey'.repeat(3));state.user={...signed,email_confirmed_at:undefined};
   assert.equal((await moderate(request())).status,404);
+  state.user=signed;assert.equal((await moderate(request())).status,404); // Legacy email cannot authorize production.
+  process.env.SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID=sender;
+  state.user={...signed,id:listing};assert.equal((await moderate(request())).status,404);
+  process.env.ADMIN_EMAIL='formerly-configured@example.test';
   state.user=signed;assert.equal((await moderate(request())).status,200);
   assert.equal(state.adminCalls,1);
   assert.deepEqual(state.rpc.at(-1),{name:'community_moderate',args:{p_actor:sender,p_action:'mute',p_target:listing,p_minutes:60,p_body:'Repeated spam'}});
