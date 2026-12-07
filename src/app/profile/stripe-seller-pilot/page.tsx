@@ -1,3 +1,5 @@
+import SignedInAccountLabel from '@/components/SignedInAccountLabel';
+import {accountIdentity} from '@/lib/signed-in-account';
 import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
 import {admin,requireMarketplaceAccess,RequestError,viewer} from '@/lib/server';
@@ -17,5 +19,8 @@ export default async function SellerPilotPage({searchParams}:PageProps<'/profile
   const {data:profile,error}=await client.from('marketplace_profiles').select('id,stripe_account_id').eq('id',actor.id).maybeSingle();
   if(error)throw error;
   if(!profile||profile.stripe_account_id||await sellerPilotOwnsOfficialInventory(client,actor.id))notFound();
-  return <SellerPilotForm consentVersion={liveSellerPilotConsentVersion} returnedFromStripe={(await searchParams).returned==='1'}/>;
+  return <>
+    <div className="mx-auto mb-3 max-w-2xl"><SignedInAccountLabel account={accountIdentity(actor)}/></div>
+    <SellerPilotForm consentVersion={liveSellerPilotConsentVersion} returnedFromStripe={(await searchParams).returned==='1'}/>
+  </>;
 }
