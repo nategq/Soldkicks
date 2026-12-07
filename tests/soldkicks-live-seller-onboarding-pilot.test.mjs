@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
+import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate,liveSellerPilotEntryAllowed,liveSellerPilotEntryPath,safeSellerPilotHostedUrl,sellerPilotOwnsOfficialInventory} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 const id='69b9ba14-2977-436c-ac6c-e4fefe2f50fb';
 const acct='acct_FIXTUREPILOT';
 const ctx={env:{VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
@@ -58,4 +59,51 @@ test('an uncertain live create cannot retry outside the conservative Stripe idem
   assert.equal(livePilotCreationRetryAllowed(reserved,Date.parse('2026-12-06T12:00:00Z')),false);
   assert.equal(livePilotCreationRetryAllowed(reserved,Date.parse('2026-12-05T23:59:59Z')),false);
   assert.equal(livePilotCreationRetryAllowed(undefined),false);
+});
+
+test('pilot entry is limited to the exact authenticated seller; Stripe callbacks land on that page',()=>{
+  assert.equal(liveSellerPilotEntryAllowed(ctx.env,ctx.viewer),true);
+  assert.equal(liveSellerPilotEntryAllowed(ctx.env,{...ctx.viewer,id:acct}),false);
+  assert.equal(liveSellerPilotEntryAllowed({...ctx.env,VERCEL_ENV:'preview'},ctx.viewer),false);
+  assert.equal(liveSellerPilotEntryAllowed(ctx.env,{...ctx.viewer,email_confirmed_at:null}),false);
+  const link=inspectLiveSellerPilot({...read,connected:{...connected,details_submitted:false}}).onboardingLinkParams;
+  assert.equal(link.return_url,'https://soldkicks.com'+liveSellerPilotEntryPath);
+  assert.equal(link.refresh_url,link.return_url);
+});
+test('only the authenticated pilot can open the private page; status reads and return never auto-enroll',()=>{
+  const file=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+  const page=file('../src/app/profile/stripe-seller-pilot/page.tsx');
+  assert.match(page,/liveSellerPilotEntryAllowed\(process.env,actor\)/);
+  assert.match(page,/requireMarketplaceAccess\(actor.id,true\)/);
+  assert.match(page,/profile.stripe_account_id\|\|await sellerPilotOwnsOfficialInventory\(client,actor.id\)/);
+  assert.match(page,/index:false/);
+  assert.doesNotMatch(page,/syncSeller|\.update\(|\.insert\(/);
+  const form=file('../src/app/profile/stripe-seller-pilot/seller-pilot-form.tsx');
+  assert.match(form,/if\(!consented\|\|submitting.current/);
+  assert.match(form,/JSON.stringify\(\{consent:consentVersion,country:'US'\}\)/);
+  assert.match(form,/credentials:'same-origin',cache:'no-store'/);
+  assert.match(form,/window\.location\.assign\(url\)/);
+  const api=file('../src/app/api/stripe/direct-seller-pilot/route.ts');
+  assert.doesNotMatch(api.slice(api.indexOf('export async function GET')),/syncSeller|\.update\(|\.insert\(/);
+});
+test('Stripe link validation fails closed for foreign, lookalike and credentialized URLs',()=>{
+  const good='https://connect.stripe.com/setup/test/start';
+  assert.equal(safeSellerPilotHostedUrl(good),good);
+  for(const bad of ['http://connect.stripe.com/', 'https://stripe.com/', 'https://connect.stripe.com.example.com/',
+    'https://connect.stripe.com:123/', 'https://x:y@connect.stripe.com/', '//connect.stripe.com/', null]){
+    assert.equal(safeSellerPilotHostedUrl(bad),null);
+  }
+});
+
+test('the Official owner check is scoped to one actor, includes historical inventory and fails closed on database error',async()=>{
+  const touched=[];
+  function fake(data,error=null){
+    const q={select:(...a)=>{touched.push(a);return q;},eq:(...a)=>{touched.push(a);return q;},
+      limit:(...a)=>{touched.push(a);return q;},maybeSingle:async()=>({data,error})};
+    return {from:(...a)=>{touched.push(a);return q;}};
+  }
+  assert.equal(await sellerPilotOwnsOfficialInventory(fake({id:'official'}),id),true);
+  assert.deepEqual(touched,[['sneaker_listings'],['id'],['seller_id',id],['is_official',true],[1]]);
+  assert.equal(await sellerPilotOwnsOfficialInventory(fake(null),id),false);
+  await assert.rejects(sellerPilotOwnsOfficialInventory(fake(null,new Error('unavailable')),id));
 });

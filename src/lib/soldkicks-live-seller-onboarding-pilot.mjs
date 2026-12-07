@@ -1,6 +1,8 @@
 // Pure, dormant pilot contract. Callers own authentication and persistence.
 const platformId='acct_1UhWcfL3kS8Xmdg8';
 const site='https://soldkicks.com';
+export const liveSellerPilotEntryPath='/profile/stripe-seller-pilot';
+export const liveSellerPilotConsentVersion='soldkicks-live-direct-onboarding-v1';
 const database='https://aloahvgxogdhyflipppr.supabase.co';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const accountId=/^acct_[A-Za-z0-9]{4,100}$/;
@@ -20,6 +22,28 @@ export function liveSellerPilotStripeContext(env) {
     !/^rk_live_[A-Za-z0-9]{16,}$/.test(key??'')||[env.STRIPE_LIVE_SECRET_KEY,env.STRIPE_SECRET_KEY].includes(key))return null;
   return {platformAccountId:platformId,keyEnvName:'SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY'};
 }
+export function liveSellerPilotEntryAllowed(env,viewer){
+  return Boolean(liveSellerPilotStripeContext(env)&&viewer?.id===env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE&&
+    typeof viewer.email_confirmed_at==='string'&&Number.isFinite(Date.parse(viewer.email_confirmed_at)));
+}
+
+// Read-only and scoped to the authenticated profile. A historical Official
+// listing also excludes the account; this never changes listing ownership.
+export async function sellerPilotOwnsOfficialInventory(db,actorId){
+  const {data,error}=await db.from('sneaker_listings').select('id')
+    .eq('seller_id',actorId).eq('is_official',true).limit(1).maybeSingle();
+  if(error)throw error;
+  return Boolean(data);
+}
+
+export function safeSellerPilotHostedUrl(value){
+  if(typeof value!=='string'||value.includes('\\'))return null;
+  try{
+    const url=new URL(value);
+    return url.origin==='https://connect.stripe.com'&&!url.username&&!url.password?url.href:null;
+  }catch{return null;}
+}
+
 function verifiedEnrollment({env,viewer,profile,platform,enrollment}){
   if(!liveSellerPilotStripeContext(env)||viewer?.id!==env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE||
     typeof viewer.email_confirmed_at!=='string'||!Number.isFinite(Date.parse(viewer.email_confirmed_at))||
@@ -64,5 +88,5 @@ export function inspectLiveSellerPilot(ctx){
     ['currently_due','past_due','pending_verification'].every(k=>Array.isArray(c.requirements?.[k])&&!c.requirements[k].length);
   return {connectedAccountId:c.id,readiness:ready?'verified':'requirements_pending',
     onboardingLinkParams:ready?null:{account:c.id,type:'account_onboarding',
-      refresh_url:site+'/profile?view=seller',return_url:site+'/profile?view=seller'}};
+      refresh_url:site+liveSellerPilotEntryPath,return_url:site+liveSellerPilotEntryPath}};
 }

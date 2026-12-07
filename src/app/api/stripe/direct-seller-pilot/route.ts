@@ -1,11 +1,11 @@
 import Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,endpoint,requireMarketplaceAccess,RequestError,validRequestOrigin,viewer} from '@/lib/server';
-import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
+import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotConsentVersion,liveSellerPilotEntryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate,safeSellerPilotHostedUrl,sellerPilotOwnsOfficialInventory} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-const consent='soldkicks-live-direct-onboarding-v1';
+const consent=liveSellerPilotConsentVersion;
 const table='soldkicks_live_direct_seller_pilot';
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
 const unavailable=()=>new RequestError('Seller onboarding pilot unavailable.',404);
@@ -14,13 +14,13 @@ async function context(request:Request){
   const scope=liveSellerPilotStripeContext(process.env);
   if(!scope||new URL(request.url).origin!=='https://soldkicks.com')throw unavailable();
   const actor=await viewer();
-  if(!actor||actor.id!==process.env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE||!actor.email_confirmed_at)throw unavailable();
+  if(!actor||!liveSellerPilotEntryAllowed(process.env,actor))throw unavailable();
   await requireMarketplaceAccess(actor.id,true);
   const client=admin();
   const {data:profile,error}=await client.from('marketplace_profiles').select('id,stripe_account_id').eq('id',actor.id).single();
   if(error)throw error;
   // Leave previously linked legacy sellers entirely alone, even if eligible.
-  if(!profile||profile.id!==actor.id||profile.stripe_account_id)throw unavailable();
+  if(!profile||profile.id!==actor.id||profile.stripe_account_id||await sellerPilotOwnsOfficialInventory(client,actor.id))throw unavailable();
   return {scope,actor,client,profile};
 }
 
@@ -46,6 +46,7 @@ export const POST=endpoint(async request=>{
   if(!linked){
     if(!livePilotCreationRetryAllowed(selected.data.consent_at))
       throw new RequestError('Seller onboarding needs support to reconcile a previous attempt.',409);
+    if(await sellerPilotOwnsOfficialInventory(client,actor.id))throw unavailable();
     const plan=planLiveSellerPilotCreate(read(null));
     if(!plan)throw unavailable();
     const created=await billing.accounts.create(plan.params as Stripe.AccountCreateParams,plan.options);
@@ -64,10 +65,10 @@ export const POST=endpoint(async request=>{
   if(!verified)throw unavailable();
   if(!verified.onboardingLinkParams)return {state:'verified'};
   const link=await billing.accountLinks.create(verified.onboardingLinkParams as Stripe.AccountLinkCreateParams);
-  const url=new URL(link.url);
-  if(url.origin!=='https://connect.stripe.com'||url.username||url.password)
+  const url=safeSellerPilotHostedUrl(link.url);
+  if(!url)
     throw new RequestError('Stripe did not return a trusted hosted onboarding link.',503);
-  return {state:'requirements_pending',url:url.href};
+  return {state:'requirements_pending',url};
 });
 
 export async function GET(request:Request){
