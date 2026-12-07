@@ -12,7 +12,9 @@ create table soldkicks_auction_direct.due_rounds (
     and seller_account<>'acct_1UhWcfL3kS8Xmdg8'),
   opened_at timestamptz not null check(isfinite(opened_at)),
   closes_at timestamptz not null check(isfinite(closes_at) and closes_at>opened_at),
-  state text not null default 'open' check(state in ('open','claimed','no_bid','canceled'))
+  state text not null default 'open' check(state in ('open','claimed','no_bid','canceled')),
+  opening_cents integer not null default 50 check(opening_cents between 50 and 1000000),
+  increment_cents integer not null default 1 check(increment_cents between 1 and 1000000)
 );
 create index soldkicks_direct_auction_due on soldkicks_auction_direct.due_rounds(closes_at,round_id)
   where state='open';
@@ -27,8 +29,8 @@ create function soldkicks_auction_direct.fence_due_round()
 returns trigger language plpgsql set search_path='' as $round$
 begin
   if tg_op='DELETE' then raise exception 'Auction round must be retained'; end if;
-  if row(new.round_id,new.room_id,new.listing_id,new.seller_id,new.seller_account,new.opened_at,new.closes_at)
-      is distinct from row(old.round_id,old.room_id,old.listing_id,old.seller_id,old.seller_account,old.opened_at,old.closes_at)
+  if row(new.round_id,new.room_id,new.listing_id,new.seller_id,new.seller_account,new.opening_cents,new.increment_cents,new.opened_at,new.closes_at)
+      is distinct from row(old.round_id,old.room_id,old.listing_id,old.seller_id,old.seller_account,old.opening_cents,old.increment_cents,old.opened_at,old.closes_at)
     or old.state<>'open' or new.state not in ('claimed','no_bid','canceled')
     then raise exception 'Auction round cannot change'; end if;
   return new;
@@ -93,6 +95,9 @@ begin
     new.accepted_at:=t;
     select max(amount_cents) into last_cents from soldkicks_auction_direct.accepted_bids where round_id=r.round_id;
     if last_cents is not null and new.amount_cents<=last_cents then raise exception 'Bid no longer raises the price'; end if;
+    if new.amount_cents<coalesce(last_cents+r.increment_cents,r.opening_cents) then
+      raise exception 'Bid is below the current amount';
+    end if;
   end if;
   return new;
 end;
