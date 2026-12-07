@@ -6,6 +6,7 @@ import { StreamClient } from '@stream-io/node-sdk';
 import Stripe from 'stripe';
 import { ZodError } from 'zod';
 import {stripeApiKey} from './stripe-environment';
+import {sandboxSellerReadDiagnostic,sellerStudioReadinessScope} from './seller-studio-sandbox-readiness.mjs';
 import {sellerCountryCanList,stripeCountry} from './seller-country';
 
 export function configured() {
@@ -122,11 +123,20 @@ export function sellerReady(seller: Stripe.Account) {
     seller.requirements && seller.requirements.currently_due?.length === 0 &&
     seller.requirements.past_due?.length === 0 && !seller.requirements.disabled_reason);
 }
-export async function syncSeller() {
+export async function syncSeller(purpose?:'seller-studio') {
   const profile = await account();
   if (!profile.stripe_account_id) return {...profile,seller_verified:false};
+  const scope=purpose==='seller-studio'
+    ?sellerStudioReadinessScope(process.env,profile.stripe_account_id):'standard';
+  if(scope==='unavailable')return {...profile,seller_verified:false};
   try {
-    const seller = await stripe().accounts.retrieve(profile.stripe_account_id);
+    // The narrow Preview path can only read the already-linked fixture's
+    // account. Never use its key for onboarding, payouts, or customer actions.
+    const readinessStripe=scope==='sandbox'
+      ?new Stripe(process.env.SOLDKICKS_CONNECT_SANDBOX_KEY!,{timeout:7000,maxNetworkRetries:0}):stripe();
+    const seller = await readinessStripe.accounts.retrieve(profile.stripe_account_id);
+    if(scope==='sandbox'&&seller.id!==profile.stripe_account_id)
+      return {...profile,seller_verified:false};
     const actualCountry=stripeCountry(seller.country);
     const storedCountry=stripeCountry(profile.stripe_account_country);
     const ownsAccount=seller.metadata?.profile_id===profile.id;
@@ -141,7 +151,8 @@ export async function syncSeller() {
     if (error) throw error;
     return {...profile,stripe_account_country:newCountry??storedCountry,seller_verified:Boolean(data)&&verified};
   } catch (error) {
-    console.error('Seller status sync failed',error);
+    if(scope==='sandbox')console.error('Sandbox Seller Studio status sync failed',sandboxSellerReadDiagnostic(error));
+    else console.error('Seller status sync failed',error);
     return {...profile,seller_verified:false};
   }
 }
