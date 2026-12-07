@@ -5,12 +5,15 @@ import {orderStripeMode} from '@/lib/official-checkout-policy';
 import {paidOrderStatuses} from '@/lib/orders';
 import {winnerAuctionPreview} from '@/lib/seller-direct-auction-winner-charge.mjs';
 import {retrieveSandboxWinnerReceipt} from '@/lib/seller-direct-auction-winner-receipt.mjs';
+import {soldKicksBuyerReceiptPdf,soldKicksReceiptRecord} from '@/lib/soldkicks-buyer-receipt.mjs';
 
 export async function GET(request: Request, {params}: {params: Promise<{id: string}>}) {
   const user = await viewer();
   const {id} = await params;
   const headers = {'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer'};
   if (!user || !z.uuid().safeParse(id).success) return new Response(null, {status: 404, headers});
+
+  if(new URL(request.url).searchParams.get('format')==='pdf')return downloadReceipt(id,user.id,headers);
 
   try {
     const client=admin();
@@ -60,4 +63,34 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
     // Keep the buyer on their order when Stripe is temporarily unavailable.
   }
   return new Response(null, {status: 303, headers: {...headers, Location: new URL('/orders/' + id + '?receipt=unavailable', request.url).href}});
+}
+
+async function downloadReceipt(id:string,buyerId:string,headers:Record<string,string>){
+  const unavailable=()=>new Response('This SoldKicks PDF is unavailable. You can use the existing Stripe receipt from your order.',{
+    status:409,headers:{...headers,'Content-Type':'text/plain; charset=utf-8','X-Content-Type-Options':'nosniff'},
+  });
+  try{
+    const client=admin();
+    const {data:order,error}=await client.from('orders').select(
+      'id,buyer_id,seller_id,status,listing_id,created_at,is_official,amount_cents,payment_livemode,stripe_session_id,stripe_payment_intent_id,sneaker_title,sneaker_size,sneaker_size_system,listing_apparel_size',
+    ).eq('id',id).eq('buyer_id',buyerId).in('status',paidOrderStatuses).maybeSingle();
+    if(error)return unavailable();
+    if(!order)return new Response(null,{status:404,headers});
+    const record=soldKicksReceiptRecord({order,orderId:id,buyerId});
+    if(!record)return unavailable();
+    // Both reads are scoped to the already-authorized order. Details are optional;
+    // shop costs, payment credentials and personal shipping data are never read.
+    const [claim,official]=await Promise.all([
+      client.from('refund_cases').select('status').eq('order_id',id).maybeSingle(),
+      record.official?client.from('official_order_details').select('refunded_cents').eq('order_id',id).maybeSingle():null,
+    ]);
+    const pdf=soldKicksBuyerReceiptPdf(record,{
+      caseStatus:claim.error?undefined:claim.data?.status,
+      officialRefundedCents:official?.error?undefined:official?.data?.refunded_cents,
+    });
+    return new Response(pdf,{
+      headers:{...headers,'Content-Type':'application/pdf','X-Content-Type-Options':'nosniff',
+        'Content-Disposition':'attachment; filename="soldkicks-receipt-'+id+'.pdf"'},
+    });
+  }catch{return unavailable();}
 }
