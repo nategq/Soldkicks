@@ -77,3 +77,9 @@ test('production dashboards distinguish existing profiles and only link to priva
   assert.match(form,/disabled=\{!consented\|\|pending\|\|refreshing\}/);
   assert.doesNotMatch(profile+orders,/awaiting Stripe|after Stripe Connect approval|pending Stripe Connect approval/i);
 });
+
+test('the production homepage distinguishes seller readiness from approved platform access',()=>{
+  const home=read('../src/app/page.tsx');
+  assert.match(home,/Public seller onboarding and independent checkout are not open yet/);
+  assert.doesNotMatch(home,/awaiting Stripe Connect approval|pending Stripe Connect approval/i);
+});

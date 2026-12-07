@@ -103,7 +103,7 @@ export default async function Home(){
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
         <div className="space-y-1">
           <p className="font-semibold">Seller Onboarding Opening Soon (Planned 7% Fee)</p>
-          <p className="muted text-sm">Independent seller onboarding is pending Stripe Connect approval. Payment processing fees are separate.</p>
+          <p className="muted text-sm">Public seller onboarding and independent checkout are not open yet. Private seller verification is underway. Payment processing fees are separate.</p>
         </div>
         <Link href="/seller-guide" className="button min-h-11">Seller Guide <span aria-hidden="true">↗</span></Link>
       </div>
