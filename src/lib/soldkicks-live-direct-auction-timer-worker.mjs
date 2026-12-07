@@ -1,0 +1,123 @@
+// Dormant, dependency-injected candidate. No route, scheduler, live flag, or Stripe SDK.
+import {createHash} from 'node:crypto';
+
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const stripeId=(x,prefix)=>typeof x==='string'&&new RegExp('^'+prefix+'_[A-Za-z0-9]+$').test(x);
+const claimStates=new Set(['reserved','charging']);
+const preservedStates=new Set(['requires_action','processing','requires_capture','requires_payment_method']);
+const cents=x=>Number.isInteger(x)&&x>=50&&x<=99_999_999;
+const fee=x=>Math.floor((x*7+50)/100);
+const idem=(lane,c)=>'soldkicks-auction-v1-'+lane+'-'+createHash('sha256')
+  .update([c.roundId,c.claimKey,c.sellerAccount,c.bidId,c.amountCents].join(':')).digest('hex');
+const result=state=>({state});
+const key=(x)=>typeof x==='string'&&uuid.test(x);
+
+function exactClaim(c,roundId,claimKey){
+  return c?.roundId===roundId&&c?.claimKey===claimKey&&key(roundId)&&key(claimKey)&&
+    key(c.bidId)&&key(c.consentId)&&key(c.buyerId)&&key(c.sellerId)&&c.buyerId!==c.sellerId&&
+    stripeId(c.sellerAccount,'acct')&&stripeId(c.customerId,'cus')&&stripeId(c.paymentMethodId,'pm')&&
+    cents(c.amountCents)&&c.feeCents===fee(c.amountCents)&&
+    (c.intentId===null||stripeId(c.intentId,'pi'));
+}
+const accountOptions=(c,lane)=>({stripeAccount:c.sellerAccount,...(lane?{idempotencyKey:idem(lane,c)}:{})});
+
+// The authenticated provider transport must attest the account context independently from metadata.
+function exactIntent(x,c,expected){
+  const t=x?.intent;
+  return x?.stripeAccount===c.sellerAccount&&stripeId(t?.id,'pi')&&(!expected||t.id===expected)&&
+    t.livemode===true&&t.amount===c.amountCents&&t.currency==='usd'&&
+    t.application_fee_amount===c.feeCents&&t.capture_method==='automatic'&& !t.transfer_data&&
+    !t.on_behalf_of&&
+    t.customer===c.customerId&&t.payment_method===c.paymentMethodId&&
+    t.metadata?.soldkicks_auction_round===c.roundId&&t.metadata?.soldkicks_auction_claim===c.claimKey;
+}
+
+function providerDecision(x,c,intentId){
+  if(!exactIntent(x,c,intentId))return 'review';
+  const t=x.intent;
+  if(t.status==='succeeded')return t.amount_received===c.amountCents&&t.amount_capturable===0
+    ?'await_signed_terminal':'review';
+  if(t.status==='canceled')return t.amount_received===0&&t.amount_capturable===0
+    ?'await_signed_terminal':'review';
+  if(preservedStates.has(t.status))return t.status==='requires_action'?'buyer_authentication_pending':'provider_pending';
+  if(t.status==='requires_confirmation'&&t.amount_received===0&&t.amount_capturable===0)return 'may_confirm';
+  return 'review';
+}
+
+// The store must obtain the winner from the production private claim and join the exact immutable
+// consent/card binding server-side; claimKey is a locator, never authority on its own.
+// openProviderAttempt must atomically fence the lane and bind exact idempotency key, before any
+// call. It denies expired or ambiguous attempts outside a conservative provider replay window.
+export async function processDueAuctionRound(roundId,{store,provider}){
+  if(!key(roundId))return result('invalid_round');
+  try{
+    const acquired=await store.acquireDueRound(roundId);
+    if(!['claimed','existing_claim'].includes(acquired?.outcome))
+      return result(['not_due','no_bid','unavailable'].includes(acquired?.outcome)?acquired.outcome:'review');
+    if(acquired.roundId!==roundId||!key(acquired.claimKey))return result('review');
+    const c=await store.readFrozenClaim(roundId,acquired.claimKey);
+    if(!exactClaim(c,roundId,acquired.claimKey))return result('review');
+    if(!claimStates.has(c.state))return result('no_work');
+    let intentId=c.intentId;
+    if(!intentId){
+      const options=accountOptions(c,'create');
+      if(await store.openProviderAttempt(c,'create',options.idempotencyKey)!==true)return result('review');
+      const created=await provider.createIntent({
+        amount:c.amountCents,currency:'usd',customer:c.customerId,payment_method:c.paymentMethodId,
+        application_fee_amount:c.feeCents,capture_method:'automatic',confirm:false,
+        payment_method_types:['card'],
+        metadata:{soldkicks_auction_round:c.roundId,soldkicks_auction_claim:c.claimKey}
+      },options);
+      if(providerDecision(created,c,null)!=='may_confirm')return result('review');
+      intentId=created.intent.id;
+      // CAS must persist this exact provider ID even when multiple delivery attempts overlap.
+      if(await store.bindIntent(c,intentId)!==true)return result('review');
+    }
+    // A repeat always reads the bound intent first. Never substitute a different intent or card.
+    const observed=await provider.retrieveIntent(intentId,accountOptions(c));
+    const decision=providerDecision(observed,c,intentId);
+    if(decision!=='may_confirm')return result(decision);
+    const options=accountOptions(c,'confirm');
+    if(await store.openProviderAttempt({...c,intentId},'confirm',options.idempotencyKey)!==true)
+      return result('review');
+    const confirmed=await provider.confirmIntent(intentId,{off_session:true},options);
+    const state=providerDecision(confirmed,c,intentId);
+    return result(state==='may_confirm'?'provider_pending':state);
+  }catch{
+    // Timeout, unknown outcome and declines all preserve the claim; no fallback buyer or relist.
+    return result('provider_or_store_pending');
+  }
+}
+
+// Read back immutable claims for terminal deliveries too; the transaction, not this runner,
+// owns applied/duplicate results and may reject conflicting terminal evidence.
+// Only a server-verified signed event may advance the terminal ledger. verifySignedEvent must
+// validate signature, connected-account provenance and replay identity; it must fetch the exact
+// current PaymentIntent and, when present, validate latest successful/uncaptured Charge evidence.
+export async function reconcileAuctionTerminal(rawSignedEvent,{store,verifySignedEvent}){
+  try{
+    const e=await verifySignedEvent(rawSignedEvent);
+    if(!key(e?.roundId)||!key(e?.claimKey)||!stripeId(e?.eventId,'evt'))return result('review');
+    const c=await store.readFrozenClaim(e.roundId,e.claimKey);
+    if(!exactClaim(c,e.roundId,e.claimKey)||!c.intentId||
+       providerDecision(e.provider,c,c.intentId)!=='await_signed_terminal')return result('review');
+    const t=e.provider.intent;
+    const charge=e.charge;
+    const exactCharge=stripeId(t.latest_charge,'ch')&&charge?.id===t.latest_charge&&
+      charge.payment_intent===c.intentId&&charge.livemode===true&&charge.currency==='usd';
+    const paid=e.type==='payment_intent.succeeded'&&t.status==='succeeded'&&exactCharge&&
+      charge.captured===true&&charge.paid===true&&charge.status==='succeeded'&&
+      charge.amount_captured===c.amountCents;
+    const canceled=e.type==='payment_intent.canceled'&&t.status==='canceled'&&
+      ((exactCharge&&charge.captured===false&&charge.amount_captured===0)||
+       (e.chargeAbsent===true&&t.latest_charge===null&&!charge));
+    if(!paid&&!canceled)return result('review');
+    // One transaction must dedupe event/intent/round and write either paid order+outbox or
+    // one untouched room/listing relist, never both. Its result is the only terminal success.
+    const outcome=await store.commitVerifiedTerminal({claim:c,eventId:e.eventId,intentId:c.intentId,
+      action:paid?'paid_order':'zero_capture_relist'});
+    return result(['applied','duplicate'].includes(outcome)?outcome:'review');
+  }catch{
+    return result('provider_or_store_pending');
+  }
+}
