@@ -1,3 +1,4 @@
+import {publicSellerPilotTasks} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -67,8 +68,8 @@ test('pilot entry is limited to the exact authenticated seller; Stripe callbacks
   assert.equal(liveSellerPilotEntryAllowed({...ctx.env,VERCEL_ENV:'preview'},ctx.viewer),false);
   assert.equal(liveSellerPilotEntryAllowed(ctx.env,{...ctx.viewer,email_confirmed_at:null}),false);
   const link=inspectLiveSellerPilot({...read,connected:{...connected,details_submitted:false}}).onboardingLinkParams;
-  assert.equal(link.return_url,'https://soldkicks.com'+liveSellerPilotEntryPath);
-  assert.equal(link.refresh_url,link.return_url);
+  assert.equal(link.return_url,'https://soldkicks.com'+liveSellerPilotEntryPath+'?returned=1');
+  assert.equal(link.refresh_url,'https://soldkicks.com'+liveSellerPilotEntryPath);
 });
 test('only the authenticated pilot can open the private page; status reads and return never auto-enroll',()=>{
   const file=path=>readFileSync(new URL(path,import.meta.url),'utf8');
@@ -106,4 +107,11 @@ test('the Official owner check is scoped to one actor, includes historical inven
   assert.deepEqual(touched,[['sneaker_listings'],['id'],['seller_id',id],['is_official',true],[1]]);
   assert.equal(await sellerPilotOwnsOfficialInventory(fake(null),id),false);
   await assert.rejects(sellerPilotOwnsOfficialInventory(fake(null,new Error('unavailable')),id));
+});
+
+test('private dashboard shows grouped actions only and never exposes identity fields under review',()=>{
+  const account={requirements:{currently_due:['business_profile.support_phone','business_profile.url','external_account','tos_acceptance.date','tos_acceptance.ip','individual.id_number','new_private_field'],past_due:['external_account'],pending_verification:['individual.id_number']}};
+  assert.deepEqual(publicSellerPilotTasks(account),{tasks:['website','phone','bank','agreement','other'],reviewing:true});
+  assert.deepEqual(publicSellerPilotTasks({requirements:{pending_verification:['individual.id_number'],currently_due:['individual.id_number']}}),{tasks:[],reviewing:true});
+  assert.deepEqual(publicSellerPilotTasks({requirements:{currently_due:[]}}),{tasks:[],reviewing:false});
 });

@@ -50,7 +50,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
         if (error) throw error;
         // Reload server-rendered navigation with the updated session.
         if (data.session) window.location.assign(studioLandingPath);
-        else setNote(mode==='signup'?'If a verification email is sent, open the most recent email to finish setting up your account.':'Check your email and open the most recent sign-in link.');
+        else setNote(mode==='signup'?'Welcome to SoldKicks. If a verification email is sent, open the most recent message to confirm your email.':'Check your email and open the most recent sign-in link.');
       }
     } catch(error){
       setNote(mode==='recovery'?recoveryNotice(error instanceof Error?error:undefined):(error as Error).message);
@@ -74,12 +74,12 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
       {mode!=='magic'&&mode!=='recovery'&&<label>Password<input name="password" type="password" minLength={8} autoComplete={mode==='signup'?'new-password':'current-password'} required/></label>}
       {mode==='login'&&<button type="button" className="justify-self-start !border-0 !bg-transparent !px-0 underline underline-offset-4" disabled={busy} onClick={()=>{setMode('recovery');setNote('');}}>Forgot Password?</button>}
-      {mode==='signup'&&<label>What would you like to do?
+      {mode==='signup'&&<details className="rounded-lg border border-zinc-700 px-3 py-2 text-sm"><summary className="min-h-8 cursor-pointer font-semibold">Want to sell on SoldKicks?</summary><label>What would you like to do?
         <select name="signup_intent" defaultValue="buyer">
           <option value="buyer">Buy sneakers</option>
           <option value="seller">Sell sneakers (coming soon)</option>
         </select>
-      </label>}
+      </label><p className="muted mt-2">Seller verification is separate. You can browse as soon as your email is confirmed.</p></details>}
       {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <Link className="underline" href="/terms" aria-haspopup="dialog">Terms of Service</Link> and acknowledge the <Link className="underline" href="/privacy" aria-haspopup="dialog">Privacy Policy</Link>.</span></label>}
       <button className="primary" disabled={busy||(mode==='recovery'&&retrySeconds>0)}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?(retrySeconds>0?`Try again in ${retrySeconds}s`:retryAt?'Send another reset link':'Send reset link'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>

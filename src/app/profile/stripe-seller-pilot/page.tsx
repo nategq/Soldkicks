@@ -7,7 +7,7 @@ import SellerPilotForm from './seller-pilot-form';
 export const dynamic='force-dynamic';
 export const metadata:Metadata={title:'Private seller onboarding',robots:{index:false,follow:false}};
 
-export default async function SellerPilotPage(){
+export default async function SellerPilotPage({searchParams}:PageProps<'/profile/stripe-seller-pilot'>){
   if(!liveSellerPilotStripeContext(process.env))notFound();
   const actor=await viewer();
   if(!actor||!liveSellerPilotEntryAllowed(process.env,actor))notFound();
@@ -17,5 +17,5 @@ export default async function SellerPilotPage(){
   const {data:profile,error}=await client.from('marketplace_profiles').select('id,stripe_account_id').eq('id',actor.id).maybeSingle();
   if(error)throw error;
   if(!profile||profile.stripe_account_id||await sellerPilotOwnsOfficialInventory(client,actor.id))notFound();
-  return <SellerPilotForm consentVersion={liveSellerPilotConsentVersion}/>;
+  return <SellerPilotForm consentVersion={liveSellerPilotConsentVersion} returnedFromStripe={(await searchParams).returned==='1'}/>;
 }

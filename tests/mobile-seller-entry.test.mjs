@@ -45,8 +45,12 @@ test('an active pending pilot can check or resume verification while verified se
   const form=read('src/app/profile/stripe-seller-pilot/seller-pilot-form.tsx');
   assert.match(form,/function fetchStatus[\s\S]*?method:'GET'[\s\S]*?credentials:'same-origin'/);
   assert.match(form,/onClick=\{\(\)=>void refreshStatus\(\)\}[\s\S]*?Check Verification Status/);
-  assert.match(form,/status==='requirements_pending'\?'Resume Seller Setup':'Complete Seller Setup'/);
-  assert.match(form,/if\(!consented\|\|submitting.current\|\|refreshing\|\|\(status!=='not_started'&&status!=='requirements_pending'\)\)return/);
-  assert.match(form,/verified:'Stripe has verified this seller account[\s\S]*?There is nothing to resubmit/);
+  assert.match(form,/status==='requirements_pending'\?'Finish in Stripe':'Start Seller Setup'/);
+  assert.match(form,/if\(!consented\|\|submitting.current\|\|refreshing\|\|!canContinue\)return/);
+  assert.match(form,/status==='not_started'\|\|\(status==='requirements_pending'&&tasks.length>0\)/);
+  assert.match(form,/Stripe approved your payments and payouts/);
+  assert.match(form,/addEventListener\('pageshow',onReturn\)/);
+  assert.match(form,/addEventListener\('visibilitychange',onReturn\)/);
+  assert.match(form,/<details[\s\S]*?How seller setup and payouts work/);
   assert.doesNotMatch(form.slice(form.indexOf('async function refreshStatus'),form.indexOf('async function start')),/POST|window.location/);
 });

@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,endpoint,requireMarketplaceAccess,RequestError,validRequestOrigin,viewer} from '@/lib/server';
-import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotConsentVersion,liveSellerPilotEntryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate,safeSellerPilotHostedUrl,sellerPilotOwnsOfficialInventory} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
+import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotConsentVersion,liveSellerPilotEntryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate,publicSellerPilotTasks,safeSellerPilotHostedUrl,sellerPilotOwnsOfficialInventory} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -81,10 +81,11 @@ export async function GET(request:Request){
     const billing=new Stripe(process.env[scope.keyEnvName]!,{maxNetworkRetries:1,timeout:12000});
     const platform=await billing.accounts.retrieve(null);
     if(platform.id!==scope.platformAccountId||!platform.charges_enabled||!platform.payouts_enabled)throw unavailable();
+    const connected=await billing.accounts.retrieve(selected.data.stripe_account_id);
     const checked=inspectLiveSellerPilot({env:process.env,viewer:actor,profile,platform,
-      connected:await billing.accounts.retrieve(selected.data.stripe_account_id),
+      connected,
       enrollment:{profileId:actor.id,country:'US',ownerApproved:true,sellerInitiated:true,connectedAccountId:selected.data.stripe_account_id}});
-    return checked?json({state:checked.readiness}):json({error:'Seller onboarding pilot unavailable.'},404);
+    return checked?json({state:checked.readiness,...publicSellerPilotTasks(connected)}):json({error:'Seller onboarding pilot unavailable.'},404);
   }catch(error){
     if(error instanceof RequestError)return json({error:error.message},error.status);
     return json({error:'Seller onboarding pilot temporarily unavailable.'},503);

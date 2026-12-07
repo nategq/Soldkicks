@@ -74,6 +74,27 @@ export function planLiveSellerPilotCreate(ctx){
 
 // Stripe v1 Accounts lack a universal livemode boolean: the trusted client is
 // mandatory, and inputs must be Stripe readbacks, not browser or webhook data.
+const pilotTaskGroups=Object.freeze({
+  website:['business_profile.url'],
+  phone:['business_profile.support_phone'],
+  bank:['external_account'],
+  agreement:['tos_acceptance.date','tos_acceptance.ip'],
+});
+export const pilotTaskCodes=Object.freeze([...Object.keys(pilotTaskGroups),'other']);
+const knownTasks=new Set(Object.values(pilotTaskGroups).flat());
+
+// Only expose safe grouped labels; Stripe field names and KYC data stay server-side.
+export function publicSellerPilotTasks(c){
+  const r=c?.requirements;
+  const arrays=(...items)=>items.flatMap(item=>Array.isArray(item)?item:[]);
+  const due=new Set(arrays(r?.currently_due,r?.past_due));
+  const pending=new Set(arrays(r?.pending_verification));
+  const actionable=[...due].filter(item=>!pending.has(item));
+  const tasks=Object.entries(pilotTaskGroups).filter(([,keys])=>keys.some(k=>actionable.includes(k))).map(([k])=>k);
+  if(actionable.some(k=>!knownTasks.has(k)))tasks.push('other');
+  return {tasks,reviewing:pending.size>0||r?.disabled_reason==='requirements.pending_verification'};
+}
+
 export function inspectLiveSellerPilot(ctx){
   const id=verifiedEnrollment(ctx);
   const {connected:c,enrollment}=ctx;
@@ -88,5 +109,5 @@ export function inspectLiveSellerPilot(ctx){
     ['currently_due','past_due','pending_verification'].every(k=>Array.isArray(c.requirements?.[k])&&!c.requirements[k].length);
   return {connectedAccountId:c.id,readiness:ready?'verified':'requirements_pending',
     onboardingLinkParams:ready?null:{account:c.id,type:'account_onboarding',
-      refresh_url:site+liveSellerPilotEntryPath,return_url:site+liveSellerPilotEntryPath}};
+      refresh_url:site+liveSellerPilotEntryPath,return_url:site+liveSellerPilotEntryPath+'?returned=1'}};
 }

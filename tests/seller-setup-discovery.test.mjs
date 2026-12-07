@@ -73,7 +73,7 @@ test('production dashboards distinguish existing profiles and only link to priva
   assert.match(orders,/onboardingOpen&&\(access==='verified'\?<PayoutButton/);
   assert.match(profile,/canShowPrivateSellerSetup\(user\)/);
   assert.match(form,/role="status"/);
-  assert.match(form,/status==='not_started'\|\|status==='requirements_pending'/);
+  assert.match(form,/status==='not_started'\|\|\(status==='requirements_pending'&&tasks.length>0\)/);
   assert.match(form,/disabled=\{!consented\|\|pending\|\|refreshing\}/);
   assert.doesNotMatch(profile+orders,/awaiting Stripe|after Stripe Connect approval|pending Stripe Connect approval/i);
 });
