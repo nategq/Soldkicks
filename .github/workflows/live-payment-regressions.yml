@@ -53,6 +53,7 @@ jobs:
             tests/soldkicks-live-direct-auction-entry.test.mjs \
             tests/soldkicks-live-direct-auction-due-round.fixture.mjs \
             tests/soldkicks-live-direct-auction-timer-worker.test.mjs \
+            tests/soldkicks-live-direct-auction-stripe-event.test.mjs \
             tests/soldkicks-live-direct-auction-pipeline.fixture.mjs \
             tests/soldkicks-live-direct-auction-order-handoff.fixture.mjs \
             tests/soldkicks-live-direct-auction-stock-gate.fixture.mjs
