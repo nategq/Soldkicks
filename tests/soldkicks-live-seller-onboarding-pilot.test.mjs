@@ -115,3 +115,59 @@ test('private dashboard shows grouped actions only and never exposes identity fi
   assert.deepEqual(publicSellerPilotTasks({requirements:{pending_verification:['individual.id_number'],currently_due:['individual.id_number']}}),{tasks:[],reviewing:true});
   assert.deepEqual(publicSellerPilotTasks({requirements:{currently_due:[]}}),{tasks:[],reviewing:false});
 });
+
+const secondId='53489faf-7aa9-4033-bb67-f99965cc85a9';
+const ownerId='98e72fe2-2f11-4a7c-8ae4-8a4737701825';
+const altKey='SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_PROFILE';
+const bothEnv={...ctx.env,[altKey]:secondId,SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:ownerId,
+  SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_CREATE_PROFILE:secondId};
+const second={...ctx,env:bothEnv,viewer:{...ctx.viewer,id:secondId,email:'alternate@example.invalid'},
+  profile:{id:secondId},enrollment:{...ctx.enrollment,profileId:secondId}};
+
+test('alternate private entry is exact, individually verified, and never replaces the original',()=>{
+  assert.equal(liveSellerPilotEntryAllowed(bothEnv,ctx.viewer),true);
+  assert.equal(liveSellerPilotEntryAllowed(bothEnv,second.viewer),true);
+  assert.equal(liveSellerPilotEntryAllowed(ctx.env,second.viewer),false);
+  assert.equal(liveSellerPilotEntryAllowed(bothEnv,{...second.viewer,id:ownerId}),false);
+  assert.equal(liveSellerPilotEntryAllowed(bothEnv,{...second.viewer,id:'another-user'}),false);
+  assert.equal(liveSellerPilotEntryAllowed(bothEnv,{...second.viewer,email_confirmed_at:null}),false);
+  assert.equal(liveSellerPilotEntryAllowed({...bothEnv,VERCEL_ENV:'preview'},second.viewer),false);
+  assert.equal(liveSellerPilotEntryAllowed({...bothEnv,SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE:''},second.viewer),false);
+  for(const bad of [undefined,'profile@example.invalid',ownerId,id,secondId.toUpperCase(),id+','+secondId,` ${secondId}`]){
+    const invalid={...bothEnv,[altKey]:bad};
+    assert.equal(liveSellerPilotEntryAllowed(invalid,ctx.viewer),true);
+    assert.equal(liveSellerPilotEntryAllowed(invalid,second.viewer),false);
+    assert.equal(liveSellerPilotEntryAllowed(invalid,{...second.viewer,id:ownerId}),false);
+  }
+  assert.equal(liveSellerPilotEntryAllowed({...bothEnv,SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:undefined},second.viewer),false);
+});
+
+test('alternate retries retain separate deterministic provider identity without importing another account',()=>{
+  const primary=planLiveSellerPilotCreate({...ctx,env:bothEnv});
+  const alternate=planLiveSellerPilotCreate(second);
+  assert.deepEqual(primary,plan);
+  for(const value of [undefined,'true','enabled','owner-approved',id,ownerId]){
+    const env={...bothEnv,SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_CREATE_PROFILE:value};
+    assert.equal(planLiveSellerPilotCreate({...second,env}),null);
+    assert.deepEqual(planLiveSellerPilotCreate({...ctx,env}),plan);
+  }
+  assert.deepEqual(planLiveSellerPilotCreate(second),alternate);
+  assert.notEqual(primary.options.idempotencyKey,alternate.options.idempotencyKey);
+  assert.equal(alternate.params.metadata.profile_id,secondId);
+  assert.deepEqual(alternate.params.controller,primary.params.controller);
+  assert.equal(planLiveSellerPilotCreate({...second,enrollment:ctx.enrollment}),null);
+  assert.equal(planLiveSellerPilotCreate({...second,profile:{id:secondId,stripe_account_id:'acct_LEGACY'}}),null);
+  assert.equal(planLiveSellerPilotCreate({...second,enrollment:{...second.enrollment,ownerApproved:false}}),null);
+});
+
+test('a known Stripe ID cannot cross the two pilots without matching marker and owner',()=>{
+  const altAcct='acct_FIXTUREALTERNATE';
+  const altConnected={...connected,id:altAcct,metadata:planLiveSellerPilotCreate(second).params.metadata};
+  assert.equal(inspectLiveSellerPilot({...second,enrollment:{...second.enrollment,connectedAccountId:altAcct},
+    connected:altConnected})?.readiness,'verified');
+  assert.equal(inspectLiveSellerPilot({...second,enrollment:{...second.enrollment,connectedAccountId:acct},connected}),null);
+  assert.equal(inspectLiveSellerPilot({...read,env:bothEnv,enrollment:{...read.enrollment,connectedAccountId:altAcct},
+    connected:altConnected}),null);
+  assert.equal(inspectLiveSellerPilot({...second,enrollment:{...second.enrollment,connectedAccountId:altAcct},
+    connected:{...altConnected,metadata:{}}}),null);
+});
