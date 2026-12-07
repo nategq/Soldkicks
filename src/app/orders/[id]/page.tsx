@@ -4,6 +4,8 @@ import OrderTracking from '@/components/OrderTracking';
 import {notFound, redirect} from 'next/navigation';
 import {db, viewer} from '@/lib/server';
 import {dollars} from '@/lib/market';
+import {buyerReceiptOrderIds,sellerOrderBreakdown} from '@/lib/order-receipt-evidence';
+import {buyerReceiptPath} from '@/lib/order-receipt-link.mjs';
 import {postReview} from './post-review';
 import {sendMessage, submitClaim} from './actions';
 
@@ -24,7 +26,12 @@ export default async function OrderHelp({params,searchParams}: {
   ]);
   if (thread.error || claim.error) throw thread.error || claim.error;
   const buyer=order.buyer_id===user.id;
-  const review=buyer?await client.rpc('order_review_exists',{p_order:id}):null;
+  const [review,receiptOrders,breakdown]=await Promise.all([
+    buyer?client.rpc('order_review_exists',{p_order:id}):null,
+    buyer?buyerReceiptOrderIds(user.id,[id]):null,
+    !buyer?sellerOrderBreakdown(user.id,id):null,
+  ]);
+  const pdf=receiptOrders?.has(id)?buyerReceiptPath(id):null;
   if(review?.error) throw review.error;
   const feedback=await searchParams;
   return <article className="mx-auto max-w-2xl space-y-5">
@@ -34,7 +41,23 @@ export default async function OrderHelp({params,searchParams}: {
       <p>{orderStatusLabel(order.status)}</p>
       {order.shipping_carrier&&order.tracking_number&&<OrderTracking carrier={order.shipping_carrier} tracking={order.tracking_number}/>}
     </section>
-    {feedback.receipt&&<p role="status">The Stripe receipt is temporarily unavailable.</p>}
+    {pdf&&<section aria-label="Purchase documents" className="panel space-y-2">
+      <h2>Proof of purchase</h2>
+      <div className="flex flex-wrap gap-2">
+        <a className="button primary min-h-11 inline-flex items-center" href={pdf}>Download proof of purchase</a>
+        <a className="button min-h-11 inline-flex items-center" href={'/orders/'+id+'/receipt'}>Stripe payment receipt</a>
+      </div>
+    </section>}
+    {!buyer&&<section id="sale-breakdown" aria-label="Seller sale breakdown" className="panel space-y-2">
+      <h2>Sale breakdown</h2>
+      {breakdown?<dl>
+        <div><dt>Original order total</dt><dd>{dollars(breakdown.grossCents)}</dd></div>
+        <div><dt>Original recorded marketplace fee</dt><dd>{dollars(breakdown.originalFeeCents)}</dd></div>
+        {breakdown.recordedRefundCents!==null&&<div><dt>Recorded buyer refund</dt><dd>{dollars(breakdown.recordedRefundCents)}</dd></div>}
+      </dl>:<p>Recorded sale amounts are not available for this order.</p>}
+      <p className="muted text-sm">This is an order breakdown, not a payout statement. Stripe processing fees, net proceeds, and payout status are not verified here. Only recorded refund amounts are shown.</p>
+    </section>}
+    {feedback.receipt&&<p role="status">The payment document is temporarily unavailable.</p>}
     {feedback.error&&<p role="alert">Your entry could not be saved. Refresh the order and try again.</p>}
     <section className="panel space-y-4"><h2>Message the {buyer?'seller':'buyer'}</h2>
       <p>Only you and the other person on this order can read this conversation.</p>
