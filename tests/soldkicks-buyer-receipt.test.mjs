@@ -54,7 +54,7 @@ test('PDF uses only stored purchase details, recorded refunds and order identifi
   assert.doesNotMatch(text,/OrderFixture123|d1f2a2f2|07fea285|\$0\.00|card number|\(Paid date\)/);
   const wide=Buffer.from(soldKicksBuyerReceiptPdf(make({...row,sneaker_title:'W'.repeat(160)}))).toString('ascii');
   assert.ok(!/W{51}/.test(wide));
-  const [_,start]=text.match(/startxref\n(\d+)\n%%EOF/);
+  const start=text.match(/startxref\n(\d+)\n%%EOF/)[1];
   assert.equal(text.slice(Number(start),Number(start)+4),'xref');
   for(const [i,hit] of [...text.matchAll(/^(\d{10}) 00000 n $/gm)].entries())
     assert.equal(text.slice(Number(hit[1]),Number(hit[1])+7),`${i+1} 0 obj`);
