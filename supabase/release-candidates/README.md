@@ -8,3 +8,29 @@
 - Rehearsal: disposable PostgreSQL via PGlite with real pgvector/pg_trgm; CI baseline plus local fixtures. Assertions compare old order constraints, payment/refund/stock function definitions + grants, all three listing payloads excluding new fields, stock, identities, test order counts, private grants, category and official-only Library. Existing Official checkout and Buyer Dashboard SQL suites passed.
 - Verification: verify-production-readonly.sql and post-checks. Run live non-destructive guest smoke, signed-in Buyer view if authorized credentials available; no production test writes or card charges. Existing checkout preserved by invariants/test, not verified with real charge.
 - Rollback: failed SQL automatically rolls back DDL/backfill (re-inventory before retry). After success, web failure calls for disabling storefront flags or reverting to prior ready Vercel deployment; legacy app works with additive schema. Never drop the new tables/columns as an operational rollback once used: they can contain valid preferences/submissions. Preserve existing financial/stock procedures and records. Data restore, destructive DDL or paid service remains separate approval.
+
+### Dormant live direct auction stock and shipping gate
+
+Apply the stock-gate candidate only after its listed dependencies. It replaces
+the exposed provider-attempt RPC in place; a caller cannot reach its renamed
+unchecked implementation as a service role. Nothing installs this candidate or
+exposes the timer to production. The first attempt requires a server-sealed
+delivery snapshot belonging to the exact winning bid and consent, an active
+room pinned to the exact listing, available independent stock, and no unresolved
+legacy checkout or funded bid hold. Existing exact attempts retain the same
+stock across a host unpin. The legacy checkout reserves an order before it
+creates a Stripe Checkout Session; inserts are serialized on the listing row.
+The legacy funded bid similarly reserves a hold before contacting Stripe. An
+old provider-backed checkout remains a conflict even if its order is marked
+failed, expired, or cancelled; reconcile provider state before enabling an
+affected item. Unrelated listings without a canonical reservation, including
+Official Drops, retain ordinary writes. No automatic unlock/relist is included:
+captured, unresolved, and signed zero-capture outcomes all retain the fence
+until dedicated terminal/relist logic is reviewed.
+
+Before any deployment, review lock acquisition order in all existing
+order/listing writers (especially UPDATE flows taking the order row before the
+item row), demonstrate contention and deadlock retries on representative
+PostgreSQL, verify all charge-capable legacy paths and moderation ordering, and
+connect an approved server-owned shipping source. Fixtures are not hosted
+payment or production concurrency evidence.
