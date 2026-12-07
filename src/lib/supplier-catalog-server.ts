@@ -1,4 +1,5 @@
 import 'server-only';
+import {hasSoldKicksAdminAccess} from './soldkicks-admin-access.mjs';
 import {createHash} from 'node:crypto';
 import {buyerDashboardPreview} from './buyer-dashboard-rollout';
 import {sellerDashboardAccess} from './seller-dashboard-access';
@@ -13,8 +14,7 @@ export const hashSupplierFeedToken=(token:string)=>createHash('sha256').update(t
 export async function supplierHubViewer(scope:SupplierScope){
   const user=await viewer();
   if(!user)throw new RequestError('Sign in to open the Supplier Hub.',401);
-  const adminEmail=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if(scope==='official'&&(!adminEmail||!user.email_confirmed_at||user.email?.toLowerCase()!==adminEmail))
+  if(scope==='official'&&!hasSoldKicksAdminAccess(user))
     throw new RequestError('Official Drops requires administrator access.',403);
   if(scope==='seller'&&buyerDashboardPreview()&&await sellerDashboardAccess(await db(),user.id,false)!=='verified')
     throw new RequestError('Complete seller verification to open the Supplier Hub.',403);

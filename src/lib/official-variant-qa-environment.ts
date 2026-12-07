@@ -1,3 +1,5 @@
+import {hasSoldKicksAdminAccess} from './soldkicks-admin-access.mjs';
+
 // A disconnected, test-only route. Never resolve the general Checkout credentials.
 type Environment=Readonly<Record<string,string|undefined>>;
 const project='uorfkmptxsgwdkezacyc';
@@ -6,7 +8,7 @@ export const officialVariantQaFlow='soldkicks_official_variant_sandbox_v2';
 export const legacyOfficialVariantQaFlow='soldkicks_official_variant_sandbox_v1';
 export const isOfficialVariantQaBuyer=(email:string|null|undefined)=>/^qa-[a-z0-9-]+@soldkicks-sandbox\.invalid$/.test(email??'');
 export const mayViewOfficialVariantQa=(env:Environment,email:string|null|undefined,confirmed:boolean)=>
-  confirmed&&(isOfficialVariantQaBuyer(email)||Boolean(email&&env.ADMIN_EMAIL?.trim().toLowerCase()===email.toLowerCase()));
+  confirmed&&(isOfficialVariantQaBuyer(email)||hasSoldKicksAdminAccess({email,email_confirmed_at:'verified by caller'},env));
 
 export function isOfficialVariantQaPreview(env:Environment,origin:string){
   return env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='soldkicks-smartscan-autoscan'&&

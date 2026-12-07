@@ -4,6 +4,7 @@ import {linkHeaders} from '@/lib/auth-link-response';
 import {findPublicDrop} from '@/lib/dropwatch-public';
 import {sellerDashboardAccess} from '@/lib/seller-dashboard-access';
 import {studioDestination} from '@/lib/studio-signin';
+import {privateSellerSetupDestination} from '@/lib/seller-invite-landing.mjs';
 import {listingIntentCookie,listingIntentPath,releaseIntentId,releaseListingResume} from '@/lib/dropwatch-listing-intent';
 
 const redirect=(path:string)=>new NextResponse(null,{status:303,headers:{...linkHeaders,Location:path}});
@@ -18,7 +19,7 @@ export async function GET(request:NextRequest) {
   const rawIntent=request.cookies.get(listingIntentCookie)?.value;
   const releaseId=releaseIntentId(rawIntent);
   const drop=releaseId?await findPublicDrop(client,releaseId).catch(()=>null):null;
-  const response=redirect(releaseListingResume(access,drop?.id)??studioDestination(access));
+  const response=redirect(releaseListingResume(access,drop?.id)??privateSellerSetupDestination(process.env,data.user)??studioDestination(access));
   if(rawIntent!==undefined)response.cookies.set(listingIntentCookie,'',{
     path:listingIntentPath,httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'||request.nextUrl.protocol==='https:',
     maxAge:0,

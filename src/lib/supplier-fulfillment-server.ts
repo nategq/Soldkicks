@@ -1,4 +1,5 @@
 import 'server-only';
+import {hasSoldKicksAdminAccess} from './soldkicks-admin-access.mjs';
 import {admin,viewer} from '@/lib/server';
 import type {SupplierExport} from './supplier-fulfillment-csv';
 import type {SupplierFulfillmentScope} from './supplier-fulfillment-token';
@@ -12,9 +13,8 @@ export function supplierTrackingKey(){
   return selected&&selected.length>=24?selected:null;
 }
 
-export function verifiedAdmin(user:{email?:string;email_confirmed_at?:string}|null){
-  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  return Boolean(allowed&&user?.email_confirmed_at&&user.email?.toLowerCase()===allowed);
+export function verifiedAdmin(user:{id:string;email?:string;email_confirmed_at?:string}|null){
+  return hasSoldKicksAdminAccess(user);
 }
 
 export async function supplierFulfillmentActor(scope:SupplierFulfillmentScope){

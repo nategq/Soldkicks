@@ -1,3 +1,4 @@
+import {soldKicksAdminEmail} from '../../../../lib/soldkicks-admin-access.mjs';
 import {z} from 'zod';
 import {admin,endpoint,RequestError,viewer} from '@/lib/server';
 
@@ -13,8 +14,8 @@ const input=z.discriminatedUnion('action',[
 ]);
 const controls=endpoint(async request=>{
   const actor=await viewer();
-  const email=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if(!email||!actor?.email_confirmed_at||actor.email?.toLowerCase()!==email) throw new RequestError('Moderator access required',403);
+  const email=soldKicksAdminEmail(actor);
+  if(!actor||!email) throw new RequestError('Moderator access required',403);
   const body=input.parse(await request.json());
   const client=admin();
   const target={p_actor:actor.id,p_admin_email:email,p_listing:body.listingId};

@@ -136,7 +136,7 @@ test('the public production seller route cannot create, resume, or reopen a Stri
     process.env.VERCEL_ENV='production';
     const result=await post('US');
     assert.equal(result.status,409);
-    assert.match((await result.json()).error,/coming soon/i);
+    assert.match((await result.json()).error,/not enabled on SoldKicks yet/i);
     assert.deepEqual([state.creates,state.updates,state.links],[[],[],[]]);
     const payouts=await POST(new Request('https://soldkicks.test/api/stripe/onboard',{
       method:'POST',body:JSON.stringify({action:'payouts'}),

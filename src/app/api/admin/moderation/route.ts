@@ -1,3 +1,4 @@
+import {hasSoldKicksAdminAccess} from '../../../../lib/soldkicks-admin-access.mjs';
 import {z} from 'zod';
 import {endpoint,RequestError,viewer} from '@/lib/server';
 import {adminModerationChatPage,adminModerationListingsPage,adminModerationRoomPage} from '@/lib/admin-moderation-reads';
@@ -26,8 +27,7 @@ const actions=z.discriminatedUnion('action',[
 ]);
 const moderation=endpoint(async request=>{
   const actor=await viewer();
-  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if(!allowed||!actor?.email_confirmed_at||actor.email?.toLowerCase()!==allowed)
+  if(!actor||!hasSoldKicksAdminAccess(actor))
     throw new RequestError('Moderator access required.',403);
 
   const input=actions.parse(await request.json());
@@ -35,11 +35,11 @@ const moderation=endpoint(async request=>{
   if(input.action==='chat')return adminModerationChatPage(input.roomId,input.cursor);
   if(input.action==='listings')return adminModerationListingsPage(input.query,input.cursor);
   if(input.action==='remove_listing'){
-    const result=await moderateListingTakedown({actorId:actor.id,listingId:input.listingId,reason:input.reason});
+    const result=await moderateListingTakedown({actor,listingId:input.listingId,reason:input.reason});
     return {ok:true,...result};
   }
   if(input.action==='warn_live'){
-    const result=await postOfficialLiveWarning({actorId:actor.id,roomId:input.roomId,reason:input.reason,audience:input.warningAudience});
+    const result=await postOfficialLiveWarning({actor,roomId:input.roomId,reason:input.reason,audience:input.warningAudience});
     return {ok:true,...result};
   }
   const target='userId' in input?input.userId:undefined;

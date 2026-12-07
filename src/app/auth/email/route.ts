@@ -1,14 +1,17 @@
 import {randomBytes} from 'node:crypto';
 import {db,origin,validRequestOrigin} from '@/lib/server';
 import {authRedirect,finishEmailLink,linkHeaders} from '@/lib/auth-link-response';
+import {inviteSessionMatches,privateSellerSetupDestination} from '@/lib/seller-invite-landing.mjs';
+import {studioLandingPath} from '@/lib/studio-signin';
 
 function flow(value:unknown) {
-  return value==='signup'||value==='magiclink'||value==='recovery'?value:null;
+  return value==='signup'||value==='magiclink'||value==='recovery'||value==='invite'?value:null;
 }
 const labels={
   signup:['Verify your SoldKicks account','Verify & open SoldKicks'],
   magiclink:['Sign in to SoldKicks','Sign in & open my dashboard'],
   recovery:['Reset your SoldKicks password','Continue to create a new password'],
+  invite:['Accept your SoldKicks invitation','Accept invitation & continue'],
 } as const;
 
 export async function GET(request:Request) {
@@ -54,5 +57,12 @@ export async function POST(request:Request) {
   const auth=(await db()).auth;
   const {data,error}=await auth.verifyOtp({type,token_hash:tokenHash});
   if(error||!data.session) return authRedirect(failure);
+  if(type==='invite'){
+    // Check the identity now being sent in the browser's auth cookie, not the
+    // identity attached to the incoming request before the OTP was redeemed.
+    const {data:current,error:currentError}=await auth.getUser();
+    if(currentError||!inviteSessionMatches(data.session,data.user,current.user))return authRedirect(failure);
+    return authRedirect(privateSellerSetupDestination(process.env,current.user)??studioLandingPath);
+  }
   return finishEmailLink(auth,data.session,data.user,type==='recovery');
 }

@@ -1,3 +1,4 @@
+import {hasSoldKicksAdminAccess} from '../../../lib/soldkicks-admin-access.mjs';
 import {notFound} from 'next/navigation';
 import {configured,db,viewer} from '@/lib/server';
 import type {Room} from '@/lib/market';
@@ -14,9 +15,8 @@ export default async function RoomPage({params}:{params:Promise<{streamId:string
   if(!room) notFound();
   const user=await viewer();
   const {host,seller_id,...initial}=room;
-  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const pending=initial.moderation_ended_at!==null&&initial.moderation_stream_ended_at===null;
-  const moderator=allowed&&user?.email_confirmed_at&&user.email?.toLowerCase()===allowed&&(initial.status==='live'||pending)
+  const moderator=user&&hasSoldKicksAdminAccess(user)&&(initial.status==='live'||pending)
     ?{adminId:user.id,hostId:seller_id}:null;
   return <LiveRoom initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
     ownsRoom={user?.id===seller_id} moderator={moderator}/>;

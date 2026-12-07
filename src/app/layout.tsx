@@ -1,3 +1,4 @@
+import {hasSoldKicksAdminAccess} from '../lib/soldkicks-admin-access.mjs';
 import {appShareTitle,appShareDescription,appShareImage} from '@/lib/app-sharing';
 import type {Metadata,Viewport} from 'next';
 import Link from 'next/link';
@@ -23,8 +24,7 @@ export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:
 
 export default async function Layout({children}:{children:React.ReactNode}) {
   const user=await viewer();
-  const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const isAdmin=Boolean(allowed && user?.email_confirmed_at && user.email?.toLowerCase()===allowed);
+  const isAdmin=hasSoldKicksAdminAccess(user);
   const canBuy=(is_official:boolean)=>['configured','official-live'].includes(
     checkoutRoute(process.env,{is_official,listing_type:'buy_now'}),
   );

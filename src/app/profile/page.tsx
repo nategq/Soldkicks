@@ -1,3 +1,6 @@
+import type {User} from '@supabase/supabase-js';
+import SellerSetupStatus from '@/components/SellerSetupStatus';
+import {canShowPrivateSellerSetup} from '@/lib/seller-setup-entry';
 import DashboardStudio from '@/components/DashboardStudio';
 import VaultShortcut from '@/components/VaultShortcut';
 import {loadDashboardStudio} from '@/lib/dashboard-studio-store';
@@ -46,7 +49,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const enhanced=buyerDashboardPreview();
   if(enhanced&&params.view==='seller')return <section className="space-y-4" aria-label="Seller account">
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
-    <h1>Seller account</h1><SellerTools userId={user.id} separate/>
+    <h1>Seller account</h1><SellerTools user={user} separate/>
   </section>;
   const [{data:role},{alerts},{data:moderation}]=await Promise.all([
     (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
@@ -60,7 +63,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const current=accessibleViews.find(item=>item.key===params.view)??(params.username||params.bio?views[2]:views[0]);
 
   const dashboardItems=accessibleViews.map(({key,label,href})=>key==='seller'&&role?.seller_verified
-    ?{label:'Seller Dashboard',href:'/sell'}:{label:key==='seller'&&!independentSellerOnboardingEnabled(process.env)?'Seller Onboarding (Coming Soon)':label,href});
+    ?{label:'Seller Dashboard',href:'/sell'}:{label:key==='seller'?'Seller Setup':label,href});
   const studio=await loadDashboardStudio(await db(),user.id,'buyer');
   return <BuyerDashboardSurface>
     <DashboardStudio initial={studio} heading={<header className="flex flex-wrap items-center justify-between gap-3">
@@ -94,14 +97,14 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
     {current.key==='settings'&&<AccountSettings userId={user.id} result={params.username} enhanced={enhanced}/>}
-    {!enhanced&&current.key==='seller'&&<LegacySellerAccount userId={user.id}/>}
+    {!enhanced&&current.key==='seller'&&<LegacySellerAccount user={user}/>}
     {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}
     </DashboardStudio>
   </BuyerDashboardSurface>;
 }
 
-async function LegacySellerAccount({userId}:{userId:string}){
-  return <SellerTools userId={userId}/>;
+async function LegacySellerAccount({user}:{user:User}){
+  return <SellerTools user={user}/>;
 }
 
 type CurrentBid={amount_cents:number;listing:{id:string;model_name:string}};
@@ -185,14 +188,17 @@ async function AccountSettings({userId,result,enhanced}:{userId:string;result?:s
   </section></>;
 }
 
-async function SellerTools({userId,separate=false}:{userId:string;separate?:boolean}){
+async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
+  const userId=user.id;
   const onboardingOpen=independentSellerOnboardingEnabled(process.env);
-  const [seller,client]=await Promise.all([onboardingOpen?syncSeller():account(),db()]);
+  const [seller,client,privateSetup]=await Promise.all([onboardingOpen?syncSeller():account(),db(),
+    onboardingOpen?false:canShowPrivateSellerSetup(user)]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
+    {!onboardingOpen&&<SellerSetupStatus privateSetup={privateSetup} existingSeller={seller.seller_verified&&!privateSetup}/>}
     {seller.seller_verified&&<section className="panel space-y-3">
       <h2>Seller Tools</h2>
-      <p role="status">{onboardingOpen?'Seller Verified / Stripe Onboarded':'Your existing Seller Studio remains in Preview.'}</p>
+      <p role="status">{onboardingOpen?'Seller Verified / Stripe Onboarded':'Your existing Seller Studio and listings remain available.'}</p>
       <div className="flex flex-wrap gap-2">
         <Link href="/sell" className="button">Seller Dashboard</Link>
         <Link href={'/sellers/'+userId} className="button">View public storefront</Link>
@@ -200,12 +206,7 @@ async function SellerTools({userId,separate=false}:{userId:string;separate?:bool
       {separate&&<BioForm initial={seller.bio??''}/>}
       {onboardingOpen&&<ProfileActions mode="seller" verified/>}
     </section>}
-    {!onboardingOpen&&<section className="panel space-y-2" aria-labelledby="seller-coming-soon">
-      <h2 id="seller-coming-soon">Seller onboarding coming soon</h2>
-      <p>Independent seller sign-up and checkout will open after Stripe Connect approval. SoldKicks Official Drops have separate direct checkout.</p>
-      <p>Planned independent seller fee: 7% to SoldKicks, plus payment processing. Stripe’s standard US domestic online card rate is 2.9% + $0.30; actual processing may vary.</p>
-      <Link href="/seller-guide" className="underline">Read the Seller Guide</Link>
-    </section>}
+    {!onboardingOpen&&<p className="muted text-sm">Independent marketplace fee: 7% when enabled. Payment processing is separate. <Link href="/seller-guide" className="underline">Read the Seller Guide</Link></p>}
     {onboardingOpen&&!seller.seller_verified&&<ProfileActions mode="seller"
       sellerSandbox={process.env.STRIPE_MODE==='test'} linkedSeller={Boolean(seller.stripe_account_id)}
       linkedCountry={seller.stripe_account_country} previewCountry={seller.stripe_preview_country}/>}

@@ -1,3 +1,4 @@
+import {hasSoldKicksAdminAccess} from '../lib/soldkicks-admin-access.mjs';
 import {footwearBrowseCategory} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import ShopSizeCategoryFilter from './ShopSizeCategoryFilter';
@@ -60,8 +61,7 @@ export default async function MarketplaceBrowse({params,view}:{params:MarketPara
       const pageHref=allOfficial?'/marketplace?shop=official'+(footwear==='all'?'':'&footwear='+footwear):
         '/marketplace'+(footwear==='all'?'':'?footwear='+footwear);
       const href=(next:number)=>sellerCatalogHref(pageHref,item?.id,next,'catalog');
-      const email=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-      const administratorId=email&&user?.email_confirmed_at&&user.email?.toLowerCase()===email?user.id:null;
+      const administratorId=user&&hasSoldKicksAdminAccess(user)?user.id:null;
       const catalogView=<>{production&&allOfficial&&<ShopSizeCategoryFilter selected={footwear}
         href={category=>'/marketplace?shop=official'+(category==='all'?'':'&footwear='+category)+'#seller-catalog'}/>}<StorefrontCatalog official items={cards} featured={item} selected={Boolean(item)} ownsStore={false} currentHref={'/marketplace'+(footwear==='all'?'':'?footwear='+footwear)} banner={null}
         userId={user?.id??null} renderedAt={Date.parse(new Date().toISOString())} inventoryFailed={!official||Boolean(official.error)}

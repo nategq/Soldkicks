@@ -1,4 +1,5 @@
 import 'server-only';
+import {soldKicksAdminEmail} from './soldkicks-admin-access.mjs';
 import type {RestrictionDuration,RestrictionScope,RestrictionStatus} from './moderation-notice-policy';
 import {StreamError} from '@stream-io/node-sdk';
 import {releaseNow} from '@/lib/live-auction-payment';
@@ -62,8 +63,8 @@ export async function verifyAndEndMarketplaceStream(roomId:string,call:Moderated
 }
 
 export async function applyMarketplaceModeration(actor:Actor,action:MarketplaceModerationAction){
-  const configured=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if(!configured||!actor.email_confirmed_at||actor.email?.trim().toLowerCase()!==configured)
+  const configured=soldKicksAdminEmail(actor);
+  if(!configured)
     throw new RequestError('Administrator authorization is required',403);
   if(action.messageId&&(!/^[1-9]\d{0,18}$/.test(action.messageId)||BigInt(action.messageId)>9223372036854775807n))
     throw new RequestError('Invalid live chat message',400);
@@ -85,8 +86,8 @@ export async function applyMarketplaceModeration(actor:Actor,action:MarketplaceM
 export async function applyTimedMarketplaceRestriction(actor:Actor,input:{
   userId:string;restriction:RestrictionScope;duration:RestrictionDuration|'lift';reason:string;
 }){
-  const configured=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if(!configured||!actor.email_confirmed_at||actor.email?.trim().toLowerCase()!==configured)
+  const configured=soldKicksAdminEmail(actor);
+  if(!configured)
     throw new RequestError('Administrator authorization is required',403);
   if(input.userId===actor.id)throw new RequestError('You cannot moderate your own admin account.',409);
   const client=admin();

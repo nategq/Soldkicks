@@ -1,3 +1,4 @@
+import {hasSoldKicksAdminAccess} from '../../../lib/soldkicks-admin-access.mjs';
 import {footwearLibraryEnabled,footwearLibraryPath,footwearLibrarySuggestionsEnabled} from '@/lib/footwear-library-rollout';
 import {footwearLibraryCheckoutMode} from '@/lib/footwear-library';
 import {admin,viewer} from '@/lib/server';
@@ -17,8 +18,7 @@ export const dynamic='force-dynamic';
 const learningSandbox=()=>process.env.VERCEL_ENV==='preview'&&process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'')==='https://uorfkmptxsgwdkezacyc.supabase.co';
 async function authorize(){
  const user=await viewer();
- const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
- if(!allowed||!user?.email_confirmed_at||user.email?.toLowerCase()!==allowed)redirect('/admin');
+ if(!hasSoldKicksAdminAccess(user))redirect('/admin');
 }
 async function mutate(form:FormData){
  'use server';

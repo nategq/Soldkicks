@@ -1,3 +1,4 @@
+import {hasSoldKicksAdminAccess} from './lib/soldkicks-admin-access.mjs';
 import {createServerClient} from '@supabase/ssr';
 import {NextRequest,NextResponse} from 'next/server';
 import {captureListingIntent,listingIntentCookie,listingIntentPath,listingIntentTtlSeconds} from './lib/dropwatch-listing-intent';
@@ -38,8 +39,7 @@ export async function proxy(request: NextRequest) {
   const {data:{user},error}=await client.auth.getUser();
   if(privateRoute && pathname!=='/admin' && (error || !user)) return deny();
   if(matches('/admin') && pathname!=='/admin'){
-    const allowed=process.env.ADMIN_EMAIL?.trim().toLowerCase();
-    if(!allowed || !user?.email_confirmed_at || user.email?.toLowerCase()!==allowed){
+    if(error||!hasSoldKicksAdminAccess(user)){
       const forbidden=new NextResponse('Forbidden',{status:403});
       response.cookies.getAll().forEach(cookie=>forbidden.cookies.set(cookie));
       return finish(forbidden);
@@ -48,4 +48,6 @@ export async function proxy(request: NextRequest) {
   return finish(response);
 }
 
-export const config={matcher:['/((?!api/|_next/|auth/callback|.*\\..*).*)']};
+// These auth endpoints replace a session and set their own private headers.
+// Do not refresh a preexisting session in middleware on the same response.
+export const config={matcher:['/((?!api/|_next/|auth/callback|auth/email|.*\\..*).*)']};
