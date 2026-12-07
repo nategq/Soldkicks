@@ -21,7 +21,7 @@ const metadata={sk_scope:'winner-charge-v1',sk_consent:consentId};
 const session={id:sid,mode:'setup',status:'complete',livemode:false,customer,metadata,
   setup_intent:{usage:'off_session',status:'succeeded',customer,livemode:false,metadata,payment_method:card}};
 
-async function exercise(t,{hold='approved',winner='approved',sameAccount=true,ambiguous=false,holdCancelTimeout=false,setupSession=session}={}){
+async function exercise(t,{hold='approved',winner='approved',sameAccount=true,ambiguous=false,holdCancelTimeout=false,winnerCancelTimeout=false,setupSession=session}={}){
   // Real isolated PostgreSQL via PGlite; Stripe objects and network are simulated.
   const {PGlite}=await import(process.env.SOLDKICKS_TEST_PGLITE??'@electric-sql/pglite');
   const db=new PGlite(); t.after(()=>db.close());
@@ -78,6 +78,10 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
           current.last_payment_error={code:'card_declined',decline_code:'insufficient_funds'};
           throw Object.assign(Error('Insufficient funds'),{type:'StripeCardError'});
         }
+        if(behavior==='authentication_error'){
+          current.last_payment_error={code:'authentication_required',decline_code:'authentication_required'};
+          throw Object.assign(Error('Authentication required'),{type:'StripeCardError',code:'authentication_required'});
+        }
         if(behavior==='action')current.status='requires_action';
         else if(isHold) {current.status='requires_capture';current.amount_capturable=1000;}
         else {current.status='succeeded';current.amount_received=current.amount;if(ambiguous)throw Error('network timeout after payment');}
@@ -85,6 +89,7 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
       cancel:async(id,p,o)=>{scope(o);counts.cancel++;const current=seen.get(id);
         assert.notEqual(current.status,'succeeded');
         if(holdCancelTimeout&&id==='pi_checkIntent'&&counts.cancel===1)throw Error('Timeout before cancellation');
+        if(winnerCancelTimeout&&id==='pi_winnerIntent'&&counts.cancel===2)throw Error('Timeout before winner cancellation');
         current.status='canceled';current.amount_capturable=0;return clone(current);}
     };
   }
@@ -246,4 +251,23 @@ test('card setup persists a provider session on the first attempt',async t=>{
   assert.match((await res.json()).url,/^https:\/\/checkout\.stripe\.com/);
   const row=(await x.db.query('select session_id from soldkicks_winner_qa.consents where buyer_id=$1',[buyer])).rows[0];
   assert.equal(row.session_id,'cs_test_ReplacementFixture');
+});
+
+test('Stripe off-session authentication error retried after a cancellation timeout never recharges or relists early',async t=>{
+  const x=await exercise(t,{winner:'authentication_error',winnerCancelTimeout:true});
+  await raises(x);await x.expire();
+  const pending=await x.tick(buyer);
+  assert.equal(pending.status,202);
+  assert.equal((await x.state()).state,'charging');
+  assert.equal((await x.state()).relist_id,null);
+  assert.equal(x.seen.get('pi_winnerIntent').last_payment_error.code,'authentication_required');
+  assert.equal((await (await x.webhook(undefined,'payment_intent.payment_failed')).json()).received,true);
+  assert.equal((await x.state()).state,'charging');
+  assert.equal((await (await x.tick(buyer)).json()).state,'failed');
+  assert.equal((await (await x.webhook(undefined,'payment_intent.canceled')).json()).state,'duplicate');
+  assert.equal((await (await x.room(buyer)).json()).state,'open');
+  assert.equal((await x.db.query('select count(*)::int as n from soldkicks_winner_qa.rounds')).rows[0].n,2);
+  assert.equal((await x.db.query('select status from public.live_streams')).rows[0].status,'live');
+  assert.equal(x.seen.get('pi_winnerIntent').amount_received,0);
+  assert.deepEqual(x.counts,{create:2,confirm:2,cancel:3});
 });
