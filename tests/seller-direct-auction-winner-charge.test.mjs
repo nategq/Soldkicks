@@ -50,7 +50,10 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
   const realSdk=new Stripe(env.SOLDKICKS_CONNECT_SANDBOX_KEY);
   class FakeStripe{
     webhooks=realSdk.webhooks;
-    checkout={sessions:{retrieve:async(id,p,o)=>{scope(o);if(id===sid)return clone(setupSession);
+    checkout={sessions:{create:async(p,o)=>{
+      scope(o);assert.equal(p.mode,'setup');assert.equal(p.customer,customer);
+      return {id:'cs_test_ReplacementFixture',livemode:false,url:'https://checkout.stripe.com/test-fixture'};
+    },retrieve:async(id,p,o)=>{scope(o);if(id===sid)return clone(setupSession);
       assert.equal(id,otherSid);
       return clone({...session,id:otherSid,customer:otherCustomer,metadata:otherMeta,
         setup_intent:{...session.setup_intent,customer:otherCustomer,metadata:otherMeta,
@@ -234,4 +237,13 @@ test('auction-only Preview does not enable fixed checkout and fails build on liv
    {SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET:undefined},{LIVE_AUCTION_AUTOPAY_ENABLED:'true'}]){
    assert.throws(()=>assertDirectPreview({...configured,...bad}));
  }
+});
+
+test('card setup persists a provider session on the first attempt',async t=>{
+  const x=await exercise(t);
+  const res=await x.post({type:'setup',consent:'winner-charge-v1'});
+  assert.equal(res.status,200);
+  assert.match((await res.json()).url,/^https:\/\/checkout\.stripe\.com/);
+  const row=(await x.db.query('select session_id from soldkicks_winner_qa.consents where buyer_id=$1',[buyer])).rows[0];
+  assert.equal(row.session_id,'cs_test_ReplacementFixture');
 });

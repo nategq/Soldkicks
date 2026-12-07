@@ -65,9 +65,9 @@ begin
      if consent is null or arg->>'sessionId' is null or arg->>'version' is distinct from 'winner-charge-v1' then return null; end if;
      -- Do not strand a bound, unresolved card check or change a winning card
      -- mid-round. Old rounds can still be reconciled with the recorded intent.
-     if exists(select 1 from soldkicks_winner_qa.card_checks k join soldkicks_winner_qa.rounds ar on ar.id=k.round_id
-       where ar.seller_account=acct and k.buyer_id=actor and
-         ((k.intent_id is not null and k.state in ('pending','approved')) or
+     if exists(select 1 from soldkicks_winner_qa.card_checks existing_check join soldkicks_winner_qa.rounds ar on ar.id=existing_check.round_id
+       where ar.seller_account=acct and existing_check.buyer_id=actor and
+         ((existing_check.intent_id is not null and existing_check.state in ('pending','approved')) or
           (ar.state='open' and clock_timestamp()<ar.ends_at))) then return null; end if;
      update soldkicks_winner_qa.consents set session_id=arg->>'sessionId',consent_id=consent,version=arg->>'version',
        accepted_at=clock_timestamp() where seller_account=acct and buyer_id=actor;
