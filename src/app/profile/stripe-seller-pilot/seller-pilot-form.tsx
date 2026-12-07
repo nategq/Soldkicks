@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import Link from 'next/link';
+import {sellerSetupSteps} from '@/lib/seller-entry.mjs';
 
 const pilotApi='/api/stripe/direct-seller-pilot';
 type Status='loading'|'not_started'|'requirements_pending'|'verified'|'unavailable';
@@ -25,27 +26,42 @@ function safeHostedUrl(value:unknown){
   }catch{return null;}
 }
 
+async function fetchStatus(signal?:AbortSignal){
+  const result=await fetch(pilotApi,{method:'GET',credentials:'same-origin',cache:'no-store',signal});
+  return result.ok?statusValue((await result.json()).state):'unavailable';
+}
+
 export default function SellerPilotForm({consentVersion}:{consentVersion:string}){
   const [status,setStatus]=useState<Status>('loading');
   const [consented,setConsented]=useState(false);
   const [pending,setPending]=useState(false);
+  const [refreshing,setRefreshing]=useState(false);
   const [error,setError]=useState('');
   const submitting=useRef(false);
   useEffect(()=>{
     const controller=new AbortController();
-    async function readStatus(){
+    async function initialStatus(){
       try{
-        const res=await fetch(pilotApi,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
-        const state=res.ok?statusValue((await res.json()).state):'unavailable';
-        if(!controller.signal.aborted)setStatus(state);
+        const next=await fetchStatus(controller.signal);
+        if(!controller.signal.aborted)setStatus(next);
       }catch{if(!controller.signal.aborted)setStatus('unavailable');}
     }
-    void readStatus();
+    void initialStatus();
     return ()=>controller.abort();
   },[]);
+  async function refreshStatus(){
+    if(refreshing||submitting.current)return;
+    setRefreshing(true);setError('');
+    try{
+      const next=await fetchStatus();
+      if(next==='unavailable')throw Error('Unavailable');
+      setStatus(next);
+    }catch{setError('Could not check Stripe verification. Try again.');}
+    finally{setRefreshing(false);}
+  }
   async function start(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(!consented||submitting.current||(status!=='not_started'&&status!=='requirements_pending'))return;
+    if(!consented||submitting.current||refreshing||(status!=='not_started'&&status!=='requirements_pending'))return;
     submitting.current=true;setPending(true);setError('');
     try{
       const res=await fetch(pilotApi,{method:'POST',credentials:'same-origin',cache:'no-store',
@@ -66,12 +82,13 @@ export default function SellerPilotForm({consentVersion}:{consentVersion:string}
       <h1 id="seller-pilot-title">Seller Setup</h1>
       <p className="muted text-sm">Private access for your SoldKicks seller account.</p>
       <ol className="list-inside list-decimal space-y-2 text-sm" aria-label="Setup steps">
-        <li>Confirm your SoldKicks seller profile.</li>
-        <li>Verify your identity securely on Stripe.</li>
-        <li>Connect your payout account on Stripe.</li>
-        <li>Start selling when SoldKicks enables independent checkout.</li>
+        {sellerSetupSteps.map(step=><li key={step}>{step}</li>)}
       </ol>
       <p role="status">{messages[status]}</p>
+      {(status==='requirements_pending'||status==='unavailable')&&<button type="button" className="button min-h-11"
+        disabled={refreshing||pending} onClick={()=>void refreshStatus()}>
+        {refreshing?'Checking…':'Check Verification Status'}
+      </button>}
       {(status==='not_started'||status==='requirements_pending')&&<form onSubmit={start} className="space-y-4">
         <p>Stripe will ask for your identity, business, and payout information. Enter it only on Stripe. This step does not turn on checkout or bidding.</p>
         <label className="flex items-start gap-2">
@@ -79,8 +96,8 @@ export default function SellerPilotForm({consentVersion}:{consentVersion:string}
             onChange={event=>setConsented(event.target.checked)} required/>
           <span>I am authorized to onboard this U.S. seller, and I agree to continue to Stripe to submit its verification and payout information.</span>
         </label>
-        <button type="submit" className="primary min-h-11" disabled={!consented||pending}>
-          {pending?'Opening Stripe…':'Complete Seller Setup'}
+        <button type="submit" className="primary min-h-11" disabled={!consented||pending||refreshing}>
+          {pending?'Opening Stripe…':status==='requirements_pending'?'Resume Seller Setup':'Complete Seller Setup'}
         </button>
       </form>}
       {error&&<p role="alert">{error}</p>}

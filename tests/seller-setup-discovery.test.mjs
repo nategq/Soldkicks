@@ -67,13 +67,13 @@ test('production dashboards distinguish existing profiles and only link to priva
   const orders=read('../src/app/sell/page.tsx');
   const profile=read('../src/app/profile/page.tsx');
   const form=read('../src/app/profile/stripe-seller-pilot/seller-pilot-form.tsx');
-  assert.match(panel,/\{privateSetup&&<Link[^>]+href=\{liveSellerPilotEntryPath\}>Complete Seller Setup/);
+  assert.match(panel,/\{privateSetup\?<Link[^>]+href=\{liveSellerPilotEntryPath\}>Complete Seller Setup/);
   assert.match(panel,/existing SoldKicks seller profile is still available/);
   assert.match(panel,/not enabled yet/);
   assert.match(orders,/onboardingOpen&&\(access==='verified'\?<PayoutButton/);
   assert.match(profile,/canShowPrivateSellerSetup\(user\)/);
   assert.match(form,/role="status"/);
   assert.match(form,/status==='not_started'\|\|status==='requirements_pending'/);
-  assert.match(form,/disabled=\{!consented\|\|pending\}/);
+  assert.match(form,/disabled=\{!consented\|\|pending\|\|refreshing\}/);
   assert.doesNotMatch(profile+orders,/awaiting Stripe|after Stripe Connect approval|pending Stripe Connect approval/i);
 });

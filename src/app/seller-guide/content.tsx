@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {sellerSetupPath,sellerSetupSteps} from '@/lib/seller-entry.mjs';
 
 export const metadata={title:'SoldKicks Seller Guide',description:'Learn about upcoming seller onboarding, listing authentic sneakers, going live, and fulfilling orders on SoldKicks.'};
 
@@ -7,7 +8,9 @@ export default function SellerGuide({inDrawer=false}:{inDrawer?:boolean}) {
     <h1>SoldKicks Seller Guide</h1>
     <section className="panel space-y-3 leading-relaxed" aria-label="Getting started">
       <h2>Set up to sell</h2>
-      <p>Sign up with an email you already use and confirm it. Live independent seller onboarding, checkout, and payouts are coming soon. Once live onboarding opens, eligible U.S. sellers will use Stripe Connect to verify their identity and set up payouts. Check your <Link className="underline" href="/profile?view=seller">seller profile</Link> for status. Test setup does not enable real payments or payouts.</p>
+      <p>Public independent seller setup, checkout, and payouts are not enabled yet. You can sign in with your existing SoldKicks account to check your seller status. Test setup does not enable real payments or payouts.</p>
+      <Link className="button primary inline-flex min-h-11 items-center font-bold" href={sellerSetupPath}>Check my Seller Setup</Link>
+      <ol className="list-inside list-decimal space-y-1 text-sm" aria-label="Seller setup steps">{sellerSetupSteps.map(step=><li key={step}>{step}</li>)}</ol>
       <p>For future U.S. independent seller sales, the planned SoldKicks marketplace fee is <strong>7% per sale</strong>. Stripe processing is separate: <a className="underline" href="https://stripe.com/pricing">Stripe’s standard U.S. estimate</a> is <strong>2.9% + $0.30</strong> per successful domestic card payment. Actual rates may vary, and payout timing is not guaranteed. Independent listings marked <strong>Preview</strong> don’t take real payments; eligible <Link className="underline" href="/faq#official-drops-checkout">Official Drops</Link> use a separate checkout.</p>
     </section>
     <section className="panel space-y-3 leading-relaxed" id={inDrawer?'drawer-storefront-layout':'storefront-layout'} data-info-anchor={inDrawer?'storefront-layout':undefined} aria-label="Your public storefront">

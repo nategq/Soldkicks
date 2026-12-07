@@ -10,7 +10,7 @@
 .utilityButton{width:44px;padding:0}
 .navButton:hover,.utilityButton:hover,.navButton[aria-expanded=true],.utilityButton[aria-expanded=true]{border-color:#006bb6;background:#142c46;color:#F58426}
 .navButton:focus-visible,.utilityButton:focus-visible,.item:focus-visible{outline:2px solid #f58426;outline-offset:2px}
-.newsShort{display:none}
+.newsShort,.destinations .mobileSell{display:none}
 .flyout{position:absolute;z-index:55;inset-block-start:calc(100% + .35rem);inset-inline-start:0;width:min(15.5rem,calc(100vw - 2rem));max-height:min(65dvh,26rem);overflow:auto;overscroll-behavior:contain;border:1px solid #006BB6;border-radius:.75rem;background:#081c31;padding:.45rem;box-shadow:0 12px 30px #000a}
 .menuCell[data-utility] .flyout{inset-inline-start:auto;inset-inline-end:0}
 .menuTitle{margin:-.45rem -.45rem .24rem;padding:.64rem 1rem;background:#F58426;color:#09090b;cursor:default;font-size:.72rem;font-weight:750}
@@ -26,7 +26,9 @@
 @media(max-width:899px){
   .navigation{gap:.25rem}
   .destinations{position:fixed;z-index:45;inset-inline:0;inset-block-end:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));justify-items:stretch;gap:0;border-top:1px solid #006bb6;background:#09090b;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
-  .destinations .menuCell{position:static}
+  .destinations .menuCell,.destinations .desktopSell{position:static}
+  .destinations .desktopSell{display:none}
+  .destinations .mobileSell{display:flex}
   .navButton{display:flex;flex-direction:column;justify-content:center;gap:.25rem;width:100%;min-height:3.6rem;padding:.125rem 0;border-radius:0;font-size:clamp(.59rem,2.24vw,.75rem)}
   .navButton svg{width:19px;height:19px}
   .navText{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}

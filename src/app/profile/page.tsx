@@ -1,3 +1,4 @@
+import {sellerEntry} from '@/lib/seller-entry.mjs';
 import type {User} from '@supabase/supabase-js';
 import SellerSetupStatus from '@/components/SellerSetupStatus';
 import {canShowPrivateSellerSetup} from '@/lib/seller-setup-entry';
@@ -49,7 +50,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const enhanced=buyerDashboardPreview();
   if(enhanced&&params.view==='seller')return <section className="space-y-4" aria-label="Seller account">
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
-    <h1>Seller account</h1><SellerTools user={user} separate/>
+    <h1>Seller Account</h1><SellerTools user={user} separate/>
   </section>;
   const [{data:role},{alerts},{data:moderation}]=await Promise.all([
     (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
@@ -65,6 +66,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const dashboardItems=accessibleViews.map(({key,label,href})=>key==='seller'&&role?.seller_verified
     ?{label:'Seller Dashboard',href:'/sell'}:{label:key==='seller'?'Seller Setup':label,href});
   const studio=await loadDashboardStudio(await db(),user.id,'buyer');
+  const sellEntry=sellerEntry(true,role?.seller_verified);
   return <BuyerDashboardSurface>
     <DashboardStudio initial={studio} heading={<header className="flex flex-wrap items-center justify-between gap-3">
       <div>
@@ -73,8 +75,8 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
         <p className="muted mt-1 text-sm">Your purchases, saved sneakers, and account settings.</p>
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
-        <Link href={role?.seller_verified?'/sell':'/profile?view=seller'} className="button min-h-11 border-[#F58426]/70">
-          {role?.seller_verified?'Open Seller Studio':'Become a Seller / Open Your Store'}
+        <Link href={sellEntry.href} className="button primary inline-flex min-h-11 items-center font-bold">
+          {sellEntry.label}
         </Link>
         <DashboardMailLink/>
         {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="button min-h-11">SoldKicks Footwear Library™</Link>}
@@ -195,7 +197,7 @@ async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
     onboardingOpen?false:canShowPrivateSellerSetup(user)]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
-    {!onboardingOpen&&<SellerSetupStatus privateSetup={privateSetup} existingSeller={seller.seller_verified&&!privateSetup}/>}
+    {!onboardingOpen&&<SellerSetupStatus privateSetup={privateSetup} existingSeller={seller.seller_verified&&!privateSetup} overview/>}
     {seller.seller_verified&&<section className="panel space-y-3">
       <h2>Seller Tools</h2>
       <p role="status">{onboardingOpen?'Seller Verified / Stripe Onboarded':'Your existing Seller Studio and listings remain available.'}</p>
