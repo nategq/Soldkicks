@@ -1,5 +1,7 @@
 import {pathToFileURL} from 'node:url';
 import Stripe from 'stripe';
+import {createClient} from '@supabase/supabase-js';
+import {pinnedSoldKicksProductionAdmin} from '../src/lib/soldkicks-admin-access.mjs';
 import {productionStorefrontEnabled} from '../src/lib/storefront-production-rollout.mjs';
 
 import {liveSellerPilotStripeContext} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
@@ -43,10 +45,35 @@ export async function verifyPrivatePilotPlatform(env, readPlatform) {
   return 'private-pilot-platform-only';
 }
 
+export async function verifyPrivatePilotProfile(env, readProfile) {
+  if (env.VERCEL_ENV !== 'production' ||
+      env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PILOT !== 'enabled') return 'not-requested';
+  const ctx = liveSellerPilotStripeContext(env);
+  const owner = pinnedSoldKicksProductionAdmin(env);
+  const pilotId = env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE;
+  if (!ctx || !owner || owner === pilotId) throw new Error('verify-pilot-profile-config');
+  let user;
+  try { user = await readProfile(pilotId); }
+  catch { throw new Error('verify-pilot-profile-read'); }
+  if (user?.id !== pilotId || typeof user.email_confirmed_at !== 'string' ||
+      !Number.isFinite(Date.parse(user.email_confirmed_at))) throw new Error('verify-pilot-profile');
+  return 'verified-separate-pilot';
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
     const readPlatform = key => new Stripe(key, {timeout: 12_000, maxNetworkRetries: 0}).accounts.retrieve();
     const pilot = await verifyPrivatePilotPlatform(process.env, readPlatform);
+    const profile = await verifyPrivatePilotProfile(process.env, async id => {
+      const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
+        {auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(url,init)=>fetch(url,{...init,signal:AbortSignal.timeout(10000)})}});
+      const {data,error} = await client.auth.admin.getUserById(id);
+      if (error) throw new Error('read-failed');
+      return data.user;
+    });
+    if (profile === 'verified-separate-pilot') {
+      console.log('SoldKicks private pilot preflight passed: confirmed Auth profile is distinct from the pinned production administrator.');
+    }
     if (pilot === 'private-pilot-platform-only') {
       console.log('SoldKicks private pilot preflight passed: restricted key authenticated to the expected live platform. No seller or payment was created.');
     }
@@ -59,7 +86,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     }
   } catch (error) {
     const stage = ['verify-config', 'verify-platform-read', 'verify-platform',
-      'verify-pilot-config', 'verify-pilot-read', 'verify-pilot-platform'].includes(error?.message)
+      'verify-pilot-config', 'verify-pilot-read', 'verify-pilot-platform',
+      'verify-pilot-profile-config', 'verify-pilot-profile-read', 'verify-pilot-profile'].includes(error?.message)
       ? error.message : 'unknown';
     console.error('SoldKicks Stripe preflight failed:', stage);
     process.exitCode = 1;

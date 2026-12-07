@@ -1,5 +1,6 @@
 import {buyerReceiptOrderIds} from '@/lib/order-receipt-evidence';
 import {sellerEntry} from '@/lib/seller-entry.mjs';
+import {liveSellerPilotEntryPath} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 import type {User} from '@supabase/supabase-js';
 import SellerSetupStatus from '@/components/SellerSetupStatus';
 import {canShowPrivateSellerSetup} from '@/lib/seller-setup-entry';
@@ -54,10 +55,11 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
     <h1>Seller Account</h1><SellerTools user={user} separate/>
   </section>;
-  const [{data:role},{alerts},{data:moderation}]=await Promise.all([
+  const [{data:role},{alerts},{data:moderation},privateSetup]=await Promise.all([
     (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
     loadDropWatchAlerts(),
     (await db()).rpc('my_marketplace_restrictions'),
+    canShowPrivateSellerSetup(user),
   ]);
   const restrictions=restrictionScopes.filter(scope=>(moderation as RestrictionState|null)?.[scope]?.active);
   const accessibleViews=views.filter(item=>enhanced?item.key!=='seller':item.key!=='favorites');
@@ -77,9 +79,8 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
         <p className="muted mt-1 text-sm">Your purchases, saved sneakers, and account settings.</p>
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
-        <Link href={sellEntry.href} className="button primary inline-flex min-h-11 items-center font-bold">
-          {sellEntry.label}
-        </Link>
+        {privateSetup?<Link href={liveSellerPilotEntryPath} className="button primary inline-flex min-h-11 items-center font-bold">Complete Seller Setup</Link>:
+        <Link href={sellEntry.href} className="button primary inline-flex min-h-11 items-center font-bold">{sellEntry.label}</Link>}
         <DashboardMailLink/>
         {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="button min-h-11">SoldKicks Footwear Library™</Link>}
         <DashboardDrawer items={[...dashboardItems,...(communityEnabled()?[{label:'Community™ Live Chat',href:'/community'}]:[]),{label:'SmartScan™ — Automatic Scan',href:'/scan'},{label:'Take or Upload a Photo',href:'/scan/photo'},{label:'My Drop Alerts'+(alerts.length?' ('+alerts.length+')':''),href:'/releases/alerts'},{label:'SoldKicks Mail',href:'/profile/mail'},{label:'Email Setup 📧',href:'/profile/mail/setup'},...accountEmailLinks(user.email)]} active={current.href} label="Buyer Dashboard"/>

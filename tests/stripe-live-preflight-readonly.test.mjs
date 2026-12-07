@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {verifyIndependentPlatform, verifyPrivatePilotPlatform} from '../scripts/stripe-live-preflight.mjs';
+import {verifyIndependentPlatform, verifyPrivatePilotPlatform, verifyPrivatePilotProfile} from '../scripts/stripe-live-preflight.mjs';
 import {verifyOfficialPlatform} from "../scripts/stripe-official-live-preflight.mjs";
 
 // Construct deliberately synthetic placeholders rather than key-shaped source literals.
@@ -114,4 +114,15 @@ test('private pilot preflight rejects incorrect platform and hides provider erro
     await assert.rejects(verifyPrivatePilotPlatform(pilotEnv,()=>record),/^Error: verify-pilot-platform$/);
   }
   await assert.rejects(verifyPrivatePilotPlatform(pilotEnv,()=>{throw Error('sensitive');}),/^Error: verify-pilot-read$/);
+});
+
+test('mobile pilot release validates the separate confirmed account without logging identifiers',async()=>{
+  const separate={...pilotEnv,SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:'bbbbbbbb-aaaa-bbbb-cccc-dddddddddddd'};
+  const actor={id:pilotEnv.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE,email_confirmed_at:'2026-12-07T12:00:00Z'};
+  const calls=[];
+  assert.equal(await verifyPrivatePilotProfile(separate,id=>{calls.push(id);return actor;}),'verified-separate-pilot');
+  await assert.rejects(verifyPrivatePilotProfile({...separate,SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:actor.id},()=>{calls.push('unsafe');}),/^Error: verify-pilot-profile-config$/);
+  await assert.rejects(verifyPrivatePilotProfile(separate,()=>({...actor,email_confirmed_at:null})),/^Error: verify-pilot-profile$/);
+  await assert.rejects(verifyPrivatePilotProfile(separate,()=>{throw Error('private provider details');}),/^Error: verify-pilot-profile-read$/);
+  assert.deepEqual(calls,[actor.id]);
 });

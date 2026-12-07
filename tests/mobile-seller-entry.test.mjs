@@ -26,6 +26,7 @@ test('seller links use the same role-aware entry and the mobile and desktop Sell
   assert.match(redirect,/Location:sellerEntry\(Boolean\(user\),role==='verified'\).href/);
   assert.match(redirect,/'Cache-Control':'private, no-store'/);
   assert.match(profile,/sellerEntry\(true,role\?\.seller_verified\)/);
+  assert.match(profile,/privateSetup\?<Link href=\{liveSellerPilotEntryPath\}[^>]+min-h-11[^>]*>Complete Seller Setup/);
   assert.match(profile,/href=\{sellEntry.href\} className="button primary inline-flex min-h-11/);
   assert.match(nav,/sellerNavigationPath\(signedIn\)/);
   assert.match(nav,/href=\{sellDestination\}.*mobileSell/);
