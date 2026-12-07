@@ -1,3 +1,4 @@
+import {buyerReceiptOrderIds} from '@/lib/order-receipt-evidence';
 import {sellerEntry} from '@/lib/seller-entry.mjs';
 import type {User} from '@supabase/supabase-js';
 import SellerSetupStatus from '@/components/SellerSetupStatus';
@@ -29,6 +30,7 @@ import {saveUsername} from './username';
 import Link from 'next/link';
 import {account,db,viewer,syncSeller} from '@/lib/server';
 import {dollars} from '@/lib/market';
+import {paidOrderStatuses} from '@/lib/orders';
 import {redirect} from 'next/navigation';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import ProfileActions,{OrderPayment} from './actions';
@@ -126,6 +128,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
   for(const bid of bidResult?.data??[])if(!activeBids.has(bid.listing.id))activeBids.set(bid.listing.id,bid);
   const spent=spendResult?.data==null?Number.NaN:Number(spendResult.data);
   const purchases=orders as unknown as Parameters<typeof Purchases>[0]['orders'];
+  const receiptOrderIds=await buyerReceiptOrderIds(userId,(purchases??[]).filter(order=>!order.official_variant_sandbox&&paidOrderStatuses.includes(order.status)).map(order=>order.id));
   const pendingIds=new Set(purchases?.filter(order=>order.status==='pending').map(order=>order.listing_id));
   const unpaid=wins?.filter(item=>!pendingIds.has(item.id));
   return <>
@@ -151,7 +154,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
         {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
       </li>)}</ul>
     </div>}
-    <Purchases orders={purchases} unavailable={Boolean(error)} delivery={delivery}/>
+    <Purchases orders={purchases} unavailable={Boolean(error)} delivery={delivery} receiptOrderIds={receiptOrderIds}/>
   </>;
 }
 

@@ -3,6 +3,7 @@ import {purchaseOrderNotices} from '@/lib/purchase-order-notices.mjs';
 import {admin} from '@/lib/server';
 import {notifyMarketplace,type MarketplaceNoticeResult} from '@/lib/marketplace-notifications';
 import {orderNoticeEligible} from '@/lib/marketplace-notification-policy';
+import {buyerReceiptNoticeLink} from '@/lib/order-receipt-link.mjs';
 import {productionOrderNotifications,shipmentNoticeText} from '@/lib/supplier-fulfillment-notice';
 
 type OrderNoticeKind='purchase'|'shipping';
@@ -12,7 +13,7 @@ const jobs='soldkicks_order_notice_retry';
 const orderColumns='id,buyer_id,seller_id,amount_cents,status,stripe_session_id,stripe_payment_intent_id,payment_livemode,shipping_carrier,tracking_number';
 const live=()=>productionOrderNotifications(process.env);
 
-async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind):Promise<MarketplaceNoticeResult>{
+async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind,jobCreatedAt:string):Promise<MarketplaceNoticeResult>{
   const {data,error}=await client.from('orders').select(orderColumns).eq('id',id).maybeSingle();
   if(error)throw new Error('Order notification lookup failed');
   if(!data||!orderNoticeEligible(data,kind))return 'skipped';
@@ -24,7 +25,9 @@ async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind):Pro
       href:'/orders/'+data.id,cta:'Track your order',
     });
   }
-  const results=await Promise.all(purchaseOrderNotices(data).map(spec=>notifyMarketplace(spec)));
+  const results=await Promise.all(purchaseOrderNotices(data).map(spec=>notifyMarketplace(
+    spec.kind==='buyer-order-paid'?{...spec,...buyerReceiptNoticeLink(data,jobCreatedAt)}:spec,
+  )));
   return results.includes('retry')?'retry':results.includes('sent')?'sent':'skipped';
 }
 
@@ -35,7 +38,7 @@ async function processOrderNotice(client:Client,job:RetryJob){
     status='skipped';
     console.warn('SoldKicks order notification retry expired',job.kind);
   }else{
-    try{status=await sendOrderNotice(client,job.order_id,job.kind);}
+    try{status=await sendOrderNotice(client,job.order_id,job.kind,job.created_at);}
     catch{console.warn('SoldKicks order notification will retry',job.kind);}
   }
   const attempts=job.attempts+1;
