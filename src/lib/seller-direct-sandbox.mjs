@@ -5,12 +5,15 @@ const intentPattern = /^pi_[A-Za-z0-9_]{4,120}$/;
 const sessionPattern = /^cs_test_[A-Za-z0-9]{4,120}$/;
 const tag = 'soldkicks_seller_direct_sandbox_v1';
 
-export function directSandboxEnabled(env = process.env) {
+export function directSandboxStripeScope(env = process.env) {
   return env.VERCEL_ENV === 'preview' && env.STRIPE_MODE === 'test' &&
-    env.SOLDKICKS_CONNECT_DIRECT_SANDBOX === 'enabled' &&
     /^(?:sk|rk)_test_[A-Za-z0-9]{8,}$/.test(env.SOLDKICKS_CONNECT_SANDBOX_KEY ?? '') &&
     accountPattern.test(env.SOLDKICKS_CONNECT_SANDBOX_SELLER ?? '') &&
     env.NEXT_PUBLIC_SUPABASE_URL === 'https://uorfkmptxsgwdkezacyc.supabase.co';
+}
+
+export function directSandboxEnabled(env = process.env) {
+  return directSandboxStripeScope(env) && env.SOLDKICKS_CONNECT_DIRECT_SANDBOX === 'enabled';
 }
 
 export function sellerDirectApplicationFee(cents) {

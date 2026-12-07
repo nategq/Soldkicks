@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Stripe from 'stripe';
+import {assertDirectPreview} from '../scripts/seller-direct-preview-boundary.mjs';
 import {handleWinnerAuction,handleWinnerAuctionWebhook,handleWinnerAuctionRoom,handleWinnerAuctionCron} from '../src/lib/seller-direct-auction-winner-charge.mjs';
 
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -10,7 +11,7 @@ const otherConsent=uid(8);
 const acct='acct_testSeller', customer='cus_testBuyer', pm='pm_testBuyer', sid='cs_test_savedBuyer';
 const secret='whsec_winnerSyntheticKey';
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks-auction-winner-charge',
-  VERCEL_URL:'soldkicks-qa.vercel.app',STRIPE_MODE:'test',SOLDKICKS_CONNECT_DIRECT_SANDBOX:'enabled',
+  VERCEL_URL:'soldkicks-qa.vercel.app',STRIPE_MODE:'test',SOLDKICKS_CONNECT_DIRECT_SANDBOX:'disabled',
   SOLDKICKS_SINGLE_WINNER_SANDBOX:'enabled',SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET:secret,
   SOLDKICKS_CONNECT_SANDBOX_KEY:'sk_test_syntheticTesting',SOLDKICKS_CONNECT_SANDBOX_SELLER:acct,
   NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co'};
@@ -222,4 +223,15 @@ test('competing buyers each get one released check and only final highest bidder
     assert.equal(x.seen.get(ref).status,'canceled');assert.equal(x.seen.get(ref).amount_received,0);
   }
   assert.deepEqual(x.counts,{create:3,confirm:3,cancel:2});
+});
+
+test('auction-only Preview does not enable fixed checkout and fails build on live or inert secrets',()=>{
+ const configured={...env,RESEND_API_KEY:'disabled-soldkicks-direct-qa-no-mail',
+   SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_test_syntheticKey',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_synthetic'};
+ assert.doesNotThrow(()=>assertDirectPreview(configured));
+ for(const bad of [{SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_live_wrongKey'},
+   {SUPABASE_SERVICE_ROLE_KEY:'disabled-soldkicks-winner-qa-no-admin'},
+   {SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET:undefined},{LIVE_AUCTION_AUTOPAY_ENABLED:'true'}]){
+   assert.throws(()=>assertDirectPreview({...configured,...bad}));
+ }
 });

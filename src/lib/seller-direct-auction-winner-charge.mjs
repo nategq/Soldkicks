@@ -1,5 +1,5 @@
 import {finalizeSandboxAuctionOrder,parseWinnerAuctionShipping} from './seller-direct-auction-winner-orders.mjs';
-import {directSandboxEnabled,sellerDirectApplicationFee} from './seller-direct-sandbox.mjs';
+import {directSandboxStripeScope,sellerDirectApplicationFee} from './seller-direct-sandbox.mjs';
 
 const version='winner-charge-v1';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -11,7 +11,7 @@ const metadata=c=>({sk_scope:version,sk_auction:c.roundId,sk_bid:c.bidId,sk_clai
 const ordersOn=env=>env.SOLDKICKS_WINNER_QA_ORDERS==='enabled';
 const scoped=env=>({stripeAccount:env.SOLDKICKS_CONNECT_SANDBOX_SELLER});
 const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
-export const winnerAuctionPreview=env=>directSandboxEnabled(env)&&env.VERCEL_GIT_COMMIT_REF==='soldkicks-auction-winner-charge'&&
+export const winnerAuctionPreview=env=>directSandboxStripeScope(env)&&env.VERCEL_GIT_COMMIT_REF==='soldkicks-auction-winner-charge'&&
   env.LIVE_AUCTION_AUTOPAY_ENABLED!=='true'&&env.SOLDKICKS_SINGLE_WINNER_SANDBOX==='enabled'&&
   /^whsec_[A-Za-z0-9]{16,}$/.test(env.SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET??'')&&
   env.SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET!==env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_WEBHOOK_SECRET&&
