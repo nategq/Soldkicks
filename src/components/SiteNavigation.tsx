@@ -15,7 +15,7 @@ const groups={
   shop:{label:'Shop',items:[
     {label:'All Sneakers',href:'/marketplace?tab=sneakers'},{label:'Official Drops',href:'/marketplace?shop=official'},
     {label:'Buy Now',href:'/marketplace?tab=sneakers&type=buy_now'},{label:'Live Auctions',href:'/auctions'},
-    {label:'Browse by Brand',href:'/footwear-library'}]},
+    {label:'Shopping Bag',href:'/cart'},{label:'Browse by Brand',href:'/footwear-library'}]},
   live:{label:'Live',items:[
     {label:'Live Selling Streams',href:'/live-rooms'},{label:'Upcoming Shows',href:'/#upcoming-shows'},{label:'Active Bidding Rooms',href:'/marketplace?tab=live'},
     {label:'All Auctions',href:'/auctions'}]},
