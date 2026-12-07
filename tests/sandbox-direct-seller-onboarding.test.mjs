@@ -9,7 +9,7 @@ const env={SOLDKICKS_DIRECT_SANDBOX_ONBOARDING:'enabled',VERCEL_ENV:'preview',ST
   SOLDKICKS_DIRECT_SANDBOX_ONBOARDING_PROFILE:id,SOLDKICKS_CONNECT_SANDBOX_KEY:'rk_test_NOTREALTESTKEY'};
 const params=sandboxSellerAccountParams(id);
 const seller={...params,id:'acct_TESTSELLER',charges_enabled:true,payouts_enabled:true,details_submitted:true,
-  capabilities:{card_payments:'active'},requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
+  capabilities:{card_payments:'active',transfers:'active'},requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
 test('allows only one authenticated seller on the isolated project and keys',()=>{
   assert.equal(sandboxDirectOnboardingConfig(env,id)?.platform,'acct_1UhOA1LgC2aFSiLC');
   assert.equal(sandboxDirectOnboardingConfig(env,'wrong'),null);
@@ -22,7 +22,7 @@ test('allows only one authenticated seller on the isolated project and keys',()=
 test('creates only US seller-paid, Stripe liable/full Dashboard configuration',()=>{
   assert.deepEqual(params.controller,{fees:{payer:'account'},losses:{payments:'stripe'},
     requirement_collection:'stripe',stripe_dashboard:{type:'full'}});
-  assert.deepEqual(params.capabilities,{card_payments:{requested:true}});
+  assert.deepEqual(params.capabilities,{card_payments:{requested:true},transfers:{requested:true}});
   assert.equal(params.type,undefined);
 });
 test('validates owned account settings and Stripe capabilities before readiness',()=>{
@@ -33,7 +33,7 @@ test('validates owned account settings and Stripe capabilities before readiness'
     assert.equal(sandboxSellerMatches({...seller,...patch},id),false);
   }
   for(const patch of [{charges_enabled:false},{payouts_enabled:false},{details_submitted:false},{requirements:undefined},
-    {requirements:{...seller.requirements,pending_verification:['card']}},{capabilities:{card_payments:'pending'}}]){
+    {requirements:{...seller.requirements,pending_verification:['card']}},{capabilities:{card_payments:'pending',transfers:'active'}},{capabilities:{card_payments:'active',transfers:'pending'}}]){
     assert.equal(sandboxSellerReady({...seller,...patch},id),false);
   }
 });

@@ -19,10 +19,11 @@ export function sandboxDirectOnboardingConfig(env:Record<string,string|undefined
   return {key,origin:'https://'+host,platform:sandboxId};
 }
 
+// Stripe requires both capabilities on this account. This does not change charge routing.
 export function sandboxSellerAccountParams(profileId:string):Stripe.AccountCreateParams{
   return {country:'US',controller:{
     fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'},
-  },capabilities:{card_payments:{requested:true}},metadata:{profile_id:profileId,soldkicks_onboarding_scope:tag}};
+  },capabilities:{card_payments:{requested:true},transfers:{requested:true}},metadata:{profile_id:profileId,soldkicks_onboarding_scope:tag}};
 }
 
 export function sandboxSellerMatches(connected:Stripe.Account,profileId:string){
@@ -34,7 +35,7 @@ export function sandboxSellerMatches(connected:Stripe.Account,profileId:string){
 
 export function sandboxSellerReady(connected:Stripe.Account,profileId:string){
   return sandboxSellerMatches(connected,profileId)&&connected.charges_enabled===true&&connected.payouts_enabled===true&&
-    connected.details_submitted===true&&connected.capabilities?.card_payments==='active'&&
+    connected.details_submitted===true&&connected.capabilities?.card_payments==='active'&&connected.capabilities?.transfers==='active'&&
     connected.requirements?.disabled_reason===null&&
     [connected.requirements?.currently_due,connected.requirements?.past_due,connected.requirements?.pending_verification]
       .every(values=>Array.isArray(values)&&values.length===0);

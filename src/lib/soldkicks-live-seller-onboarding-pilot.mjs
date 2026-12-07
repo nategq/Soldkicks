@@ -39,10 +39,11 @@ export function livePilotCreationRetryAllowed(consentedAt,now=Date.now()){
 
 // Enrollment must come from a trusted server-only store, never request JSON.
 // Reserve durably before create, then CAS-bind the exact returned account ID.
+// Stripe requires both capabilities for registration; payment routing stays separate.
 export function planLiveSellerPilotCreate(ctx){
   const id=verifiedEnrollment(ctx);
   if(!id||ctx.profile.stripe_account_id||ctx.enrollment.connectedAccountId)return null;
-  return {params:{country:'US',controller:controller(),capabilities:{card_payments:{requested:true}},
+  return {params:{country:'US',controller:controller(),capabilities:{card_payments:{requested:true},transfers:{requested:true}},
     metadata:{profile_id:id,soldkicks_direct_scope:marker}},
     options:{idempotencyKey:'soldkicks-live-direct-pilot-v1-'+id}};
 }
@@ -59,7 +60,7 @@ export function inspectLiveSellerPilot(ctx){
     c.controller?.requirement_collection!=='stripe'||c.controller?.stripe_dashboard?.type!=='full'||
     (ctx.profile.stripe_account_id&&ctx.profile.stripe_account_id!==c.id))return null;
   const ready=c.charges_enabled===true&&c.payouts_enabled===true&&c.details_submitted===true&&
-    c.capabilities?.card_payments==='active'&&c.requirements?.disabled_reason===null&&
+    c.capabilities?.card_payments==='active'&&c.capabilities?.transfers==='active'&&c.requirements?.disabled_reason===null&&
     ['currently_due','past_due','pending_verification'].every(k=>Array.isArray(c.requirements?.[k])&&!c.requirements[k].length);
   return {connectedAccountId:c.id,readiness:ready?'verified':'requirements_pending',
     onboardingLinkParams:ready?null:{account:c.id,type:'account_onboarding',

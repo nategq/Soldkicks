@@ -11,11 +11,12 @@ const ctx={env:{VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahv
   enrollment:{profileId:id,country:'US',sellerInitiated:true,ownerApproved:true}};
 const plan=planLiveSellerPilotCreate(ctx);
 const connected={id:acct,...plan.params,charges_enabled:true,payouts_enabled:true,details_submitted:true,
-  capabilities:{card_payments:'active'},requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
+  capabilities:{card_payments:'active',transfers:'active'},requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
 const read={...ctx,enrollment:{...ctx.enrollment,connectedAccountId:acct},connected};
 test('exact dedicated Stripe config, not Express, and stable idempotency',()=>{
   assert.deepEqual(liveSellerPilotStripeContext(ctx.env),{platformAccountId:ctx.platform.id,keyEnvName:'SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY'});
   assert.deepEqual(plan.params.controller,{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'}});
+  assert.deepEqual(plan.params.capabilities,{card_payments:{requested:true},transfers:{requested:true}});
   assert.equal(plan.params.type,undefined);assert.deepEqual(planLiveSellerPilotCreate(ctx),plan);
 });
 for(const [key,value] of Object.entries({VERCEL_ENV:'preview',NEXT_PUBLIC_SUPABASE_URL:'https://example.supabase.co',
@@ -44,7 +45,7 @@ test('readback fails closed for wrong owner, account, risk, or mode',()=>{
 test('pending KYC, missing requirements, and inactive capabilities never qualify',()=>{
   for(const patch of [{charges_enabled:false},{payouts_enabled:false},{details_submitted:false},{requirements:undefined},
     {requirements:{...connected.requirements,pending_verification:['verification.document']}},
-    {capabilities:{card_payments:'pending'}}]){
+    {capabilities:{card_payments:'pending',transfers:'active'}},{capabilities:{card_payments:'active',transfers:'pending'}}]){
     const result=inspectLiveSellerPilot({...read,connected:{...connected,...patch}});
     assert.equal(result.readiness,'requirements_pending');
     assert.equal(result.onboardingLinkParams?.account,acct);
