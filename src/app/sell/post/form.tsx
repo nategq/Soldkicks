@@ -389,6 +389,17 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         required={condition==='Pre-Owned'} maxLength={descriptionLimits.flaws} rows={2} placeholder="Describe wear or damage and include clear photos."/></label>
       <p className="muted text-xs">SmartScan can suggest details. Confirm the match and only include information you can verify.</p>
     </fieldset>
+    {!studio&&<details className="rounded-xl border border-zinc-700 px-3 text-sm sm:col-span-2">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold">Optional photo tips</summary>
+      <div className="space-y-2 pb-3">
+        <p>One clear photo of the actual pair is enough to publish. You can add up to eight.</p>
+        <ul className="muted list-disc space-y-1 pl-5">
+          <li>Start with both sneakers in good light against a plain background.</li>
+          <li>If you add photos, show the side, heel, outsole and size tag. Include the box label if you have it.</li>
+          <li>Show any wear, scuffs or damage up close. Avoid stock photos and filters.</li>
+        </ul>
+      </div>
+    </details>}
     <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
       <span className="muted text-sm">Show the actual pair. Add side, heel, sole, size-tag and box-label photos where available.</span>
