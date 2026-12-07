@@ -6,6 +6,7 @@ import {useId,useRef,useState,useEffect,type ReactNode} from 'react';
 import HomeLink from './HomeLink';
 import SignOut from './SignOut';
 import styles from './SiteNavigation.module.css';
+import {sellerNavigationPath} from '@/lib/seller-entry.mjs';
 
 type Destination={label:string;href:string;install?:true;info?:true};
 type Group='shop'|'live'|'sell'|'news'|'bids'|'notifications'|'profile';
@@ -54,6 +55,7 @@ export default function SiteNavigation({signedIn,community,modelLibrary}:{signed
   const navigation=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const [open,setOpen]=useState<Group|null>(null);
+  const sellDestination=sellerNavigationPath(signedIn);
 
   useEffect(()=>{
     if(!open)return;
@@ -112,7 +114,12 @@ export default function SiteNavigation({signedIn,community,modelLibrary}:{signed
       <Link href="/scan" prefetch={false} className={styles.navButton} aria-label="SmartScan™" onNavigate={()=>setOpen(null)}>
         <NavigationIcon kind="scan"/><span className={styles.navText}>SmartScan™</span>
       </Link>
-      {renderGroup('sell')}{renderGroup('news')}
+      <div className={styles.desktopSell}>{renderGroup('sell')}</div>
+      <Link href={sellDestination} className={`${styles.navButton} ${styles.mobileSell}`} prefetch={false}
+        aria-label="Sell" onNavigate={()=>setOpen(null)}>
+        <NavigationIcon kind="sell"/><span className={styles.navText}>Sell</span>
+      </Link>
+      {renderGroup('news')}
     </nav>
     <nav className={styles.utilities} aria-label="Account and search">
       <Link href="/marketplace?tab=sneakers" prefetch={false} className={styles.utilityButton} title="Search" aria-label="Search" onNavigate={()=>setOpen(null)}><NavigationIcon kind="search"/></Link>
