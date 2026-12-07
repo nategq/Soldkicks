@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from "node:crypto";
 import {test} from 'node:test';
 import {marketplaceNoticeKey,orderNoticeEligible,renderMarketplaceNotice} from '../src/lib/marketplace-notification-policy.ts';
 
@@ -38,4 +39,15 @@ test('test and unlinked checkouts never trigger a live order notification',()=>{
   assert.equal(orderNoticeEligible({...current,payment_livemode:false},'purchase'),false);
   assert.equal(orderNoticeEligible({...current,stripe_session_id:'cs_test_example'},'purchase'),false);
   assert.equal(orderNoticeEligible({...current,status:'pending'},'purchase'),false);
+});
+
+test('the branded paid-order reference payload remains byte-for-byte unchanged',()=>{
+  const order={...payload,subject:'✅ SoldKicks order confirmed and payment received',
+    title:'Order confirmed. Payment received.',
+    message:'We received your payment of $13.00. You can view the order and your payment receipt from your SoldKicks purchases.',
+    cta:'View order and receipt'};
+  const mail=renderMarketplaceNotice(order);
+  const fingerprint=createHash('sha256').update(JSON.stringify(mail)).digest('hex');
+  assert.equal(fingerprint,'58a829365b61e76014dbb96e15707279aaf84244037861bbef5fb88a6bbeebdb');
+  assert.doesNotMatch(JSON.stringify(mail),/SANDBOX QA|Private test|vercel\.app/i);
 });

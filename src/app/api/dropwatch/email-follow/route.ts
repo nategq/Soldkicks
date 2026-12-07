@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {admin,validRequestOrigin} from '@/lib/server';
-import {emailAlertsConfigured,emailLink,emailRequesterKey,sendDropWatchEmail} from '@/lib/dropwatch-email';
+import {emailAlertsConfigured,emailLink,emailRequesterKey,renderDropWatchConfirmation,sendDropWatchEmail} from '@/lib/dropwatch-email';
 
 const input=z.object({releaseId:z.uuid(),email:z.email().max(254),zip:z.string().regex(/^\d{5}$/).optional(),consent:z.literal(true)});
 export async function POST(request:Request){
@@ -21,10 +21,9 @@ export async function POST(request:Request){
     }).abortSignal(AbortSignal.timeout(4000));
     if(error)return Response.json({error:'Unavailable'},{status:503});
     if(typeof id==='string'){
-      const sent=await sendDropWatchEmail({
-        to,subject:'Confirm your SoldKicks DropWatch release alert',
-        text:'Confirm that you want up to three email alerts for this sneaker release on SoldKicks:\n\n'+emailLink('confirm',id)+'\n\nThis link expires in 24 hours. Ignore this message if you did not request it.',
-        idempotency:'dropwatch-confirm-'+id+'-'+Math.floor(Date.now()/43200000),
+      const content=renderDropWatchConfirmation(emailLink('confirm',id));
+      const sent=content&&await sendDropWatchEmail({
+        to,...content,idempotency:'dropwatch-confirm-'+id+'-'+Math.floor(Date.now()/43200000),
       });
       if(sent){
         const {error:receiptError}=await client.from('dropwatch_email_subscriptions').update({confirmation_sent_at:new Date().toISOString()}).eq('id',id)

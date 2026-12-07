@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {emailLink,validEmailLink,emailRequesterKey,emailAlertsConfigured,emailCronAuthorized,sendDropWatchEmail} from '../src/lib/dropwatch-email.ts';
+import {emailLink,renderDropWatchConfirmation,renderDropWatchReminder,validEmailLink,emailRequesterKey,emailAlertsConfigured,emailCronAuthorized,sendDropWatchEmail} from '../src/lib/dropwatch-email.ts';
 const secret='fixture-key-not-production-123456789';
 function stubEnv(t,env){
   const before={...process.env};
@@ -47,4 +47,33 @@ test('controlled transport exercise passes the one recipient, retry key and unsu
   assert.deepEqual(parsed.to,['qa@example.invalid']);
   assert.equal(parsed.headers['List-Unsubscribe'],'<'+unsubscribe+'>');
   assert.equal(fetchMock.mock.callCount(),1);
+});
+
+test('branded DropWatch confirmation retains the exact expiring URL in HTML and plain text',t=>{
+  stubEnv(t,{VERCEL_ENV:'production',DROPWATCH_EMAIL_SECRET:secret});
+  const id='d3ac0acc-336a-45f8-b050-6d5e43db5f4b';
+  const signed=emailLink('confirm',id,1780000000);
+  const message=renderDropWatchConfirmation(signed);
+  assert.match(message.html,/soldkicks-email-logo\.png/);
+  assert.match(message.html,/bgcolor="#f58426"/);
+  assert.match(message.html,/mailto:support@soldkicks\.com/);
+  assert.ok(message.html.includes(signed.replaceAll('&','&amp;')));
+  assert.ok(message.text.includes(signed));
+  assert.match(message.text,/expires in 24 hours/);
+  assert.equal(renderDropWatchConfirmation(signed.replace('soldkicks.com','example.invalid')),null);
+  assert.equal(renderDropWatchConfirmation(emailLink('unsubscribe',id)),null);
+});
+
+test('DropWatch reminder renders escaped sneaker facts and unchanged signed unsubscribe',t=>{
+  stubEnv(t,{VERCEL_ENV:'production',DROPWATCH_EMAIL_SECRET:secret});
+  const id='d3ac0acc-336a-45f8-b050-6d5e43db5f4b';
+  const unsubscribe=emailLink('unsubscribe',id);
+  const mail=renderDropWatchReminder({subject:'Dropping now: Fixture',releaseId:id,shoe:'Fixture <b>&</b>',
+    timing:'Launch: 10:00 a.m. ET',msrp:'U.S. MSRP: $150',unsubscribe});
+  assert.match(mail.html,/Fixture &lt;b&gt;&amp;&lt;\/b&gt;/);
+  assert.match(mail.html,/bgcolor="#f58426"/);
+  assert.ok(mail.html.includes('href="https://soldkicks.com/releases/'+id+'"'));
+  assert.ok(mail.html.includes(unsubscribe.replaceAll('&','&amp;')));
+  assert.ok(mail.text.includes(unsubscribe));
+  assert.doesNotMatch(JSON.stringify(mail),/SANDBOX QA|Private test|vercel\.app/i);
 });
