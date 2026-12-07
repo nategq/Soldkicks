@@ -46,8 +46,9 @@ jobs:
       - name: Verify dormant direct-auction shipping, stock, and replay boundaries
         run: |
           fixture_deps="$RUNNER_TEMP/soldkicks-auction-fixtures"
-          npm install --prefix "$fixture_deps" --ignore-scripts --no-audit --no-fund --no-package-lock --no-save @electric-sql/pglite@0.3.15
-          export SOLDKICKS_TEST_PGLITE="$fixture_deps/node_modules/@electric-sql/pglite/dist/index.js"
+          npm install --prefix "$fixture_deps" --ignore-scripts --no-audit --no-fund --no-package-lock --no-save @electric-sql/pglite@0.3.15 stripe@23.2.0
+          # Static ESM imports resolve from the fixture directory, not RUNNER_TEMP.
+          ln -s "$fixture_deps/node_modules" "$GITHUB_WORKSPACE/node_modules"
           node --test \
             tests/soldkicks-live-direct-auction-entry.test.mjs \
             tests/soldkicks-live-direct-auction-due-round.fixture.mjs \
