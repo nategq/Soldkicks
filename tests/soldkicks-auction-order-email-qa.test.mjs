@@ -65,6 +65,23 @@ test('cannot send to new recipients, turn on general mail, choose another fixtur
  const bad=fixture({lookup:async()=>({...order,id:uid(99)}),fetcher:fail});
  assert.equal((await handleSandboxOrderNotice(request(),bad.api)).status,404);
 });
+test('hosted POST empty streams are allowed but request payloads are not routed',async()=>{
+ const url=origin+'/api/sandbox/auction-winner-charge/order-email-qa';
+ const signed={authorization:'Bearer '+token};
+ const closed=new ReadableStream({start(c){c.close();}});
+ const x=fixture();
+ const received=await handleSandboxOrderNotice(new Request(url,{method:'POST',
+   body:closed,duplex:'half',headers:{...signed,'content-length':'0'}}),x.api);
+ assert.equal(received.status,200);assert.equal(x.sent.length,2);
+ const never=()=>assert.fail('Unexpected ledger or mail access');
+ const fail=fixture({lookup:never,fetcher:never});
+ const bytes=new ReadableStream({start(c){c.enqueue(new Uint8Array([1]));c.close();}});
+ const invalid=await handleSandboxOrderNotice(new Request(url,{method:'POST',
+   body:bytes,duplex:'half',headers:signed}),fail.api);
+ assert.equal(invalid.status,400);
+ assert.equal((await handleSandboxOrderNotice(new Request(url,{method:'POST',
+   headers:{...signed,'content-length':'1'}}),fail.api)).status,400);
+});
 test('network ambiguity never marks as accepted and concurrent or repeated invocations do not send again',async()=>{
  let calls=0;
  const {api}=fixture({fetcher:async()=>{calls++;throw Error('timeout');}});
