@@ -17,7 +17,7 @@ export default async function DropWatchEmailAction({searchParams}:{searchParams:
       valid?<form action="/api/dropwatch/email-link" method="post" className="panel space-y-3">
         <input type="hidden" name="mode" value={mode}/><input type="hidden" name="id" value={id}/>
         <input type="hidden" name="token" value={token}/>
-        <p>{confirm?'Confirm up to two email reminders for this release.':'Stop receiving email reminders for this release.'}</p>
+        <p>{confirm?'Confirm up to three email reminders for this release.':'Stop receiving email reminders for this release.'}</p>
         <button className="primary">{confirm?'Confirm email alerts':'Unsubscribe'}</button>
       </form>:<p>This link is invalid or has expired. You can request a new link on the release page.</p>}
     <Link href="/releases">Back to DropWatch</Link>
