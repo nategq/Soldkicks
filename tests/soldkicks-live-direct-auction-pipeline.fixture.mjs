@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
+import Stripe from 'stripe';
+import {reconcileAuctionTerminal} from '../src/lib/soldkicks-live-direct-auction-timer-worker.mjs';
+import {buildAuctionSettlementStore} from '../src/lib/soldkicks-live-direct-auction-settlement-store.mjs';
 import {placeCanonicalAuctionBid,processMappedAuctionTick} from '../src/lib/soldkicks-live-direct-auction-pipeline.mjs';
 
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -18,15 +21,19 @@ const names={
   write_verified_bid:['p_round','p_buyer','p_bid','p_amount'],
   acquire_mapped_round:['p_room','p_round'],
   read_exact_claim:['p_round','p_claim'],
+  reserve_provider_lane:['p_round','p_claim','p_lane','p_key','p_intent'],
+  bind_provider_intent:['p_round','p_claim','p_intent'],
+  queue_verified_terminal:['p_round','p_claim','p_event','p_intent','p_action'],
 };
 
-test('canonical two-buyer bids feed the exact timer winner with one fenced payment',async t=>{
+test('two-buyer timer retries after lost Stripe responses, then verified replay queues one outcome',async t=>{
   const {PGlite}=await import(process.env.SOLDKICKS_TEST_PGLITE??'@electric-sql/pglite');
   const db=new PGlite(); t.after(()=>db.close());
   await db.exec(await fixture('./due-round-739ccdf-schema-fixture.sql'));
   await db.exec(`create table public.live_streams(id uuid primary key,seller_id uuid,status text,pinned_listing_id uuid);
     create table public.sneaker_listings(id uuid primary key,seller_id uuid,listing_type text,status text,is_official boolean,is_dropship boolean);`);
   await db.exec(await release('due-round'));await db.exec(await release('writer'));await db.exec(await release('pipeline'));
+  await db.exec(await release('durable-settlement'));
   await db.query("insert into live_streams values ($1,$2,'live',$3)",[roomId,seller,listing]);
   await db.query("insert into sneaker_listings values ($1,$2,'live_auction','active',false,false)",[listing,seller]);
   await db.query(`insert into soldkicks_auction_direct.due_rounds
@@ -57,29 +64,29 @@ test('canonical two-buyer bids feed the exact timer winner with one fenced payme
         capturedCents:0,capturableCents:0,checkedAt:new Date().toISOString()};
     }}
   });
-  let intent; const mutations=[]; const attempts=new Map();
-  const deps={serviceRpc,settlementStore:{
-    openProviderAttempt:async(c,lane,key)=>{
-      const k=c.roundId+':'+lane;
-      if(attempts.has(k))return attempts.get(k)===key;
-      attempts.set(k,key);return true;
-    },
-    bindIntent:async(c,providerId)=>{
-      return (await db.query("update soldkicks_auction_direct.claims set stripe_intent=$3,state='charging' where round_id=$1 and claim_key=$2 and stripe_intent is null returning 1",
-        [c.roundId,c.claimKey,providerId])).rows.length===1;
-    }
-  },provider:{
+  const settlementStore=buildAuctionSettlementStore(serviceRpc);
+  let intent;
+  const mutations=[], keys=new Map(), requests=[];
+  const deps={serviceRpc,settlementStore,provider:{
     createIntent:async(p,o)=>{
-      mutations.push('create');assert.equal(o.stripeAccount,account);
+      requests.push(['create',o.idempotencyKey]);assert.equal(o.stripeAccount,account);
       assert.equal(p.customer,consent[second].customerId);assert.equal(p.payment_method,consent[second].paymentMethodId);
       assert.equal(p.amount,1600);assert.equal(p.application_fee_amount,112);assert.equal(p.confirm,false);
-      intent={...p,id:'pi_OneWinner',livemode:true,status:'requires_confirmation',amount_capturable:0,amount_received:0};
+      if(!keys.has(o.idempotencyKey)){
+        mutations.push('create');keys.set(o.idempotencyKey,true);
+        intent={...p,id:'pi_OneWinner',livemode:true,status:'requires_confirmation',amount_capturable:0,amount_received:0};
+        throw Error('Stripe created intent but response was lost');
+      }
       return {stripeAccount:account,intent};
     },
     retrieveIntent:async(i,o)=>{assert.equal(i,intent.id);assert.equal(o.stripeAccount,account);return {stripeAccount:account,intent};},
     confirmIntent:async(i,p,o)=>{
-      mutations.push('confirm');assert.equal(i,intent.id);assert.equal(o.stripeAccount,account);assert.equal(p.off_session,true);
-      intent={...intent,status:'succeeded',amount_received:intent.amount};
+      requests.push(['confirm',o.idempotencyKey]);assert.equal(i,intent.id);assert.equal(o.stripeAccount,account);assert.equal(p.off_session,true);
+      if(!keys.has(o.idempotencyKey)){
+        mutations.push('confirm');keys.set(o.idempotencyKey,true);
+        intent={...intent,status:'succeeded',amount_received:intent.amount,latest_charge:'ch_OneWinner'};
+        throw Error('Stripe captured payment but response was lost');
+      }
       return {stripeAccount:account,intent};
     },
   }};
@@ -115,9 +122,49 @@ test('canonical two-buyer bids feed the exact timer winner with one fenced payme
   assert.equal((await processMappedAuctionTick({roomId,roundId},raced)).state,'unavailable');
   assert.deepEqual(mutations,[]);
   await db.query('update live_streams set pinned_listing_id=$2 where id=$1',[roomId,listing]);
-  assert.equal((await processMappedAuctionTick({roomId,roundId},deps)).state,'await_signed_terminal');
-  assert.equal((await processMappedAuctionTick({roomId,roundId},deps)).state,'await_signed_terminal');
+  const timer=()=>processMappedAuctionTick({roomId,roundId},deps);
+  assert.equal((await timer()).state,'provider_or_store_pending');
+  const attempts=await Promise.all([timer(),timer(),timer()]);
+  assert.ok(attempts.every(x=>['await_signed_terminal','provider_or_store_pending','review'].includes(x.state)));
+  assert.equal((await timer()).state,'await_signed_terminal');
   assert.deepEqual(mutations,['create','confirm']);
+  const distinct=lane=>new Set(requests.filter(x=>x[0]===lane).map(x=>x[1]));
+  assert.equal(distinct('create').size,1);assert.equal(distinct('confirm').size,1);
+  assert.notEqual(distinct('create').values().next().value,distinct('confirm').values().next().value);
+  const dbAttempts=(await db.query('select lane,idempotency_key from soldkicks_auction_direct.provider_attempts order by lane')).rows;
+  assert.deepEqual(dbAttempts.map(r=>r.lane),['confirm','create']);
+  assert.equal(dbAttempts[0].idempotency_key,distinct('confirm').values().next().value);
+  assert.equal(dbAttempts[1].idempotency_key,distinct('create').values().next().value);
+  assert.equal((await db.query('select count(*)::int as n from soldkicks_auction_direct.terminal_handoffs')).rows[0].n,0);
+  // Actual Stripe SDK signature verification over wholly synthetic transport and provider readback.
+  const stripe=new Stripe('sk_test_FixtureOnly');
+  const secret='whsec_FixtureOnlyForLocalTest';
+  const signed=(id,key=secret)=>{
+    const payload=JSON.stringify({id,account,livemode:true,type:'payment_intent.succeeded',
+      data:{object:{id:intent.id,metadata:intent.metadata}}});
+    return {payload,signature:stripe.webhooks.generateTestHeaderString({payload,secret:key})};
+  };
+  const verifySignedEvent=async raw=>{
+    const evt=stripe.webhooks.constructEvent(raw.payload,raw.signature,secret);
+    if(evt.account!==account||evt.livemode!==true||evt.data.object.id!==intent.id)return null;
+    return {eventId:evt.id,type:evt.type,roundId:evt.data.object.metadata.soldkicks_auction_round,
+      claimKey:evt.data.object.metadata.soldkicks_auction_claim,
+      provider:{stripeAccount:account,intent},charge:{id:'ch_OneWinner',payment_intent:intent.id,livemode:true,
+        currency:'usd',captured:true,paid:true,status:'succeeded',amount_captured:1600}};
+  };
+  const settle=raw=>reconcileAuctionTerminal(raw,{store:settlementStore,verifySignedEvent});
+  assert.notEqual((await settle(signed('evt_Garbage','otherfixturesecret'))).state,'applied');
+  const event=signed('evt_OnePayment');
+  const settled=await Promise.all([settle(event),settle(event),settle(signed('evt_ReplayNewId'))]);
+  assert.deepEqual(settled.map(x=>x.state).sort(),['applied','duplicate','duplicate']);
+  const claim=await settlementStore.readFrozenClaim(roundId,intent.metadata.soldkicks_auction_claim);
+  assert.equal(await settlementStore.commitVerifiedTerminal({claim,eventId:'evt_ConflictingCancel',
+    intentId:intent.id,action:'zero_capture_relist'}),'review');
+  assert.deepEqual((await db.query('select action,buyer_id,amount_cents,fee_cents from soldkicks_auction_direct.terminal_handoffs')).rows,
+    [{action:'paid_order',buyer_id:second,amount_cents:1600,fee_cents:112}]);
+  assert.equal((await db.query('select count(*)::int as n from soldkicks_auction_direct.terminal_events')).rows[0].n,2);
+  assert.equal(await settlementStore.bindIntent(claim,'pi_WrongIntent'),false);
+  assert.equal(await settlementStore.openProviderAttempt(claim,'confirm',dbAttempts[0].idempotency_key),false);
   assert.deepEqual((await db.query('select state,buyer_id,bid_id,amount_cents,fee_cents from soldkicks_auction_direct.claims')).rows,
     [{state:'charging',buyer_id:second,bid_id:id(104),amount_cents:1600,fee_cents:112}]);
   assert.equal((await bid(second,106,1700)).state,'unavailable');
