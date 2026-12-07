@@ -137,7 +137,7 @@ test('all three timed reminders direct shoppers to SoldKicks, not source links o
     assert.equal(body.subject,subject+'Nike Fixture Shoe');
     assert.ok(body.text.includes('View Drop on SoldKicks: https://soldkicks.com/releases/'+releaseId));
     assert.ok(body.text.indexOf('/releases/'+releaseId)<body.text.indexOf('Unsubscribe:'));
-    assert.ok(body.html.includes('href="https://soldkicks.com/releases/'+releaseId+'">View Drop on SoldKicks'));
+    assert.ok(body.html.includes('href="https://soldkicks.com/releases/'+releaseId+'" style='));
     assert.doesNotMatch(body.html,/sneaker-news-fixture|google\.com|11201/);
     assert.doesNotMatch(body.text,/sneaker-news-fixture|google\.com|11201/);
   }

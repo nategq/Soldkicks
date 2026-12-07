@@ -1,4 +1,5 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
+import {renderSoldKicksTransactionalEmail} from './soldkicks-transactional-email.mjs';
 
 export const soldKicksOrigin='https://soldkicks.com';
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -27,6 +28,36 @@ export function validEmailLink(mode:string,id:string,token:string,now=Math.floor
   if(mode==='confirm'&&(issue<=0||now<issue||now-issue>86400))return false;
   if(mode==='unsubscribe'&&issue!==0)return false;
   return equal(parts[2],signature(mode+':'+id+':'+issue));
+}
+
+function signedEmailPath(url:string,mode:LinkMode){
+  try{
+    const parsed=new URL(url);
+    if(parsed.origin!==soldKicksOrigin||parsed.pathname!=='/releases/email'||parsed.searchParams.get('mode')!==mode||parsed.hash)return '';
+    return parsed.pathname+parsed.search;
+  }catch{return '';}
+}
+
+export function renderDropWatchConfirmation(confirmUrl:string){
+  return renderSoldKicksTransactionalEmail({
+    subject:'Confirm your SoldKicks DropWatch release alert',eyebrow:'👟 SOLDKICKS DROPWATCH™',
+    title:'Confirm your release alert',
+    message:'Confirm that you want up to three email alerts for this sneaker release on SoldKicks.',
+    href:signedEmailPath(confirmUrl,'confirm'),cta:'Confirm my release alert',
+    detailLines:['This link expires in 24 hours. Ignore this message if you did not request it.'],
+  });
+}
+
+export function renderDropWatchReminder({subject,releaseId,shoe,timing,msrp,unsubscribe}:{
+  subject:string;releaseId:string;shoe:string;timing:string;msrp:string;unsubscribe:string;
+}){
+  if(!uuid.test(releaseId))return null;
+  return renderSoldKicksTransactionalEmail({
+    subject,eyebrow:'👟 SOLDKICKS DROPWATCH™',title:shoe,
+    message:'Find SoldKicks inventory, verified purchase links and nearby stores on the release page.',
+    href:'/releases/'+encodeURIComponent(releaseId),cta:'View Drop on SoldKicks',
+    detailLines:[timing,...(msrp?[msrp]:[])],secondaryHref:signedEmailPath(unsubscribe,'unsubscribe'),secondaryCta:'Unsubscribe',
+  });
 }
 
 export async function sendDropWatchEmail({to,subject,text,html,idempotency,unsubscribe}:{
