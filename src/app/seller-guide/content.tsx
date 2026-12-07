@@ -34,7 +34,7 @@ export default function SellerGuide({inDrawer=false}:{inDrawer?:boolean}) {
     </section>
     <section className="panel space-y-3 leading-relaxed" aria-label="Seller communication">
       <h2>Stay in touch with buyers</h2>
-      <p>Use the conversation on an order to answer buyer questions. You can also claim an optional <Link className="underline" href="/profile/mail/setup">SoldKicks Mail address</Link> and forward copies to your verified sign-in email. Use <Link className="underline" href="/faq#account-access">Magic Link or Forgot Password</Link> if you lose access to your account.</p>
+      <p>Use the conversation on an order to answer buyer questions. You can also claim an optional <Link className="underline" href="/profile/mail/setup">SoldKicks Mail address</Link> and forward copies to your verified sign-in email. Use <Link className="underline" href="/faq#account-access">Email sign-in link or Forgot Password</Link> if you lose access to your account.</p>
     </section>
     <p><Link className="underline" href="/seller-agreement">Seller Agreement</Link> · <Link className="underline" href="/buyer-protection">Buyer Protection &amp; Refunds</Link> · <Link className="underline" href="/faq">FAQ</Link></p>
   </article>;
