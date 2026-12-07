@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,endpoint,requireMarketplaceAccess,RequestError,validRequestOrigin,viewer} from '@/lib/server';
-import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotConsentVersion,liveSellerPilotEntryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate,publicSellerPilotTasks,safeSellerPilotHostedUrl,sellerPilotOwnsOfficialInventory} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
+import {inspectLiveSellerPilot,livePilotCreationRetryAllowed,liveSellerPilotConsentVersion,liveSellerPilotCreationAllowed,liveSellerPilotEntryAllowed,liveSellerPilotStripeContext,planLiveSellerPilotCreate,publicSellerPilotTasks,safeSellerPilotHostedUrl,sellerPilotOwnsOfficialInventory} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -30,13 +30,21 @@ export const POST=endpoint(async request=>{
   if(!validRequestOrigin(request)||request.headers.get('origin')!=='https://soldkicks.com')throw new RequestError('Invalid request origin.',403);
   const info=z.object({consent:z.literal(consent),country:z.literal('US')}).strict().parse(await request.json());
   const {scope,actor,client,profile}=ctx;
+  const creationAllowed=liveSellerPilotCreationAllowed(process.env,actor);
+  if(!creationAllowed){
+    const existing=await client.from(table).select('stripe_account_id').eq('profile_id',actor.id).maybeSingle();
+    if(existing.error)throw existing.error;
+    if(!existing.data?.stripe_account_id)return {state:'approval_required'};
+  }
   const billing=new Stripe(process.env[scope.keyEnvName]!,{maxNetworkRetries:1,timeout:12000});
   const platform=await billing.accounts.retrieve(null);
   if(platform.id!==scope.platformAccountId||!platform.charges_enabled||!platform.payouts_enabled)throw unavailable();
   // First reserve the seller's explicit US consent; no identity or bank data is retained by the app.
-  const reserve=await client.from(table).upsert({profile_id:actor.id,consent_version:info.consent},
-    {onConflict:'profile_id',ignoreDuplicates:true});
-  if(reserve.error)throw reserve.error;
+  if(creationAllowed){
+    const reserve=await client.from(table).upsert({profile_id:actor.id,consent_version:info.consent},
+      {onConflict:'profile_id',ignoreDuplicates:true});
+    if(reserve.error)throw reserve.error;
+  }
   const selected=await client.from(table).select('stripe_account_id,consent_version,consent_at').eq('profile_id',actor.id).single();
   if(selected.error)throw selected.error;
   if(selected.data.consent_version!==consent)throw unavailable();
@@ -44,6 +52,7 @@ export const POST=endpoint(async request=>{
   const read=(connectedAccountId:string|null)=>({env:process.env,viewer:actor,profile,platform,
     enrollment:{profileId:actor.id,country:'US',ownerApproved:true,sellerInitiated:true,connectedAccountId}});
   if(!linked){
+    if(!creationAllowed)return {state:'approval_required'};
     if(!livePilotCreationRetryAllowed(selected.data.consent_at))
       throw new RequestError('Seller onboarding needs support to reconcile a previous attempt.',409);
     if(await sellerPilotOwnsOfficialInventory(client,actor.id))throw unavailable();
@@ -76,7 +85,7 @@ export async function GET(request:Request){
     const {scope,actor,client,profile}=await context(request);
     const selected=await client.from(table).select('stripe_account_id,consent_version,consent_at').eq('profile_id',actor.id).maybeSingle();
     if(selected.error)throw selected.error;
-    if(!selected.data?.stripe_account_id)return json({state:'not_started'});
+    if(!selected.data?.stripe_account_id)return json({state:liveSellerPilotCreationAllowed(process.env,actor)?'not_started':'approval_required'});
     if(selected.data.consent_version!==consent)throw unavailable();
     const billing=new Stripe(process.env[scope.keyEnvName]!,{maxNetworkRetries:1,timeout:12000});
     const platform=await billing.accounts.retrieve(null);

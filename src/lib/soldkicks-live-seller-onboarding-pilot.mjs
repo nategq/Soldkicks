@@ -1,4 +1,6 @@
 // Pure, dormant pilot contract. Callers own authentication and persistence.
+import {pinnedSoldKicksProductionAdmin} from './soldkicks-admin-access.mjs';
+
 const platformId='acct_1UhWcfL3kS8Xmdg8';
 const site='https://soldkicks.com';
 export const liveSellerPilotEntryPath='/profile/stripe-seller-pilot';
@@ -22,9 +24,26 @@ export function liveSellerPilotStripeContext(env) {
     !/^rk_live_[A-Za-z0-9]{16,}$/.test(key??'')||[env.STRIPE_LIVE_SECRET_KEY,env.STRIPE_SECRET_KEY].includes(key))return null;
   return {platformAccountId:platformId,keyEnvName:'SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY'};
 }
+// Optional separate slot; never replace or broaden the original pilot identity.
+export function configuredAlternateLiveSellerPilotProfile(env){
+  const primary=env?.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE;
+  const alternate=env?.SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_PROFILE;
+  const owner=pinnedSoldKicksProductionAdmin(env);
+  if(!owner||!uuid.test(primary??'')||typeof alternate!=='string'||!uuid.test(alternate)||alternate===primary||alternate===owner)return null;
+  return alternate;
+}
 export function liveSellerPilotEntryAllowed(env,viewer){
-  return Boolean(liveSellerPilotStripeContext(env)&&viewer?.id===env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE&&
+  return Boolean(liveSellerPilotStripeContext(env)&&(viewer?.id===env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE||
+    (typeof viewer?.id==='string'&&viewer.id===configuredAlternateLiveSellerPilotProfile(env)))&&
     typeof viewer.email_confirmed_at==='string'&&Number.isFinite(Date.parse(viewer.email_confirmed_at)));
+}
+
+// This capability authorizes new alternate creation only. A separately bound
+// account can still be inspected or resumed after the capability is withdrawn.
+export function liveSellerPilotCreationAllowed(env,viewer){
+  if(!liveSellerPilotEntryAllowed(env,viewer))return false;
+  return viewer.id===env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE||
+    env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_CREATE_PROFILE===viewer.id;
 }
 
 // Read-only and scoped to the authenticated profile. A historical Official
@@ -45,8 +64,7 @@ export function safeSellerPilotHostedUrl(value){
 }
 
 function verifiedEnrollment({env,viewer,profile,platform,enrollment}){
-  if(!liveSellerPilotStripeContext(env)||viewer?.id!==env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE||
-    typeof viewer.email_confirmed_at!=='string'||!Number.isFinite(Date.parse(viewer.email_confirmed_at))||
+  if(!liveSellerPilotEntryAllowed(env,viewer)||
     profile?.id!==viewer.id||platform?.id!==platformId||platform.charges_enabled!==true||platform.payouts_enabled!==true||
     enrollment?.profileId!==viewer.id||enrollment.country!=='US'||
     enrollment.ownerApproved!==true||enrollment.sellerInitiated!==true)return null;
@@ -66,7 +84,7 @@ export function livePilotCreationRetryAllowed(consentedAt,now=Date.now()){
 // Stripe requires both capabilities for registration; payment routing stays separate.
 export function planLiveSellerPilotCreate(ctx){
   const id=verifiedEnrollment(ctx);
-  if(!id||ctx.profile.stripe_account_id||ctx.enrollment.connectedAccountId)return null;
+  if(!id||!liveSellerPilotCreationAllowed(ctx.env,ctx.viewer)||ctx.profile.stripe_account_id||ctx.enrollment.connectedAccountId)return null;
   return {params:{country:'US',controller:controller(),capabilities:{card_payments:{requested:true},transfers:{requested:true}},
     metadata:{profile_id:id,soldkicks_direct_scope:marker}},
     options:{idempotencyKey:'soldkicks-live-direct-pilot-v1-'+id}};

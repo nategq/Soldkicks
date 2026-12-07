@@ -4,7 +4,7 @@ import {createClient} from '@supabase/supabase-js';
 import {pinnedSoldKicksProductionAdmin} from '../src/lib/soldkicks-admin-access.mjs';
 import {productionStorefrontEnabled} from '../src/lib/storefront-production-rollout.mjs';
 
-import {liveSellerPilotStripeContext} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
+import {configuredAlternateLiveSellerPilotProfile,liveSellerPilotStripeContext} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 
 const SOLDKICKS_PLATFORM = 'acct_1UhWcfL3kS8Xmdg8';
 
@@ -52,11 +52,19 @@ export async function verifyPrivatePilotProfile(env, readProfile) {
   const owner = pinnedSoldKicksProductionAdmin(env);
   const pilotId = env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE;
   if (!ctx || !owner || owner === pilotId) throw new Error('verify-pilot-profile-config');
-  let user;
-  try { user = await readProfile(pilotId); }
-  catch { throw new Error('verify-pilot-profile-read'); }
-  if (user?.id !== pilotId || typeof user.email_confirmed_at !== 'string' ||
-      !Number.isFinite(Date.parse(user.email_confirmed_at))) throw new Error('verify-pilot-profile');
+  const alternate = configuredAlternateLiveSellerPilotProfile(env);
+  const approval = env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_CREATE_PROFILE;
+  if ((env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_PROFILE && !alternate) ||
+      (approval && approval !== alternate)) {
+    throw new Error('verify-pilot-profile-config');
+  }
+  for (const id of alternate ? [pilotId, alternate] : [pilotId]) {
+    let user;
+    try { user = await readProfile(id); }
+    catch { throw new Error('verify-pilot-profile-read'); }
+    if (user?.id !== id || typeof user.email_confirmed_at !== 'string' ||
+        !Number.isFinite(Date.parse(user.email_confirmed_at))) throw new Error('verify-pilot-profile');
+  }
   return 'verified-separate-pilot';
 }
 
@@ -72,7 +80,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       return data.user;
     });
     if (profile === 'verified-separate-pilot') {
-      console.log('SoldKicks private pilot preflight passed: confirmed Auth profile is distinct from the pinned production administrator.');
+      console.log('SoldKicks private pilot preflight passed: configured Auth profiles are verified and distinct from the pinned production administrator.');
     }
     if (pilot === 'private-pilot-platform-only') {
       console.log('SoldKicks private pilot preflight passed: restricted key authenticated to the expected live platform. No seller or payment was created.');

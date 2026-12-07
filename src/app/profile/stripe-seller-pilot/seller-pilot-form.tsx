@@ -10,11 +10,11 @@ const taskLabels={
   bank:'Payout bank account',agreement:'Stripe service agreement',other:'Additional information requested by Stripe',
 } as const;
 type Task=keyof typeof taskLabels;
-type Status='loading'|'not_started'|'requirements_pending'|'verified'|'unavailable';
+type Status='loading'|'approval_required'|'not_started'|'requirements_pending'|'verified'|'unavailable';
 type Snapshot={state:Status;tasks:Task[];reviewing:boolean};
 const unavailable:Snapshot={state:'unavailable',tasks:[],reviewing:false};
 function statusValue(value:unknown):Status{
-  return value==='not_started'||value==='requirements_pending'||value==='verified'?value:'unavailable';
+  return value==='approval_required'||value==='not_started'||value==='requirements_pending'||value==='verified'?value:'unavailable';
 }
 function safeHostedUrl(value:unknown){
   if(typeof value!=='string'||value.includes('\\'))return null;
@@ -105,6 +105,7 @@ export default function SellerPilotForm({consentVersion,returnedFromStripe=false
         body:JSON.stringify({consent:consentVersion,country:'US'})});
       if(!res.ok)throw Error('Onboarding unavailable');
       const body=await res.json();
+      if(body.state==='approval_required'){apply({state:'approval_required',tasks:[],reviewing:false});return;}
       if(body.state==='verified'){apply({state:'verified',tasks:[],reviewing:false});return;}
       const url=body.state==='requirements_pending'?safeHostedUrl(body.url):null;
       if(!url)throw Error('Onboarding link not approved');
@@ -117,6 +118,7 @@ export default function SellerPilotForm({consentVersion,returnedFromStripe=false
   const statusText=status==='loading'?'Checking Stripe for your latest status…':
     status==='unavailable'?'We couldn’t check Stripe just now. Your progress hasn’t been reset.':
     status==='verified'?'Stripe approved your payments and payouts. No more verification is needed. SoldKicks checkout isn’t open yet.':
+    status==='approval_required'?'This private seller profile is eligible for review. SoldKicks must approve setup before you can continue to Stripe. No Stripe account is linked to this profile.':
     status==='not_started'?'Stripe will securely confirm your business and payout details.':
     tasks.length?(reviewing?'Finish the items below. Stripe is reviewing some information already submitted.':'Finish the items Stripe still needs below.'):
     reviewing?'Stripe is reviewing your submission. There’s nothing to resubmit right now.':
@@ -145,7 +147,7 @@ export default function SellerPilotForm({consentVersion,returnedFromStripe=false
           {pending?'Opening Stripe…':status==='requirements_pending'?'Finish in Stripe':'Start Seller Setup'}
         </button>
       </form>}
-      {(status==='requirements_pending'||status==='unavailable')&&<button type="button" className="button min-h-11"
+      {(status==='approval_required'||status==='requirements_pending'||status==='unavailable')&&<button type="button" className="button min-h-11"
         disabled={refreshing||pending} onClick={()=>void refreshStatus()}>
         {refreshing?'Checking…':'Check Verification Status'}
       </button>}

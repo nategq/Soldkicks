@@ -126,3 +126,26 @@ test('mobile pilot release validates the separate confirmed account without logg
   await assert.rejects(verifyPrivatePilotProfile(separate,()=>{throw Error('private provider details');}),/^Error: verify-pilot-profile-read$/);
   assert.deepEqual(calls,[actor.id]);
 });
+
+test('the optional second pilot is read-verified and cannot be the first or pinned owner',async()=>{
+  const primary=pilotEnv.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PROFILE;
+  const alternate='53489faf-7aa9-4033-bb67-f99965cc85a9';
+  const owner='bbbbbbbb-aaaa-bbbb-cccc-dddddddddddd';
+  const key='SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_PROFILE';
+  const approval='SOLDKICKS_LIVE_DIRECT_ONBOARDING_ALTERNATE_CREATE_PROFILE';
+  const scope={...pilotEnv,SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:owner,[key]:alternate};
+  const row=id=>({id,email_confirmed_at:'2026-12-07T12:00:00Z'});
+  const reads=[];
+  assert.equal(await verifyPrivatePilotProfile(scope,id=>{reads.push(id);return row(id);}), 'verified-separate-pilot');
+  assert.deepEqual(reads,[primary,alternate]);
+  assert.equal(await verifyPrivatePilotProfile({...scope,[approval]:alternate},row),'verified-separate-pilot');
+  for(const wrong of [primary,owner,'owner-approved']){
+    await assert.rejects(verifyPrivatePilotProfile({...scope,[approval]:wrong},()=>assert.fail('must not read')), /^Error: verify-pilot-profile-config$/);
+  }
+  await assert.rejects(verifyPrivatePilotProfile({...scope,[key]:undefined,[approval]:alternate},()=>assert.fail('must not read')), /^Error: verify-pilot-profile-config$/);
+  await assert.rejects(verifyPrivatePilotProfile(scope,()=>row(primary)), /^Error: verify-pilot-profile$/);
+  await assert.rejects(verifyPrivatePilotProfile(scope,id=>id===alternate?{...row(id),email_confirmed_at:null}:row(id)), /^Error: verify-pilot-profile$/);
+  for(const value of [primary,owner,'untrusted@example.invalid']){
+    await assert.rejects(verifyPrivatePilotProfile({...scope,[key]:value},()=>assert.fail('must not read')), /^Error: verify-pilot-profile-config$/);
+  }
+});
