@@ -1,74 +1,67 @@
-import {productionStorefrontEnabled} from '../src/lib/storefront-production-rollout.mjs';
+import {pathToFileURL} from 'node:url';
 import Stripe from 'stripe';
+import {productionStorefrontEnabled} from '../src/lib/storefront-production-rollout.mjs';
 
-const expectedAccount = process.env.STRIPE_LIVE_PREFLIGHT?.trim();
-const production = process.env.VERCEL_ENV === 'production';
-// A storefront-only release explicitly leaves independent Stripe Connect off.
-// Existing Official Drops retains its separate (no-charge) build check.
-const storefrontOnly = productionStorefrontEnabled(process.env);
-if (storefrontOnly) console.log('SoldKicks storefront-only release: independent Connect preflight remains off.');
-if (production && !storefrontOnly && expectedAccount && process.env.STRIPE_MODE !== 'live') {
-  let stage = 'verify-config';
-  let stripe;
-  let session;
-  let connected;
-  const site = 'https://soldkicks.com';
-  function reportFailure(error) {
-    const code = error?.code;
-    const safeCode = typeof code === 'string' && /^[a-z0-9_]{1,50}$/.test(code) ? code : 'unknown_error';
-    console.error(`SoldKicks Stripe preflight failed: ${stage} (${safeCode})`);
+import {liveSellerPilotStripeContext} from '../src/lib/soldkicks-live-seller-onboarding-pilot.mjs';
+
+const SOLDKICKS_PLATFORM = 'acct_1UhWcfL3kS8Xmdg8';
+
+export async function verifyIndependentPlatform(env, readPlatform) {
+  if (env.VERCEL_ENV !== 'production') return 'not-requested';
+  if (productionStorefrontEnabled(env)) return 'storefront-only';
+  const expected = env.STRIPE_LIVE_PREFLIGHT?.trim();
+  if (!expected) return 'not-requested';
+  const key = env.STRIPE_LIVE_SECRET_KEY?.trim();
+  if (expected !== SOLDKICKS_PLATFORM || env.STRIPE_MODE !== 'test' ||
+      !/^(?:rk|sk)_live_[A-Za-z0-9]+$/.test(key ?? '')) {
+    throw new Error('verify-config');
+  }
+  let platform;
+  try { platform = await readPlatform(key); }
+  catch { throw new Error('verify-platform-read'); }
+  if (platform?.id !== SOLDKICKS_PLATFORM || platform.livemode === false ||
+      platform.charges_enabled !== true || platform.payouts_enabled !== true) {
+    throw new Error('verify-platform');
+  }
+  return 'platform-only';
+}
+
+// Verify the actual restricted key in its production environment without
+// creating any Stripe object, enrolling anyone, or logging provider details.
+export async function verifyPrivatePilotPlatform(env, readPlatform) {
+  if (env.VERCEL_ENV !== 'production' ||
+      env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_PILOT !== 'enabled') return 'not-requested';
+  const ctx = liveSellerPilotStripeContext(env);
+  if (!ctx || ctx.platformAccountId !== SOLDKICKS_PLATFORM) throw new Error('verify-pilot-config');
+  let platform;
+  try { platform = await readPlatform(env[ctx.keyEnvName]); }
+  catch { throw new Error('verify-pilot-read'); }
+  if (platform?.id !== ctx.platformAccountId || platform.livemode === false ||
+      platform.charges_enabled !== true || platform.payouts_enabled !== true) {
+    throw new Error('verify-pilot-platform');
+  }
+  return 'private-pilot-platform-only';
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  try {
+    const readPlatform = key => new Stripe(key, {timeout: 12_000, maxNetworkRetries: 0}).accounts.retrieve();
+    const pilot = await verifyPrivatePilotPlatform(process.env, readPlatform);
+    if (pilot === 'private-pilot-platform-only') {
+      console.log('SoldKicks private pilot preflight passed: restricted key authenticated to the expected live platform. No seller or payment was created.');
+    }
+    const result = await verifyIndependentPlatform(process.env, readPlatform);
+    if (result === 'storefront-only') {
+      console.log('SoldKicks storefront-only release: independent Connect preflight remains off.');
+    }
+    if (result === 'platform-only') {
+      console.log('SoldKicks read-only Stripe preflight passed: platform only. Seller, checkout, payout delivery, and auction readiness are not verified by this check.');
+    }
+  } catch (error) {
+    const stage = ['verify-config', 'verify-platform-read', 'verify-platform',
+      'verify-pilot-config', 'verify-pilot-read', 'verify-pilot-platform'].includes(error?.message)
+      ? error.message : 'unknown';
+    console.error('SoldKicks Stripe preflight failed:', stage);
     process.exitCode = 1;
   }
-  try {
-    const key = process.env.STRIPE_LIVE_SECRET_KEY?.trim();
-    if (!/^acct_[A-Za-z0-9]+$/.test(expectedAccount) || !/^(?:rk|sk)_live_/.test(key ?? '')) {
-      throw new Error('Unexpected preflight configuration');
-    }
-    stripe = new Stripe(key, { timeout: 12_000, maxNetworkRetries: 0 });
-    stage = 'verify-platform';
-    const platform = await stripe.accounts.retrieve();
-    if (platform.id !== expectedAccount || !platform.charges_enabled || !platform.payouts_enabled) {
-      throw new Error('Platform mismatch or inactive');
-    }
-    stage = 'create-unpaid-checkout';
-    session = await stripe.checkout.sessions.create({
-      mode: 'payment',
-      line_items: [{quantity: 1, price_data: {currency: 'usd', unit_amount: 100,
-        product_data: {name: 'SoldKicks internal readiness check'}}}],
-      success_url: site + '/profile',
-      cancel_url: site + '/profile',
-      metadata: {purpose:'soldkicks_no_charge_preflight'},
-    });
-    if (!session.livemode || session.payment_status !== 'unpaid' || session.status !== 'open') {
-      throw new Error('Unexpected checkout state');
-    }
-    stage = 'create-unsubmitted-express-account';
-    connected = await stripe.accounts.create({
-      type:'express', country:'US',
-      capabilities:{card_payments:{requested:true},transfers:{requested:true}},
-      metadata:{purpose:'soldkicks_no_charge_preflight'},
-    });
-    stage = 'generate-onboarding-link';
-    const link = await stripe.accountLinks.create({
-      account:connected.id, type:'account_onboarding',
-      refresh_url:site+'/profile?view=seller', return_url:site+'/api/stripe/onboard',
-    });
-    if (new URL(link.url).hostname !== 'connect.stripe.com') throw new Error('Unexpected onboarding URL');
-  } catch (error) {
-    reportFailure(error);
-  } finally {
-    if (session && session.status === 'open') {
-      stage = 'expire-unpaid-checkout';
-      try {
-        if ((await stripe.checkout.sessions.expire(session.id)).status !== 'expired') throw new Error('Checkout remained open');
-      } catch (error) { reportFailure(error); }
-    }
-    if (connected) {
-      stage = 'delete-unsubmitted-express-account';
-      try {
-        if (!(await stripe.accounts.del(connected.id)).deleted) throw new Error('Temporary account not deleted');
-      } catch (error) { reportFailure(error); }
-    }
-  }
-  if (!process.exitCode) console.log('SoldKicks Stripe preflight passed: platform active; live unpaid checkout and Express onboarding verified; temporary resources cleared.');
 }

@@ -1,46 +1,32 @@
+import {pathToFileURL} from 'node:url';
 import Stripe from 'stripe';
 
-const env=process.env;
-if(env.VERCEL_ENV==='production'&&env.OFFICIAL_LIVE_CHECKOUT_ENABLED==='true'){
-  const expected='acct_1UhWcfL3kS8Xmdg8';
+const SOLDKICKS_PLATFORM='acct_1UhWcfL3kS8Xmdg8';
+
+// A build verifies the account, not a payment flow. Official checkout remains
+// on its existing runtime route, with the separate webhook configuration.
+export async function verifyOfficialPlatform(env,readPlatform){
+  if(env.VERCEL_ENV!=='production'||env.OFFICIAL_LIVE_CHECKOUT_ENABLED!=='true')return 'not-requested';
   const key=env.STRIPE_LIVE_SECRET_KEY?.trim();
   if(env.STRIPE_MODE!=='test'||env.LIVE_AUCTION_AUTOPAY_ENABLED==='true'||
-    !/^(?:rk|sk)_live_/.test(key??'')||!env.STRIPE_LIVE_CHECKOUT_WEBHOOK_SECRET?.trim().startsWith('whsec_')){
-    throw new Error('Official-only launch requires marketplace test mode, auto-capture off, and live account checkout credentials.');
-  }
-  const stripe=new Stripe(key,{timeout:12_000,maxNetworkRetries:1});
-  let session;
-  let stage='verify-account';
+      !/^(?:rk|sk)_live_[A-Za-z0-9]+$/.test(key??'')||
+      !env.STRIPE_LIVE_CHECKOUT_WEBHOOK_SECRET?.trim().startsWith('whsec_'))throw new Error('verify-config');
+  let platform;
+  try{platform=await readPlatform(key);}
+  catch{throw new Error('verify-platform-read');}
+  if(platform?.id!==SOLDKICKS_PLATFORM||platform.livemode===false||
+      platform.charges_enabled!==true||platform.payouts_enabled!==true)throw new Error('verify-platform');
+  return 'platform-only';
+}
+
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   try{
-    const account=await stripe.accounts.retrieve();
-    if(account.id!==expected||!account.charges_enabled||!account.payouts_enabled)throw new Error('Wrong or inactive account');
-    stage='create-unpaid-checkout';
-    session=await stripe.checkout.sessions.create({
-      mode:'payment',allowed_payment_method_types:['card'],
-      line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:100,product_data:{name:'SoldKicks Official checkout verification (do not pay)'}}}],
-      shipping_address_collection:{allowed_countries:['US']},
-      success_url:'https://soldkicks.com/profile',cancel_url:'https://soldkicks.com/profile',
-      metadata:{purpose:'soldkicks_official_live_no_charge_preflight'},
-    });
-    // Do not print, open or return the unpaid payment URL.
-    stage='verify-unpaid-session';
-    if(!session.livemode||session.status!=='open'||session.payment_status!=='unpaid'){
-      throw new Error('Unexpected Official verification session');
-    }
+    const result=await verifyOfficialPlatform(process.env,key=>
+      new Stripe(key,{timeout:12_000,maxNetworkRetries:0}).accounts.retrieve());
+    if(result==='platform-only')console.log('SoldKicks Official read-only Stripe preflight passed: platform account only; live checkout and payout delivery were not tested.');
   }catch(error){
-    const code=typeof error?.code==='string' && /^[a-z0-9_]{1,50}$/.test(error.code)?error.code:'unknown';
-    console.error('Official live checkout verification did not pass',stage,error instanceof Error?error.name:'unknown',code);
+    const stage=['verify-config','verify-platform-read','verify-platform'].includes(error?.message)?error.message:'unknown';
+    console.error('SoldKicks Official Stripe preflight failed:',stage);
     process.exitCode=1;
-  }finally{
-    if(session?.status==='open'){
-      try{
-        const expired=await stripe.checkout.sessions.expire(session.id);
-        if(expired.status!=='expired'||expired.payment_status!=='unpaid')throw new Error('Verification session not closed');
-      }catch{
-        console.error('Could not confirm expiry of the unpaid Official verification session');
-        process.exitCode=1;
-      }
-    }
   }
-  if(!process.exitCode)console.log('SoldKicks Official-only preflight passed: live account verified; unpaid card checkout created and expired.');
 }
