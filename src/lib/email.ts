@@ -1,4 +1,5 @@
 import 'server-only';
+import {purchaseOrderNotices} from '@/lib/purchase-order-notices.mjs';
 import {admin} from '@/lib/server';
 import {notifyMarketplace,type MarketplaceNoticeResult} from '@/lib/marketplace-notifications';
 import {orderNoticeEligible} from '@/lib/marketplace-notification-policy';
@@ -15,7 +16,6 @@ async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind):Pro
   const {data,error}=await client.from('orders').select(orderColumns).eq('id',id).maybeSingle();
   if(error)throw new Error('Order notification lookup failed');
   if(!data||!orderNoticeEligible(data,kind))return 'skipped';
-  const purchases='/profile?view=purchases#purchases';
   if(kind==='shipping'){
     return notifyMarketplace({
       userId:data.buyer_id,kind:'buyer-order-shipped',eventId:data.id,
@@ -24,21 +24,7 @@ async function sendOrderNotice(client:Client,id:string,kind:OrderNoticeKind):Pro
       href:'/orders/'+data.id,cta:'Track your order',
     });
   }
-  const amount=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(data.amount_cents/100);
-  const results=await Promise.all([
-    notifyMarketplace({
-      userId:data.buyer_id,kind:'buyer-order-paid',eventId:data.id,
-      subject:'✅ SoldKicks order confirmed and payment received',title:'Order confirmed. Payment received.',
-      message:'We received your payment of '+amount+'. You can view the order and your payment receipt from your SoldKicks purchases.',
-      href:purchases,cta:'View order and receipt',
-    }),
-    ...(data.seller_id===data.buyer_id?[]:[notifyMarketplace({
-      userId:data.seller_id,kind:'seller-new-sale',eventId:data.id,
-      subject:'🔥 You made a sale on SoldKicks',title:'A new order is paid',
-      message:'Payment was confirmed for a SoldKicks sale. Sign in to review the order and next steps. Keep payment and order communication on SoldKicks.',
-      href:'/orders/'+data.id,cta:'View your order',
-    })]),
-  ]);
+  const results=await Promise.all(purchaseOrderNotices(data).map(spec=>notifyMarketplace(spec)));
   return results.includes('retry')?'retry':results.includes('sent')?'sent':'skipped';
 }
 
