@@ -52,3 +52,12 @@ test('the welcome email includes Stripe inbox and authenticator instructions onl
 test('invite subject is brand-attributed, with no token or test label', () => {
   assert.equal(readFileSync(new URL('soldkicks-invite.subject.txt', assets), 'utf8').trim(), 'Your SoldKicks invitation');
 });
+
+test('the login screen and FAQ explain Magic Link separately from password reset', () => {
+  const login = readFileSync(new URL('../src/app/login/LoginForm.tsx', import.meta.url), 'utf8');
+  const faq = readFileSync(new URL('../src/app/faq/content.tsx', import.meta.url), 'utf8');
+  assert.match(login, />Email sign-in link<\/button>/);
+  assert.match(login, /A Magic Link is a one-time email sign-in link\. Use it to sign in without a password, not to change your password\./);
+  assert.match(login, />Forgot Password\?<\/button>/);
+  assert.match(faq, /<strong>Email sign-in link<\/strong>, also called a magic link/);
+});

@@ -89,7 +89,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       <button type="button" disabled={busy} className={mode==='magic'?'primary ring-2 ring-white':''} onClick={()=>changeMode('magic')} aria-pressed={mode==='magic'}>Email sign-in link</button>
     </div>
     {mode==='signup'&&<p className="text-sm">Use an email you can access. Your welcome email will include a link to verify your address.</p>}
-    {mode==='magic'&&<p className="text-sm">Sign in without a password using a one-time link sent to your email.</p>}
+    {mode==='magic'&&<p className="text-sm">A Magic Link is a one-time email sign-in link. Use it to sign in without a password, not to change your password.</p>}
     {mode==='recovery'&&<p className="text-sm">Enter the email you used to sign up. The reset link lets you choose a new password.</p>}
     <form onSubmit={submit} className="grid gap-4">
       <label>Email<input name="email" type="email" autoComplete="email" required/></label>
