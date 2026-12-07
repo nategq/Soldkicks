@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import {assertDirectPreview} from '../scripts/seller-direct-preview-boundary.mjs';
 import {handleWinnerAuction,handleWinnerAuctionWebhook,handleWinnerAuctionRoom,handleWinnerAuctionCron} from '../src/lib/seller-direct-auction-winner-charge.mjs';
+import {retrieveSandboxWinnerReceipt} from '../src/lib/seller-direct-auction-winner-receipt.mjs';
 
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const buyer=uid(1), seller=uid(2), roundId=uid(3), consentId=uid(4), roomId=uid(5), listingId=uid(6);
@@ -57,14 +58,17 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
         id uuid primary key default gen_random_uuid(), listing_id uuid not null references public.sneaker_listings,
         buyer_id uuid not null,seller_id uuid not null,amount_cents int,fee_cents int,stripe_account_id text,
         checkout_expires_at timestamptz,status text,shipping jsonb,checkout_buyer_name text,payment_livemode boolean,
-        is_official boolean,is_dropship boolean,stripe_payment_intent_id text unique,
+        is_official boolean,is_dropship boolean,stripe_payment_intent_id text unique,stripe_session_id text,
         sneaker_title text,sneaker_size numeric,sneaker_size_system text,sneaker_photo text)`);
     await db.exec(await readFile(new URL('../supabase/release-candidates/soldkicks-auction-winner-order-sandbox.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/release-candidates/soldkicks-auction-winner-receipt-sandbox.sql',import.meta.url),'utf8'));
     const call=async(op,arg)=>(await db.query(
       'select public.soldkicks_winner_order_qa($1,$2::jsonb) as data',[op,JSON.stringify({roundId,sellerAccountId:acct,...arg})])).rows[0].data;
     assert.equal(await call('bind',{actorId:seller,listingId}),true);
-    assert.equal(await call('shipping',{actorId:buyer,consentId,shipping:{name:'Sandbox buyer',
-      address:{line1:'14 Test Avenue',city:'Testville',state:'NY',postal_code:'11111',country:'US'}}}),true);
+    for(const [actorId,shippingConsent,name] of [[buyer,consentId,'Sandbox buyer'],[otherBuyer,otherConsent,'Sandbox other buyer']]){
+      assert.equal(await call('shipping',{actorId,consentId:shippingConsent,shipping:{name,
+        address:{line1:'14 Test Avenue',city:'Testville',state:'NY',postal_code:'11111',country:'US'}}}),true);
+    }
   }
   const runtimeEnv=orders?{...env,SOLDKICKS_WINNER_QA_ORDERS:'enabled'}:env;
   const counts={create:0,confirm:0,cancel:0};
@@ -132,14 +136,14 @@ async function exercise(t,{hold='approved',winner='approved',sameAccount=true,am
     return post({type:'winner',roundId},seller);};
   const state=async()=> (await db.query('select state,relist_id from soldkicks_winner_qa.rounds where id=$1',[roundId])).rows[0];
   const webhook=(intentId='pi_winnerIntent',eventType='payment_intent.succeeded',valid=true)=>{
-    const payload=JSON.stringify({type:eventType,account:acct,livemode:false,data:{object:seen.get(intentId)}});
+    const payload=JSON.stringify({id:'evt_testWinnerCharge',type:eventType,account:acct,livemode:false,data:{object:seen.get(intentId)}});
     const sig=realSdk.webhooks.generateTestHeaderString({payload,secret:valid?secret:'wrong'});
     return handleWinnerAuctionWebhook(new Request(origin+'/api/sandbox/auction-winner-charge/webhook',{method:'POST',
       headers:{'stripe-signature':sig},body:payload}),{env:runtimeEnv,Stripe:FakeStripe,client});
   };
   const room=actor=>handleWinnerAuctionRoom(new Request(origin+'/api/sandbox/auction-winner-charge?roomId='+roomId),
     {env:runtimeEnv,Stripe:FakeStripe,client,loadViewer:async()=>({id:actor,email_confirmed_at:'2026-12-06'})});
-  const tick=actor=>post({type:'room_tick',roomId},actor);
+  const tick=(actor,round=roundId)=>post({type:'room_tick',roomId,roundId:round},actor);
   const expire=()=>db.query("update soldkicks_winner_qa.rounds set ends_at=now()-interval '1 minute' where id=$1",[roundId]);
   return {db,counts,seen,post,submit,close,state,webhook,room,tick,expire,
     cron:()=>handleWinnerAuctionCron({env:runtimeEnv,Stripe:FakeStripe,client})};
@@ -231,6 +235,10 @@ test('actual room clock can settle at zero only; failed payment rotates room, no
   const after=await (await x.room(buyer)).json();
   assert.equal(after.restarted,true);assert.notEqual(after.roundId,roundId);assert.equal(after.state,'open');
   assert.equal(after.roomId,roomId);assert.equal(after.listingId,listingId);
+  // A delayed nudge from the old countdown must never affect the new round.
+  const late=await x.tick(buyer);
+  assert.equal(late.status,409);assert.equal((await late.json()).state,'stale_round');
+  assert.deepEqual(x.counts,{create:2,confirm:2,cancel:2});
   assert.equal((await x.db.query('select status from public.live_streams')).rows[0].status,'live');
 });
 test('authenticated scheduler can close a mapped round with no browsers and no duplicate charge',async t=>{
@@ -335,4 +343,47 @@ for(const [winner,errorField,errorValue] of [
     assert.equal((await x.db.query('select count(*)::int as n from '+table)).rows[0].n,0);
   assert.equal((await x.db.query('select count(*)::int as n from soldkicks_winner_qa.rounds')).rows[0].n,2);
   assert.deepEqual(x.counts,{create:2,confirm:2,cancel:3});
+});
+
+test('two buyers on the order-enabled room clock: release both holds, signed replay creates one paid order and preserves live room',async t=>{
+  const x=await exercise(t,{orders:true});
+  for(const [n,cents,actor] of [[100,1000,buyer],[101,1200,otherBuyer],[102,1400,buyer],[103,1600,otherBuyer]]){
+    const res=await x.submit(n,cents,actor);
+    assert.equal(res.status,200);assert.equal((await res.json()).state,'accepted');
+  }
+  assert.deepEqual(x.counts,{create:2,confirm:2,cancel:2});
+  assert.equal((await (await x.tick(buyer)).json()).state,'open');
+  for(const id of ['pi_checkIntent','pi_otherCheck']){
+    const hold=x.seen.get(id);
+    assert.equal(hold.status,'canceled');assert.equal(hold.amount,1000);
+    assert.equal(hold.amount_received,0);assert.equal(hold.amount_capturable,0);
+  }
+  await x.expire();
+  assert.equal((await x.tick(buyer)).status,202);
+  assert.equal((await x.tick(otherBuyer)).status,202);
+  assert.equal((await (await x.cron()).json()).checked,1);
+  assert.equal((await x.db.query('select count(*)::int as n from public.orders')).rows[0].n,0);
+  assert.equal((await x.webhook(undefined,undefined,false)).status,400);
+  const paid=await (await x.webhook()).json();
+  const replay=await (await x.webhook()).json();
+  assert.equal(paid.award,true);assert.equal(replay.award,false);assert.equal(paid.orderId,replay.orderId);
+  assert.deepEqual((await x.db.query('select buyer_id,amount_cents,fee_cents,status from public.orders')).rows,
+    [{buyer_id:otherBuyer,amount_cents:1600,fee_cents:112,status:'awaiting_shipment'}]);
+  assert.equal(x.seen.get('pi_winnerIntent').customer,otherCustomer);
+  assert.deepEqual(x.counts,{create:3,confirm:3,cancel:2});
+  assert.equal((await x.db.query('select status from public.live_streams')).rows[0].status,'live');
+  const order=(await x.db.query('select * from public.orders where id=$1',[paid.orderId])).rows[0];
+  const lookup=async actor=>(await x.db.query('select public.soldkicks_winner_order_receipt_qa($1,$2) as data',[paid.orderId,actor])).rows[0].data;
+  assert.equal(await lookup(buyer),null);
+  assert.equal(await lookup(seller),null);
+  const receipt='https://pay.stripe.com/receipts/payment/test-Rehearsal_1';
+  const proof={...x.seen.get('pi_winnerIntent'),latest_charge:{id:'ch_testRehearsal',object:'charge',
+    livemode:false,status:'succeeded',currency:'usd',payment_intent:'pi_winnerIntent',paid:true,captured:true,
+    amount:1600,amount_captured:1600,receipt_url:receipt}};
+  assert.equal(await retrieveSandboxWinnerReceipt({order,viewerId:otherBuyer,configuredSeller:acct,
+    binding:await lookup(otherBuyer),retrieve:async (intent,params,opts)=>{
+      assert.equal(intent,'pi_winnerIntent');assert.deepEqual(params.expand,['latest_charge']);assert.equal(opts.stripeAccount,acct);
+      return proof;
+    }}),receipt);
+  assert.equal((await x.db.query('select count(*)::int as n from soldkicks_winner_qa.notice_outbox')).rows[0].n,2);
 });

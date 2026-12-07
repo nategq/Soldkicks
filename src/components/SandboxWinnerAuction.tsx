@@ -55,7 +55,7 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomI
       settling=true;
       try{
         await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({type:'room_tick',roomId})});
+          body:JSON.stringify({type:'room_tick',roomId,roundId:round})});
         if(!ended)await call.current?.current();
       }catch{/* Next retry uses the same fenced server settlement. */}
       finally{settling=false;}

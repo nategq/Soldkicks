@@ -220,9 +220,10 @@ export async function handleWinnerAuction(request,deps){
   const orderFlow=ordersOn(deps.env);
   const shapes={setup:orderFlow?'consent,roomId,shipping,type':(req?.roomId===undefined?'consent,type':'consent,roomId,type'),
     bid:orderFlow?'amountCents,bidId,roomId,roundId,type':'amountCents,bidId,roundId,type',
-    winner:'roundId,type',cancel:orderFlow?'roomId,roundId,type':'roundId,type',cleanup:'roundId,type',room_tick:'roomId,type'};
+    winner:'roundId,type',cancel:orderFlow?'roomId,roundId,type':'roundId,type',cleanup:'roundId,type',room_tick:'roomId,roundId,type'};
   if(!Object.hasOwn(shapes,req?.type)||Object.keys(req).sort().join(',')!==shapes[req.type]||
-      (req.type!=='setup'&&!uuid.test((req.type==='room_tick'?req.roomId:req.roundId)??'')))return result({error:'Invalid request'},400);
+      (req.type!=='setup'&&!uuid.test(req.roundId??''))||
+      (req.type==='room_tick'&&!uuid.test(req.roomId??'')))return result({error:'Invalid request'},400);
   const api=kit(deps,actor.id);
   try{
     if(orderFlow){
@@ -237,7 +238,12 @@ export async function handleWinnerAuction(request,deps){
     if(req.type==='room_tick'){
       const room=await api.roomRpc('room',{roomId:req.roomId});
       if(!room?.active)return result({error:'No eligible auction in this room'},404);
-      if(Date.parse(room.endsAt)>Date.now()||!['open','charging'].includes(room.state))return result({state:room.state});
+      // A late tick from the previous round cannot settle a replacement
+      // round. The database snapshot and claim, not the device, own time.
+      if(req.roundId!==room.roundId)return result({state:'stale_round'},409);
+      const serverNow=Date.parse(room.serverNow), ends=Date.parse(room.endsAt);
+      if(!Number.isFinite(serverNow)||!Number.isFinite(ends)||ends>serverNow||
+          !['open','charging'].includes(room.state))return result({state:room.state});
       // Resolve the settlement actor from the server-owned room mapping. SQL
       // independently locks the round and rechecks the deadline/exact winner.
       const sellerApi=kit(deps,room.sellerId);
