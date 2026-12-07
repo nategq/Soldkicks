@@ -1,3 +1,6 @@
+import SignedInAccountLabel from '@/components/SignedInAccountLabel';
+import {accountIdentity} from '@/lib/signed-in-account';
+import SignOut from '@/components/SignOut';
 import {buyerReceiptOrderIds} from '@/lib/order-receipt-evidence';
 import {sellerEntry} from '@/lib/seller-entry.mjs';
 import {liveSellerPilotEntryPath} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
@@ -53,7 +56,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const enhanced=buyerDashboardPreview();
   if(enhanced&&params.view==='seller')return <section className="space-y-4" aria-label="Seller account">
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
-    <h1>Seller Account</h1><SellerTools user={user} separate/>
+    <h1>Seller Account</h1><SignedInAccountLabel account={accountIdentity(user)}/><SellerTools user={user} separate/>
   </section>;
   const [{data:role},{alerts},{data:moderation},privateSetup]=await Promise.all([
     (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
@@ -73,9 +76,10 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const sellEntry=sellerEntry(true,role?.seller_verified);
   return <BuyerDashboardSurface>
     <DashboardStudio initial={studio} heading={<header className="flex flex-wrap items-center justify-between gap-3">
-      <div>
+      <div className="min-w-0 max-w-full">
         <p className="text-xs font-bold tracking-widest text-[#ffad69] uppercase">SoldKicks account</p>
         <h1 id="buyer-dashboard-title" className="mt-1">Buyer Dashboard</h1>
+        <SignedInAccountLabel account={accountIdentity(user)}/>
         <p className="muted mt-1 text-sm">Your purchases, saved sneakers, and account settings.</p>
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
@@ -101,7 +105,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} enhanced={enhanced}/>}
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
-    {current.key==='settings'&&<AccountSettings userId={user.id} result={params.username} enhanced={enhanced}/>}
+    {current.key==='settings'&&<AccountSettings user={user} result={params.username} enhanced={enhanced}/>}
     {!enhanced&&current.key==='seller'&&<LegacySellerAccount user={user}/>}
     {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}
     </DashboardStudio>
@@ -159,7 +163,8 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
   </>;
 }
 
-async function AccountSettings({userId,result,enhanced}:{userId:string;result?:string;enhanced:boolean}){
+async function AccountSettings({user,result,enhanced}:{user:User;result?:string;enhanced:boolean}){
+  const userId=user.id;
   const client=await db();
   const [{data:profile,error:profileError},personal,reviewer,feed]=await Promise.all([
     client.rpc('my_marketplace_profile').single<{username:string;has_payment_method:boolean}>(),
@@ -169,6 +174,8 @@ async function AccountSettings({userId,result,enhanced}:{userId:string;result?:s
   ]);
   return <>{feed&&<BuyerFeedSettings initial={feed.preference} unavailable={feed.unavailable}/>}<section className="panel space-y-3">
     <h2>Account Settings</h2>
+    <SignedInAccountLabel account={accountIdentity(user)}/>
+    <SignOut switchAccount/>
     {profileError||!profile?<p role="alert">Your profile is temporarily unavailable.</p>:<>
       <p className="break-all font-semibold">@{profile.username}</p>
       <details open={Boolean(result)}><summary className="cursor-pointer underline">Change username</summary>

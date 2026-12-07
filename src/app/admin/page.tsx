@@ -1,3 +1,5 @@
+import SignedInAccountLabel from '@/components/SignedInAccountLabel';
+import {accountIdentity} from '@/lib/signed-in-account';
 import {hasSoldKicksAdminAccess} from '../../lib/soldkicks-admin-access.mjs';
 import {communityEnabled} from '@/lib/community-environment';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
@@ -130,6 +132,7 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
  return <main className="mx-auto max-w-6xl space-y-4">
    <LegacyAdminAnchor/>
    <header className="sticky top-0 z-30 bg-zinc-950 p-3 rounded-xl flex items-center justify-between gap-2"><HomeLink>← Back to Site</HomeLink><strong>Admin</strong><details className="relative"><summary aria-label="Open navigation" className="cursor-pointer list-none [&::-webkit-details-marker]:hidden" style={{listStyle:'none',fontSize:26}}>☰</summary><nav className="absolute right-0 top-full w-64 max-w-[80vw] max-h-[65vh] overflow-auto bg-zinc-900 border border-zinc-700 rounded-xl p-4 grid gap-3">{[['/admin?tab=approvals#dropwatch-photo-approvals','DropWatch Photo Approvals'],['/admin?tab=overview','Overview & trading chart'],['/marketplace','Marketplace'],['/auctions','Auctions'],['/releases','Upcoming releases'],['/sell/post','+ Post Sneakers'],['/sell/studio','Go Live / Seller Studio'],['/live-rooms','Live Rooms'],['/profile','My Profile & Payouts'],['/faq','FAQ'],['/admin?tab=users#account-support','Support inbox & access alerts'],['/admin?tab=users#users','Users & earnings'],['/admin?tab=moderation','Moderation'],['/admin?tab=marketplace#transactions','Orders & revenue'],['/admin/official-drops','Official Drops'],['/admin/dropship-suppliers','Dropship Suppliers'],['/admin/dropwatch','DropWatch™ Management'],['/','Public homepage']].map(([href,label])=>href==='/'?<HomeLink key={href}>{label}</HomeLink>:<Link key={href} href={href}>{label}</Link>)}<SignOut switchAccount/><SignOut/></nav></details></header>
+   <SignedInAccountLabel account={accountIdentity(user)}/>
    <p className="text-sm text-zinc-400">Private dashboard · Stripe {process.env.STRIPE_MODE==='live'?'live':'test'}</p>
    <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto whitespace-nowrap pb-2">
      {tabs.map(([id,label])=><Link key={id} href={id==='approvals'?'/admin?tab=approvals#dropwatch-photo-approvals':`/admin?tab=${id}`} prefetch={false} aria-current={selected===id?'page':undefined} className={`shrink-0 rounded-lg border px-3 py-2 text-sm ${selected===id?'border-orange-400 bg-orange-400/10 font-semibold text-orange-200':'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500'}`}>{label}</Link>)}

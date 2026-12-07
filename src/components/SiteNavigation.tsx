@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {useId,useRef,useState,useEffect,type ReactNode} from 'react';
 import HomeLink from './HomeLink';
 import SignOut from './SignOut';
+import PrivateAccountMenuIdentity from './PrivateAccountMenuIdentity';
 import styles from './SiteNavigation.module.css';
 import {sellerNavigationPath} from '@/lib/seller-entry.mjs';
 
@@ -100,6 +101,7 @@ export default function SiteNavigation({signedIn,community,modelLibrary}:{signed
       </button>
       {open===key&&<div id={id} className={styles.flyout} role="region" aria-labelledby={id+'-button'}>
         <p className={styles.menuTitle}>{group.label}</p>
+        {key==='profile'&&signedIn&&<PrivateAccountMenuIdentity/>}
         <ul>{items.map(item=><li key={item.href}><Link href={item.href} className={styles.item} aria-haspopup={item.info?'dialog':undefined}
           data-install-app={item.install||undefined} prefetch={false} onNavigate={()=>setOpen(null)}>{item.label}</Link></li>)}</ul>
         {key==='profile'&&signedIn&&<div className={styles.accountActions}><SignOut switchAccount/><SignOut/></div>}
