@@ -118,7 +118,6 @@ jobs:
           apply supabase/migrations/20261204005000_dropwatch_promote_stockx.sql
           apply tests/dropwatch-stockx-promote.sql
           apply supabase/migrations/20261204006000_dropwatch_exact_stockx.sql
-          apply tests/dropwatch-stockx-exact.sql
           apply supabase/migrations/20261204007000_dropwatch_batch_review.sql
           apply tests/dropwatch-stockx-review.sql
           apply supabase/migrations/20261204008000_dropwatch_new_balance_letter_sku.sql
@@ -131,6 +130,19 @@ jobs:
           apply tests/dropwatch-email-alerts.sql
           apply supabase/migrations/20261204012000_dropwatch_monthly_25_5.sql
           apply tests/dropwatch-25-5.sql
+          # Run each quota assertion against the migration that implements it.
+          apply supabase/migrations/20261206100300_dropwatch_exact_brand_mix.sql
+          apply tests/dropwatch-exact-brand-mix.sql
+          apply supabase/migrations/20261206150000_dropwatch_upcoming_photo_window.sql
+          apply tests/dropwatch-upcoming-photo-window.sql
+          apply supabase/migrations/20261206155000_dropwatch_stockx_36_ceiling.sql
+          # Plain PostgreSQL lacks Supabase's service-role defaults. Limit the
+          # disposable-role grant to the fields written by the quota recorder.
+          docker exec -i "$CI_POSTGRES" psql -U postgres -v ON_ERROR_STOP=1 -c 'grant update (quota_recorded, provider_remaining, provider_resets_at, provider_free_40) on public.dropwatch_stockx_requests to service_role'
+          apply tests/dropwatch-stockx-exact.sql
+          apply tests/dropwatch-stockx-36-ceiling.sql
+          apply supabase/migrations/20261206163000_dropwatch_stockx_40_ceiling.sql
+          apply tests/dropwatch-stockx-40-ceiling.sql
           apply supabase/migrations/20261205125000_dropwatch_rss_exact_publication.sql
           apply tests/dropwatch-rss-exact-publication.sql
           apply supabase/migrations/20261204200000_marketplace_timed_restrictions.sql
