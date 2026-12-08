@@ -16,7 +16,7 @@ export const activePilot={
   SOLDKICKS_DIRECT_AUCTION_OPERATOR_STRIPE_READ_KEY:['rk','live','FixtureOperatorNeverUsableThisIsSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_LIVE_PUBLISHABLE_KEY:['pk','live','FixturePublishableNeverUsableSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET:'FixtureOnlySecretFixtureOnlySecret',
-  CRON_SECRET:'FixtureOnlyCronBearerFixtureOnlyCronBearer',
+  SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:'FixtureOnlyCronBearerFixtureOnlyCronBearer',
   SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY:['rk','live','FixtureWriterNeverUsableThisIsSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:['rk','live','FixtureReaderNeverUsableThisIsSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:['whsec','FixtureSecretNeverUsableThisIsSynthetic'].join('_'),

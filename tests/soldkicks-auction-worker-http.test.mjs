@@ -48,12 +48,13 @@ test('cron automation uses the exact production tuple and a distinct cron bearer
  });
  for(const [secret,env,origin] of [
     [activePilot.SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET,activePilot],
-    [activePilot.CRON_SECRET,{...activePilot,SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'verify'}],
-    [activePilot.CRON_SECRET,{...activePilot,SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:'acct_OtherSeller'}],
-    [activePilot.CRON_SECRET,{...activePilot,SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:undefined}],
-    [activePilot.CRON_SECRET,activePilot,'https://alias.soldkicks.invalid'],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,{...activePilot,SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'verify'}],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,{...activePilot,SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:'acct_OtherSeller'}],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,{...activePilot,SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:undefined}],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,activePilot,'https://alias.soldkicks.invalid'],
+    ['LegacyDropWatchFixtureSecretOnlyNeverUseThis',activePilot],
  ])assert.equal((await run(secret,env,origin)).status,404);
  assert.equal(discoveries,0);assert.equal(ticks,0);
- assert.deepEqual(await (await run(activePilot.CRON_SECRET)).json(),{state:'dispatched'});
+ assert.deepEqual(await (await run(activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER)).json(),{state:'dispatched'});
  assert.equal(discoveries,1);assert.equal(ticks,1);
 });

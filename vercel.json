@@ -15,10 +15,6 @@
   "installCommand": "npm install --onnxruntime-node-install-cuda=skip",
   "crons": [
     {
-      "path": "/api/internal/auction-worker",
-      "schedule": "* * * * *"
-    },
-    {
       "path": "/api/cron/dropwatch",
       "schedule": "0 9 * * *"
     }

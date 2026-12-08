@@ -13,7 +13,7 @@ export function hasDedicatedDirectAuctionPilotCredentials(env){
   const reader=env.SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY;
   const hook=env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET;
   const bearer=env.SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET;
-  const cron=env.CRON_SECRET;
+  const scheduler=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER;
   return restrictedKey.test(writer??'')&&restrictedKey.test(reader??'')&&writer!==reader&&
     ![env.STRIPE_SECRET_KEY,env.STRIPE_LIVE_SECRET_KEY,env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY,
       env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_KEY,env.SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_READ_KEY]
@@ -21,7 +21,8 @@ export function hasDedicatedDirectAuctionPilotCredentials(env){
     endpointSecret.test(hook??'')&&![env.STRIPE_WEBHOOK_SECRET,env.STRIPE_LIVE_WEBHOOK_SECRET,env.STRIPE_WEBHOOK_SECRET_LIVE,
       env.STRIPE_WEBHOOK_SIGNING_SECRET,env.STRIPE_LIVE_PAYOUT_WEBHOOK_SECRET,env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_WEBHOOK_SECRET,
       env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WEBHOOK_SECRET,env.SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_WEBHOOK_SECRET].includes(hook)&&
-    typeof bearer==='string'&&bearer.length>=32&&typeof cron==='string'&&cron.length>=32&&bearer!==cron;
+    typeof bearer==='string'&&bearer.length>=32&&typeof scheduler==='string'&&scheduler.length>=32&&bearer!==scheduler&&
+    scheduler!==env.CRON_SECRET&&bearer!==env.CRON_SECRET;
 }
 const workerPath='/api/internal/auction-worker';
 function exactWorkerUrl(request){
@@ -85,7 +86,7 @@ export async function handleAuctionWorker(request,{env,readExactRound,runExactRo
  * cleanupEntryHolds?:()=>Promise<{state:string}>}} ports
  */
 export async function handleAuctionDispatch(request,{env,discoverDue,runExactRound,cleanupEntryHolds}){
-  const mode=workerMode(env), secret=env.CRON_SECRET;
+  const mode=workerMode(env), secret=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER;
   if(mode!=='live'||!exactWorkerUrl(request)||typeof secret!=='string'||secret.length<32||
     request.method!=='GET')return reply('unavailable',404);
   if(!timingSafeEqual(hash(request.headers.get('authorization')??''),hash('Bearer '+secret)))return reply('unavailable',404);

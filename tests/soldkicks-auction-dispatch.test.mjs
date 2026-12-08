@@ -8,8 +8,8 @@ import {handleAuctionDispatch} from '../src/lib/soldkicks-auction-worker-http.mj
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const round={roomId:id(1),roundId:id(2)};
 const env={VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
-  SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'verify',CRON_SECRET:'fixture-only-'.repeat(4)};
-const req=(suffix='',token=env.CRON_SECRET)=>new Request('https://soldkicks.com/api/internal/auction-worker'+suffix,
+  SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'verify',SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:'fixture-only-'.repeat(4)};
+const req=(suffix='',token=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER)=>new Request('https://soldkicks.com/api/internal/auction-worker'+suffix,
   {headers:{authorization:'Bearer '+token}});
 test('scheduler is unavailable by default and never runs a payment in verify or Preview',async()=>{
   let calls=0;
@@ -25,7 +25,7 @@ test('scheduler is unavailable by default and never runs a payment in verify or 
   assert.equal(calls,0);
 });
 test('explicitly activated worker sees only bounded exact pairs returned by trusted discovery',async()=>{
-  const live={...activePilot,CRON_SECRET:env.CRON_SECRET};
+  const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER};
   const calls=[];
   const runExactRound=async x=>{calls.push(x);return {state:'await_signed_terminal'};};
   for(const rows of [[round,round],[{roomId:id(1),roundId:'unknown'}],Array.from({length:4},(_,i)=>({roomId:id(i),roundId:id(i+10)}))]){
@@ -66,7 +66,7 @@ test('candidate discovery selects only due live mapped pilot rounds, including u
   await assert.rejects(db.query("select * from public.soldkicks_auction_list_due_mapped_pilot_rounds($1,'acct_Approved',3)",[id(90)]),/permission denied/);
 });
 test('entry hold recovery finishes even when winner discovery fails, without invoking winner work',async()=>{
-  const live={...activePilot,CRON_SECRET:env.CRON_SECRET};
+  const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER};
   let cleanup=0;
   const result=await handleAuctionDispatch(req(),{env:live,
     discoverDue:async()=>{throw Error('winner lookup interrupted');},
