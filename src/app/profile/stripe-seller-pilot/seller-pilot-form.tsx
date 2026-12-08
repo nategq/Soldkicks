@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import Link from 'next/link';
+import StripeAuthenticatorHelp from '@/components/StripeAuthenticatorHelp';
 import {sellerSetupSteps} from '@/lib/seller-entry.mjs';
 
 const pilotApi='/api/stripe/direct-seller-pilot';
@@ -139,6 +140,7 @@ export default function SellerPilotForm({consentVersion,returnedFromStripe=false
         {tasks.map(task=><li key={task}>{taskLabels[task]}</li>)}
       </ul>}
       {canContinue&&<form onSubmit={start} className="space-y-3">
+        <StripeAuthenticatorHelp/>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={consented} onChange={event=>setConsented(event.target.checked)} required/>
           <span>I am authorized to onboard this U.S. seller and agree to continue to Stripe for verification and payout setup.</span>

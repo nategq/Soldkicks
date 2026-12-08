@@ -1,5 +1,6 @@
 'use client';
 import {useBroadcast} from '@/components/BroadcastContext';
+import StripeAuthenticatorHelp from '@/components/StripeAuthenticatorHelp';
 import {useState} from 'react';
 import {send} from '@/lib/market';
 import {browserDb} from '@/lib/browser';
@@ -37,6 +38,7 @@ export default function ProfileActions({
   return <div className="space-y-3">{mode==='seller'&&!verified&&<section className="panel space-y-2" aria-labelledby="become-a-seller">
     <h2 id="become-a-seller">Become a Seller</h2>
     <p className="muted">Continue securely with Stripe to set up your seller account.</p>
+    <StripeAuthenticatorHelp/>
     {showCountryChoice?<label className="max-w-sm">Business country
       <select value={country} onChange={event=>setCountry(event.target.value)} disabled={busy}>
         {sellerCountryOptions.map(option=><option key={option.code} value={option.code}>

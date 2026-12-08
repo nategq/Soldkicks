@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import StripeAuthenticatorHelp from '@/components/StripeAuthenticatorHelp';
 import {sellerEntry,sellerSetupSteps} from '@/lib/seller-entry.mjs';
 import {liveSellerPilotEntryPath} from '@/lib/soldkicks-live-seller-onboarding-pilot.mjs';
 
@@ -22,6 +23,7 @@ export default function SellerSetupStatus({privateSetup,existingSeller,overview=
       <p id="seller-setup-steps-hint" className="muted text-sm">{privateSetup?'Complete only the steps Stripe shows as outstanding.':'See what you’ll need when public setup opens. No action is required now.'}</p>
       <ol className="list-inside list-decimal space-y-1 text-sm">{sellerSetupSteps.map(step=><li key={step}>{step}</li>)}</ol>
     </div>}
+    {!existingSeller&&<StripeAuthenticatorHelp/>}
     <p className="muted text-sm">SoldKicks Official Drops use a separate checkout.</p>
   </section>;
 }

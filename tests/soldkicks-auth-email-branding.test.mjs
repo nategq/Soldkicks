@@ -37,6 +37,27 @@ test('registration keeps separate buyer and seller welcome paths and mailbox gui
   }
 });
 
+test('the welcome email includes Stripe inbox and authenticator instructions only for sellers', () => {
+  const html = source('confirm-signup');
+  const sellerBranch = /\{\{ if eq \(printf "%s" \.Data\.signup_intent\) "seller" \}\}([\s\S]*?)\{\{ end \}\}/g;
+  const sellerCopy = Array.from(html.matchAll(sellerBranch), ([, branch]) => branch.split('{{ else }}')[0]).join(' ');
+  const buyerCopy = html.replace(sellerBranch, (_block, branch) => branch.split('{{ else }}')[1] ?? '');
+  const instructions = ['Stripe sign-in email', 'Microsoft Authenticator', 'six-digit code', '/faq#stripe-authenticator'];
+  for (const instruction of instructions) {
+    assert.ok(sellerCopy.includes(instruction), 'missing seller instruction ' + instruction);
+    assert.ok(!buyerCopy.includes(instruction), 'buyer received seller instruction ' + instruction);
+  }
+});
+
 test('invite subject is brand-attributed, with no token or test label', () => {
   assert.equal(readFileSync(new URL('soldkicks-invite.subject.txt', assets), 'utf8').trim(), 'Your SoldKicks invitation');
+});
+
+test('the login screen and FAQ explain Magic Link separately from password reset', () => {
+  const login = readFileSync(new URL('../src/app/login/LoginForm.tsx', import.meta.url), 'utf8');
+  const faq = readFileSync(new URL('../src/app/faq/content.tsx', import.meta.url), 'utf8');
+  assert.match(login, />Email sign-in link<\/button>/);
+  assert.match(login, /A Magic Link is a one-time email sign-in link\. Use it to sign in without a password, not to change your password\./);
+  assert.match(login, />Forgot Password\?<\/button>/);
+  assert.match(faq, /<strong>Email sign-in link<\/strong>, also called a magic link/);
 });

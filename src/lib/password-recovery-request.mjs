@@ -1,5 +1,5 @@
 export const recoveryRetrySeconds = 60;
-export const recoveryPrivacyNotice = 'This screen can’t confirm that a reset email was sent. If that email is registered, look for a reset link. Open the newest link. If nothing arrives, verify your signup email, check spam, and try again.';
+export const recoveryPrivacyNotice = 'If that email is registered, look for the SoldKicks password reset email. Open the newest link to choose a new password. If nothing arrives, check spam or junk and make sure you entered the email you used to sign up.';
 
 /** @param {{name?: string, status?: number, code?: string} | null | undefined} error */
 export function recoveryNotice(error) {

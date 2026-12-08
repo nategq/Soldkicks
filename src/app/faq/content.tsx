@@ -86,9 +86,23 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>7% per sale</strong>, with Stripe processing fees separate. Actual processing rates depend on the payment method and account terms. Eligible SoldKicks Official Drops use a separate checkout and have no SoldKicks marketplace commission. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
   },
   {
+    id: 'stripe-authenticator',
+    question: 'How do I set up an authenticator for Stripe?',
+    answer: <div className="space-y-2">
+      <p>First verify your SoldKicks email. Check your Stripe sign-in email for seller verification requests and updates. If Stripe asks you to set up an authenticator, follow these steps.</p>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>Install <a className="underline" href="https://apps.apple.com/us/app/microsoft-authenticator/id983156458">Microsoft Authenticator for iPhone</a> or <a className="underline" href="https://play.google.com/store/apps/details?id=com.azure.authenticator">for Android</a>. You can also use a compatible authenticator you already have.</li>
+        <li>On Stripe, select <strong>Use an authenticator app</strong> when offered. In Microsoft Authenticator, tap <strong>+</strong>, then <strong>Other account</strong>. Scan the QR code Stripe shows.</li>
+        <li>If Stripe is open on the same phone, pick <strong>Enter code manually</strong> on Stripe. Choose manual entry in the app, name the entry <strong>Stripe</strong>, and enter the setup key shown by Stripe.</li>
+        <li>Enter the current six-digit code from the app on Stripe. Keep using that entry the next time Stripe asks for a code. Store Stripe’s backup code somewhere private.</li>
+      </ol>
+      <p>Already set up? Open your existing Stripe entry in the app. Keep setup keys, QR codes, and backup codes private, and enter sign-in codes only on Stripe. <a className="underline" href="https://support.stripe.com/questions/enable-two-step-authentication-using-an-authenticator-app">Stripe’s two-step authentication help</a></p>
+    </div>,
+  },
+  {
     id: 'account-access',
-    question: 'How do I sign up, use a Magic Link, or reset my password?',
-    answer: <p>Open <Link className="underline" href="/login">Log In / Sign Up</Link> and register with an email you already use, such as Gmail or iCloud. Open the newest SoldKicks verification email and confirm to get to your dashboard. Choose <strong>Magic Link</strong> to sign in without a password. If you forgot your password, choose <Link className="underline" href="/login?forgot=1">Forgot Password?</Link> below the password field, then follow the email to <strong>Create New Password</strong>. A SoldKicks Mail address is optional and never required for account access.</p>,
+    question: 'How do I confirm my email, sign in with a link, or reset my password?',
+    answer: <p>Open <Link className="underline" href="/login">Log In / Sign Up</Link> and register with an email you can access. Open the latest SoldKicks welcome email and follow the verification steps to get to your dashboard. Choose <strong>Email sign-in link</strong>, also called a magic link, to sign in once without entering your password. To choose a new password, use <Link className="underline" href="/login?forgot=1">Forgot Password?</Link> and open the latest reset email. A SoldKicks Mail address is optional.</p>,
   },
   {
     id: 'dropshipping',
