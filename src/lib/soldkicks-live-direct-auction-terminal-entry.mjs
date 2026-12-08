@@ -68,7 +68,7 @@ async function verifyDirectAuctionRouting(request,secret,verifySignature){
   finally{reader.releaseLock();}
 }
 
-export async function receiveDirectAuctionTerminal(request,{env,makeStripe,rpc,verifySignature=undefined}){
+export async function receiveDirectAuctionTerminal(request,{env,makeStripe,rpc,verifySignature}){
   const url=new URL(request.url);
   if(url.origin!==origin||url.pathname!==endpoint||url.search||request.method!=='POST')
     return answer(404,{error:'Unavailable'});
