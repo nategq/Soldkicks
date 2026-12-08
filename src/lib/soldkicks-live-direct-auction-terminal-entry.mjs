@@ -59,6 +59,9 @@ export async function receiveDirectAuctionTerminal(request,{env,makeStripe,rpc})
       }},
     });
     if(result.state==='applied'||result.state==='duplicate')return answer(200,{received:true});
+    // Durable moderation quarantine is a terminal delivery acknowledgement,
+    // not a paid order or a refund. Do not clear the pin or relist.
+    if(result.state==='quarantined')return answer(200,{received:true,state:'quarantined'});
   }catch{ /* Never disclose provider or private-order details. */ }
   return answer(503,{error:'Retry delivery'});
 }

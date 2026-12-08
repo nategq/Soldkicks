@@ -90,6 +90,10 @@ jobs:
             tests/soldkicks-live-direct-auction-pipeline.fixture.mjs \
             tests/soldkicks-live-direct-auction-order-handoff.fixture.mjs \
             tests/soldkicks-live-direct-auction-stock-gate.fixture.mjs
+      - name: Rehearse composed production settlement with synthetic records
+        run: |
+          node tests/soldkicks-auction-production-operator.fixture.mjs
+          LATE_MODERATION=1 node tests/soldkicks-auction-production-operator.fixture.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}

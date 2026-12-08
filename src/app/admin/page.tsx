@@ -48,6 +48,7 @@ async function Overview() {
  return <div id="overview" className="space-y-3">
    <div className="grid gap-2 sm:grid-cols-3">{[['Live sessions & page views',m.views,[11,12,13]],['Users & verified sellers',m.users,[0,1,2,3,4,5]],['Orders & live gross volume',money(m.gross),[6,7,8,9,10]]].map(([label,value,indices])=><details className="panel" key={String(label)}><summary>{String(label)} · {String(value)}</summary>{(indices as number[]).map(i=><p key={i}>{cards[i][0]}: {cards[i][1]}</p>)}</details>)}</div>
    <Terminal/>
+   {process.env.SOLDKICKS_DIRECT_AUCTION_OPERATOR_REVIEW==='enabled'&&<Link href="/admin/auction-capture-review" className="button">Auction Payment Review</Link>}
    <details className="panel"><summary>Traffic sources & session duration</summary><p>Average observed session: {Math.round(m.duration)} seconds</p><Bars title="Daily traffic — last 30 days" points={m.trend}/><Bars title="Traffic sources" points={m.sources}/><Bars title="Top pages" points={m.pages}/></details>
    <p className="text-sm text-zinc-400">Recorded fees are not net earnings. Unique sessions are not unique people.</p>
  </div>;
