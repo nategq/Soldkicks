@@ -138,6 +138,7 @@ export async function reconcileAuctionTerminal(rawSignedEvent,{store,verifySigne
     // one untouched room/listing relist, never both. Its result is the only terminal success.
     const outcome=await store.commitVerifiedTerminal({claim:c,eventId:e.eventId,intentId:c.intentId,
       action:paid?'paid_order':'zero_capture_relist'});
+    if(paid&&outcome==='quarantined')return result('quarantined');
     return result(['applied','duplicate'].includes(outcome)?outcome:'review');
   }catch{
     return result('provider_or_store_pending');

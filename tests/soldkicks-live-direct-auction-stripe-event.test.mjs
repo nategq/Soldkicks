@@ -1,10 +1,11 @@
+import {randomBytes} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import {buildAuctionStripeEventVerifier} from '../src/lib/soldkicks-live-direct-auction-stripe-event.mjs';
 import {reconcileAuctionTerminal} from '../src/lib/soldkicks-live-direct-auction-timer-worker.mjs';
 
-const secret='whsec_fixtureOnlySecret00000001';
+const secret=('whsec_'+randomBytes(18).toString('hex'));
 const roundId='10000000-0000-0000-0000-000000000001';
 const claimKey='10000000-0000-0000-0000-000000000002';
 const claim={
@@ -28,7 +29,7 @@ const intent={object:'payment_intent',id:claim.intentId,livemode:true,
   latest_charge:charge,customer:'cus_buyer',payment_method:'pm_buyer'};
 
 // Stripe SDK handles genuine HMAC verification; provider observation injected.
-const sdk=new Stripe('sk_test_fixtureNeverUsed');
+const sdk=new Stripe(('sk_test_'+randomBytes(18).toString('hex')));
 function makeRequest(value=event,opts={}){
   const payload=typeof value==='string'?value:JSON.stringify(value);
   const signature=sdk.webhooks.generateTestHeaderString({
@@ -132,7 +133,7 @@ test('dormant production webhook route requires exact scopes and signed readback
   const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
     NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
     SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'drain',SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret,
-    SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:'rk_live_syntheticFixtureOnlyKey'};
+    SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:('rk_live_'+randomBytes(18).toString('hex'))};
   const request=(value=event,options={})=>new Request('https://soldkicks.com/api/webhooks/stripe-auction-winner',makeRequest(value,options));
   const calls=[], seen=new Set();
   let released=0;
@@ -183,4 +184,34 @@ test('buyer receipt only reads exact connected Intent and emits canonical Stripe
  assert.equal(await call(url),url);
  assert.equal(await call('https://pay.stripe.com.fake.invalid/receipts/payment/synthetic'),null);
  assert.equal(await call(url,{application_fee_amount:0}),null);
+});
+
+
+test('verified captured payment quarantined by the durable transaction is acknowledged only',async()=>{
+ const {receiveDirectAuctionTerminal}=await import('../src/lib/soldkicks-live-direct-auction-terminal-entry.mjs');
+ const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
+   NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
+   SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'drain',SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret,
+   SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:('rk_live_'+randomBytes(18).toString('hex'))};
+ const request=(options={})=>new Request('https://soldkicks.com/api/webhooks/stripe-auction-winner',makeRequest(event,options));
+ const calls=[];
+ const deps={env,makeStripe:()=>({
+   webhooks:sdk.webhooks,accounts:{retrieve:async()=>({id:'acct_1UhWcfL3kS8Xmdg8'})},
+   paymentIntents:{async retrieve(){return {...intent,latest_charge:{...charge,disputed:false,refunded:false,
+     amount_refunded:0,payment_method_details:{type:'card'}}};}}
+ }),async rpc(name,args){
+   calls.push(name);
+   if(name==='soldkicks_auction_read_exact_claim')return claim;
+   assert.equal(name,'soldkicks_auction_consume_verified_terminal');
+   assert.deepEqual(args,{p_round:roundId,p_claim:claimKey,p_event:event.id,p_intent:claim.intentId,p_action:'paid_order'});
+   return 'quarantined';
+ }};
+ assert.equal((await receiveDirectAuctionTerminal(request({tamper:true}),deps)).status,400);
+ assert.deepEqual(calls,[]);
+ for(let i=0;i<2;i++){
+  const result=await receiveDirectAuctionTerminal(request(),deps);
+  assert.equal(result.status,200);assert.deepEqual(await result.json(),{received:true,state:'quarantined'});
+ }
+ assert.deepEqual(calls,Array.from({length:2},()=>['soldkicks_auction_read_exact_claim','soldkicks_auction_read_exact_claim',
+   'soldkicks_auction_consume_verified_terminal']).flat());
 });
