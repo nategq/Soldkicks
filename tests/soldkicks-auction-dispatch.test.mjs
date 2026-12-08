@@ -10,7 +10,7 @@ const round={roomId:id(1),roundId:id(2)};
 const env={VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
   SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'verify',SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:'fixture-only-'.repeat(4)};
 const req=(suffix='',token=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,timestamp)=>new Request('https://soldkicks.com/api/internal/auction-worker'+suffix,
-  {headers:schedulerHeaders(token,timestamp)});
+  {method:'HEAD',headers:schedulerHeaders(token,timestamp)});
 test('scheduler is unavailable by default and never runs a payment in verify or Preview',async()=>{
   let calls=0;
   const ports={discoverDue:async limit=>{assert.equal(limit,3);return [round];},
@@ -21,12 +21,12 @@ test('scheduler is unavailable by default and never runs a payment in verify or 
     ['verify',{},req('?roomId='+id(9)),404],['verify',{},req('','wrong-token'),404],
     ['verify',{},req('',undefined,String(now-31)),404],['verify',{},req('',undefined,String(now+60)),404],
     ['verify',{},new Request('https://soldkicks.com/api/internal/auction-worker',
-      {headers:{authorization:'Bearer '+env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET}}),404],
+      {method:'HEAD',headers:{authorization:'Bearer '+env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET}}),404],
     ['verify',{},req(),200]
   ]){
     const out=await handleAuctionDispatch(r,{...ports,env:{...env,SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:mode,...extra}});
     assert.equal(out.status,code);
-    if(code===200)assert.deepEqual(await out.json(),{state:'verified_read_only'});
+    if(code===200){assert.equal(out.headers.get('x-soldkicks-auction-state'),'verified_read_only');assert.equal(await out.text(),'');}
   }
   assert.equal(calls,0);
 });
@@ -34,11 +34,20 @@ test('explicitly activated worker sees only bounded exact pairs returned by trus
   const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET};
   const calls=[];
   const runExactRound=async x=>{calls.push(x);return {state:'await_signed_terminal'};};
+  const pending=[];let reviews=0;
+  const defer=work=>{pending.push(work);};
+  const reportReview=()=>{reviews++;};
   for(const rows of [[round,round],[{roomId:id(1),roundId:'unknown'}],Array.from({length:4},(_,i)=>({roomId:id(i),roundId:id(i+10)}))]){
-    assert.equal((await handleAuctionDispatch(req(),{env:live,discoverDue:async()=>rows,runExactRound})).status,503);
+    const out=await handleAuctionDispatch(req(),{env:live,discoverDue:async()=>rows,runExactRound,defer,reportReview});
+    assert.equal(out.status,202);assert.equal(out.headers.get('x-soldkicks-auction-state'),'accepted');
+    await pending.shift()();
   }
   assert.deepEqual(calls,[]);
-  assert.equal((await handleAuctionDispatch(req(),{env:live,discoverDue:async()=>[round],runExactRound})).status,200);
+  assert.equal(reviews,3);
+  assert.equal((await handleAuctionDispatch(req(),{env:live,discoverDue:async()=>[round],runExactRound})).status,503);
+  assert.equal((await handleAuctionDispatch(req(),{env:live,discoverDue:async()=>[round],runExactRound,defer,reportReview})).status,202);
+  assert.deepEqual(calls,[]);
+  await pending.shift()();
   assert.deepEqual(calls,[round]);
 });
 test('candidate discovery selects only due live mapped pilot rounds, including unfinished claims',async t=>{
@@ -73,13 +82,15 @@ test('candidate discovery selects only due live mapped pilot rounds, including u
 });
 test('entry hold recovery finishes even when winner discovery fails, without invoking winner work',async()=>{
   const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET};
-  let cleanup=0;
+  let cleanup=0,review=0,callback;
   const result=await handleAuctionDispatch(req(),{env:live,
     discoverDue:async()=>{throw Error('winner lookup interrupted');},
     runExactRound:async()=>assert.fail('winner path must not run without a due round'),
+    defer:work=>{callback=work;},reportReview:()=>{review++;},
     async cleanupEntryHolds(){
       await new Promise(resolve=>setTimeout(resolve,10));cleanup++;return {state:'complete'};
     },
   });
-  assert.equal(result.status,503);assert.equal(cleanup,1);
+  assert.equal(result.status,202);assert.equal(cleanup,0);
+  await callback();assert.equal(cleanup,1);assert.equal(review,1);
 });

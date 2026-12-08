@@ -81,25 +81,14 @@ export async function handleAuctionWorker(request,{env,readExactRound,runExactRo
   }catch{return reply('review',503);}
 }
 
-// No route is scheduled by this module. Verification is a read-only readiness
-// probe; the production payment runner is never constructed in verify mode.
-/**
- * @param {Request} request
- * @param {{env:Record<string,string|undefined>,discoverDue:(limit:number)=>Promise<unknown>,
- * runExactRound:(ids:{roomId:string,roundId:string})=>Promise<{state:string}>,
- * cleanupEntryHolds?:()=>Promise<{state:string}>}} ports
- */
-export async function handleAuctionDispatch(request,{env,discoverDue,runExactRound,cleanupEntryHolds}){
-  const mode=workerMode(env), secret=schedulerSecret(env);
-  const timestamp=request.headers.get('x-soldkicks-auction-time')??'';
-  const signature=request.headers.get('x-soldkicks-auction-signature')??'';
-  if(mode==='off'||!exactWorkerUrl(request)||!secret||request.method!=='GET'||
-    !/^\d{10}$/.test(timestamp)||!/^[a-f0-9]{64}$/.test(signature)||
-    Math.abs(Math.floor(Date.now()/1000)-Number(timestamp))>30)return reply('unavailable',404);
-  const expected=createHmac('sha256',secret).update('soldkicks-auction-dispatch-v1:'+timestamp).digest();
-  if(!timingSafeEqual(Buffer.from(signature,'hex'),expected))return reply('unavailable',404);
-  // Both bounded lanes finish independently. Even a discovery outage must
-  // not prevent releasing an already-bound buyer verification hold.
+const schedulerResponse=(state,status)=>new Response(null,{status,headers:{
+  'Cache-Control':'private, no-store','X-SoldKicks-Auction-State':state,
+}});
+const signatureContext='soldkicks-auction-dispatch-v2:HEAD:/api/internal/auction-worker:';
+
+async function executeDispatch({discoverDue,runExactRound,cleanupEntryHolds},mode){
+  // Independent bounded lanes: a winner lookup failure cannot prevent release
+  // of verification-only holds. Verify mode never touches the Stripe ports.
   const cleanup=mode==='live'&&typeof cleanupEntryHolds==='function'
     ?Promise.resolve().then(()=>cleanupEntryHolds()).then(x=>x?.state==='complete',()=>false)
     :Promise.resolve(true);
@@ -117,5 +106,38 @@ export async function handleAuctionDispatch(request,{env,discoverDue,runExactRou
     return !results.some(r=>r.status==='rejected'||['provider_or_store_pending','review'].includes(r.value?.state));
   };
   const [held,winners]=await Promise.all([cleanup,run().catch(()=>false)]);
-  return held&&winners?reply(mode==='verify'?'verified_read_only':'dispatched'):reply('review',503);
+  return held&&winners;
+}
+
+/**
+ * @param {Request} request
+ * @param {{env:Record<string,string|undefined>,discoverDue:(limit:number)=>Promise<unknown>,
+ * runExactRound:(ids:{roomId:string,roundId:string})=>Promise<{state:string}>,
+ * cleanupEntryHolds?:()=>Promise<{state:string}>,
+ * defer?:(work:()=>Promise<void>)=>void,reportReview?:()=>void}} ports
+ */
+export async function handleAuctionDispatch(request,ports){
+  const {env,defer,reportReview}=ports;
+  const mode=workerMode(env), secret=schedulerSecret(env);
+  const timestamp=request.headers.get('x-soldkicks-auction-time')??'';
+  const signature=request.headers.get('x-soldkicks-auction-signature')??'';
+  if(mode==='off'||!exactWorkerUrl(request)||!secret||request.method!=='HEAD'||
+    ['origin','cookie','sec-fetch-site'].some(header=>request.headers.has(header))||
+    !/^\d{10}$/.test(timestamp)||!/^[a-f0-9]{64}$/.test(signature)||
+    Math.abs(Math.floor(Date.now()/1000)-Number(timestamp))>30)return schedulerResponse('unavailable',404);
+  const expected=createHmac('sha256',secret).update(signatureContext+timestamp).digest();
+  if(!timingSafeEqual(Buffer.from(signature,'hex'),expected))return schedulerResponse('unavailable',404);
+  if(mode==='verify'){
+    const verified=await executeDispatch(ports,mode);
+    return verified?schedulerResponse('verified_read_only',200):schedulerResponse('review',503);
+  }
+  if(typeof defer!=='function')return schedulerResponse('review',503);
+  try{
+    // Durable rows and idempotency remain the recovery source if Next stops
+    // the callback. HEAD acceptance is not evidence of payment or completion.
+    defer(async()=>{
+      if(!await executeDispatch(ports,mode))reportReview?.();
+    });
+    return schedulerResponse('accepted',202);
+  }catch{return schedulerResponse('review',503);}
 }

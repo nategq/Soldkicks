@@ -32,14 +32,15 @@ test('pg_cron candidate signs a direct HTTPS request only for exact ready work',
       method text,uri text,headers soldkicks_auction_http.http_header[],content_type text,content text);
     create table public.scheduler_test_calls(request soldkicks_auction_http.http_request);
     create table public.scheduler_test_result(status integer,content text);
-    insert into public.scheduler_test_result values (200,'{"state":"dispatched"}');
+    insert into public.scheduler_test_result values (200,'verified_read_only');
     create function soldkicks_auction_http.http_header(text,text) returns soldkicks_auction_http.http_header
       language sql as $$select ($1,$2)::soldkicks_auction_http.http_header$$;
     create function soldkicks_auction_http.http(soldkicks_auction_http.http_request)
-      returns table(status integer,content text) language plpgsql as $$
+      returns table(status integer,headers soldkicks_auction_http.http_header[]) language plpgsql as $$
       begin
         insert into public.scheduler_test_calls values ($1);
-        return query select * from public.scheduler_test_result;
+        return query select r.status,array[soldkicks_auction_http.http_header('X-SoldKicks-Auction-State',r.content)]
+          from public.scheduler_test_result r;
       end $$;
   `));
   const run=async()=>(await db.query('select soldkicks_auction_direct.dispatch_due_pilot_from_cron() outcome')).rows[0].outcome;
@@ -59,9 +60,9 @@ test('pg_cron candidate signs a direct HTTPS request only for exact ready work',
   await assert.rejects(run(),/permission denied/);
   await db.exec('reset role');
   assert.equal(await count(),0);
-  assert.equal(await run(),'dispatched');
+  assert.equal(await run(),'verified_read_only');
   assert.deepEqual((await db.query('select (request).method,(request).uri,(request).content from public.scheduler_test_calls')).rows,[{
-    method:'GET',uri:'https://soldkicks.com/api/internal/auction-worker',content:null,
+    method:'HEAD',uri:'https://soldkicks.com/api/internal/auction-worker',content:null,
   }]);
   const headers=(await db.query('select h.field,h.value from public.scheduler_test_calls cross join lateral unnest((request).headers) h')).rows;
   const requestHeaders=Object.fromEntries(headers.map(({field,value})=>[field,value]));
@@ -79,7 +80,8 @@ test('pg_cron candidate signs a direct HTTPS request only for exact ready work',
     values($1,$2,'acct_1Uk6uMQ6vSdwFPCm','pi_SyntheticHold',now()-interval '1 minute',null,null)`,[round,buyer]);
   assert.equal(await run(),'idle');
   await db.exec("update soldkicks_auction_direct.entry_attempts set hold_bound_at=now()-interval '3 minutes'");
-  assert.equal(await run(),'dispatched');
+  await db.exec("update public.scheduler_test_result set status=202,content='accepted'");
+  assert.equal(await run(),'accepted');
   await db.query("insert into soldkicks_auction_direct.entry_evidence values ($1,$2,'pi_SyntheticHold')",[round,buyer]);
   assert.equal(await run(),'idle');
   assert.equal(await count(),2);

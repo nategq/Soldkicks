@@ -4,7 +4,7 @@ import {pilotSellerAccount,pilotSellerProfile} from '../src/lib/soldkicks-auctio
 export function schedulerHeaders(secret,timestamp=String(Math.floor(Date.now()/1000))){
   return {
     'x-soldkicks-auction-time':timestamp,
-    'x-soldkicks-auction-signature':createHmac('sha256',secret).update('soldkicks-auction-dispatch-v1:'+timestamp).digest('hex'),
+    'x-soldkicks-auction-signature':createHmac('sha256',secret).update('soldkicks-auction-dispatch-v2:HEAD:/api/internal/auction-worker:'+timestamp).digest('hex'),
   };
 }
 export const activePilot={

@@ -8,10 +8,7 @@ create extension http with schema soldkicks_auction_http;
 create function soldkicks_auction_direct.dispatch_due_pilot_from_cron()
 returns text language plpgsql security invoker
 set search_path=''
-set http.curlopt_connecttimeout_ms='5000'
-set http.curlopt_timeout_ms='55000'
-set http.curlopt_ssl_verifypeer='1'
-set http.curlopt_ssl_verifyhost='2'
+-- Keep managed libcurl TLS and timeout defaults. HEAD does not follow redirects.
 as $dispatch$
 declare scheduler_secret text; n int; signed_at text; signature text; response_status int; response_state text;
 begin
@@ -50,17 +47,19 @@ begin
     return 'credential_unavailable';
   end if;
   signed_at:=floor(extract(epoch from clock_timestamp()))::bigint::text;
-  signature:=encode(extensions.hmac(convert_to('soldkicks-auction-dispatch-v1:'||signed_at,'UTF8'),
+  signature:=encode(extensions.hmac(convert_to('soldkicks-auction-dispatch-v2:HEAD:/api/internal/auction-worker:'||signed_at,'UTF8'),
     convert_to(scheduler_secret,'UTF8'),'sha256'),'hex');
-  select response.status, case when response.status=200 then response.content::jsonb->>'state' end
+  select response.status, (select h.value from unnest(response.headers) h
+    where lower(h.field)='x-soldkicks-auction-state' limit 1)
     into response_status,response_state
     from soldkicks_auction_http.http((
-      'GET','https://soldkicks.com/api/internal/auction-worker',
+      'HEAD','https://soldkicks.com/api/internal/auction-worker',
       array[soldkicks_auction_http.http_header('x-soldkicks-auction-time',signed_at),
         soldkicks_auction_http.http_header('x-soldkicks-auction-signature',signature)],
       null,null
     )::soldkicks_auction_http.http_request) as response;
-  if response_status=200 and response_state in ('verified_read_only','dispatched') then return response_state; end if;
+  if response_status=200 and response_state='verified_read_only' then return response_state; end if;
+  if response_status=202 and response_state='accepted' then return response_state; end if;
   return 'review';
 exception when others then
   -- Keep Vault values, signatures and response details out of cron logs.

@@ -38,12 +38,12 @@ test('even explicitly activated candidate rejects payload overrides',async()=>{
 });
 
 test('cron automation uses the exact production tuple and a distinct scheduler signature',async()=>{
- let discoveries=0,ticks=0;
- const req=(secret,origin='https://soldkicks.com')=>new Request(origin+'/api/internal/auction-worker',{
-   headers:schedulerHeaders(secret),
+ let discoveries=0,ticks=0;const pending=[];
+ const req=(secret,origin='https://soldkicks.com',method='HEAD')=>new Request(origin+'/api/internal/auction-worker',{
+   method,headers:schedulerHeaders(secret),
  });
- const run=(secret,env=activePilot,origin=undefined)=>handleAuctionDispatch(req(secret,origin),{
-   env,discoverDue:async limit=>{assert.equal(limit,3);discoveries++;return [{roomId,roundId}];},
+ const run=(secret,env=activePilot,origin=undefined,method=undefined)=>handleAuctionDispatch(req(secret,origin,method),{
+   env,defer:work=>{pending.push(work);},discoverDue:async limit=>{assert.equal(limit,3);discoveries++;return [{roomId,roundId}];},
    runExactRound:async ids=>{assert.deepEqual(ids,{roomId,roundId});ticks++;return {state:'await_signed_terminal'};},
  });
  for(const [secret,env,origin] of [
@@ -55,6 +55,13 @@ test('cron automation uses the exact production tuple and a distinct scheduler s
     ['LegacyDropWatchFixtureSecretOnlyNeverUseThis',activePilot],
  ])assert.equal((await run(secret,env,origin)).status,404);
  assert.equal(discoveries,0);assert.equal(ticks,0);
- assert.deepEqual(await (await run(activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET)).json(),{state:'dispatched'});
+ assert.equal((await run(activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,activePilot,undefined,'GET')).status,404);
+ assert.equal(pending.length,0);
+ const result=await run(activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET);
+ assert.equal(result.status,202);
+ assert.equal(result.headers.get('x-soldkicks-auction-state'),'accepted');
+ assert.equal(await result.text(),'');
+ assert.equal(discoveries,0);assert.equal(ticks,0);
+ await pending.shift()();
  assert.equal(discoveries,1);assert.equal(ticks,1);
 });
