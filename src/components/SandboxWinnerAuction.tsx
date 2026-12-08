@@ -98,11 +98,11 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomI
       }
       if(r.ok&&out.state==='accepted'){pending.current=null;setAmount('');}
       else if(out.state==='card_setup_required')setError('Save your card before bidding.');
-      else if(out.state==='shipping_required')setError('Set up your auction card and confirm the Sandbox shipping address first.');
+      else if(out.state==='shipping_required')setError(typeof out.error==='string'?out.error:'Set up your auction card and confirm the Sandbox shipping address first.');
       else if(out.state==='card_check_declined')setError('The $10 card check was declined. No bid was placed.');
       else if(out.state==='reconcile')setError('Checking with Stripe. Retry the same amount to check your bid.');
-      else if(body.type==='setup')setError('Could not open Stripe test-card setup. Check your setup details, then try again from this room.');
-      else if(!r.ok)setError('This action is unavailable. Check the current auction and try again.');
+      else if(body.type==='setup')setError(typeof out.error==='string'?out.error:'Could not open Stripe test-card setup. Try again from this room.');
+      else if(!r.ok)setError(typeof out.error==='string'?out.error:'This action is unavailable. Check the current auction and try again.');
       await call.current?.current();
     }catch{setError(body.type==='setup'
       ?'Stripe test-card setup was interrupted. Try again from this room.'
@@ -143,10 +143,22 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomI
       {cardNotice==='unverified'&&<p role="alert">We couldn’t verify your test card yet. If you finished in Stripe, check the status again. Otherwise, complete setup in Stripe.</p>}
       {cardNotice==='canceled'&&<p role="status">Stripe test-card setup was canceled. Continue below if you’re ready to try again.</p>}
       <p>Use a Stripe test card only. Setup does not place a bid or start the clock. Your first bid tests a $10 authorization and releases it; raises do not repeat that check. Only the final winning bid can be charged in the Sandbox.</p>
-      <form className="grid min-w-0 gap-2" onSubmit={event=>{
+      <form noValidate className="grid min-w-0 gap-2" onSubmit={event=>{
         event.preventDefault();
-        if(busy||!agreed)return;
-        const form=new FormData(event.currentTarget);
+        if(busy)return;
+        setError('');
+        const element=event.currentTarget;
+        const form=new FormData(element);
+        if(ordersEnabled){
+          const issues=[['name','Enter a test recipient name.'],['line1','Enter a fictional street address.'],
+            ['city','Enter a test city.'],['state','Enter a two-letter US state, like NY.'],['postal_code','Enter a five-digit US ZIP code.']];
+          const bad=issues.find(([key])=>{
+            const value=String(form.get(key)??'').trim();
+            return key==='state'?!/^[a-z]{2}$/i.test(value):key==='postal_code'?!/^\d{5}(?:-\d{4})?$/.test(value):!value;
+          });
+          if(bad){setError(bad[1]);(element.elements.namedItem(bad[0]) as HTMLInputElement|null)?.focus();return;}
+        }
+        if(!agreed){setError('Check the consent box to continue to Stripe.');return;}
         const shipping=ordersEnabled?{name:form.get('name'),address:{line1:form.get('line1'),city:form.get('city'),
           state:form.get('state'),postal_code:form.get('postal_code'),country:'US'}}:undefined;
         void action({type:'setup',consent:'winner-charge-v1',roomId,...(shipping?{shipping}:{})});
@@ -160,10 +172,11 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomI
         <label>ZIP<input className="block max-w-full" name="postal_code" maxLength={10} required/></label>
       </fieldset>}
       <label className="flex items-start gap-2 py-2">
-        <input type="checkbox" required checked={agreed} onChange={e=>setAgreed(e.target.checked)}/>
+        <input type="checkbox" name="auctionConsent" required checked={agreed} onChange={e=>setAgreed(e.target.checked)}/>
         <span>I authorize the Sandbox card check and the final test charge if I win.</span>
       </label>
-      <button type="submit" disabled={busy||!agreed||cardNotice==='checking'} className="button min-h-11 w-full sm:w-auto">Continue to Stripe to add a test card</button>
+      <button type="submit" disabled={busy||cardNotice==='checking'} className="button min-h-11 w-full sm:w-auto">{busy?'Opening Stripe…':'Continue to Stripe to add a test card'}</button>
+      {error&&<p role="alert">{error}</p>}
       </form>
       <button type="button" className="button min-h-11 w-full justify-self-start sm:w-auto"
         disabled={busy||cardNotice==='checking'} onClick={()=>void call.current?.current(true)}>Check card status</button>

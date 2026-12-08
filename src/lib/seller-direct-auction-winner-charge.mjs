@@ -7,6 +7,26 @@ const pi=/^pi_[A-Za-z0-9_]{4,120}$/;
 const sessionId=/^cs_test_[A-Za-z0-9_]{4,120}$/;
 const stripeId=x=>typeof x==='string'?x:x?.id;
 const pending={state:'reconcile',award:false};
+const setupErrors={
+  buyer_profile:'Could not open Stripe: the test buyer record could not be prepared.',
+  stripe_customer:'Could not open Stripe: Stripe could not create or reuse the test buyer.',
+  stripe_checkout:'Could not open Stripe: Stripe could not create a test Checkout session.',
+  stripe_destination:'Could not open Stripe: Stripe did not return a valid test Checkout page.',
+  save_checkout:'Stripe opened a test session, but SoldKicks could not save it. No card was saved. Try again from this room.',
+  save_shipping:'Could not save the test shipping address. No card was saved. Try again from this room.',
+};
+const setupFailure=stage=>Object.assign(new Error('Sandbox card setup failed'),{setupStage:stage});
+function setupErrorResponse(error,stage){
+  // Never log raw Stripe errors (they can contain request data/secrets).
+  const reason=error?.statusCode===403||error?.type==='StripePermissionError'?'permission':
+    error?.statusCode===401||error?.type==='StripeAuthenticationError'?'authentication':'unavailable';
+  const step=error?.setupStage??stage;
+  console.warn('[soldkicks-auction-qa] '+step+' '+reason);
+  const description=reason==='permission'&&['stripe_customer','stripe_checkout'].includes(step)
+    ?' Stripe denied this Sandbox action. Contact SoldKicks support.'
+    :'';
+  return result({code:step,error:(setupErrors[step]??'Could not open Stripe test-card setup. Try again from this room.')+description},503);
+}
 const metadata=c=>({sk_scope:version,sk_auction:c.roundId,sk_bid:c.bidId,sk_claim:c.claimKey,sk_consent:c.consentId});
 const ordersOn=env=>env.SOLDKICKS_WINNER_QA_ORDERS==='enabled';
 export const winnerRehearsalEntry=env=>winnerAuctionPreview(env)&&ordersOn(env)&&
@@ -21,24 +41,31 @@ export const winnerAuctionPreview=env=>directSandboxStripeScope(env)&&env.VERCEL
   env.SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET!==env.SOLDKICKS_CONNECT_DIRECT_SANDBOX_WEBHOOK_SECRET&&
   env.SOLDKICKS_SINGLE_WINNER_WEBHOOK_SECRET!==env.SOLDKICKS_DIRECT_AUCTION_SANDBOX_WEBHOOK_SECRET;
 
-export async function startLiveCardSetup({env,rpc,orderRpc,stripe,origin,roomId,shipping,saveSetup}){
+export async function startLiveCardSetup({env,rpc,orderRpc,stripe,origin,roomId,shipping,saveSetup,onStage}){
   const saved=await rpc('consent');
   if(!saved)return null;
   const consent=crypto.randomUUID();
   const meta={sk_scope:version,sk_consent:consent};
+  onStage?.('stripe_checkout');
   const session=await stripe.checkout.sessions.create({
     mode:'setup',customer:saved.customerId,currency:'usd',payment_method_types:['card'],
     metadata:meta,setup_intent_data:{metadata:meta},
     success_url:origin+(roomId?'/live/'+roomId+'?auctionCard=complete':'/profile?view=settings&auctionCard=complete'),
     cancel_url:origin+(roomId?'/live/'+roomId+'?auctionCard=canceled':'/profile?view=settings'),
   },{...scoped(env),idempotencyKey:'sk-one-setup-'+consent});
-  if(session.livemode!==false||!sessionId.test(session.id??'')||
-      !session.url||new URL(session.url).origin!=='https://checkout.stripe.com')return null;
+  let target;
+  try {target=new URL(session.url);}catch{}
+  if(session.livemode!==false||!sessionId.test(session.id??'')||target?.origin!=='https://checkout.stripe.com'||
+     target.username||target.password)throw setupFailure('stripe_destination');
   const setup={sessionId:session.id,consentId:consent,version};
+  onStage?.('save_checkout');
   const ok=await (saveSetup?saveSetup(setup):rpc('save_setup',setup));
-  if(ok!==true)return null;
-  if(ordersOn(env)&&await orderRpc('shipping',{consentId:consent,shipping})!==true)return null;
-  return session.url;
+  if(ok!==true){if(onStage)throw setupFailure('save_checkout');return null;}
+  if(ordersOn(env)){
+    onStage?.('save_shipping');
+    if(await orderRpc('shipping',{consentId:consent,shipping})!==true){if(onStage)throw setupFailure('save_shipping');return null;}
+  }
+  return target.href;
 }
 
 export async function authorizedBidCard({env,rpc,stripe}){
@@ -232,6 +259,7 @@ export async function handleWinnerAuction(request,deps){
       (!['prepare-room','start-room','setup'].includes(req.type)&&!uuid.test(req.roundId??''))||
       (req.type==='room_tick'&&!uuid.test(req.roomId??'')))return result({error:'Invalid request'},400);
   const api=kit(deps,actor.id);
+  let setupStage='buyer_profile';
   try{
     if(req.type==='prepare-room'||req.type==='start-room'){
       if(!winnerRehearsalEntry(deps.env))return result({error:'Unavailable'},404);
@@ -290,8 +318,9 @@ export async function handleWinnerAuction(request,deps){
         return result({error:'Your test card is already ready. Return to the room.'},409);
       if(req.consent!==version||(req.roomId!==undefined&&!uuid.test(req.roomId??'')))return result({error:'Consent is required before saving a card'},400);
       const shipping=orderFlow?parseWinnerAuctionShipping(req.shipping):null;
-      if(orderFlow&&!shipping)return result({state:'shipping_required'},400);
+      if(orderFlow&&!shipping)return result({state:'shipping_required',error:'Check the test shipping details: recipient, street, city, two-letter state, and a five-digit ZIP code.'},400);
       if(enrolledForRehearsal&&!await api.rpc('consent')){
+        setupStage='stripe_customer';
         const customer=await api.stripe.customers.create({metadata:{sk_scope:'winner-rehearsal-v1',sk_profile:actor.id}},
           {...scoped(deps.env),idempotencyKey:'sk-winner-qa-buyer-'+actor.id});
         if(customer.livemode!==false||!/^cus_[A-Za-z0-9]{4,120}$/.test(customer.id??'')||
@@ -300,7 +329,7 @@ export async function handleWinnerAuction(request,deps){
       }
       const saveSetup=mappedRoom?.state==='preparing'
         ?data=>api.entryRpc('save_prepared_setup',{...data,roomId:req.roomId,roundId:mappedRoom.roundId}):undefined;
-      const url=await startLiveCardSetup({...api,origin,roomId:req.roomId,shipping,saveSetup});
+      const url=await startLiveCardSetup({...api,origin,roomId:req.roomId,shipping,saveSetup,onStage:step=>{setupStage=step;}});
       return url?result({url}):result({error:'Stripe did not open for this buyer. Check your details and try again.'},409);
     }
     if(req.type==='bid'){
@@ -327,8 +356,8 @@ export async function handleWinnerAuction(request,deps){
     const out=await processLiveWinner({...api,roundId:req.roundId});
     await releaseUnfinishedChecks({...api,roundId:req.roundId}).catch(()=>null);
     return result(out,out.state==='reconcile'?202:200);
-  }catch{
-    if(req.type==='setup')return result({error:'Stripe could not open. No test card was saved. Try again in a moment.'},503);
+  }catch(error){
+    if(req.type==='setup')return setupErrorResponse(error,setupStage);
     if(req.type==='prepare-room'||req.type==='start-room')return result({error:'The Sandbox auction is temporarily unavailable. Try again.'},503);
     return result(pending,503);
   }

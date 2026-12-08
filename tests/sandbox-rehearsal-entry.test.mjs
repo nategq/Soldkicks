@@ -147,7 +147,10 @@ test('provider failure gives safe detail and canceling preparation restores the 
   providerDown(true);
   const rejected=await post(buyer,setup);
   assert.equal(rejected.status,503);
-  assert.match((await rejected.json()).error,/Stripe could not open/);
+  const failure=await rejected.json();
+  assert.equal(failure.code,'stripe_checkout');
+  assert.match(failure.error,/Stripe could not create a test Checkout session/);
+  assert.doesNotMatch(failure.error,/private provider details/);
   assert.equal((await read(get(buyer))).readyToBid,false);
   assert.equal((await post(buyer,{type:'cancel',roundId:round.roundId})).status,409);
   assert.equal((await post(seller,{type:'cancel',roundId:round.roundId})).status,200);
