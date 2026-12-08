@@ -9,7 +9,7 @@ const itemId='c0000000-0000-4000-8000-000000000001';
 const state=globalThis.__soldkicksRoomRehearsal={};
 function reset(){
   Object.assign(state,{calls:[],user:{id:sellerId},verified:true,banned:false,inventory:true,
-    winnerSandbox:true,room:null});
+    winnerSandbox:true,winnerEntry:false,room:null});
 }
 const encoded=s=>'data:text/javascript,'+encodeURIComponent(s);
 const urls={
@@ -57,7 +57,8 @@ const urls={
     if(s.banned){const e=Error('Restricted');e.status=403;throw e;}
   }`),
   '@/lib/seller-direct-auction-winner-charge.mjs':encoded(`export const winnerAuctionPreview=()=>
-    globalThis.__soldkicksRoomRehearsal.winnerSandbox;`),
+    globalThis.__soldkicksRoomRehearsal.winnerSandbox;
+    export const winnerRehearsalEntry=()=>globalThis.__soldkicksRoomRehearsal.winnerEntry;`),
   '@/lib/live-auction-payment':encoded(`const mark=()=>{
     globalThis.__soldkicksRoomRehearsal.calls.push(['payment']);throw Error('No payment call is allowed');
   };
@@ -92,6 +93,14 @@ test('unverified host or host with no queued inventory cannot go live',async()=>
   reset();state.room={id:roomId,seller_id:sellerId,status:'preparing'};state.inventory=false;
   assert.equal((await post(rooms,{action:'start',roomId})).status,409);
   assert.ok(!state.calls.some(x=>x[0]==='video go live'||x[0]==='payment'));
+});
+test('isolated rehearsal host can go live with no queued sneaker; neither payment nor auction opens',async()=>{
+  reset();state.winnerEntry=true;state.inventory=false;
+  assert.equal((await post(rooms,{action:'prepare',title:'Sandbox video only'})).status,200);
+  assert.equal((await post(rooms,{action:'start',roomId})).status,200);
+  assert.equal(state.room.status,'live');
+  assert.ok(state.calls.some(x=>x[0]==='video go live'));
+  assert.ok(!state.calls.some(x=>x[0]==='verify queued listing'||x[0]==='payment'));
 });
 test('winner rehearsal gate blocks legacy flash, pin and settlement controls',async()=>{
   reset();state.room={id:roomId,seller_id:sellerId,status:'live'};

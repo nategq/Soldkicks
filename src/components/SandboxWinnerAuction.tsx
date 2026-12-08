@@ -4,40 +4,50 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {dollars} from '@/lib/market';
 
 const api='/api/sandbox/auction-winner-charge';
-type Snapshot={roomId:string;roundId:string;listingId:string;seller:boolean;serverNow:string;startsAt:string;endsAt:string;
- state:'open'|'closed'|'canceled'|'charging'|'paid'|'failed';topCents:number|null;nextCents:number;active:boolean;restarted:boolean};
+type Snapshot={roomId:string;roundId:string;listingId:string;seller:boolean;serverNow:string;startsAt:string|null;endsAt:string|null;
+ state:'preparing'|'open'|'closed'|'canceled'|'charging'|'paid'|'failed';
+ topCents:number|null;nextCents:number;active:boolean;restarted:boolean;readyToBid?:boolean};
 
-type StartListing={id:string;label:string;cents:number};
-export default function SandboxWinnerAuction({roomId,ordersEnabled=false,startListings}:{roomId:string;ordersEnabled?:boolean;startListings?:StartListing[]}){
-  const [selected,setSelected]=useState('');
+export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomId:string;ordersEnabled?:boolean}){
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [now,setNow]=useState<number|null>(null);
   const [error,setError]=useState('');
   const [amount,setAmount]=useState('');
   const [agreed,setAgreed]=useState(false);
+  const [cardNotice,setCardNotice]=useState<'idle'|'checking'|'unverified'|'canceled'>('idle');
   const [busy,setBusy]=useState(false);
   const pending=useRef<{round:string;amount:number;bidId:string}|null>(null);
   const offset=useRef(0);
-  const call=useRef<{current:()=>Promise<void>}|null>(null);
+  const actionBusy=useRef(false);
+  const call=useRef<{current:(verify?:boolean)=>Promise<void>}|null>(null);
   useEffect(()=>{
-    let active=true, inFlight=false;
-    const refresh=async()=>{
-      if(!active||inFlight)return;
+    let active=true,inFlight=false,queuedVerification=false;
+    const returned=new URLSearchParams(window.location.search).get('auctionCard');
+    let announceCancel=returned==='canceled';
+    const refresh=async(verify=false)=>{
+      if(!active)return;
+      if(inFlight){if(verify)queuedVerification=true;return;}
       inFlight=true;
+      if(verify)setCardNotice('checking');
       try {
-        const r=await fetch(api+'?roomId='+encodeURIComponent(roomId),{cache:'no-store'});
+        const r=await fetch(api+'?roomId='+encodeURIComponent(roomId)+(verify?'&verifyCard=1':''),{cache:'no-store'});
         if(!active)return;
-        if(r.status===404){setSnapshot(null);return;}
-        if(!r.ok)return;
+        if(r.status===404)setSnapshot(null);
+        if(!r.ok){if(verify)setCardNotice('unverified');return;}
         const data:Snapshot=await r.json();
-        if(!active||data.roomId!==roomId)return;
+        if(!active||data.roomId!==roomId){if(active&&verify)setCardNotice('unverified');return;}
         offset.current=Date.parse(data.serverNow)-Date.now();
         setSnapshot(data);setNow(Date.now()+offset.current);
-      }catch{/* Keep the last known state until the next refresh. */}
-      finally{inFlight=false;}
+        if(verify)setCardNotice(data.readyToBid===true?'idle':'unverified');
+        else if(announceCancel){announceCancel=false;setCardNotice('canceled');}
+      }catch{if(active&&verify)setCardNotice('unverified');}
+      finally{
+        inFlight=false;
+        if(active&&queuedVerification){queuedVerification=false;void refresh(true);}
+      }
     };
     call.current={current:refresh};
-    void refresh();
+    void refresh(returned==='complete');
     const poll=window.setInterval(()=>void refresh(),1500);
     const clock=window.setInterval(()=>setNow(Date.now()+offset.current),250);
     return ()=>{active=false;clearInterval(poll);clearInterval(clock);call.current=null;};
@@ -66,29 +76,42 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false,startLi
     const retry=setInterval(()=>void nudge(),4500);
     return ()=>{ended=true;clearInterval(retry);};
   },[round,roomId,due]);
-  const open=!!snapshot?.active&&state==='open'&&remaining!==null&&remaining>0&&now!==null&&now>=Date.parse(snapshot.startsAt);
+  const open=!!snapshot?.active&&state==='open'&&remaining!==null&&remaining>0&&now!==null&&snapshot.startsAt!==null&&now>=Date.parse(snapshot.startsAt);
+  const buyerReady=snapshot?.readyToBid===true;
+  const canBid=open&&(buyerReady||snapshot?.readyToBid===undefined);
+  const canSetUp=!snapshot?.seller&&(state==='preparing'||open);
   const label=remaining===null?'–:––':Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
 
   async function action(body:Record<string,unknown>){
-    setBusy(true);setError('');
+    if(actionBusy.current)return;
+    actionBusy.current=true;setBusy(true);setError('');
     try{
       const r=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       const out=await r.json();
-      if(out.url&&body.type==='setup'){window.location.assign(out.url);return;}
+      if(body.type==='setup'&&r.ok&&typeof out.url==='string'){
+        const target=new URL(out.url);
+        if(target.origin!=='https://checkout.stripe.com'||target.username||target.password){
+          setError('Sandbox Stripe setup returned an unexpected link. No card was saved here.');
+          return;
+        }
+        window.location.assign(target.href);return;
+      }
       if(r.ok&&out.state==='accepted'){pending.current=null;setAmount('');}
       else if(out.state==='card_setup_required')setError('Save your card before bidding.');
       else if(out.state==='shipping_required')setError('Set up your auction card and confirm the Sandbox shipping address first.');
       else if(out.state==='card_check_declined')setError('The $10 card check was declined. No bid was placed.');
       else if(out.state==='reconcile')setError('Checking with Stripe. Retry the same amount to check your bid.');
-      else if(!r.ok&&body.type==='start')setError(out.error??'Could not start the Sandbox auction.');
+      else if(body.type==='setup')setError('Could not open Stripe test-card setup. Check your setup details, then try again from this room.');
       else if(!r.ok)setError('This action is unavailable. Check the current auction and try again.');
       await call.current?.current();
-    }catch{setError('The response was interrupted. Retry the same amount to check your bid.');}
-    finally{setBusy(false);}
+    }catch{setError(body.type==='setup'
+      ?'Stripe test-card setup was interrupted. Try again from this room.'
+      :'The response was interrupted. Retry the same amount to check your bid.');}
+    finally{actionBusy.current=false;setBusy(false);}
   }
   function bid(e:FormEvent){
     e.preventDefault();
-    if(!snapshot||!open)return;
+    if(!snapshot||!canBid)return;
     const cents=amount===''?snapshot.nextCents:Math.round(Number(amount)*100);
     if(!Number.isSafeInteger(cents)||cents<snapshot.nextCents||cents>1000000){
       setError('Enter at least '+dollars(snapshot.nextCents)+' and no more than $10,000.');return;
@@ -99,29 +122,13 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false,startLi
     void action({type:'bid',roundId:snapshot.roundId,bidId,amountCents:cents,...(ordersEnabled?{roomId}:{})});
   }
 
-  if(!snapshot?.active){
-    if(!startListings)return null;
-    return <section className="panel space-y-2" aria-label="Start Sandbox auction">
-      <h2 className="font-bold">Start Sandbox auction</h2>
-      <p>Pick one queued sneaker. This opens a five-minute test round without stopping your broadcast. Use test cards only.</p>
-      <form className="grid gap-2" onSubmit={event=>{
-        event.preventDefault();
-        if(startListings.some(item=>item.id===selected))void action({type:'start',roomId,listingId:selected});
-      }}>
-        <label>Queued sneaker <select required value={selected} onChange={event=>setSelected(event.target.value)}>
-          <option value="">Select a sneaker</option>
-          {startListings.map(item=><option key={item.id} value={item.id}>{item.label} · {dollars(item.cents)}</option>)}
-        </select></label>
-        <button type="submit" disabled={busy||!selected} className="primary min-h-11">Start Auction</button>
-      </form>
-      {error&&<p role="alert">{error}</p>}
-    </section>;
-  }
+  if(!snapshot||!snapshot.active)return null;
   return <section className="rounded-2xl border border-sky-800 bg-zinc-950 p-3 text-sm space-y-2" aria-label="Sandbox auction">
     <h2 className="text-base font-bold text-sky-200">Sandbox live auction</h2>
     {state==='open'&&<p><span aria-label="Time remaining" className="font-bold tabular-nums">{label}</span>
       {snapshot.topCents!==null?' · High bid '+dollars(snapshot.topCents):' · Opening bid '+dollars(snapshot.nextCents)}</p>}
     <p role="status">
+      {state==='preparing'&&'The host is preparing the auction. Bidding opens when the host starts the countdown.'}
       {snapshot.restarted&&state==='open'&&'The previous payment failed. A new round is open. '}
       {due&&'Confirming payment. The winner is not final yet.'}
       {state==='paid'&&'Payment confirmed. The auction is complete.'}
@@ -129,18 +136,23 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false,startLi
       {state==='closed'&&'Auction ended without a paid winner.'}
       {state==='failed'&&'Payment failed. No order was confirmed.'}
     </p>
-    {!snapshot.seller&&open&&<details>
-      <summary className="cursor-pointer text-sky-300">Save or review your auction card</summary>
-      <p>Your first bid each round triggers a temporary $10 card check. SoldKicks cancels it immediately. Your bank may still show it as pending for a while. Raises do not trigger another hold. If you win, we charge your saved card for the final bid.</p>
-      <form className="space-y-2" onSubmit={event=>{
+    {canSetUp&&buyerReady&&<p role="status" className="font-semibold text-emerald-300">Ready to bid</p>}
+    {canSetUp&&!buyerReady&&<section className="grid gap-2" aria-label="Prepare your test card">
+      <h3 className="font-semibold text-sky-300">Prepare your test card</h3>
+      {cardNotice==='checking'&&<p role="status">Checking your test card with Stripe. Bidding stays locked until verification completes.</p>}
+      {cardNotice==='unverified'&&<p role="alert">We couldn’t verify your test card yet. If you finished in Stripe, check the status again. Otherwise, complete setup in Stripe.</p>}
+      {cardNotice==='canceled'&&<p role="status">Stripe test-card setup was canceled. Continue below if you’re ready to try again.</p>}
+      <p>Use a Stripe test card only. Setup does not place a bid or start the clock. Your first bid tests a $10 authorization and releases it; raises do not repeat that check. Only the final winning bid can be charged in the Sandbox.</p>
+      <form className="grid min-w-0 gap-2" onSubmit={event=>{
         event.preventDefault();
+        if(busy||!agreed)return;
         const form=new FormData(event.currentTarget);
         const shipping=ordersEnabled?{name:form.get('name'),address:{line1:form.get('line1'),city:form.get('city'),
           state:form.get('state'),postal_code:form.get('postal_code'),country:'US'}}:undefined;
         void action({type:'setup',consent:'winner-charge-v1',roomId,...(shipping?{shipping}:{})});
       }}>
-      {ordersEnabled&&<fieldset className="grid gap-2 sm:grid-cols-2">
-        <legend>Sandbox shipping address (use fictional details)</legend>
+      {ordersEnabled&&<fieldset className="grid min-w-0 gap-2 [&_input]:w-full sm:grid-cols-2">
+        <legend>Sandbox shipping address (fictional details only)</legend>
         <label>Recipient<input className="block max-w-full" name="name" maxLength={120} required/></label>
         <label>Street<input className="block max-w-full" name="line1" maxLength={150} required/></label>
         <label>City<input className="block max-w-full" name="city" maxLength={100} required/></label>
@@ -148,13 +160,15 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false,startLi
         <label>ZIP<input className="block max-w-full" name="postal_code" maxLength={10} required/></label>
       </fieldset>}
       <label className="flex items-start gap-2 py-2">
-        <input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/>
-        <span>I authorize this card check and the final charge if I win.</span>
+        <input type="checkbox" required checked={agreed} onChange={e=>setAgreed(e.target.checked)}/>
+        <span>I authorize the Sandbox card check and the final test charge if I win.</span>
       </label>
-      <button type="submit" disabled={busy||!agreed} className="button min-h-11">Set up card</button>
+      <button type="submit" disabled={busy||!agreed||cardNotice==='checking'} className="button min-h-11 w-full sm:w-auto">Continue to Stripe to add a test card</button>
       </form>
-    </details>}
-    {!snapshot.seller&&open&&<form onSubmit={bid} className="flex flex-wrap items-end gap-2">
+      <button type="button" className="button min-h-11 w-full justify-self-start sm:w-auto"
+        disabled={busy||cardNotice==='checking'} onClick={()=>void call.current?.current(true)}>Check card status</button>
+    </section>}
+    {!snapshot.seller&&canBid&&<form onSubmit={bid} className="flex flex-wrap items-end gap-2">
       <label className="min-w-0">Your bid (USD)
         <input className="block max-w-full" type="number" inputMode="decimal" step="0.01" value={amount}
           placeholder={(snapshot.nextCents/100).toFixed(2)} onChange={e=>setAmount(e.target.value)}/>

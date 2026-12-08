@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import ListingCard,{useClock} from '@/components/ListingCard';
 import SandboxWinnerAuction from '@/components/SandboxWinnerAuction';
 import LiveAuctionPill from '@/components/LiveAuctionPill';
@@ -81,6 +82,11 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
           {!winnerAuctionSandbox&&item?.listing_type==='live_auction'&&item.status==='active'&&
             <LiveAuctionPill endsAt={item.ends_at} now={now} promo={room.auction_promo}/>}
         </div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
+        {winnerAuctionSandbox&&item?.listing_type==='live_auction'&&<section className="flex min-w-0 items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-3" aria-label="Pinned rehearsal sneaker">
+          {item.photo_urls?.[0]&&<Image unoptimized width={64} height={64} src={item.photo_urls[0]} alt="" className="size-16 shrink-0 rounded-lg object-cover"/>}
+          <div className="min-w-0"><p className="text-xs font-semibold text-sky-300">Pinned sneaker · Sandbox</p>
+            <p className="font-semibold wrap-break-word">{item.brand} {item.model_name}</p></div>
+        </section>}
         {winnerAuctionSandbox&&userId&&<SandboxWinnerAuction roomId={room.id} ordersEnabled={winnerOrdersSandbox}/>}
         {item&&(!winnerAuctionSandbox||item.listing_type!=='live_auction')&&<section aria-labelledby="live-item-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
           <h2 id="live-item-title" className="mb-2 text-base text-sky-300">Current live item</h2>

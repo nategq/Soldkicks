@@ -24,7 +24,7 @@ test('the recognition toggle does not rekey, reconnect, or restart the broadcast
 });
 
 test('queue and auction preparation are separate seller choices; post flow retains its scanner and manual entry',()=>{
-  assert.match(listing,/!studio\?<SmartScan onMatch=\{applyScan\} onManual=\{manualEntry\}/);
+  assert.match(listing,/scanOpen&&<SmartScan onMatch=\{\(match,photo\)=>\{applyScan\(match,photo\);setScanOpen\(false\);\}\}/);
   assert.match(listing,/onClick=\{\(\)=>\{applyScan\(match,photo\);studio\.onScannerClose\(\);\}\}>Use for Live Queue/);
   assert.match(listing,/studio\.auctionAction\?\.\(match,studio\.onScannerClose\)/);
   assert.match(listing,/onClick=\{\(\)=>manualEntry\(\)\}>Manual Entry/);

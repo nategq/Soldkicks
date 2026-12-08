@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {winnerAuctionPreview} from '@/lib/seller-direct-auction-winner-charge.mjs';
+import {winnerAuctionPreview,winnerRehearsalEntry} from '@/lib/seller-direct-auction-winner-charge.mjs';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
 import {account,admin,endpoint,RequestError,requireMarketplaceAccess,video} from '@/lib/server';
@@ -81,10 +81,12 @@ export const POST=endpoint(async request=>{
     ]);
     return {id:room.id};
   }
-  const {data:inventory,error:inventoryError}=await client.from('sneaker_listings')
-    .select('id').eq('seller_id',seller.id).eq('status','queued').eq('listing_type','live_auction').limit(1);
-  if(inventoryError) throw inventoryError;
-  if(!inventory?.length) throw new RequestError('Queue a live-only sneaker before broadcasting',409);
+  if(!winnerRehearsalEntry(process.env)){
+    const {data:inventory,error:inventoryError}=await client.from('sneaker_listings')
+      .select('id').eq('seller_id',seller.id).eq('status','queued').eq('listing_type','live_auction').limit(1);
+    if(inventoryError) throw inventoryError;
+    if(!inventory?.length) throw new RequestError('Queue a live-only sneaker before broadcasting',409);
+  }
   await call.goLive();
   // Revalidate eligibility in the database under the moderation profile/room
   // locks after Stream returns, then compensating-end a racing remote start.
