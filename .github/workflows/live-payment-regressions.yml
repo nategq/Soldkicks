@@ -6,12 +6,21 @@ on:
       - '.github/workflows/live-payment-regressions.yml'
       - 'supabase/**'
       - 'tests/**'
+      - 'package.json'
+      - 'src/app/api/live/direct-auction/**'
       - 'src/lib/checkout-routing.ts'
+      - 'src/lib/soldkicks-live-direct-auction-*.mjs'
+      - 'src/lib/soldkicks-auction-*.mjs'
+      - 'src/lib/soldkicks-direct-auction-*'
+      - 'src/app/api/internal/auction-worker/**'
+      - 'src/app/api/webhooks/stripe-auction-winner/**'
+      - 'src/components/DirectAuctionPanel.tsx'
       - 'src/lib/seller-fees.ts'
       - 'src/lib/marketplace-preview-allocation.ts'
       - 'src/lib/official-checkout-policy.ts'
       - 'src/lib/us-seller-pilot-readiness.ts'
       - 'scripts/stripe-production-boundary.mjs'
+      - 'scripts/soldkicks-direct-auction-release-boundary.mjs'
       - 'scripts/stripe-us-seller-pilot-check.mjs'
       - 'src/lib/buyer-card.ts'
       - 'src/app/api/checkout/**'
@@ -42,6 +51,45 @@ jobs:
           node-version: '24'
       - name: Verify checkout commission routing
         run: node --test tests/checkout-routing.test.mjs tests/official-live-checkout.test.mjs tests/stripe-environment.test.mjs tests/live-winner-autopay.test.mjs tests/us-seller-pilot-readiness.test.mjs tests/public-smartscan.test.mjs tests/17track-preview.test.mjs tests/17track-preview-quota.test.mjs tests/seller-fees.test.mjs tests/marketplace-preview-transfers.test.mjs
+      - name: Verify dormant direct-auction shipping, stock, and replay boundaries
+        run: |
+          fixture_deps="$RUNNER_TEMP/soldkicks-auction-fixtures"
+          npm install --prefix "$fixture_deps" --ignore-scripts --no-audit --no-fund --no-package-lock --no-save @electric-sql/pglite@0.3.15 stripe@23.2.0
+          # Static ESM imports resolve from the fixture directory, not RUNNER_TEMP.
+          ln -s "$fixture_deps/node_modules" "$GITHUB_WORKSPACE/node_modules"
+          node --test --test-concurrency=1 \
+            tests/soldkicks-auction-approved-seller-provider.test.mjs \
+            tests/soldkicks-auction-worker-http.test.mjs \
+            tests/soldkicks-auction-dispatch.test.mjs \
+            tests/soldkicks-direct-auction-release-boundary.test.mjs \
+            tests/soldkicks-direct-auction-buyer-setup.fixture.mjs \
+            tests/soldkicks-direct-auction-buyer-setup.test.mjs \
+            tests/soldkicks-direct-auction-preview-provider.test.mjs \
+            tests/soldkicks-direct-auction-preview-browser.test.mjs \
+            tests/soldkicks-direct-auction-preview-buyer.test.mjs \
+            tests/soldkicks-direct-auction-preview-host.test.mjs \
+            tests/soldkicks-direct-auction-preview-settlement.test.mjs \
+            tests/soldkicks-direct-auction-preview-receipt.test.mjs \
+            tests/soldkicks-auction-sandbox-composition.fixture.mjs \
+            tests/soldkicks-live-direct-auction-claims-bootstrap.fixture.mjs \
+            tests/soldkicks-auction-preview-private-chat.fixture.mjs \
+            tests/soldkicks-auction-rehearsal-media.test.mjs \
+            tests/soldkicks-direct-auction-preview-stream.test.mjs \
+            tests/soldkicks-live-direct-auction-pilot-host.fixture.mjs \
+            tests/soldkicks-live-direct-auction-terminal-release.fixture.mjs \
+            tests/soldkicks-direct-auction-panel-contract.test.mjs \
+            tests/soldkicks-direct-auction-browser-entry.test.mjs \
+            tests/soldkicks-live-direct-auction-entry.test.mjs \
+            tests/soldkicks-live-direct-auction-due-round.fixture.mjs \
+            tests/soldkicks-live-direct-auction-timer-worker.test.mjs \
+            tests/soldkicks-live-direct-auction-edge-cases.test.mjs \
+            tests/soldkicks-live-direct-auction-legacy-fence.fixture.mjs \
+            tests/soldkicks-live-direct-auction-buyer-shipping.fixture.mjs \
+            tests/soldkicks-live-direct-auction-actor-projection.fixture.mjs \
+            tests/soldkicks-live-direct-auction-stripe-event.test.mjs \
+            tests/soldkicks-live-direct-auction-pipeline.fixture.mjs \
+            tests/soldkicks-live-direct-auction-order-handoff.fixture.mjs \
+            tests/soldkicks-live-direct-auction-stock-gate.fixture.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}

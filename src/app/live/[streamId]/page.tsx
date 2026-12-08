@@ -3,9 +3,19 @@ import {notFound} from 'next/navigation';
 import {configured,db,viewer} from '@/lib/server';
 import type {Room} from '@/lib/market';
 import LiveRoom from './room';
+import AuctionRehearsalRoom from '@/components/AuctionRehearsalRoom';
+import {isPrivateRehearsalRoom} from '@/lib/soldkicks-auction-rehearsal-room.mjs';
+import {readAuctionPreviewScope} from '@/lib/soldkicks-direct-auction-preview-scope.mjs';
+import {hostedPrivateAuctionRehearsalRole,hostedAuctionPreviewPanelAvailable} from '@/lib/soldkicks-direct-auction-preview-runtime';
 
 export default async function RoomPage({params}:{params:Promise<{streamId:string}>}){
   const {streamId}=await params;
+  if(isPrivateRehearsalRoom(streamId)){
+    if(!readAuctionPreviewScope())notFound();
+    const role=await hostedPrivateAuctionRehearsalRole(streamId,await viewer());
+    if(!role)notFound();
+    return <AuctionRehearsalRoom role={role}/>;
+  }
   if(!configured() || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(streamId)) notFound();
   const {data:room,error}=await (await db()).from('live_streams')
     .select('id,title,status,pinned_listing_id,auction_promo,moderation_ended_at,moderation_stream_ended_at,seller_id,host:marketplace_profiles!live_streams_seller_id_fkey(username)')
@@ -19,5 +29,5 @@ export default async function RoomPage({params}:{params:Promise<{streamId:string
   const moderator=user&&hasSoldKicksAdminAccess(user)&&(initial.status==='live'||pending)
     ?{adminId:user.id,hostId:seller_id}:null;
   return <LiveRoom initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
-    ownsRoom={user?.id===seller_id} moderator={moderator}/>;
+    ownsRoom={user?.id===seller_id} moderator={moderator} directAuctionPanel={await hostedAuctionPreviewPanelAvailable({id:streamId,seller_id},user)}/>;
 }

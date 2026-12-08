@@ -4,7 +4,7 @@
   "description": "Sneakers-only live auctions and marketplace",
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/community-preview-boundary.mjs && node scripts/stripe-production-boundary.mjs && node scripts/stripe-live-preflight.mjs && node scripts/stripe-official-live-preflight.mjs && node scripts/smartscan-free-vision-smoke.mjs && next build",
+    "build": "node scripts/community-preview-boundary.mjs && node scripts/soldkicks-direct-auction-release-boundary.mjs && node scripts/stripe-production-boundary.mjs && node scripts/stripe-live-preflight.mjs && node scripts/stripe-official-live-preflight.mjs && node scripts/smartscan-free-vision-smoke.mjs && next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
@@ -37,6 +37,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.15",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
