@@ -7,7 +7,9 @@ const api='/api/sandbox/auction-winner-charge';
 type Snapshot={roomId:string;roundId:string;listingId:string;seller:boolean;serverNow:string;startsAt:string;endsAt:string;
  state:'open'|'closed'|'canceled'|'charging'|'paid'|'failed';topCents:number|null;nextCents:number;active:boolean;restarted:boolean};
 
-export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomId:string;ordersEnabled?:boolean}){
+type StartListing={id:string;label:string;cents:number};
+export default function SandboxWinnerAuction({roomId,ordersEnabled=false,startListings}:{roomId:string;ordersEnabled?:boolean;startListings?:StartListing[]}){
+  const [selected,setSelected]=useState('');
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [now,setNow]=useState<number|null>(null);
   const [error,setError]=useState('');
@@ -64,8 +66,7 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomI
     const retry=setInterval(()=>void nudge(),4500);
     return ()=>{ended=true;clearInterval(retry);};
   },[round,roomId,due]);
-  if(!snapshot?.active)return null;
-  const open=state==='open'&&remaining!==null&&remaining>0&&now!==null&&now>=Date.parse(snapshot.startsAt);
+  const open=!!snapshot?.active&&state==='open'&&remaining!==null&&remaining>0&&now!==null&&now>=Date.parse(snapshot.startsAt);
   const label=remaining===null?'–:––':Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
 
   async function action(body:Record<string,unknown>){
@@ -79,6 +80,7 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomI
       else if(out.state==='shipping_required')setError('Set up your auction card and confirm the Sandbox shipping address first.');
       else if(out.state==='card_check_declined')setError('The $10 card check was declined. No bid was placed.');
       else if(out.state==='reconcile')setError('Checking with Stripe. Retry the same amount to check your bid.');
+      else if(!r.ok&&body.type==='start')setError(out.error??'Could not start the Sandbox auction.');
       else if(!r.ok)setError('This action is unavailable. Check the current auction and try again.');
       await call.current?.current();
     }catch{setError('The response was interrupted. Retry the same amount to check your bid.');}
@@ -97,6 +99,24 @@ export default function SandboxWinnerAuction({roomId,ordersEnabled=false}:{roomI
     void action({type:'bid',roundId:snapshot.roundId,bidId,amountCents:cents,...(ordersEnabled?{roomId}:{})});
   }
 
+  if(!snapshot?.active){
+    if(!startListings)return null;
+    return <section className="panel space-y-2" aria-label="Start Sandbox auction">
+      <h2 className="font-bold">Start Sandbox auction</h2>
+      <p>Pick one queued sneaker. This opens a five-minute test round without stopping your broadcast. Use test cards only.</p>
+      <form className="grid gap-2" onSubmit={event=>{
+        event.preventDefault();
+        if(startListings.some(item=>item.id===selected))void action({type:'start',roomId,listingId:selected});
+      }}>
+        <label>Queued sneaker <select required value={selected} onChange={event=>setSelected(event.target.value)}>
+          <option value="">Select a sneaker</option>
+          {startListings.map(item=><option key={item.id} value={item.id}>{item.label} · {dollars(item.cents)}</option>)}
+        </select></label>
+        <button type="submit" disabled={busy||!selected} className="primary min-h-11">Start Auction</button>
+      </form>
+      {error&&<p role="alert">{error}</p>}
+    </section>;
+  }
   return <section className="rounded-2xl border border-sky-800 bg-zinc-950 p-3 text-sm space-y-2" aria-label="Sandbox auction">
     <h2 className="text-base font-bold text-sky-200">Sandbox live auction</h2>
     {state==='open'&&<p><span aria-label="Time remaining" className="font-bold tabular-nums">{label}</span>

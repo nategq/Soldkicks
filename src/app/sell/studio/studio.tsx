@@ -14,7 +14,7 @@ import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
-function Broadcast({room,inventory,onStatus,onRefresh,sellerId,winnerAuctionSandbox,winnerOrdersSandbox}:{winnerAuctionSandbox:boolean;winnerOrdersSandbox:boolean;sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
+function Broadcast({room,inventory,onStatus,onRefresh,sellerId,winnerAuctionSandbox,winnerOrdersSandbox,winnerEntrySandbox}:{winnerEntrySandbox:boolean;winnerAuctionSandbox:boolean;winnerOrdersSandbox:boolean;sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
   const {session,connect,markLive,disconnect}=useBroadcast();
   const activeSession=session?.roomId===room.id?session:null;
   const video=useRef<HTMLVideoElement>(null);
@@ -104,7 +104,9 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,winnerAuctionSand
       aria-pressed={smartScanEnabled} onClick={()=>setSmartScanEnabled(value=>!value)}>
       {smartScanEnabled?'Turn SmartScan™ off':'Turn SmartScan™ on'}
     </button>}
-    {room.status==='live'&&winnerAuctionSandbox&&<SandboxWinnerAuction roomId={room.id} ordersEnabled={winnerOrdersSandbox}/>}
+    {room.status==='live'&&winnerAuctionSandbox&&<SandboxWinnerAuction roomId={room.id} ordersEnabled={winnerOrdersSandbox} startListings={winnerEntrySandbox
+      ?candidates.filter(item=>item.photo_urls.length>0).map(item=>({id:item.id,label:item.brand+' '+(item.model_name??''),cents:item.price_cents}))
+      :undefined}/>}
     {room.status==='live'&&!winnerAuctionSandbox&&<section aria-labelledby="studio-payment-heading" className="space-y-2 rounded-xl border border-zinc-700 p-3">
       <h2 id="studio-payment-heading" className="text-base font-bold">Auction Payments</h2>
       {paymentItem&&<>
@@ -165,7 +167,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,winnerAuctionSand
   </div>;
 }
 
-export default function Studio({inventory:initialInventory,initial,sellerId,winnerAuctionSandbox=false,winnerOrdersSandbox=false}:{inventory:InventoryItem[];initial:Room|null;sellerId:string;winnerAuctionSandbox?:boolean;winnerOrdersSandbox?:boolean}){
+export default function Studio({inventory:initialInventory,initial,sellerId,winnerAuctionSandbox=false,winnerOrdersSandbox=false,winnerEntrySandbox=false}:{winnerEntrySandbox?:boolean;inventory:InventoryItem[];initial:Room|null;sellerId:string;winnerAuctionSandbox?:boolean;winnerOrdersSandbox?:boolean}){
   const [inventory,setInventory]=useState(initialInventory);
   const [room,setRoom]=useState(initial);
   const [note,setNote]=useState('');
@@ -222,7 +224,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId,winn
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast key={room.id} winnerAuctionSandbox={winnerAuctionSandbox} winnerOrdersSandbox={winnerOrdersSandbox} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast key={room.id} winnerEntrySandbox={winnerEntrySandbox} winnerAuctionSandbox={winnerAuctionSandbox} winnerOrdersSandbox={winnerOrdersSandbox} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
     }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">

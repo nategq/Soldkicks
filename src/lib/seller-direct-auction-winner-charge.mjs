@@ -9,6 +9,10 @@ const stripeId=x=>typeof x==='string'?x:x?.id;
 const pending={state:'reconcile',award:false};
 const metadata=c=>({sk_scope:version,sk_auction:c.roundId,sk_bid:c.bidId,sk_claim:c.claimKey,sk_consent:c.consentId});
 const ordersOn=env=>env.SOLDKICKS_WINNER_QA_ORDERS==='enabled';
+export const winnerRehearsalEntry=env=>winnerAuctionPreview(env)&&ordersOn(env)&&
+  env.SOLDKICKS_WINNER_QA_ENTRY==='enabled';
+const rehearsalBuyer=(env,id)=>winnerRehearsalEntry(env)&&uuid.test(id??'')&&
+  (env.SOLDKICKS_WINNER_QA_BUYERS??'').split(',').map(value=>value.trim()).includes(id);
 const scoped=env=>({stripeAccount:env.SOLDKICKS_CONNECT_SANDBOX_SELLER});
 const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export const winnerAuctionPreview=env=>directSandboxStripeScope(env)&&env.VERCEL_GIT_COMMIT_REF==='soldkicks-auction-winner-charge'&&
@@ -194,7 +198,8 @@ function kit({env,Stripe,client},actorId){
   };
   return {env,stripe,rpc:(op,extra)=>query('soldkicks_winner_charge_qa',op,extra),
     orderRpc:(op,extra)=>query('soldkicks_winner_order_qa',op,extra),
-    roomRpc:(op,extra)=>query('soldkicks_winner_room_qa',op,extra)};
+    roomRpc:(op,extra)=>query('soldkicks_winner_room_qa',op,extra),
+    entryRpc:(op,extra)=>query('soldkicks_rehearsal_entry_qa',op,extra)};
 }
 
 async function body(req,max){
@@ -220,16 +225,27 @@ export async function handleWinnerAuction(request,deps){
   const orderFlow=ordersOn(deps.env);
   const shapes={setup:orderFlow?'consent,roomId,shipping,type':(req?.roomId===undefined?'consent,type':'consent,roomId,type'),
     bid:orderFlow?'amountCents,bidId,roomId,roundId,type':'amountCents,bidId,roundId,type',
-    winner:'roundId,type',cancel:orderFlow?'roomId,roundId,type':'roundId,type',cleanup:'roundId,type',room_tick:'roomId,roundId,type'};
+    start:'listingId,roomId,type',winner:'roundId,type',cancel:orderFlow?'roomId,roundId,type':'roundId,type',cleanup:'roundId,type',room_tick:'roomId,roundId,type'};
   if(!Object.hasOwn(shapes,req?.type)||Object.keys(req).sort().join(',')!==shapes[req.type]||
-      (req.type!=='setup'&&!uuid.test(req.roundId??''))||
+      (!['start','setup'].includes(req.type)&&!uuid.test(req.roundId??''))||
       (req.type==='room_tick'&&!uuid.test(req.roomId??'')))return result({error:'Invalid request'},400);
   const api=kit(deps,actor.id);
   try{
+    if(req.type==='start'){
+      if(!winnerRehearsalEntry(deps.env))return result({error:'Unavailable'},404);
+      if(!uuid.test(req.roomId??'')||!uuid.test(req.listingId??''))return result({error:'Invalid rehearsal selection'},400);
+      const stripeAccount=deps.env.SOLDKICKS_CONNECT_SANDBOX_SELLER;
+      const seller=await api.stripe.accounts.retrieve(stripeAccount);
+      if(!eligible(seller,{sellerAccountId:stripeAccount})||seller.metadata?.profile_id!==actor.id)
+        return result({error:'Sandbox seller does not own this account'},403);
+      const outline=await api.entryRpc('start',{roomId:req.roomId,listingId:req.listingId});
+      return outline?.roundId?result(outline):result({error:'Select an eligible queued sneaker in your live room. Only one round can be started per rehearsal room.'},409);
+    }
+    const enrolledForRehearsal=rehearsalBuyer(deps.env,actor.id);
     if(orderFlow){
       if(req.type==='winner'||req.type==='cleanup')return result({error:'Use the signed mapped-room settlement'},403);
       if(!uuid.test(req.roomId??''))return result({error:'Invalid Sandbox room'},400);
-      const room=await api.roomRpc('room',{roomId:req.roomId});
+      const room=await api.roomRpc(enrolledForRehearsal?'room_rehearsal':'room',{roomId:req.roomId});
       if(!room?.active||(req.roundId&&req.roundId!==room.roundId)||
           (req.type==='cancel'&&!room.seller)||
           await api.orderRpc('fixture',{roundId:room.roundId})!==true)
@@ -255,6 +271,13 @@ export async function handleWinnerAuction(request,deps){
       if(req.consent!==version||(req.roomId!==undefined&&!uuid.test(req.roomId??'')))return result({error:'Consent is required before saving a card'},400);
       const shipping=orderFlow?parseWinnerAuctionShipping(req.shipping):null;
       if(orderFlow&&!shipping)return result({state:'shipping_required'},400);
+      if(enrolledForRehearsal&&!await api.rpc('consent')){
+        const customer=await api.stripe.customers.create({metadata:{sk_scope:'winner-rehearsal-v1',sk_profile:actor.id}},
+          {...scoped(deps.env),idempotencyKey:'sk-winner-qa-buyer-'+actor.id});
+        if(customer.livemode!==false||!/^cus_[A-Za-z0-9]{4,120}$/.test(customer.id??'')||
+           await api.entryRpc('enroll',{roomId:req.roomId,customerId:customer.id})!==true)
+          return result({error:'Sandbox test card setup unavailable'},409);
+      }
       const url=await startLiveCardSetup({...api,origin,roomId:req.roomId,shipping});
       return url?result({url}):result({error:'Not enrolled in this preview'},403);
     }
@@ -287,7 +310,7 @@ export async function handleWinnerAuctionRoom(request,deps){
   const actor=await deps.loadViewer();
   if(!actor?.email_confirmed_at||!uuid.test(actor.id??''))return result({error:'Sign in to the Sandbox'},401);
   try{
-    const room=await kit(deps,actor.id).roomRpc('room',{roomId:url.searchParams.get('roomId')});
+    const room=await kit(deps,actor.id).roomRpc(rehearsalBuyer(deps.env,actor.id)?'room_rehearsal':'room',{roomId:url.searchParams.get('roomId')});
     if(!room)return result({error:'Auction unavailable'},404);
     // Never return the settlement actor or provider identifiers to a viewer.
     return result({roomId:room.roomId,listingId:room.listingId,roundId:room.roundId,seller:room.seller,
