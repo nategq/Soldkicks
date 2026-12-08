@@ -13,6 +13,7 @@ export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'ho
   const [elapsed,setElapsed]=useState(0);
   const [amount,setAmount]=useState('');
   const [busy,setBusy]=useState(false);
+  const [consentedRound,setConsentedRound]=useState<string|null>(null);
   const [notice,setNotice]=useState('');
   const pending=useRef<Intent|null>(null);
   const sending=useRef(false);
@@ -44,10 +45,72 @@ export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'ho
 
   const view=latest?.view;
   if(!view||view.roomId!==roomId)return null;
+  const consent=consentedRound===view.roundId;
   const left=auctionMillisecondsLeft(view,elapsed);
   const time=left===null?null:Math.ceil(left/1000);
   const label=time===null?null:Math.floor(time/60)+':'+String(time%60).padStart(2,'0');
   const activeBuyer=role==='viewer'&&left!==null&&left>0&&view.clock+elapsed>=view.start&&view.canBid&&view.readyToBid&&view.nextCents!==null;
+
+  async function card(action:'setup'|'verify'){
+    if(!view||role!=='viewer'||view.state!=='preparing'||!view.canBid||sending.current||
+       (action==='setup'&&!consent))return;
+    sending.current=true;setBusy(true);setNotice('');
+    try{
+      const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action,roomId,roundId:view.roundId,
+          ...(action==='setup'?{consentVersion:'soldkicks-direct-auction-card-v1'}:{})})});
+      const data=await r.json();
+      if(r.ok&&action==='setup'&&data.state==='setup'){
+        const url=new URL(data.url);
+        if(url.origin==='https://checkout.stripe.com'&&!url.username&&!url.password){
+          window.location.assign(url.href);return;
+        }
+      }
+      setNotice(r.ok&&data.state==='ready'?'Card setup verified.':r.ok&&data.state==='not_ready'
+        ?'Card setup is incomplete. Continue to Stripe, then check card status.'
+        :'We could not confirm your card setup yet. Check card status again.');
+      await refresh.current?.();
+    }catch{setNotice('Card setup could not be checked. Please try again.');}
+    finally{sending.current=false;setBusy(false);}
+  }
+
+  async function saveShipping(ev:FormEvent<HTMLFormElement>){
+    ev.preventDefault();
+    if(!view||role!=='viewer'||view.state!=='preparing'||!view.canBid||view.cardReady!==true||sending.current)return;
+    const form=ev.currentTarget;
+    const data=new FormData(form);
+    const field=(key:string)=>String(data.get(key)??'').trim();
+    const line2=field('line2');
+    const address={name:field('name'),address:{line1:field('line1'),...(line2?{line2}:{}),
+      city:field('city'),state:field('state').toUpperCase(),postal_code:field('postal'),country:'US'}};
+    sending.current=true;setBusy(true);setNotice('');
+    try{
+      const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'shipping',roomId,roundId:view.roundId,address})});
+      const response=await r.json();
+      if(r.ok&&response.state==='saved'){
+        form.reset();
+        setNotice('Shipping confirmed for this auction.');
+        await refresh.current?.();
+      }else setNotice('We could not confirm that address. Check the fields and try again.');
+    }catch{setNotice('Shipping was not confirmed. Check your connection and try again.');}
+    finally{sending.current=false;setBusy(false);}
+  }
+
+  async function hostAction(action:'start'|'cancel'){
+    if(!view||role!=='host'||view.state!=='preparing'||sending.current)return;
+    sending.current=true;setBusy(true);setNotice('');
+    try{
+      const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action,roomId,roundId:view.roundId})});
+      const data=await r.json();
+      if(r.ok&&data.state==='awaiting_buyers')setNotice('Both invited buyers must finish setup before the countdown starts.');
+      else if(r.ok&&['open','canceled'].includes(data.state))setNotice(data.state==='open'?'Auction started.':'Auction canceled.');
+      else setNotice('The auction could not be updated. Check its current status.');
+      await refresh.current?.();
+    }catch{setNotice('The action could not be confirmed. Check the current round before retrying.');}
+    finally{sending.current=false;setBusy(false);}
+  }
 
   async function bid(ev:FormEvent<HTMLFormElement>){
     ev.preventDefault();
@@ -59,7 +122,7 @@ export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'ho
     sending.current=true;setBusy(true);setNotice('');
     try{
       const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'bid',...request})});
       const result=await r.json();
       if(r.ok&&result?.state==='accepted'){
         pending.current=null;setAmount('');setNotice('Bid accepted.');
@@ -80,6 +143,36 @@ export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'ho
     <h2>Live auction</h2>
     {label!==null&&<p>Time remaining <span aria-label="Auction countdown" className="font-semibold tabular-nums">{label}</span></p>}
     {view.state==='preparing'&&<p role="status">The host is preparing this auction. Bidding has not opened.</p>}
+    {role==='host'&&view.state==='preparing'&&<div className="flex flex-wrap items-center gap-2">
+      {view.readyCount!==undefined&&<p role="status">{view.readyCount} of 2 buyers ready</p>}
+      <button className="primary min-h-11" type="button" onClick={()=>void hostAction('start')} disabled={busy||view.readyCount!==2}>Start countdown</button>
+      <button className="btn min-h-11" type="button" onClick={()=>void hostAction('cancel')} disabled={busy}>Cancel prepared auction</button>
+    </div>}
+    {role==='viewer'&&view.state==='preparing'&&view.canBid&&(view.readyToBid
+      ?<p role="status">Ready to bid when the host starts the auction.</p>
+      :view.cardReady===true
+      ?<form key={view.roundId} onSubmit={saveShipping} className="space-y-2" aria-label="Confirm auction shipping">
+        <p>Confirm a U.S. delivery address. It will be shared with the seller only if you win.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label>Full name<input className="block w-full" name="name" autoComplete="shipping name" maxLength={100} required/></label>
+          <label>Street address<input className="block w-full" name="line1" autoComplete="shipping address-line1" maxLength={100} required/></label>
+          <label>Apartment or suite (optional)<input className="block w-full" name="line2" autoComplete="shipping address-line2" maxLength={100}/></label>
+          <label>City<input className="block w-full" name="city" autoComplete="shipping address-level2" maxLength={80} required/></label>
+          <label>State (two letters)<input className="block w-full" name="state" autoComplete="shipping address-level1" pattern="[A-Za-z]{2}" maxLength={2} required/></label>
+          <label>ZIP code<input className="block w-full" name="postal" autoComplete="shipping postal-code" pattern="[0-9]{5}(-[0-9]{4})?" inputMode="numeric" maxLength={10} required/></label>
+        </div>
+        <button className="primary min-h-11" type="submit" disabled={busy}>Confirm shipping address</button>
+      </form>
+      :<div key={view.roundId} className="space-y-2">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={consent} onChange={e=>setConsentedRound(e.target.checked?view.roundId:null)}/>
+          <span>I agree to save my card, to a temporary $10 authorization before bidding, and to pay my final bid if I win. The authorization is released after verification. Losing bids are not charged.</span>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <button className="primary min-h-11" type="button" onClick={()=>void card('setup')} disabled={busy||!consent}>Continue to Stripe</button>
+          <button className="btn min-h-11" type="button" onClick={()=>void card('verify')} disabled={busy}>Check card status</button>
+        </div>
+      </div>)}
     {(left===0||view.state==='settling')&&<p role="status">Bidding is closed. Waiting for the result.</p>}
     {view.state==='paid'&&<p role="status">Payment confirmed.</p>}
     {view.state==='canceled'&&<p role="status">This auction was canceled.</p>}

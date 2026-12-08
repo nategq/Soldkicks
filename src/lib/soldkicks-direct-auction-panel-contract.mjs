@@ -19,7 +19,9 @@ export function readDirectAuctionView(payload,roomId){
   // Pick only the browser projection. Never reflect opaque provider, buyer or worker IDs.
   return {roomId,roundId:payload.roundId,state:payload.state,clock,start,end,
     nextCents:cents(payload.nextCents)?payload.nextCents:null,
-    readyToBid:payload.readyToBid,canBid:payload.canBid};
+    readyToBid:payload.readyToBid,canBid:payload.canBid,
+    ...(typeof payload.cardReady==='boolean'?{cardReady:payload.cardReady}:{}),
+    ...([0,1,2].includes(payload.readyCount)?{readyCount:payload.readyCount}:{})};
 }
 
 export function auctionMillisecondsLeft(view,elapsed){

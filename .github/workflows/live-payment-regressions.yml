@@ -6,6 +6,8 @@ on:
       - '.github/workflows/live-payment-regressions.yml'
       - 'supabase/**'
       - 'tests/**'
+      - 'package.json'
+      - 'src/app/api/live/direct-auction/**'
       - 'src/lib/checkout-routing.ts'
       - 'src/lib/soldkicks-live-direct-auction-*.mjs'
       - 'src/lib/soldkicks-auction-*.mjs'
@@ -65,9 +67,13 @@ jobs:
             tests/soldkicks-live-direct-auction-pilot-host.fixture.mjs \
             tests/soldkicks-live-direct-auction-terminal-release.fixture.mjs \
             tests/soldkicks-direct-auction-panel-contract.test.mjs \
+            tests/soldkicks-direct-auction-browser-entry.test.mjs \
             tests/soldkicks-live-direct-auction-entry.test.mjs \
             tests/soldkicks-live-direct-auction-due-round.fixture.mjs \
             tests/soldkicks-live-direct-auction-timer-worker.test.mjs \
+            tests/soldkicks-live-direct-auction-edge-cases.test.mjs \
+            tests/soldkicks-live-direct-auction-legacy-fence.fixture.mjs \
+            tests/soldkicks-live-direct-auction-buyer-shipping.fixture.mjs \
             tests/soldkicks-live-direct-auction-stripe-event.test.mjs \
             tests/soldkicks-live-direct-auction-pipeline.fixture.mjs \
             tests/soldkicks-live-direct-auction-order-handoff.fixture.mjs \

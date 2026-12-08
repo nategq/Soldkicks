@@ -27,6 +27,8 @@ test('pre-charge runner fails closed and protects exactly one paid fulfillment',
   await db.exec("create table public.live_streams(id uuid primary key,seller_id uuid,status text,pinned_listing_id uuid);");
   await db.exec("alter table public.sneaker_listings add column moderated_at timestamptz, add column live_moderated_at timestamptz;create table public.live_bid_holds(id uuid primary key,listing_id uuid,released_at timestamptz);");
   await db.exec(await sql('stock-gate'));
+  await db.exec('create table public.bids(id uuid primary key,listing_id uuid);');
+  await db.exec(await sql('legacy-fence'));
   const first=id(1),second=id(2),third=id(3),fourth=id(6),fifth=id(7),buyer=id(4),seller=id(5);
   const address={name:'Sandbox buyer',address:{line1:'1 Test Avenue',city:'Fixture City',state:'NY',postal_code:'11111',country:'US'}};
   const rpc=async(sql,args)=>(await db.query(sql,args)).rows[0].v;
@@ -70,8 +72,8 @@ test('pre-charge runner fails closed and protects exactly one paid fulfillment',
       assert.equal(providerCalls,0);
       continue;
     }
-    await assert.rejects(db.query("insert into public.orders(listing_id,buyer_id,seller_id,status) values($1,$2,$3,'pending')",[listing,buyer,seller]),/Listing reserved/);
-    await assert.rejects(db.query("insert into public.live_bid_holds(id,listing_id) values($1,$2)",[id(101),listing]),/Listing reserved/);
+    await assert.rejects(db.query("insert into public.orders(listing_id,buyer_id,seller_id,status) values($1,$2,$3,'pending')",[listing,buyer,seller]),/handled by its auction room/);
+    await assert.rejects(db.query("insert into public.live_bid_holds(id,listing_id) values($1,$2)",[id(101),listing]),/Use the auction room/);
     await assert.rejects(db.query("update public.sneaker_listings set status='sold' where id=$1",[listing]),/Listing reserved/);
     assert.equal(await rpc('select public.soldkicks_auction_reserve_provider_lane($1,$2,$3,$4,$5) as v',
       [round,claim,'create','soldkicks-auction-v1-create-'+String(i).repeat(64),null]),true);

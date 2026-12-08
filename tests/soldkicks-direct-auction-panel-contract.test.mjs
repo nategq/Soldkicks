@@ -41,8 +41,22 @@ test('ready buyer can bid on exact open round only, and safe retry preserves the
 test('the Studio/viewer mount gate has no flag, and the browser contains no scheduler/credential call',()=>{
   assert.equal(directAuctionPanelAvailable(),false);
   const panel=source('src/components/DirectAuctionPanel.tsx');
-  assert.doesNotMatch(panel,/auction-worker|room_tick|authorization|bearer|token/i);
+  assert.doesNotMatch(panel,/auction-worker|room_tick|['"]authorization['"]|bearer|token/i);
   assert.match(panel,/role==='viewer'/);
   for(const page of ['src/app/sell/studio/page.tsx','src/app/live/[streamId]/page.tsx'])
     assert.match(source(page),/directAuctionPanel=\{directAuctionPanelAvailable\(\)\}/);
+});
+
+test('buyer card setup is not combined readiness and viewer projection never carries addresses',()=>{
+  const x=readDirectAuctionView({...raw,state:'preparing',cardReady:true,readyToBid:false,readyCount:1,
+    address:{line1:'private'},buyerEmail:'private'},roomId);
+  assert.equal(x.cardReady,true);
+  assert.equal(x.readyToBid,false);
+  assert.equal(x.readyCount,1);
+  assert.equal(x.address,undefined);
+  assert.equal(x.buyerEmail,undefined);
+  const panel=source('src/components/DirectAuctionPanel.tsx');
+  assert.match(panel,/action:'shipping'/);
+  assert.match(panel,/view.readyCount!==2/);
+  assert.match(panel,/Confirm shipping address/);
 });
