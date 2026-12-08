@@ -8,7 +8,7 @@ type View=NonNullable<ReturnType<typeof readDirectAuctionView>>;
 type Intent=NonNullable<ReturnType<typeof makeDirectAuctionBid>>;
 const endpoint='/api/live/direct-auction';
 
-export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'host'|'viewer'}){
+export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false}:{roomId:string;role:'host'|'viewer';showSandboxReceipt?:boolean}){
   const [latest,setLatest]=useState<{view:View;at:number}|null>(null);
   const [elapsed,setElapsed]=useState(0);
   const [amount,setAmount]=useState('');
@@ -205,7 +205,12 @@ export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'ho
         </div>
       </div>)}
     {(left===0||view.state==='settling')&&<p role="status">Bidding is closed. Waiting for the result.</p>}
-    {view.state==='paid'&&<p role="status">Payment confirmed.</p>}
+    {view.state==='paid'&&<div>
+      <p role="status">Payment confirmed.</p>
+      {showSandboxReceipt&&role==='viewer'&&<a className="button"
+        href={'/api/live/direct-auction/receipt?roomId='+encodeURIComponent(roomId)+'&roundId='+encodeURIComponent(view.roundId)}
+        referrerPolicy="no-referrer">Open my test receipt (winning buyer only)</a>}
+    </div>}
     {view.state==='canceled'&&<p role="status">This auction was canceled.</p>}
     {view.state==='relisted'&&<p role="status">Wait for the next auction round.</p>}
     {view.state==='closed'&&<p role="status">This auction round ended.</p>}

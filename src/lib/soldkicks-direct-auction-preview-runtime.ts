@@ -1,4 +1,6 @@
 import Stripe from 'stripe';
+import {rehearsalRoomId} from './soldkicks-auction-rehearsal-room.mjs';
+import {rehearsalRoomDecision} from './soldkicks-auction-rehearsal-access.mjs';
 import {admin} from '@/lib/server';
 import {buildAuctionPreviewBrowser} from './soldkicks-direct-auction-preview-browser.mjs';
 import {createNextAuctionPreviewBrowser} from './soldkicks-direct-auction-preview-next';
@@ -48,4 +50,24 @@ export async function hostedAuctionPreviewPanelAvailable(room:{id:string;seller_
       hostId:scope.hostId,sellerAccountId:scope.sellerAccountId,actorId:user.id,roomId:room.id,action:'view',
     });
   }catch{return false;}
+}
+
+// The reserved fixture is never loaded from public.live_streams. The same
+// provider-free DB attestation and exact role are checked before rendering.
+export async function hostedPrivateAuctionRehearsalRole(roomId:string,user:{
+  id:string;email_confirmed_at?:string|null;is_anonymous?:boolean
+}|null):Promise<'host'|'viewer'|null>{
+  const scope=readAuctionPreviewScope();
+  const d=rehearsalRoomDecision({scope,roomId,user});
+  if(!scope||!d)return null;
+  try{
+    const proof=await rpc('soldkicks_auction_preview_assert_scope',{
+      p_host:scope.hostId,p_account:scope.sellerAccountId,p_buyers:scope.buyerIds,
+    });
+    if(proof?.state!=='sandbox_verified'||proof.databaseRef!=='uorfkmptxsgwdkezacyc')return null;
+    const allowed=await buildHostedAuctionPreviewHost({scope,rpc}).checkRoomAccess({
+      hostId:scope.hostId,sellerAccountId:scope.sellerAccountId,actorId:d.actorId,roomId:rehearsalRoomId,action:d.action,
+    });
+    return allowed?d.role as 'host'|'viewer':null;
+  }catch{return null;}
 }
