@@ -48,7 +48,8 @@ export async function startLiveCardSetup({env,rpc,orderRpc,stripe,origin,roomId,
   const meta={sk_scope:version,sk_consent:consent};
   onStage?.('stripe_checkout');
   const session=await stripe.checkout.sessions.create({
-    mode:'setup',customer:saved.customerId,currency:'usd',payment_method_types:['card'],
+    // Supported by the Stripe API version used by this Preview; payment_method_types is rejected.
+    mode:'setup',customer:saved.customerId,currency:'usd',allowed_payment_method_types:['card'],
     metadata:meta,setup_intent_data:{metadata:meta},
     success_url:origin+(roomId?'/live/'+roomId+'?auctionCard=complete':'/profile?view=settings&auctionCard=complete'),
     cancel_url:origin+(roomId?'/live/'+roomId+'?auctionCard=canceled':'/profile?view=settings'),

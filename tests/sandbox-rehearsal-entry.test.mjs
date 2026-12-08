@@ -32,7 +32,8 @@ async function fixture(t){
     checkout={sessions:{create:async(p,o)=>{
       assert.equal(o.stripeAccount,account);
       assert.equal(p.mode,'setup');
-      assert.deepEqual(p.payment_method_types,['card']);
+      assert.deepEqual(p.allowed_payment_method_types,['card']);
+      assert.equal(p.payment_method_types,undefined);
       assert.equal(p.success_url,origin+'/live/'+room+'?auctionCard=complete');
       assert.equal(p.cancel_url,origin+'/live/'+room+'?auctionCard=canceled');
       if(rejectStripe)throw new Error('private provider details');
