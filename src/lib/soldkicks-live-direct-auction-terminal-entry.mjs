@@ -21,10 +21,63 @@ export function auctionTerminalDrainScope(env){
   return {key,secret,platform};
 }
 const answer=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
-export async function receiveDirectAuctionTerminal(request,{env,makeStripe,rpc}){
-  const scope=auctionTerminalDrainScope(env), url=new URL(request.url);
-  if(!scope||url.origin!==origin||url.pathname!==endpoint||url.search||request.method!=='POST')
+const verifiedSeller='acct_1Uk6uMQ6vSdwFPCm';
+function auctionTerminalVerifySecret(env){
+  const secret=env?.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET;
+  if(env?.VERCEL_ENV!=='production'||env.STRIPE_MODE!=='test'||env.NEXT_PUBLIC_APP_URL!==origin||
+    env.NEXT_PUBLIC_SUPABASE_URL!=='https://aloahvgxogdhyflipppr.supabase.co'||
+    env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE!=='verify'||
+    env.SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT!==verifiedSeller||
+    env.SOLDKICKS_DIRECT_AUCTION_REAL_MONEY==='approved'||env.SOLDKICKS_DIRECT_AUCTION_WORKER_MODE==='live'||
+    !/^whsec_[A-Za-z0-9]{16,}$/.test(secret??'')||
+    [env.STRIPE_WEBHOOK_SECRET,env.STRIPE_LIVE_WEBHOOK_SECRET,env.STRIPE_WEBHOOK_SECRET_LIVE,
+      env.STRIPE_WEBHOOK_SIGNING_SECRET,env.STRIPE_LIVE_PAYOUT_WEBHOOK_SECRET,env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_WEBHOOK_SECRET,
+      env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WEBHOOK_SECRET,env.SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_WEBHOOK_SECRET].includes(secret))
+    return null;
+  return secret;
+}
+
+async function verifyDirectAuctionRouting(request,secret,verifySignature){
+  const signature=request.headers.get('stripe-signature');
+  if(!signature||signature.length>4096||typeof verifySignature!=='function')
+    return answer(400,{error:'Unverified delivery'});
+  const reader=request.body?.getReader();
+  if(!reader)return answer(400,{error:'Unverified delivery'});
+  try{
+    const chunks=[];let size=0;
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      size+=value.byteLength;
+      if(size>256*1024){await reader.cancel();return answer(400,{error:'Unverified delivery'});}
+      chunks.push(Buffer.from(value));
+    }
+    if(!size)return answer(400,{error:'Unverified delivery'});
+    const event=await verifySignature(Buffer.concat(chunks,size),signature,secret,300);
+    const object=event?.data?.object;
+    if(event?.livemode!==true||event.account!==verifiedSeller||!/^evt_[A-Za-z0-9_]+$/.test(event.id??''))
+      return answer(400,{error:'Unverified delivery'});
+    if(event.type==='account.updated'&&object?.object==='account'&&object.id===verifiedSeller)
+      return answer(200,{received:true,state:'seller_account_event_route_verified_read_only'});
+    // Do not acknowledge a terminal payment that was never settled. Stripe
+    // may retry it later; this mode never reads or modifies an auction claim.
+    if(['payment_intent.succeeded','payment_intent.canceled'].includes(event.type)&&
+      object?.object==='payment_intent'&&object.livemode===true&&/^pi_[A-Za-z0-9_]+$/.test(object.id??''))
+      return answer(503,{error:'Settlement is disabled'});
+    return answer(400,{error:'Unverified delivery'});
+  }catch{return answer(400,{error:'Unverified delivery'});}
+  finally{reader.releaseLock();}
+}
+
+export async function receiveDirectAuctionTerminal(request,{env,makeStripe,rpc,verifySignature=undefined}){
+  const url=new URL(request.url);
+  if(url.origin!==origin||url.pathname!==endpoint||url.search||request.method!=='POST')
     return answer(404,{error:'Unavailable'});
+  if(env?.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE==='verify'){
+    const secret=auctionTerminalVerifySecret(env);
+    return secret?verifyDirectAuctionRouting(request,secret,verifySignature):answer(404,{error:'Unavailable'});
+  }
+  const scope=auctionTerminalDrainScope(env);
+  if(!scope)return answer(404,{error:'Unavailable'});
   try{
     const stripe=makeStripe(scope.key);
     const store=buildAuctionSettlementStore(rpc);

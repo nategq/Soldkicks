@@ -8,6 +8,8 @@ export const dynamic='force-dynamic';
 export function POST(request:Request){
   return receiveDirectAuctionTerminal(request,{
     env:process.env,
+    verifySignature:(raw:Buffer,signature:string,secret:string,tolerance:number)=>
+      Stripe.webhooks.constructEventAsync(raw,signature,secret,tolerance),
     makeStripe:(key:string)=>new Stripe(key,{timeout:8000,maxNetworkRetries:0}),
     async rpc(name:string,args:Record<string,unknown>){
       const {data,error}=await admin().rpc(name,args);
