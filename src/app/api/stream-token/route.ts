@@ -1,3 +1,4 @@
+import {readHostedLivePilotCameraRole} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
 import {z} from 'zod';
 import {admin,endpoint,RequestError,video,viewer} from '@/lib/server';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
@@ -15,10 +16,14 @@ export const POST=endpoint(async request=>{
   const user=await viewer();
   if(!user)throw new RequestError('Log in to broadcast',401);
   await assertMarketplaceCanBroadcast(user.id);
-  const {data,error}=await admin().from('live_streams').select('id')
-    .eq('id',roomId).eq('seller_id',user.id).in('status',['preparing','live']).is('moderation_ended_at',null).maybeSingle();
-  if(error)throw error;
-  if(!data)throw new RequestError('This Live Room cannot broadcast.',403);
+  const pilot=await readHostedLivePilotCameraRole(roomId,user);
+  if(pilot==='denied')throw new RequestError('This Live Room cannot broadcast.',403);
+  if(pilot==='legacy'){
+    const {data,error}=await admin().from('live_streams').select('id')
+      .eq('id',roomId).eq('seller_id',user.id).in('status',['preparing','live']).is('moderation_ended_at',null).maybeSingle();
+    if(error)throw error;
+    if(!data)throw new RequestError('This Live Room cannot broadcast.',403);
+  }
   await client.upsertUsers([{id:user.id}]);
   return {apiKey:process.env.STREAM_API_KEY,user:{id:user.id},
     token:client.generateCallToken({user_id:user.id,call_cids:['livestream:'+roomId],validity_in_seconds:900})};

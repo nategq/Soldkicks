@@ -24,10 +24,11 @@ async function rawBody(request){
 
 // readFrozenClaim is a private, service-only lookup. A signed event never
 // chooses the account or Intent queried: both come from that exact DB claim.
-export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAccountId,expectedLivemode,readFrozenClaim,allowSignedIgnore=false}){
+export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAccountId,expectedLivemode,readFrozenClaim,allowSignedIgnore=false,expectedSellerAccount=undefined}){
   // Required compile-time/server composition input; never accept mode from the request.
   if(typeof expectedLivemode!=='boolean'||!/^whsec_[A-Za-z0-9]{16,}$/.test(signingSecret??'')||
-    !stripeId(platformAccountId,'acct')||typeof readFrozenClaim!=='function'||
+    !stripeId(platformAccountId,'acct')||(expectedSellerAccount!==undefined&&
+      (!stripeId(expectedSellerAccount,'acct')||expectedSellerAccount===platformAccountId))||typeof readFrozenClaim!=='function'||
     typeof stripe?.webhooks?.constructEventAsync!=='function'||
     typeof stripe?.paymentIntents?.retrieve!=='function')throw new Error('Missing Stripe verification ports');
   return async request=>{
@@ -43,9 +44,11 @@ export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAc
     const roundId=snapshot?.metadata?.soldkicks_auction_round;
     const claimKey=snapshot?.metadata?.soldkicks_auction_claim;
     if(allowSignedIgnore&&event?.livemode===expectedLivemode&&stripeId(event.id,'evt')&&
-      (!terminalTypes.has(event.type)||(!roundId&&!claimKey)))return {ignored:true};
+      (!terminalTypes.has(event.type)||(expectedSellerAccount!==undefined&&event.account!==expectedSellerAccount)||
+        (!roundId&&!claimKey)))return {ignored:true};
     if(!terminalTypes.has(event?.type)||event.livemode!==expectedLivemode||
        !stripeId(event.id,'evt')||!stripeId(event.account,'acct')||event.account===platformAccountId||
+       (expectedSellerAccount!==undefined&&event.account!==expectedSellerAccount)||
        snapshot?.object!=='payment_intent'||snapshot.livemode!==expectedLivemode||!stripeId(snapshot.id,'pi')||
        !uuid.test(roundId??'')||!uuid.test(claimKey??''))return null;
 

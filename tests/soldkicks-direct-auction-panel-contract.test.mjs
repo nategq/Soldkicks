@@ -57,6 +57,6 @@ test('buyer card setup is not combined readiness and viewer projection never car
   assert.equal(x.buyerEmail,undefined);
   const panel=source('src/components/DirectAuctionPanel.tsx');
   assert.match(panel,/action:'shipping'/);
-  assert.match(panel,/view.readyCount!==2/);
+  assert.match(panel,/\(view.readyCount\?\?0\)<requiredCount/);
   assert.match(panel,/Confirm shipping address/);
 });

@@ -61,3 +61,34 @@ test('wrong seller, Stripe fee mismatch, disputes, and partial or split refunds 
   assert.equal(x.calls.some(y=>y[0]==='soldkicks_auction_record_quarantined_refund'),false);
  }
 });
+test('primary operator requires exact admin identity, isolated opt-in and private enrollment, never merchant privileges',async()=>{
+ const pilot={id:'f15640dd-29a2-41d7-b095-53af68694072',email:'pilot-operator@example.test',email_confirmed_at:'2026-12-08T00:00:00Z'};
+ const path=origin+'/api/seller/auction-capture-review';
+ const pilotEnv={SOLDKICKS_DIRECT_AUCTION_PILOT_OPERATOR_REVIEW:'enabled',SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:pilot.id,SOLDKICKS_DIRECT_AUCTION_OPERATOR_REVIEW:'disabled'};
+ const scoped=({actor=pilot,dbAllowed=true,envDelta={}}={})=>{
+  const x=scenario({actor,envDelta:{...pilotEnv,...envDelta}});
+  const original=x.deps.rpc;
+  x.deps.pilotSeller=true;
+  x.deps.rpc=async(name,args)=>{
+   if(name==='soldkicks_auction_is_pilot_capture_operator'){x.calls.push([name,args]);return dbAllowed;}
+   return original(name,args);
+  };
+  return x;
+ };
+ for(const opts of [{actor:owner},{actor:{...pilot,id:'9ed2292f-23c8-45e7-befd-1af15b9d43f6'}},{actor:{...pilot,email_confirmed_at:null}},
+  {envDelta:{SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:owner.id}},
+  {envDelta:{VERCEL_ENV:'preview'}},{envDelta:{SOLDKICKS_DIRECT_AUCTION_PILOT_OPERATOR_REVIEW:'disabled'}}]){
+  const x=scoped(opts);assert.equal((await handle(new Request(path),x.deps)).status,404);assert.deepEqual(x.calls,[]);
+ }
+ const stale=scoped({dbAllowed:false});assert.equal((await handle(new Request(path),stale.deps)).status,404);
+ assert.equal(stale.calls.length,1);
+ const x=scoped();assert.equal((await handle(new Request(path),x.deps)).status,200);
+ assert.equal(x.calls[0][1].p_actor,pilot.id);
+ assert.equal(x.calls.length,2);
+ assert.equal((await handle(new Request(url),x.deps)).status,404);
+ const existingOwnerAdmin=scenario({actor:pilot,envDelta:{SOLDKICKS_PRODUCTION_ADMIN_PROFILE_ID:pilot.id}});
+ assert.equal((await handle(new Request(url),existingOwnerAdmin.deps)).status,200);
+ const unauthorizedAdmin=scenario({actor:pilot});
+ assert.equal((await handle(new Request(url),unauthorizedAdmin.deps)).status,404);
+ assert.deepEqual(unauthorizedAdmin.calls,[]);
+});

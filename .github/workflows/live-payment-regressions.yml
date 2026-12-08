@@ -13,6 +13,9 @@ on:
       - 'src/lib/soldkicks-auction-*.mjs'
       - 'src/lib/soldkicks-direct-auction-*'
       - 'src/app/api/internal/auction-worker/**'
+      - 'src/app/sell/studio/live-pilot/**'
+      - 'src/components/DirectAuctionWinnerAuthentication.tsx'
+      - 'vercel.json'
       - 'src/app/api/webhooks/stripe-auction-winner/**'
       - 'src/components/DirectAuctionPanel.tsx'
       - 'src/lib/seller-fees.ts'
@@ -94,6 +97,11 @@ jobs:
         run: |
           node tests/soldkicks-auction-production-operator.fixture.mjs
           LATE_MODERATION=1 node tests/soldkicks-auction-production-operator.fixture.mjs
+          PAID_PILOT_ADMISSION=1 node tests/soldkicks-auction-production-operator.fixture.mjs
+          PILOT_OPERATOR=1 LATE_MODERATION=1 PAID_PILOT_ADMISSION=1 node tests/soldkicks-auction-production-operator.fixture.mjs
+          node tests/soldkicks-live-direct-auction-winner-authentication.fixture.mjs
+          node tests/soldkicks-auction-entry-hold-recovery.fixture.mjs
+          node --test tests/soldkicks-live-direct-auction-winner-authentication.test.mjs tests/soldkicks-auction-dispatch.test.mjs tests/soldkicks-auction-entry-hold-cleanup.test.mjs
       - name: Verify auction payment and account-support database rules
         env:
           CI_POSTGRES: ${{ job.services.postgres.id }}

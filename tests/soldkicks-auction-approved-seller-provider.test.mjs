@@ -35,3 +35,26 @@ test('provider rejects drift in the independently approved profile or refreshed 
   assert.deepEqual(writes,[]);
  }
 });
+
+test('cancel transport rereads intent and refuses to cancel a different, challenged, or captured payment',async()=>{
+ const claim={roundId:round,claimKey:'claim',customerId:'cus_Buyer',paymentMethodId:'pm_Exact',amountCents:1200,feeCents:84};
+ const intent={id:'pi_Bound',livemode:true,status:'requires_payment_method',payment_method:'pm_Exact',
+  customer:'cus_Buyer',amount:1200,currency:'usd',application_fee_amount:84,capture_method:'automatic',
+  amount_received:0,amount_capturable:0,metadata:{soldkicks_auction_round:round,soldkicks_auction_claim:'claim'},
+  last_payment_error:{code:'card_declined',decline_code:'insufficient_funds'}};
+ for(const override of [{status:'requires_action'},{status:'succeeded',amount_received:1200},{id:'pi_Wrong'},
+  {last_payment_error:{code:'authentication_required'}},{}]){
+  const writes=[];
+  const provider=build({platformAccountId:platform,resolveSeller:async()=>({sellerAccount:seller,profileId:profile,approved:true}),
+   stripe:{accounts:{retrieve:async id=>({id,type:'standard',country:'US',charges_enabled:true,payouts_enabled:true,details_submitted:true,
+     capabilities:{card_payments:'active',transfers:'active'},requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]},
+     controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'}},
+     metadata:{profile_id:profile,soldkicks_direct_scope:'soldkicks_live_direct_pilot_v1'}})},
+    paymentIntents:{retrieve:async()=>({...intent,...override}),cancel:async(id,p,o)=>{
+     writes.push([id,p,o]);return {...intent,status:'canceled'};
+    }}}
+  });
+  await provider.cancelDefinitiveDecline('pi_Bound',claim,{stripeAccount:seller,idempotencyKey:'exact'});
+  assert.deepEqual(writes,Object.keys(override).length?[]:[['pi_Bound',{},{stripeAccount:seller,idempotencyKey:'exact'}]]);
+ }
+});

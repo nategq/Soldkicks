@@ -20,3 +20,52 @@ This changeset is dormant. It does not authorize real-money bidding, use live te
 ## Stop/rollback
 
 Disable bid admission and the worker first, stop scheduling new rounds, preserve frozen bids/claims and the audit trail, and reconcile pending INTENTs with Stripe. Keep verified terminal drain available only for already-bound attempts as appropriate; do not automatically retry a charge, relist a pending authorization or delete a paid mapping.
+
+## Single paid-pilot release: application and cutover
+
+The primary owner signs in to present and review, but the separate approved
+merchant ending `dwFPCm` remains the seller of record for pilot lots, rooms,
+orders and settlement. The server-side delegation gives no unrestricted access
+to either profile's listings, private orders, Official Drops or legacy payments.
+The original platform owner's Admin permissions and payout settings are unchanged. Production
+auction preparation requires at least one verified buyer with saved card and
+locked shipping. The older two-invite Preview roster is unchanged. Viewer
+registration and free room/chat access do not authorize a bid.
+
+- Apply only the new paid-pilot admission, entry-hold recovery, winner
+  authentication, and scoped capture-operator candidates after verifying the
+  live Supabase project and previously installed settlement candidates. The
+  newer candidates do not remove any legacy trigger. Leave the canonical
+  `paid_pilot_admission` switch closed, and keep `soldkicks_pause_new_bids` enabled
+  always on legacy bids. Do not reapply the existing sixteen migrations.
+- Enroll the verified primary owner as presenter in `paid_pilot_host_delegates`
+  and separately as exception reviewer using the capture-operator runbook. Pin
+  the same existing verified Auth email privately in both grants. The payout
+  and order ledger must still resolve to the existing consented merchant.
+  Confirm the owner retains only their existing Admin privileges and that the
+  old test login cannot host or review; neither account can bid in the pilot.
+- In SoldKicks Production only, independently scope the buyer, worker,
+  winner-auth, reconciliation, and operator Stripe credentials and verify
+  ownership/permissions. Keep the shared legacy Stripe mode unchanged. Use the
+  separate signing secret for the existing live Connect endpoint
+  `we_1UkSwCL3kS8Xmdg8d47lVtCs`. Keep `account.updated` and add
+  `payment_intent.succeeded` and `payment_intent.canceled` only after the live
+  route and its prerequisites are deployed; do not route sandbox signatures or
+  trust user-supplied payment state. The app can settle only tracked winner
+  Intents, never the entry holds or unrelated payment traffic.
+- Use the Vercel minute schedule in this same release; check actual scheduled
+  requests, canonical host, and existing-plan capacity. The scheduler processes
+  bounded due-round and hold-cleanup batches, not browser-selected charges.
+  Check signed delivery via the exact existing Stripe destination and verify
+  same-Intent 3DS, winner/fee/order/receipt, zero-capture hold release and replay
+  on the intended release before opening paid admission. Earlier Preview
+  evidence and SDK signed fixtures are not hosted delivery.
+- Enable only the canonical pilot admission row after all go checks; there is no
+  reason to lift the legacy bid pause. To stop admitting bids/rounds without
+  losing payment truth, set that one row to closed. Preserve terminal
+  processing and winner bank-auth access for original in-flight payments.
+  Escalate ambiguous/captured transactions for supervised review; never retry
+  with a replacement Intent or release inventory merely because of elapsed time.
+
+Readiness is the exact Vercel production deployment, not a local passing suite.
+No real customer payment or bank authorization should be used as a smoke test.

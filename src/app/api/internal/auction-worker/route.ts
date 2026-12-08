@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import {processEntryHoldCleanup} from '@/lib/soldkicks-auction-entry-hold-cleanup.mjs';
 import {admin} from '@/lib/server';
 import {approvedWorkerSeller,handleAuctionDispatch,handleAuctionWorker,productionConnectPlatform} from '@/lib/soldkicks-auction-worker-http.mjs';
 import {buildApprovedSellerAuctionProvider} from '@/lib/soldkicks-auction-approved-seller-provider.mjs';
@@ -52,6 +53,12 @@ export async function POST(request:Request){
 
 export async function GET(request:Request){
   return handleAuctionDispatch(request,{env:process.env,
+    async cleanupEntryHolds(){
+      const key=process.env.SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY;
+      if(!key)return {state:'review'};
+      const stripe=new Stripe(key,{timeout:7000,maxNetworkRetries:0});
+      return processEntryHoldCleanup({stripe,rpc:serviceRpc});
+    },
     discoverDue:(limit:number)=>{
       const pilot=approvedWorkerSeller(process.env);
       if(!pilot)throw Error('Approved seller not configured');

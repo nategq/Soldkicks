@@ -3,25 +3,27 @@ import {buildAuctionSettlementStore} from './soldkicks-live-direct-auction-settl
 import {buildAuctionStripeEventVerifier} from './soldkicks-live-direct-auction-stripe-event.mjs';
 import {reconcileAuctionTerminal} from './soldkicks-live-direct-auction-timer-worker.mjs';
 
+import {hasExactDirectAuctionPilotScope,pilotSellerAccount,productionConnectPlatform} from './soldkicks-auction-worker-http.mjs';
+
 const endpoint='/api/webhooks/stripe-auction-winner';
 const origin='https://soldkicks.com';
-const platform='acct_1UhWcfL3kS8Xmdg8';
+const platform=productionConnectPlatform;
 export function auctionTerminalDrainScope(env){
   const key=env?.SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY;
   const secret=env?.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET;
-  if(env?.VERCEL_ENV!=='production'||env.STRIPE_MODE!=='test'||env.NEXT_PUBLIC_APP_URL!==origin||
-    env.NEXT_PUBLIC_SUPABASE_URL!=='https://aloahvgxogdhyflipppr.supabase.co'||
-    env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE!=='drain'||
+  if(!env||!hasExactDirectAuctionPilotScope(env)||
     !/^rk_live_[A-Za-z0-9]{16,}$/.test(key??'')||!/^whsec_[A-Za-z0-9]{16,}$/.test(secret??'')||
     [env.STRIPE_SECRET_KEY,env.STRIPE_LIVE_SECRET_KEY,env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY,
-      env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_KEY,env.SOLDKICKS_DIRECT_AUCTION_WORKER_KEY,env.SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY].includes(key)||
+      env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_KEY,env.SOLDKICKS_DIRECT_AUCTION_WORKER_KEY,env.SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY,
+      env.SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_READ_KEY].includes(key)||
     [env.STRIPE_WEBHOOK_SECRET,env.STRIPE_LIVE_WEBHOOK_SECRET,env.STRIPE_WEBHOOK_SECRET_LIVE,
-      env.STRIPE_WEBHOOK_SIGNING_SECRET,env.STRIPE_LIVE_PAYOUT_WEBHOOK_SECRET,env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_WEBHOOK_SECRET]
+      env.STRIPE_WEBHOOK_SIGNING_SECRET,env.STRIPE_LIVE_PAYOUT_WEBHOOK_SECRET,env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_WEBHOOK_SECRET,
+      env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WEBHOOK_SECRET,env.SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_WEBHOOK_SECRET]
       .includes(secret))return null;
   return {key,secret,platform};
 }
 const answer=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
-const verifiedSeller='acct_1Uk6uMQ6vSdwFPCm';
+const verifiedSeller=pilotSellerAccount;
 function auctionTerminalVerifySecret(env){
   const secret=env?.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET;
   if(env?.VERCEL_ENV!=='production'||env.STRIPE_MODE!=='test'||env.NEXT_PUBLIC_APP_URL!==origin||
@@ -83,10 +85,10 @@ export async function receiveDirectAuctionTerminal(request,{env,makeStripe,rpc,v
     const store=buildAuctionSettlementStore(rpc);
     const verify=buildAuctionStripeEventVerifier({
       stripe:{webhooks:stripe.webhooks,paymentIntents:{async retrieve(...args){
-        if((await stripe.accounts.retrieve())?.id!==scope.platform)throw Error('Auction platform mismatch');
+        if((await stripe.accounts.retrieve(null))?.id!==scope.platform)throw Error('Auction platform mismatch');
         return stripe.paymentIntents.retrieve(...args);
       }}},signingSecret:scope.secret,platformAccountId:scope.platform,expectedLivemode:true,
-      readFrozenClaim:store.readFrozenClaim,allowSignedIgnore:true,
+      readFrozenClaim:store.readFrozenClaim,allowSignedIgnore:true,expectedSellerAccount:pilotSellerAccount,
     });
     const evidence=await verify(request);
     if(evidence?.ignored)return answer(200,{received:true});

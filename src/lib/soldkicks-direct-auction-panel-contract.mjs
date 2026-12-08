@@ -22,7 +22,8 @@ export function readDirectAuctionView(payload,roomId){
     readyToBid:payload.readyToBid,canBid:payload.canBid,
     ...(typeof payload.cardReady==='boolean'?{cardReady:payload.cardReady}:{}),
     ...(typeof payload.shippingReady==='boolean'?{shippingReady:payload.shippingReady}:{}),
-    ...([0,1,2].includes(payload.readyCount)?{readyCount:payload.readyCount}:{})};
+    ...(Number.isSafeInteger(payload.readyCount)&&payload.readyCount>=0&&payload.readyCount<=1000?{readyCount:payload.readyCount}:{}),
+    ...([1,2].includes(payload.requiredCount)?{requiredCount:payload.requiredCount}:{})};
 }
 
 export function auctionMillisecondsLeft(view,elapsed){

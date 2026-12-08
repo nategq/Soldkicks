@@ -2,6 +2,7 @@ import {randomBytes} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Stripe from 'stripe';
+import {activePilot} from './soldkicks-auction-production-config.fixture.mjs';
 import {buildAuctionStripeEventVerifier} from '../src/lib/soldkicks-live-direct-auction-stripe-event.mjs';
 import {reconcileAuctionTerminal} from '../src/lib/soldkicks-live-direct-auction-timer-worker.mjs';
 
@@ -9,7 +10,7 @@ const secret=('whsec_'+randomBytes(18).toString('hex'));
 const roundId='10000000-0000-0000-0000-000000000001';
 const claimKey='10000000-0000-0000-0000-000000000002';
 const claim={
-  roundId,claimKey,intentId:'pi_exact',sellerAccount:'acct_connected',
+  roundId,claimKey,intentId:'pi_exact',sellerAccount:activePilot.SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT,
   bidId:'10000000-0000-0000-0000-000000000003',
   buyerId:'10000000-0000-0000-0000-000000000004',
   sellerId:'10000000-0000-0000-0000-000000000005',
@@ -128,12 +129,9 @@ test('Sandbox mode verifies matching signed provider records and rejects either 
   }),/Missing/);
 });
 
-test('dormant production webhook route requires exact scopes and signed readback before one atomic terminal RPC',async()=>{
+test('production pilot webhook route requires exact scopes and signed readback before one atomic terminal RPC',async()=>{
   const {receiveDirectAuctionTerminal}=await import('../src/lib/soldkicks-live-direct-auction-terminal-entry.mjs');
-  const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
-    NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
-    SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'drain',SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret,
-    SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:('rk_live_'+randomBytes(18).toString('hex'))};
+  const env={...activePilot,SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret};
   const request=(value=event,options={})=>new Request('https://soldkicks.com/api/webhooks/stripe-auction-winner',makeRequest(value,options));
   const calls=[], seen=new Set();
   let released=0;
@@ -161,7 +159,10 @@ test('dormant production webhook route requires exact scopes and signed readback
   assert.equal((await receiveDirectAuctionTerminal(request(event,{tamper:true}),deps)).status,400);
   assert.equal((await receiveDirectAuctionTerminal(request({...event,type:'payment_intent.processing'}),deps)).status,200);
   assert.deepEqual(calls,[]);
-  assert.equal((await receiveDirectAuctionTerminal(request({...event,account:'acct_wrong'}),deps)).status,503);
+  assert.equal((await receiveDirectAuctionTerminal(request({...event,account:'acct_wrong'}),deps)).status,200);
+  assert.deepEqual(calls,[]);
+  // A disconnected winner's intent cannot use another account's claim even when properly signed.
+  assert.equal((await receiveDirectAuctionTerminal(request({...event,data:{object:{...event.data.object,id:'pi_other'}}}),deps)).status,503);
   assert.equal(calls.length,1);
   calls.length=0;
   for(let i=0;i<2;i++)assert.equal((await receiveDirectAuctionTerminal(request(),deps)).status,200);
@@ -189,10 +190,7 @@ test('buyer receipt only reads exact connected Intent and emits canonical Stripe
 
 test('verified captured payment quarantined by the durable transaction is acknowledged only',async()=>{
  const {receiveDirectAuctionTerminal}=await import('../src/lib/soldkicks-live-direct-auction-terminal-entry.mjs');
- const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
-   NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
-   SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'drain',SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret,
-   SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:('rk_live_'+randomBytes(18).toString('hex'))};
+ const env={...activePilot,SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret};
  const request=(options={})=>new Request('https://soldkicks.com/api/webhooks/stripe-auction-winner',makeRequest(event,options));
  const calls=[];
  const deps={env,makeStripe:()=>({

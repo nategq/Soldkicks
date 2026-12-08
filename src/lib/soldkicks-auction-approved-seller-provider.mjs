@@ -1,6 +1,8 @@
 // Dormant provider port for the production candidate. No route, environment
 // key reads, default platform fallback, or activation. Factory ports are trusted
 // server dependencies; resolveSeller must use the private due-round and pilot ledgers.
+import {isDefinitiveAuctionDecline} from './soldkicks-live-direct-auction-timer-worker.mjs';
+
 export function buildApprovedSellerAuctionProvider({stripe,platformAccountId,resolveSeller}){
   const acct=/^acct_[A-Za-z0-9]{4,120}$/;
   async function requireBoundAccount(options,roundId){
@@ -32,6 +34,18 @@ export function buildApprovedSellerAuctionProvider({stripe,platformAccountId,res
       if(!acct.test(scope??'')||scope===platformAccountId)throw Error('Independent seller account required');
       const intent=await stripe.paymentIntents.retrieve(id,{}, {stripeAccount:scope});
       return {stripeAccount:scope,intent};
+    },
+    async cancelDefinitiveDecline(id,claim,opts){
+      const {intent:before}=await this.retrieveIntent(id,opts);
+      if(before?.id!==id||before.livemode!==true||before.customer!==claim.customerId||
+        before.amount!==claim.amountCents||before.currency!=='usd'||before.application_fee_amount!==claim.feeCents||
+        before.capture_method!=='automatic'||before.transfer_data!=null||before.on_behalf_of!=null||
+        before.metadata?.soldkicks_auction_round!==claim.roundId||before.metadata?.soldkicks_auction_claim!==claim.claimKey||
+        !isDefinitiveAuctionDecline(before,claim))
+        return {stripeAccount:opts.stripeAccount,intent:before};
+      const account=await requireBoundAccount(opts,claim.roundId);
+      const intent=await stripe.paymentIntents.cancel(id,{}, {stripeAccount:account,idempotencyKey:opts.idempotencyKey});
+      return {stripeAccount:account,intent};
     },
     async confirmIntent(id,params,opts){
       const {intent:before}=await this.retrieveIntent(id,opts);

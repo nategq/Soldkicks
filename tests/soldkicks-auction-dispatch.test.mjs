@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {activePilot} from './soldkicks-auction-production-config.fixture.mjs';
 import {handleAuctionDispatch} from '../src/lib/soldkicks-auction-worker-http.mjs';
 
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -16,7 +17,7 @@ test('scheduler is unavailable by default and never runs a payment in verify or 
   for(const [mode,extra,r,code] of [
     ['off',{},req(),404],['live',{},req(),404],['verify',{VERCEL_ENV:'preview'},req(),404],
     ['verify',{},req('?roomId='+id(9)),404],['verify',{},req('','wrong-token'),404],
-    ['verify',{},req(),200]
+    ['verify',{},req(),404]
   ]){
     const out=await handleAuctionDispatch(r,{...ports,env:{...env,SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:mode,...extra}});
     assert.equal(out.status,code);
@@ -24,9 +25,7 @@ test('scheduler is unavailable by default and never runs a payment in verify or 
   assert.equal(calls,0);
 });
 test('explicitly activated worker sees only bounded exact pairs returned by trusted discovery',async()=>{
-  const live={...env,SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'live',SOLDKICKS_DIRECT_AUCTION_REAL_MONEY:'approved',
-   STRIPE_MODE:'test',SOLDKICKS_DIRECT_AUCTION_APPROVED_PROFILE:'00000000-0000-4000-8000-000000000042',
-   SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:'acct_FixtureSeller'};
+  const live={...activePilot,CRON_SECRET:env.CRON_SECRET};
   const calls=[];
   const runExactRound=async x=>{calls.push(x);return {state:'await_signed_terminal'};};
   for(const rows of [[round,round],[{roomId:id(1),roundId:'unknown'}],Array.from({length:4},(_,i)=>({roomId:id(i),roundId:id(i+10)}))]){
@@ -65,4 +64,16 @@ test('candidate discovery selects only due live mapped pilot rounds, including u
   assert.deepEqual((await db.query("select * from public.soldkicks_auction_list_due_mapped_pilot_rounds($1,'acct_Approved',99)",[id(90)])).rows,[]);
   await db.exec('reset role; set role authenticated');
   await assert.rejects(db.query("select * from public.soldkicks_auction_list_due_mapped_pilot_rounds($1,'acct_Approved',3)",[id(90)]),/permission denied/);
+});
+test('entry hold recovery finishes even when winner discovery fails, without invoking winner work',async()=>{
+  const live={...activePilot,CRON_SECRET:env.CRON_SECRET};
+  let cleanup=0;
+  const result=await handleAuctionDispatch(req(),{env:live,
+    discoverDue:async()=>{throw Error('winner lookup interrupted');},
+    runExactRound:async()=>assert.fail('winner path must not run without a due round'),
+    async cleanupEntryHolds(){
+      await new Promise(resolve=>setTimeout(resolve,10));cleanup++;return {state:'complete'};
+    },
+  });
+  assert.equal(result.status,503);assert.equal(cleanup,1);
 });

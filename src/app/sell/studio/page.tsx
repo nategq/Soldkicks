@@ -1,3 +1,4 @@
+import {readLiveAuctionBrowserScope} from '@/lib/soldkicks-live-direct-auction-browser-scope.mjs';
 import {hostedAuctionPreviewPanelAvailable} from '@/lib/soldkicks-direct-auction-preview-runtime';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import SellerDrawer from '@/components/SellerDrawer';
@@ -14,6 +15,8 @@ export const metadata={title:'Seller Studio'};
 export default async function StudioPage(){
   const user=await viewer();
   if(!user)redirect('/login');
+  if(user.email_confirmed_at&&!user.is_anonymous&&readLiveAuctionBrowserScope()?.hostId===user.id)
+    redirect('/sell/studio/live-pilot');
   const seller=await syncSeller();
   if(!seller.seller_verified)return <section className="space-y-5"><div className="flex flex-wrap items-center gap-3">{!buyerDashboardPreview()&&<SellerDrawer sellerId={seller.id} active="/sell/studio"/>}<h1>Seller Studio</h1>{!buyerDashboardPreview()&&<Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link>}</div><p className="panel">Complete <Link href="/profile?view=seller" className="underline">seller verification</Link> to post sneakers and go live.</p></section>;
   const client=await db();

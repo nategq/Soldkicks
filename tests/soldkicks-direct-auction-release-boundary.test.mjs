@@ -5,6 +5,8 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {assertDirectAuctionReleaseBoundary as check} from '../scripts/soldkicks-direct-auction-release-boundary.mjs';
 
+import {activePilot} from './soldkicks-auction-production-config.fixture.mjs';
+
 const prod={
   VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
   NEXT_PUBLIC_APP_URL:'https://soldkicks.com',STRIPE_MODE:'test',
@@ -51,4 +53,20 @@ test('the production build actually executes the direct-auction gate before Next
   const blocked=run({...prod,...verify,SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'drain'});
   assert.equal(blocked.status,1);
   assert.match(blocked.stderr,/not ready for live payment/);
+});
+
+test('one exact pilot can build only with distinct production-scoped credentials',()=>{
+  const delegatedPilot={...activePilot,SOLDKICKS_DIRECT_AUCTION_BROADCAST_HOST_PROFILE:'f15640dd-29a2-41d7-b095-53af68694072'};
+  assert.doesNotThrow(()=>check(delegatedPilot));
+  for(const change of [
+    {SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:'acct_OtherLiveSeller'},
+    {SOLDKICKS_DIRECT_AUCTION_APPROVED_PROFILE:'00000000-0000-4000-8000-000000000001'},
+    {SOLDKICKS_DIRECT_AUCTION_BROADCAST_HOST_PROFILE:activePilot.SOLDKICKS_DIRECT_AUCTION_APPROVED_PROFILE},
+    {SOLDKICKS_DIRECT_AUCTION_BROADCAST_HOST_PROFILE:undefined},
+    {SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:activePilot.SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY},
+    {SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET:activePilot.CRON_SECRET},
+    {SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:undefined},
+    {STRIPE_MODE:'live'},
+    {VERCEL_ENV:'preview'},
+  ])assert.throws(()=>check({...delegatedPilot,...change}));
 });
