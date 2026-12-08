@@ -1,5 +1,7 @@
 'use client';
 import {useRef,useState,type FormEvent} from 'react';
+import AuctionRehearsalVideo from '@/components/AuctionRehearsalVideo';
+import AuctionRehearsalChat from '@/components/AuctionRehearsalChat';
 import DirectAuctionPanel from '@/components/DirectAuctionPanel';
 import {rehearsalHostBody,rehearsalRoomId} from '@/lib/soldkicks-auction-rehearsal-room.mjs';
 
@@ -29,7 +31,7 @@ export default function AuctionRehearsalRoom({role}:{role:'host'|'viewer'}){
     <header className="panel space-y-2">
       <h1>Private auction rehearsal</h1>
       <p>Stripe Sandbox only. Use test cards and fictional shipping details. No real payments.</p>
-      <p>Video and chat are not connected in this room. This rehearsal checks bidding, settlement, and receipts.</p>
+      <p>Video and chat use separate private test connections. Do not share personal information.</p>
     </header>
     <section className="panel space-y-2" aria-label="Pinned test lot">
       <h2>Pinned test lot</h2>
@@ -44,6 +46,7 @@ export default function AuctionRehearsalRoom({role}:{role:'host'|'viewer'}){
       </form>
       {notice&&<p role="status">{notice}</p>}
     </section>:<p>When the host prepares the lot, your card and shipping setup will appear below.</p>}
+    <div className="grid items-start gap-4 md:grid-cols-2"><AuctionRehearsalVideo role={role}/><AuctionRehearsalChat/></div>
     <DirectAuctionPanel roomId={rehearsalRoomId} role={role} showSandboxReceipt/>
   </div>;
 }

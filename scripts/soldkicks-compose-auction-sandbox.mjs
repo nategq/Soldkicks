@@ -28,6 +28,6 @@ function scoped(name){
 }
 export function composeAuctionSandbox(){
  return ['begin;',file('auction-preview/00-isolation.sql'),...names.map(scoped),
-   file('auction-preview/99-preview-rpc.sql'),'commit;'].join('\n');
+   file('auction-preview/98-private-chat.sql'),file('auction-preview/99-preview-rpc.sql'),'commit;'].join('\n');
 }
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1])process.stdout.write(composeAuctionSandbox());
