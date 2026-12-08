@@ -2,30 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {activePilot} from './soldkicks-auction-production-config.fixture.mjs';
+import {activePilot,schedulerHeaders} from './soldkicks-auction-production-config.fixture.mjs';
 import {handleAuctionDispatch} from '../src/lib/soldkicks-auction-worker-http.mjs';
 
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const round={roomId:id(1),roundId:id(2)};
 const env={VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
-  SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'verify',SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:'fixture-only-'.repeat(4)};
-const req=(suffix='',token=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER)=>new Request('https://soldkicks.com/api/internal/auction-worker'+suffix,
-  {headers:{authorization:'Bearer '+token}});
+  SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'verify',SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:'fixture-only-'.repeat(4)};
+const req=(suffix='',token=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,timestamp)=>new Request('https://soldkicks.com/api/internal/auction-worker'+suffix,
+  {headers:schedulerHeaders(token,timestamp)});
 test('scheduler is unavailable by default and never runs a payment in verify or Preview',async()=>{
   let calls=0;
-  const ports={discoverDue:async limit=>{assert.equal(limit,3);return [round];},runExactRound:async()=>{calls++;}};
+  const ports={discoverDue:async limit=>{assert.equal(limit,3);return [round];},
+    runExactRound:async()=>{calls++;},cleanupEntryHolds:async()=>{calls++;}};
+  const now=Math.floor(Date.now()/1000);
   for(const [mode,extra,r,code] of [
     ['off',{},req(),404],['live',{},req(),404],['verify',{VERCEL_ENV:'preview'},req(),404],
     ['verify',{},req('?roomId='+id(9)),404],['verify',{},req('','wrong-token'),404],
-    ['verify',{},req(),404]
+    ['verify',{},req('',undefined,String(now-31)),404],['verify',{},req('',undefined,String(now+60)),404],
+    ['verify',{},new Request('https://soldkicks.com/api/internal/auction-worker',
+      {headers:{authorization:'Bearer '+env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET}}),404],
+    ['verify',{},req(),200]
   ]){
     const out=await handleAuctionDispatch(r,{...ports,env:{...env,SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:mode,...extra}});
     assert.equal(out.status,code);
+    if(code===200)assert.deepEqual(await out.json(),{state:'verified_read_only'});
   }
   assert.equal(calls,0);
 });
 test('explicitly activated worker sees only bounded exact pairs returned by trusted discovery',async()=>{
-  const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER};
+  const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET};
   const calls=[];
   const runExactRound=async x=>{calls.push(x);return {state:'await_signed_terminal'};};
   for(const rows of [[round,round],[{roomId:id(1),roundId:'unknown'}],Array.from({length:4},(_,i)=>({roomId:id(i),roundId:id(i+10)}))]){
@@ -66,7 +72,7 @@ test('candidate discovery selects only due live mapped pilot rounds, including u
   await assert.rejects(db.query("select * from public.soldkicks_auction_list_due_mapped_pilot_rounds($1,'acct_Approved',3)",[id(90)]),/permission denied/);
 });
 test('entry hold recovery finishes even when winner discovery fails, without invoking winner work',async()=>{
-  const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER};
+  const live={...activePilot,SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET};
   let cleanup=0;
   const result=await handleAuctionDispatch(req(),{env:live,
     discoverDue:async()=>{throw Error('winner lookup interrupted');},

@@ -1,4 +1,4 @@
-import {timingSafeEqual,createHash} from 'node:crypto';
+import {timingSafeEqual,createHash,createHmac} from 'node:crypto';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const hash=x=>createHash('sha256').update(x).digest();
 const reply=(state,status=200)=>Response.json({state},{status,headers:{'Cache-Control':'no-store'}});
@@ -8,12 +8,17 @@ export const pilotSellerProfile='9ed2292f-23c8-45e7-befd-1af15b9d43f6';
 const origin='https://soldkicks.com';
 const restrictedKey=/^rk_live_[A-Za-z0-9]{16,}$/;
 const endpointSecret=/^whsec_[A-Za-z0-9]{16,}$/;
+function schedulerSecret(env){
+  const secret=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET;
+  return /^[A-Za-z0-9_-]{32,160}$/.test(secret??'')&&
+    ![env.CRON_SECRET,env.SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET,
+      env.STOREFRONT_DROPS_CRON_SECRET,env.CONNECT_PREVIEW_CRON_SECRET].includes(secret)?secret:null;
+}
 export function hasDedicatedDirectAuctionPilotCredentials(env){
   const writer=env.SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY;
   const reader=env.SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY;
   const hook=env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET;
   const bearer=env.SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET;
-  const scheduler=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER;
   return restrictedKey.test(writer??'')&&restrictedKey.test(reader??'')&&writer!==reader&&
     ![env.STRIPE_SECRET_KEY,env.STRIPE_LIVE_SECRET_KEY,env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY,
       env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_KEY,env.SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_READ_KEY]
@@ -21,8 +26,7 @@ export function hasDedicatedDirectAuctionPilotCredentials(env){
     endpointSecret.test(hook??'')&&![env.STRIPE_WEBHOOK_SECRET,env.STRIPE_LIVE_WEBHOOK_SECRET,env.STRIPE_WEBHOOK_SECRET_LIVE,
       env.STRIPE_WEBHOOK_SIGNING_SECRET,env.STRIPE_LIVE_PAYOUT_WEBHOOK_SECRET,env.SOLDKICKS_LIVE_DIRECT_FIXED_PRICE_WEBHOOK_SECRET,
       env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WEBHOOK_SECRET,env.SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_WEBHOOK_SECRET].includes(hook)&&
-    typeof bearer==='string'&&bearer.length>=32&&typeof scheduler==='string'&&scheduler.length>=32&&bearer!==scheduler&&
-    scheduler!==env.CRON_SECRET&&bearer!==env.CRON_SECRET;
+    typeof bearer==='string'&&bearer.length>=32&&schedulerSecret(env)!==null&&bearer!==env.CRON_SECRET;
 }
 const workerPath='/api/internal/auction-worker';
 function exactWorkerUrl(request){
@@ -86,13 +90,17 @@ export async function handleAuctionWorker(request,{env,readExactRound,runExactRo
  * cleanupEntryHolds?:()=>Promise<{state:string}>}} ports
  */
 export async function handleAuctionDispatch(request,{env,discoverDue,runExactRound,cleanupEntryHolds}){
-  const mode=workerMode(env), secret=env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER;
-  if(mode!=='live'||!exactWorkerUrl(request)||typeof secret!=='string'||secret.length<32||
-    request.method!=='GET')return reply('unavailable',404);
-  if(!timingSafeEqual(hash(request.headers.get('authorization')??''),hash('Bearer '+secret)))return reply('unavailable',404);
+  const mode=workerMode(env), secret=schedulerSecret(env);
+  const timestamp=request.headers.get('x-soldkicks-auction-time')??'';
+  const signature=request.headers.get('x-soldkicks-auction-signature')??'';
+  if(mode==='off'||!exactWorkerUrl(request)||!secret||request.method!=='GET'||
+    !/^\d{10}$/.test(timestamp)||!/^[a-f0-9]{64}$/.test(signature)||
+    Math.abs(Math.floor(Date.now()/1000)-Number(timestamp))>30)return reply('unavailable',404);
+  const expected=createHmac('sha256',secret).update('soldkicks-auction-dispatch-v1:'+timestamp).digest();
+  if(!timingSafeEqual(Buffer.from(signature,'hex'),expected))return reply('unavailable',404);
   // Both bounded lanes finish independently. Even a discovery outage must
   // not prevent releasing an already-bound buyer verification hold.
-  const cleanup=typeof cleanupEntryHolds==='function'
+  const cleanup=mode==='live'&&typeof cleanupEntryHolds==='function'
     ?Promise.resolve().then(()=>cleanupEntryHolds()).then(x=>x?.state==='complete',()=>false)
     :Promise.resolve(true);
   const run=async()=>{
@@ -104,9 +112,10 @@ export async function handleAuctionDispatch(request,{env,discoverDue,runExactRou
         !uuid.test(x.roomId)||!uuid.test(x.roundId)||ids.has(x.roundId))return false;
       ids.add(x.roundId);
     }
+    if(mode==='verify')return true;
     const results=await Promise.allSettled(rows.map(async({roomId,roundId})=>runExactRound({roomId,roundId})));
     return !results.some(r=>r.status==='rejected'||['provider_or_store_pending','review'].includes(r.value?.state));
   };
   const [held,winners]=await Promise.all([cleanup,run().catch(()=>false)]);
-  return held&&winners?reply('dispatched'):reply('review',503);
+  return held&&winners?reply(mode==='verify'?'verified_read_only':'dispatched'):reply('review',503);
 }

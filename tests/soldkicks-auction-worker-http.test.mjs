@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activePilot} from './soldkicks-auction-production-config.fixture.mjs';
+import {activePilot,schedulerHeaders} from './soldkicks-auction-production-config.fixture.mjs';
 import {handleAuctionDispatch,handleAuctionWorker} from '../src/lib/soldkicks-auction-worker-http.mjs';
 const secret='FixtureOnlySecretFixtureOnlySecret';
 const roomId='00000000-0000-4000-8000-000000000001',roundId='00000000-0000-4000-8000-000000000002';
@@ -37,10 +37,10 @@ test('even explicitly activated candidate rejects payload overrides',async()=>{
  assert.equal(ticks,1);
 });
 
-test('cron automation uses the exact production tuple and a distinct cron bearer',async()=>{
+test('cron automation uses the exact production tuple and a distinct scheduler signature',async()=>{
  let discoveries=0,ticks=0;
  const req=(secret,origin='https://soldkicks.com')=>new Request(origin+'/api/internal/auction-worker',{
-   headers:{authorization:'Bearer '+secret},
+   headers:schedulerHeaders(secret),
  });
  const run=(secret,env=activePilot,origin=undefined)=>handleAuctionDispatch(req(secret,origin),{
    env,discoverDue:async limit=>{assert.equal(limit,3);discoveries++;return [{roomId,roundId}];},
@@ -48,13 +48,13 @@ test('cron automation uses the exact production tuple and a distinct cron bearer
  });
  for(const [secret,env,origin] of [
     [activePilot.SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET,activePilot],
-    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,{...activePilot,SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'verify'}],
-    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,{...activePilot,SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:'acct_OtherSeller'}],
-    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,{...activePilot,SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:undefined}],
-    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER,activePilot,'https://alias.soldkicks.invalid'],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,{...activePilot,SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'verify'}],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,{...activePilot,SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:'acct_OtherSeller'}],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,{...activePilot,SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:undefined}],
+    [activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,activePilot,'https://alias.soldkicks.invalid'],
     ['LegacyDropWatchFixtureSecretOnlyNeverUseThis',activePilot],
  ])assert.equal((await run(secret,env,origin)).status,404);
  assert.equal(discoveries,0);assert.equal(ticks,0);
- assert.deepEqual(await (await run(activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER)).json(),{state:'dispatched'});
+ assert.deepEqual(await (await run(activePilot.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET)).json(),{state:'dispatched'});
  assert.equal(discoveries,1);assert.equal(ticks,1);
 });

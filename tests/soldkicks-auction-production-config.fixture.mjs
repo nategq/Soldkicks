@@ -1,4 +1,12 @@
+import {createHmac} from 'node:crypto';
 import {pilotSellerAccount,pilotSellerProfile} from '../src/lib/soldkicks-auction-worker-http.mjs';
+
+export function schedulerHeaders(secret,timestamp=String(Math.floor(Date.now()/1000))){
+  return {
+    'x-soldkicks-auction-time':timestamp,
+    'x-soldkicks-auction-signature':createHmac('sha256',secret).update('soldkicks-auction-dispatch-v1:'+timestamp).digest('hex'),
+  };
+}
 export const activePilot={
   VERCEL_ENV:'production',NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
   NEXT_PUBLIC_APP_URL:'https://soldkicks.com',STRIPE_MODE:'test',
@@ -16,7 +24,7 @@ export const activePilot={
   SOLDKICKS_DIRECT_AUCTION_OPERATOR_STRIPE_READ_KEY:['rk','live','FixtureOperatorNeverUsableThisIsSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_LIVE_PUBLISHABLE_KEY:['pk','live','FixturePublishableNeverUsableSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET:'FixtureOnlySecretFixtureOnlySecret',
-  SOLDKICKS_DIRECT_AUCTION_SCHEDULER_BEARER:'FixtureOnlyCronBearerFixtureOnlyCronBearer',
+  SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:'FixtureOnlyCronBearerFixtureOnlyCronBearer',
   SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY:['rk','live','FixtureWriterNeverUsableThisIsSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:['rk','live','FixtureReaderNeverUsableThisIsSynthetic'].join('_'),
   SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:['whsec','FixtureSecretNeverUsableThisIsSynthetic'].join('_'),

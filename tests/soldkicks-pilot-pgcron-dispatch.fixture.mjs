@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+import {schedulerHeaders} from './soldkicks-auction-production-config.fixture.mjs';
 
-test('pg_cron candidate is inert and only enqueues exact ready jobs over hardened pg_net',async t=>{
-  const db=new PGlite();t.after(()=>db.close());
+test('pg_cron candidate signs a direct HTTPS request only for exact ready work',async t=>{
+  const db=new PGlite({extensions:{pgcrypto}});t.after(()=>db.close());
   await db.exec(`create role anon; create role authenticated; create role service_role;
-    create schema soldkicks_auction_direct; create schema vault; create schema net;
-    create table net.http_request_queue(id bigint generated always as identity primary key,
-      url text, params jsonb, headers jsonb, timeout_ms int);
-    create function net.http_get(url text,params jsonb,headers jsonb,timeout_milliseconds int)
-      returns bigint language sql as $$insert into net.http_request_queue(url,params,headers,timeout_ms)
-      values ($1,$2,$3,$4) returning id$$;
+    create schema soldkicks_auction_direct; create schema vault; create schema net; create schema extensions;
+    create extension pgcrypto with schema extensions;
+    create table net.http_request_queue(headers jsonb);
+    grant all on net.http_request_queue to public;
     create table vault.decrypted_secrets(name text,decrypted_secret text);
     create table soldkicks_auction_direct.due_rounds(round_id uuid,seller_id uuid,seller_account text);
     create table soldkicks_auction_direct.entry_attempts(
@@ -26,33 +26,48 @@ test('pg_cron candidate is inert and only enqueues exact ready jobs over hardene
         where ready and $1='9ed2292f-23c8-45e7-befd-1af15b9d43f6' and $2='acct_1Uk6uMQ6vSdwFPCm' and $3=1$$;
   `);
   const sql=await readFile(new URL('../supabase/release-candidates/soldkicks-live-direct-auction-pgcron-dispatch.sql',import.meta.url),'utf8');
-  await db.exec(sql);
+  await db.exec(sql.replace('create extension http with schema soldkicks_auction_http;',()=>`
+    create type soldkicks_auction_http.http_header as (field text,value text);
+    create type soldkicks_auction_http.http_request as (
+      method text,uri text,headers soldkicks_auction_http.http_header[],content_type text,content text);
+    create table public.scheduler_test_calls(request soldkicks_auction_http.http_request);
+    create table public.scheduler_test_result(status integer,content text);
+    insert into public.scheduler_test_result values (200,'{"state":"dispatched"}');
+    create function soldkicks_auction_http.http_header(text,text) returns soldkicks_auction_http.http_header
+      language sql as $$select ($1,$2)::soldkicks_auction_http.http_header$$;
+    create function soldkicks_auction_http.http(soldkicks_auction_http.http_request)
+      returns table(status integer,content text) language plpgsql as $$
+      begin
+        insert into public.scheduler_test_calls values ($1);
+        return query select * from public.scheduler_test_result;
+      end $$;
+  `));
   const run=async()=>(await db.query('select soldkicks_auction_direct.dispatch_due_pilot_from_cron() outcome')).rows[0].outcome;
-  const count=async()=>(await db.query('select count(*)::int n from net.http_request_queue')).rows[0].n;
-  const fakeSecret='SyntheticFixtureBearerNeverUsable1234567890';
+  const count=async()=>(await db.query('select count(*)::int n from public.scheduler_test_calls')).rows[0].n;
+  const fakeSecret='SyntheticFixtureSecretNeverUsable1234567890';
   const seed='insert into vault.decrypted_secrets values ($1,$2)';
-  const secretName='soldkicks_direct_auction_scheduler_bearer';
+  const secretName='soldkicks_direct_auction_scheduler';
   assert.equal(await run(),'idle');
   assert.equal(await count(),0);
   await db.exec('update public.sched_stub_ready set ready=true');
   assert.equal(await run(),'credential_unavailable');
   await db.query(seed,[secretName,fakeSecret]);
-  await db.exec('grant select(headers) on net.http_request_queue to anon');
-  assert.equal(await run(),'queue_acl_blocked');
-  await db.exec('revoke select(headers) on net.http_request_queue from anon; grant update(url) on net.http_request_queue to authenticated');
-  assert.equal(await run(),'queue_acl_blocked');
-  await db.exec('revoke update(url) on net.http_request_queue from authenticated; grant truncate on net.http_request_queue to public');
-  assert.equal(await run(),'queue_acl_blocked');
-  await db.exec('revoke truncate on net.http_request_queue from public; grant usage on schema soldkicks_auction_direct to authenticated');
+  await db.exec('grant usage on schema soldkicks_auction_http to authenticated');
+  assert.equal(await run(),'http_schema_acl_blocked');
+  await db.exec('revoke usage on schema soldkicks_auction_http from authenticated; grant usage on schema soldkicks_auction_direct to authenticated');
   await db.exec('set role authenticated');
   await assert.rejects(run(),/permission denied/);
   await db.exec('reset role');
   assert.equal(await count(),0);
-  assert.equal(await run(),'enqueued');
-  assert.deepEqual((await db.query('select url,params,headers,timeout_ms from net.http_request_queue')).rows,[{
-    url:'https://soldkicks.com/api/internal/auction-worker',params:{},
-    headers:{Authorization:'Bearer '+fakeSecret,'Cache-Control':'no-store'},timeout_ms:55000,
+  assert.equal(await run(),'dispatched');
+  assert.deepEqual((await db.query('select (request).method,(request).uri,(request).content from public.scheduler_test_calls')).rows,[{
+    method:'GET',uri:'https://soldkicks.com/api/internal/auction-worker',content:null,
   }]);
+  const headers=(await db.query('select h.field,h.value from public.scheduler_test_calls cross join lateral unnest((request).headers) h')).rows;
+  const requestHeaders=Object.fromEntries(headers.map(({field,value})=>[field,value]));
+  assert.deepEqual(requestHeaders,schedulerHeaders(fakeSecret,requestHeaders['x-soldkicks-auction-time']));
+  assert.ok(Math.abs(Math.floor(Date.now()/1000)-Number(requestHeaders['x-soldkicks-auction-time']))<=30);
+  assert.equal((await db.query('select count(*)::int n from net.http_request_queue')).rows[0].n,0);
   await db.query(seed,[secretName,fakeSecret]);
   assert.equal(await run(),'credential_unavailable');
   await db.exec('delete from vault.decrypted_secrets; update public.sched_stub_ready set ready=false');
@@ -64,8 +79,10 @@ test('pg_cron candidate is inert and only enqueues exact ready jobs over hardene
     values($1,$2,'acct_1Uk6uMQ6vSdwFPCm','pi_SyntheticHold',now()-interval '1 minute',null,null)`,[round,buyer]);
   assert.equal(await run(),'idle');
   await db.exec("update soldkicks_auction_direct.entry_attempts set hold_bound_at=now()-interval '3 minutes'");
-  assert.equal(await run(),'enqueued');
+  assert.equal(await run(),'dispatched');
   await db.query("insert into soldkicks_auction_direct.entry_evidence values ($1,$2,'pi_SyntheticHold')",[round,buyer]);
   assert.equal(await run(),'idle');
   assert.equal(await count(),2);
+  await db.exec("update public.sched_stub_ready set ready=true; update public.scheduler_test_result set status=503,content='redacted'");
+  assert.equal(await run(),'review');
 });
