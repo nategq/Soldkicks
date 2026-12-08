@@ -6,10 +6,10 @@ import {browserDb} from '@/lib/browser';
 import {sellerCountryOptions} from '@/lib/seller-country';
 
 export default function ProfileActions({
-  mode,verified=false,sellerSandbox=false,buyerSandbox=false,cardSetupAvailable=true,linkedSeller=false,linkedCountry=null,previewCountry=null,
+  mode,verified=false,sellerSandbox=false,buyerSandbox=false,cardSetupAvailable=true,linkedSeller=false,linkedCountry=null,previewCountry=null,stripeReturn,
 }:{
   mode:'seller'|'settings';verified?:boolean;sellerSandbox?:boolean;buyerSandbox?:boolean;cardSetupAvailable?:boolean;linkedSeller?:boolean;
-  linkedCountry?:string|null;previewCountry?:string|null;
+  linkedCountry?:string|null;previewCountry?:string|null;stripeReturn?:string;
 }){
   const {session}=useBroadcast();
   const [note,setNote]=useState('');
@@ -37,6 +37,12 @@ export default function ProfileActions({
   return <div className="space-y-3">{mode==='seller'&&!verified&&<section className="panel space-y-2" aria-labelledby="become-a-seller">
     <h2 id="become-a-seller">Become a Seller</h2>
     <p className="muted">Continue securely with Stripe to set up your seller account.</p>
+    {stripeReturn==='resume'&&<p role="status" className="text-sm">That Stripe link is no longer usable. Continue Stripe setup below for a fresh link.</p>}
+    {stripeReturn==='returned'&&<p role="status" className="text-sm">You’re back from Stripe. Seller verification is not complete yet. Continue setup or check the inbox for the email you used with Stripe.</p>}
+    <details className="muted text-sm">
+      <summary>Stripe email and security help</summary>
+      <p>Stripe seller setup is separate from SoldKicks sign-in. Check the inbox for the email you use with Stripe. If Stripe asks for a code from your authenticator app, enter it only on Stripe’s page. Never send your code to SoldKicks or anyone else.</p>
+    </details>
     {showCountryChoice?<label className="max-w-sm">Business country
       <select value={country} onChange={event=>setCountry(event.target.value)} disabled={busy}>
         {sellerCountryOptions.map(option=><option key={option.code} value={option.code}>

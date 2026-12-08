@@ -23,6 +23,12 @@ export const POST=endpoint(async request=>{
   if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
   if (payload.action==='prepare') {
+    if(winnerRehearsalEntry(process.env)){
+      const stale=await client.rpc('soldkicks_requeue_ended_preparations_qa',{
+        p_seller:seller.id,p_account:process.env.SOLDKICKS_CONNECT_SANDBOX_SELLER,
+      });
+      if(stale.error)throw stale.error;
+    }
     let {data:room,error}=await client.from('live_streams').select('*').eq('seller_id',seller.id).neq('status','ended').maybeSingle();
     if (error) throw error;
     if (!room) {
@@ -44,6 +50,18 @@ export const POST=endpoint(async request=>{
   }
   const {data:room,error}=await client.from('live_streams').select('*').eq('id',payload.roomId).eq('seller_id',seller.id).maybeSingle();
   if (error) throw error;
+  if(room&&payload.action==='end'&&winnerRehearsalEntry(process.env)){
+    // Exact Preview-only finish path: no legacy winner processing, release,
+    // settlement or Stripe side effects, even when the room already ended.
+    const candidate=await client.rpc('soldkicks_finish_rehearsal_room_qa',{
+      p_room:room.id,p_seller:seller.id,p_account:process.env.SOLDKICKS_CONNECT_SANDBOX_SELLER,
+    });
+    if(candidate.error)throw candidate.error;
+    if(typeof candidate.data?.listingRequeued!=='boolean')
+      throw new RequestError('This auction cannot be safely cleared yet. Cancel an open round or wait for reconciliation.',409);
+    await video().video.call('livestream',room.id).end();
+    return {id:room.id,listingRequeued:candidate.data.listingRequeued};
+  }
   if(room?.status==='ended' && payload.action==='end'){
     await video().video.call('livestream',room.id).end();
     return {id:room.id};

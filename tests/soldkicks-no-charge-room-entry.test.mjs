@@ -9,7 +9,7 @@ const itemId='c0000000-0000-4000-8000-000000000001';
 const state=globalThis.__soldkicksRoomRehearsal={};
 function reset(){
   Object.assign(state,{calls:[],user:{id:sellerId},verified:true,banned:false,inventory:true,
-    winnerSandbox:true,winnerEntry:false,room:null});
+    winnerSandbox:true,winnerEntry:false,cleanupBlocked:false,room:null});
 }
 const encoded=s=>'data:text/javascript,'+encodeURIComponent(s);
 const urls={
@@ -38,6 +38,12 @@ const urls={
       async rpc(name,args){
         s.calls.push([name,args]);
         if(name==='start_marketplace_live_room'){s.room.status='live';return {data:true};}
+        if(name==='soldkicks_requeue_ended_preparations_qa')return {data:null};
+        if(name==='soldkicks_finish_rehearsal_room_qa'){
+          if(s.cleanupBlocked)return {data:null};
+          s.room.status='ended';s.room.pinned_listing_id=null;
+          return {data:{listingRequeued:true}};
+        }
         throw Error('Unexpected RPC');
       },
     });
@@ -47,6 +53,7 @@ const urls={
         s.calls.push(['video room',type,id]);return {
           async getOrCreate(args){s.calls.push(['video prepare',args]);},
           async goLive(){s.calls.push(['video go live']);},
+          async end(){s.calls.push(['video ended']);},
         };
       }},
       generateUserToken(args){s.calls.push(['anonymous token',args]);return 'synthetic spectator token';},
@@ -101,6 +108,21 @@ test('isolated rehearsal host can go live with no queued sneaker; neither paymen
   assert.equal(state.room.status,'live');
   assert.ok(state.calls.some(x=>x[0]==='video go live'));
   assert.ok(!state.calls.some(x=>x[0]==='verify queued listing'||x[0]==='payment'));
+});
+test('Sandbox End Stream calls only exact cleanup then closes video; repeat and open round are safe',async()=>{
+  reset();state.winnerEntry=true;state.room={id:roomId,seller_id:sellerId,status:'live',pinned_listing_id:itemId};
+  state.cleanupBlocked=true;
+  assert.equal((await post(rooms,{action:'end',roomId})).status,409);
+  assert.deepEqual(state.calls.map(x=>x[0]),['soldkicks_finish_rehearsal_room_qa']);
+  state.cleanupBlocked=false;
+  for(let i=0;i<2;i++){
+    const result=await post(rooms,{action:'end',roomId});
+    assert.equal(result.status,200);
+    assert.deepEqual(await result.json(),{id:roomId,listingRequeued:true});
+  }
+  assert.deepEqual(state.calls.map(x=>x[0]),['soldkicks_finish_rehearsal_room_qa',
+    'soldkicks_finish_rehearsal_room_qa','video room','video ended',
+    'soldkicks_finish_rehearsal_room_qa','video room','video ended']);
 });
 test('winner rehearsal gate blocks legacy flash, pin and settlement controls',async()=>{
   reset();state.room={id:roomId,seller_id:sellerId,status:'live'};

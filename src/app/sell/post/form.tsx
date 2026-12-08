@@ -26,6 +26,8 @@ const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','im
 type StudioOptions={
   getVideoSource?:()=>HTMLVideoElement|null;
   getPhotoVideoSource?:()=>HTMLVideoElement|null;
+  deferAuctionTerms?:boolean;
+  onStartSmartScan?:()=>void;
   onScannerClose:()=>void;
   onQueueSaved?:(id:string)=>void;
   auctionAction?:(match:SmartScanResult,close:()=>void)=>ReactNode;
@@ -206,7 +208,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       setNote('Confirm your listing details after reviewing the SmartScan or catalog suggestions.');
       return;
     }
-    const queueOnly=Boolean(studio&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='save-live-queue');
+    const queueOnly=Boolean(studio&&(studio.deferAuctionTerms||
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='save-live-queue'));
     if(busy||referenceBusy||pinned||studio&&!queueOnly&&!studio.canPin)return;
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
@@ -252,7 +255,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
           size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:text('footwear_sizing'),main_color:text('color'),
-          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:publicDescription,
+          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&(!studio||studio.deferAuctionTerms)?undefined:cents('price'),description:publicDescription,
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
           ...(variants?{variants}:{}),
@@ -311,6 +314,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           onClick={takePhoto}>Take Photos</button>
         {!studio&&<button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)}
           aria-expanded={scanOpen} onClick={()=>setScanOpen(value=>!value)}>Scan with SmartScan™</button>}
+        {studio?.onStartSmartScan&&<button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)}
+          aria-expanded={Boolean(studio.getVideoSource)} onClick={studio.onStartSmartScan}>Scan with SmartScan™</button>}
       </div>
       <input ref={uploadInput} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple
         onChange={event=>{choose(event.currentTarget.files);event.currentTarget.value='';}}/>
@@ -388,7 +393,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       </fieldset>
       <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
       {variantsEnabled&&!studio&&mode==='buy_now'&&!dropship&&<ListingVariantRows seller/>}
-    </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
+    </>:<p className="muted sm:col-span-2">Save this pair to your Live Queue. Set the opening bid in Seller Studio when preparing an auction.</p>)}
     {mode==='timed_auction'&&<>
       <AuctionTimingFields scheduled={isScheduled} onSchedule={setIsScheduled}/>
       <p className="muted text-sm sm:col-span-2">Payment preview: use Stripe test cards only. No real cards are charged.</p>
@@ -477,7 +482,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     <label className="sm:col-span-2"><input className="!inline-block !w-auto" name="authenticity" type="checkbox" required/> I attest that these sneakers are authentic.</label>
     </fieldset>
     <fieldset disabled={busy} className="mt-4 grid gap-4 sm:grid-cols-2">
-    {studio&&<>
+    {studio?.deferAuctionTerms&&<p className="muted sm:col-span-2">Save this pair to your queue. You set the opening bid in the auction panel, without starting the clock here.</p>}
+    {studio&&!studio.deferAuctionTerms&&<>
       <label>Starting price (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>
       <label>Flash bid duration<select value={duration} onChange={e=>setDuration(e.target.value)}>
         {[15,30,60].map(seconds=><option key={seconds} value={seconds}>{seconds} seconds</option>)}
@@ -487,7 +493,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       {savedId&&<p className="sm:col-span-2">The sneaker is in your live queue. You can retry pinning it here.</p>}
     </>}
     {studio&&!savedId&&<button type="submit" value="save-live-queue" className="sm:col-span-2" disabled={busy}>Save to Live Queue</button>}
-    <button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
+    {!studio?.deferAuctionTerms&&<button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Save to Live Queue':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>}
     <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
   </fieldset></form>}
   </div>;

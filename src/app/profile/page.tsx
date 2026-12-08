@@ -38,14 +38,14 @@ const views = [
   {key:'notices',label:'Account Notices',href:'/profile?view=notices'},
 ] as const;
 
-export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string;noticePage?:string;page?:string}>}){
+export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string;stripe?:string;noticePage?:string;page?:string}>}){
   const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
   const enhanced=buyerDashboardPreview();
   if(enhanced&&params.view==='seller')return <section className="space-y-4" aria-label="Seller account">
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
-    <h1>Seller account</h1><SellerTools userId={user.id} separate/>
+    <h1>Seller account</h1><SellerTools userId={user.id} separate stripeReturn={params.stripe}/>
   </section>;
   const [{data:role},{alerts},{data:moderation}]=await Promise.all([
     (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
@@ -92,14 +92,14 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
     {current.key==='settings'&&<AccountSettings userId={user.id} result={params.username} enhanced={enhanced}/>}
-    {!enhanced&&current.key==='seller'&&<LegacySellerAccount userId={user.id}/>}
+    {!enhanced&&current.key==='seller'&&<LegacySellerAccount userId={user.id} stripeReturn={params.stripe}/>}
     {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}
     </DashboardStudio>
   </BuyerDashboardSurface>;
 }
 
-async function LegacySellerAccount({userId}:{userId:string}){
-  return <SellerTools userId={userId}/>;
+function LegacySellerAccount({userId,stripeReturn}:{userId:string;stripeReturn?:string}){
+  return <SellerTools userId={userId} stripeReturn={stripeReturn}/>;
 }
 
 type CurrentBid={amount_cents:number;listing:{id:string;model_name:string}};
@@ -160,11 +160,11 @@ async function AccountSettings({userId,result,enhanced}:{userId:string;result?:s
     <h2>Account Settings</h2>
     {profileError||!profile?<p role="alert">Your profile is temporarily unavailable.</p>:<>
       <p className="break-all font-semibold">@{profile.username}</p>
-      <details open={Boolean(result)}><summary className="cursor-pointer underline">Change username</summary>
+      <details open={Boolean(result)}><summary className="cursor-pointer underline">Edit display name</summary>
         <form action={saveUsername} className="mt-3 grid max-w-md gap-2">
-          <UsernameField/>
-          <button>Save username</button>
-          {result&&<p role="status">{result==='saved'?'Username saved.':result==='taken'?'That username is already taken. Try another.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
+          <UsernameField initialName={profile.username}/>
+          <button>Save display name</button>
+          {result&&<p role="status">{result==='saved'?'Display name saved.':result==='taken'?'That display name is already taken. Pick another or ask for a suggestion.':result==='invalid'?'Use 3–24 letters, numbers, or underscores.':'Could not save your username. Please try again.'}</p>}
         </form>
       </details>
       {!enhanced&&<>
@@ -183,7 +183,7 @@ async function AccountSettings({userId,result,enhanced}:{userId:string;result?:s
   </section></>;
 }
 
-async function SellerTools({userId,separate=false}:{userId:string;separate?:boolean}){
+async function SellerTools({userId,separate=false,stripeReturn}:{userId:string;separate?:boolean;stripeReturn?:string}){
   const onboardingOpen=independentSellerOnboardingEnabled(process.env);
   const [seller,client]=await Promise.all([onboardingOpen?syncSeller():account(),db()]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
@@ -206,7 +206,7 @@ async function SellerTools({userId,separate=false}:{userId:string;separate?:bool
     </section>}
     {onboardingOpen&&!seller.seller_verified&&<ProfileActions mode="seller"
       sellerSandbox={process.env.STRIPE_MODE==='test'} linkedSeller={Boolean(seller.stripe_account_id)}
-      linkedCountry={seller.stripe_account_country} previewCountry={seller.stripe_preview_country}/>}
+      linkedCountry={seller.stripe_account_country} previewCountry={seller.stripe_preview_country} stripeReturn={stripeReturn}/>}
     {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory} suppressedIds={suppressed}/>}
   </>;
 }

@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {db,origin,validRequestOrigin} from '@/lib/server';
 import {authRedirect,finishEmailLink,linkHeaders} from '@/lib/auth-link-response';
+import {claimSignupDisplayName} from '@/lib/signup-display-name';
 
 function flow(value:unknown) {
   return value==='signup'||value==='magiclink'||value==='recovery'?value:null;
@@ -51,8 +52,10 @@ export async function POST(request:Request) {
   const tokenHash=params.get('token_hash');
   const failure=type==='recovery'?'/login?forgot=1&error=recovery':'/login?error=callback';
   if(!type||!tokenHash||!/^(?:pkce_)?[a-fA-F0-9]{56}$/.test(tokenHash)) return authRedirect(failure);
-  const auth=(await db()).auth;
+  const client=await db();
+  const auth=client.auth;
   const {data,error}=await auth.verifyOtp({type,token_hash:tokenHash});
   if(error||!data.session) return authRedirect(failure);
+  if(type==='signup'&&await claimSignupDisplayName(client,data.user)==='taken')return authRedirect('/profile?username=taken');
   return finishEmailLink(auth,data.session,data.user,type==='recovery');
 }

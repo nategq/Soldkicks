@@ -75,13 +75,18 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
         closedHere.current=true;setRoom(current=>({...current,status:'ended',pinned_listing_id:null}));setItem(null);setBids([]);
       }}/>}
     {room.status==='live'&&<LiveRoomOfficialWarning key={room.id} roomId={room.id}/>}
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <div className="min-w-0 space-y-3">
-        {room.status==='live'?<div role="region" aria-label="Live broadcast" className="str-video relative aspect-video min-h-36 overflow-hidden rounded-2xl border border-sky-950 bg-black [&_video]:object-contain! [&_[class$=early-viewers-count]]:hidden! [&>p[role=alert]]:absolute [&>p[role=alert]]:inset-x-2 [&>p[role=alert]]:bottom-2 [&>p[role=alert]]:rounded-lg [&>p[role=alert]]:bg-black/90 [&>p[role=alert]]:p-2">
+    <div className="group grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+      <div className="min-w-0 group-has-[[name=body]:focus]:max-lg:sticky group-has-[[name=body]:focus]:max-lg:top-0 group-has-[[name=body]:focus]:max-lg:z-10 lg:col-start-1 lg:row-start-1">
+        {room.status==='live'?<div role="region" aria-label="Live broadcast" className="str-video relative aspect-video min-h-36 overflow-hidden group-has-[[name=body]:focus]:max-lg:max-h-40 group-has-[[name=body]:focus]:max-lg:min-h-24 rounded-2xl border border-sky-950 bg-black [&_video]:object-contain! [&_[class$=early-viewers-count]]:hidden! [&>p[role=alert]]:absolute [&>p[role=alert]]:inset-x-2 [&>p[role=alert]]:bottom-2 [&>p[role=alert]]:rounded-lg [&>p[role=alert]]:bg-black/90 [&>p[role=alert]]:p-2">
           <Player roomId={room.id} spectator/>
           {!winnerAuctionSandbox&&item?.listing_type==='live_auction'&&item.status==='active'&&
             <LiveAuctionPill endsAt={item.ends_at} now={now} promo={room.auction_promo}/>}
         </div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
+      </div>
+      <aside aria-label="Live chat" className="panel min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <LiveChat room={room} userId={userId}/>
+      </aside>
+      <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-2">
         {winnerAuctionSandbox&&item?.listing_type==='live_auction'&&<section className="flex min-w-0 items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-3" aria-label="Pinned rehearsal sneaker">
           {item.photo_urls?.[0]&&<Image unoptimized width={64} height={64} src={item.photo_urls[0]} alt="" className="size-16 shrink-0 rounded-lg object-cover"/>}
           <div className="min-w-0"><p className="text-xs font-semibold text-sky-300">Pinned sneaker · Sandbox</p>
@@ -98,9 +103,6 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
           </details>
         </section>}
       </div>
-      <aside aria-label="Live chat" className="panel min-w-0">
-        <LiveChat room={room} userId={userId}/>
-      </aside>
     </div>
   </section>;
 }

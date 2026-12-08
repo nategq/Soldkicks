@@ -30,7 +30,7 @@ function RehearsalHostAuction({roomId,inventory,selection,setSelection,ordersEna
   const submitting=useRef(false);
   const refreshing=useRef(false);
   const listing=inventory.find(item=>item.id===selection);
-  const priceValue=price?.listingId===listing?.id&&price?price.value:listing?(listing.price_cents/100).toFixed(2):'';
+  const priceValue=price?.listingId===listing?.id&&price?price.value:'';
   const refresh=useCallback(async(force=false)=>{
     if(refreshing.current||submitting.current&&!force)return;
     refreshing.current=true;
@@ -43,7 +43,7 @@ function RehearsalHostAuction({roomId,inventory,selection,setSelection,ordersEna
       const data:RehearsalStatus=await response.json();
       if(request!==requestSerial.current||data.roomId!==roomId||data.seller!==true)return;
       setSnapshot(data);setLoaded(true);
-      onBlocked(['preparing','open','charging'].includes(data.state));
+      onBlocked(['open','charging'].includes(data.state));
     }catch{/* Keep prior status during transient polling errors. */}
     finally{refreshing.current=false;}
   },[roomId,onBlocked]);
@@ -213,7 +213,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,winnerAuctionSand
     </button>}
     {room.status==='live'&&winnerEntrySandbox&&<div className="space-y-2">
       <button type="button" className="button min-h-11" disabled={busy||rehearsalBlocksEnd} onClick={()=>void act('end')}>End Live</button>
-      {rehearsalBlocksEnd&&<p className="muted text-sm">Cancel an auction preparation or finish the active auction before ending live.</p>}
+      {rehearsalBlocksEnd&&<p className="muted text-sm">Finish or cancel the active auction before ending live.</p>}
     </div>}
     {room.status==='live'&&winnerEntrySandbox&&<RehearsalHostAuction roomId={room.id}
       inventory={candidates.filter(item=>item.photo_urls.length>0&&!item.stream_id)}
@@ -263,6 +263,8 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,winnerAuctionSand
     <section id={winnerEntrySandbox?'studio-add-sneaker':undefined} className="scroll-mt-28">
     <ListingForm sellerId={sellerId} studio={{
       onQueueSaved:winnerEntrySandbox?handleQueued:undefined,
+      deferAuctionTerms:winnerEntrySandbox,
+      onStartSmartScan:winnerEntrySandbox&&activeSession?.live&&room.status==='live'?()=>setSmartScanEnabled(true):undefined,
       getPhotoVideoSource:activeSession?.live&&room.status==='live'?getBroadcastVideo:undefined,
       getVideoSource:activeSession?.live&&room.status==='live'&&smartScanEnabled?getBroadcastVideo:undefined,
       onScannerClose:disableSmartScan,
