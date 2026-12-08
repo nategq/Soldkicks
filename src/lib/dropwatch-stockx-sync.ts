@@ -3,6 +3,7 @@ import {fetchStockXExact} from './dropwatch-stockx-client';
 import {stockXPhotosLicensed,rapidApiCredentialVerified} from './dropwatch-photo-rights';
 
 export const STOCKX_MAX_REQUESTS=40;
+export const stockXFreeHardCapVerified=(value=process.env.DROPWATCH_STOCKX_FREE_HARD_CAP_VERIFIED)=>value==='verified';
 const providerBufferFor=(budget:number)=>budget>36?0:4;
 
 export function stockXRequestBudget(env:Record<string,string|undefined>=process.env){
@@ -20,6 +21,8 @@ export async function syncStockX(client:ReturnType<typeof admin>,now=new Date(),
     const {error:publishError}=await client.rpc('dropwatch_autopublish_month_stockx_photos').abortSignal(AbortSignal.timeout(4000));
     if(publishError)throw publishError;
   }
+  // A rotated key and an app-side budget do not establish a provider billing hard stop.
+  if(!stockXFreeHardCapVerified())return {status:'provider-cap-unverified'};
   const budget=stockXRequestBudget();
   if(budget===null)return {status:'budget-not-configured'};
   const {data,error}=await client.rpc('dropwatch_claim_stockx_exact',{p_manual:oneOff,p_max:budget})
