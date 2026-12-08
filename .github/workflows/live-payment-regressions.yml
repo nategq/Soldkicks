@@ -71,6 +71,7 @@ jobs:
             tests/soldkicks-direct-auction-preview-settlement.test.mjs \
             tests/soldkicks-direct-auction-preview-receipt.test.mjs \
             tests/soldkicks-auction-sandbox-composition.fixture.mjs \
+            tests/soldkicks-live-direct-auction-claims-bootstrap.fixture.mjs \
             tests/soldkicks-auction-preview-private-chat.fixture.mjs \
             tests/soldkicks-auction-rehearsal-media.test.mjs \
             tests/soldkicks-direct-auction-preview-stream.test.mjs \
