@@ -1,11 +1,19 @@
 import {buildDirectAuctionBrowserEntry} from '../../../../lib/soldkicks-direct-auction-browser-entry.mjs';
+import {readAuctionPreviewScope} from '../../../../lib/soldkicks-direct-auction-preview-scope.mjs';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 
-// Intentionally no live composition: setting place/deploy flags cannot mount the
-// fixture. A reviewed private projection, account-bound Stripe Customer and
-// immutable shipping proof are required before any hosted wiring.
 const unavailable=buildDirectAuctionBrowserEntry(undefined);
-export const GET=unavailable;
-export const POST=unavailable;
+async function handle(request:Request){
+  // No Stripe SDK, Supabase service client, or runtime composition gets loaded
+  // for a production/legacy/unknown deployment.
+  if(!readAuctionPreviewScope())return unavailable(request);
+  try{
+    const {hostedAuctionPreviewBrowser}=await import('../../../../lib/soldkicks-direct-auction-preview-runtime');
+    return await hostedAuctionPreviewBrowser()(request);
+  }catch{return unavailable(request);}
+}
+
+export const GET=handle;
+export const POST=handle;

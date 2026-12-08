@@ -66,6 +66,11 @@ jobs:
             tests/soldkicks-direct-auction-buyer-setup.test.mjs \
             tests/soldkicks-direct-auction-preview-provider.test.mjs \
             tests/soldkicks-direct-auction-preview-browser.test.mjs \
+            tests/soldkicks-direct-auction-preview-buyer.test.mjs \
+            tests/soldkicks-direct-auction-preview-host.test.mjs \
+            tests/soldkicks-direct-auction-preview-settlement.test.mjs \
+            tests/soldkicks-direct-auction-preview-receipt.test.mjs \
+            tests/soldkicks-auction-sandbox-composition.fixture.mjs \
             tests/soldkicks-live-direct-auction-pilot-host.fixture.mjs \
             tests/soldkicks-live-direct-auction-terminal-release.fixture.mjs \
             tests/soldkicks-direct-auction-panel-contract.test.mjs \

@@ -54,6 +54,13 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
     try{
       if(action==='camera'){
         await connect(room.id,room.status==='live');
+      }else if(directAuctionPanel&&action==='end'){
+        const r=await fetch('/api/live/direct-auction',{method:'POST',credentials:'same-origin',redirect:'error',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end_broadcast',roomId:room.id})});
+        const result=await r.json();
+        if(!r.ok||result.state!=='ended')throw Error(result.state==='auction_in_progress'
+          ?'Finish the current auction before ending the broadcast.':'The auction room could not be ended.');
+        try{await disconnect();}finally{onStatus('ended');}
       }else{
         const result=await send('rooms',{action,roomId:room.id,
           ...(action==='start_flash'?{
@@ -210,6 +217,29 @@ export default function Studio({inventory:initialInventory,initial,sellerId,dire
     catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
+  async function prepareDirectAuction(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!directAuctionPanel||!room||room.status!=='live'||busy)return;
+    const fields=new FormData(event.currentTarget);
+    const listingId=String(fields.get('listingId')??'');
+    const dollars=String(fields.get('openingBid')??'');
+    if(!inventory.some(item=>item.id===listingId&&canPin(item)&&item.photo_urls.length>0&&item.stream_id===null)||
+      !/^\d+(?:\.\d{1,2})?$/.test(dollars))return;
+    const openingBidCents=Math.round(Number(dollars)*100);
+    if(!Number.isSafeInteger(openingBidCents)||openingBidCents<500||openingBidCents>1000000)return;
+    setBusy(true);setNote('');
+    try{
+      const r=await fetch('/api/live/direct-auction',{method:'POST',credentials:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'prepare',roomId:room.id,listingId,openingBidCents})});
+      const result=await r.json();
+      if(!r.ok||!['preparing','existing_preparation'].includes(result.state))throw Error('Could not prepare this sneaker for auction.');
+      setNote(result.state==='preparing'?'Auction prepared. Both buyers can now confirm their test card and shipping.'
+        :'A sneaker is already prepared. Cancel that round before choosing another.');
+      await refreshAfterAction.current();
+    }catch(error){setNote((error as Error).message);}
+    finally{setBusy(false);}
+  }
+  const queuedDirect=inventory.filter(item=>canPin(item)&&item.photo_urls.length>0&&item.stream_id===null&&item.product_category==='sneakers');
   return <section className="mx-auto max-w-3xl space-y-4"><h1>Seller Studio</h1>
     <nav aria-label="Studio navigation" className="flex flex-wrap gap-2"><HomeLink className="button">← Home</HomeLink><Link className="button" href="/sell">Seller Dashboard</Link>{room?.status==='live'&&<Link className="button" href={'/live/'+room.id}>Open Viewer Room</Link>}</nav>
     <section className="panel space-y-4">
@@ -223,7 +253,20 @@ export default function Studio({inventory:initialInventory,initial,sellerId,dire
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2>{directAuctionPanel&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role="host"/>}<Broadcast key={room.id} directAuctionPanel={directAuctionPanel} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2>{directAuctionPanel&&room.status==='live'&&<>
+      {queuedDirect.length>0&&<form className="panel grid gap-3" onSubmit={prepareDirectAuction}>
+        <h2>Prepare Auction</h2>
+        <label>Queued sneaker<select name="listingId" className="block w-full" required defaultValue="">
+          <option value="" disabled>Select a sneaker</option>
+          {queuedDirect.map(item=><option key={item.id} value={item.id}>{item.brand} {item.model_name}</option>)}
+        </select></label>
+        <label>Opening bid (USD)<input className="block w-full" name="openingBid" type="number"
+          inputMode="decimal" min="5" max="10000" step="0.01" required/></label>
+        <button type="submit" className="primary min-h-11" disabled={busy}>Prepare Auction</button>
+        <p role="status">{note}</p>
+      </form>}
+      <DirectAuctionPanel key={room.id} roomId={room.id} role="host"/>
+    </>}<Broadcast key={room.id} directAuctionPanel={directAuctionPanel} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
     }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">

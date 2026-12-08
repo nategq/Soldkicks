@@ -39,3 +39,19 @@ address, and must lock the already verified buyer consent. There is deliberately
 no fallback to similarly named live-only procedures. The Next route remains
 disconnected pending the published test schema, connected test seller and
 provider payment path. Hosted scope alone cannot turn it on.
+
+## Exact Preview route mount
+
+The Next browser endpoint may load the rehearsal runtime only for the branded,
+protected, exact branch/deployment Sandbox scope. It uses the separate test
+Stripe key and no provider API call occurs before the same-origin verified
+session, database scope attestation, exact actor role, room and round access.
+The skin remains closed in production and all other deployments.
+
+Studio and viewer may mount the panel for the same attested room only after
+successful signed-in access checks. The dedicated DB fixture room must map to
+the same existing video-facing room ID and test host; no production or legacy
+video room may be repurposed. Existing Studio seller eligibility is unchanged.
+The route expects test-only `check_room_access` and `pilot_host` RPC contracts,
+in addition to actor view, shipping and buyer test mutations. Availability does
+not establish that the fixture video connection or winner dispatcher is running.

@@ -17,6 +17,7 @@ export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'ho
   const [notice,setNotice]=useState('');
   const pending=useRef<Intent|null>(null);
   const sending=useRef(false);
+  const checkedReturn=useRef<string|null>(null);
   const refresh=useRef<(()=>Promise<void>)|null>(null);
 
   useEffect(()=>{
@@ -44,6 +45,36 @@ export default function DirectAuctionPanel({roomId,role}:{roomId:string;role:'ho
   },[roomId]);
 
   const view=latest?.view;
+  const roundId=view?.roundId;
+  const waitingForCard=view?.state==='preparing'&&view.canBid&&view.cardReady!==true&&view.readyToBid!==true;
+  useEffect(()=>{
+    if(role!=='viewer'||!roundId||!waitingForCard||checkedReturn.current===roundId)return;
+    const url=new URL(window.location.href);
+    const result=url.searchParams.get('auctionCard');
+    if(result!=='complete'&&result!=='canceled')return;
+    checkedReturn.current=roundId;
+    url.searchParams.delete('auctionCard');
+    window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
+    if(result==='canceled'){
+      queueMicrotask(()=>setNotice('Stripe card setup was canceled. Continue to Stripe when you’re ready.'));
+      return;
+    }
+    sending.current=true;
+    void (async()=>{
+      try{
+        const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify',roomId,roundId})});
+        const data=await r.json();
+        setNotice(r.ok&&data.state==='ready'
+          ?'Card verified. Confirm your shipping address before bidding.'
+          :'We couldn’t confirm card setup. Tap Check card status to try again.');
+        await refresh.current?.();
+      }catch{
+        setNotice('Stripe returned you to this room, but we couldn’t check your card. Tap Check card status.');
+      }finally{sending.current=false;}
+    })();
+  },[role,roomId,roundId,waitingForCard]);
+
   if(!view||view.roomId!==roomId)return null;
   const consent=consentedRound===view.roundId;
   const left=auctionMillisecondsLeft(view,elapsed);

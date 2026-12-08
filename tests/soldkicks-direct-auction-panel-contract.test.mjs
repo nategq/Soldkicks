@@ -38,13 +38,13 @@ test('ready buyer can bid on exact open round only, and safe retry preserves the
   assert.equal(makeDirectAuctionBid({...v,readyToBid:false},0,1000,bid),null);
   assert.equal(makeDirectAuctionBid({...v,start:v.clock+10000},0,1000,bid),null);
 });
-test('the Studio/viewer mount gate has no flag, and the browser contains no scheduler/credential call',()=>{
+test('the Studio/viewer gate uses scoped server access, and the browser contains no scheduler/credential call',()=>{
   assert.equal(directAuctionPanelAvailable(),false);
   const panel=source('src/components/DirectAuctionPanel.tsx');
   assert.doesNotMatch(panel,/auction-worker|room_tick|['"]authorization['"]|bearer|token/i);
   assert.match(panel,/role==='viewer'/);
   for(const page of ['src/app/sell/studio/page.tsx','src/app/live/[streamId]/page.tsx'])
-    assert.match(source(page),/directAuctionPanel=\{directAuctionPanelAvailable\(\)\}/);
+    assert.match(source(page),/hostedAuctionPreviewPanelAvailable\(/);
 });
 
 test('buyer card setup is not combined readiness and viewer projection never carries addresses',()=>{

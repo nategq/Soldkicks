@@ -1,6 +1,7 @@
 // Dormant server orchestration. No routes, Stripe SDK, live flag or callers.
 // Service RPCs are supplied by the server; authentication and provider proof
 // are themselves mandatory ports, never data read from a buyer request.
+import {isAuctionPreviewScope} from './soldkicks-direct-auction-preview-scope.mjs';
 import {processDueAuctionRound} from './soldkicks-live-direct-auction-timer-worker.mjs';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -18,18 +19,23 @@ const readRoom='soldkicks_auction_read_exact_room_round';
 
 export async function placeCanonicalAuctionBid({roomId,roundId,bidId,amountCents},deps){
   const {serviceRpc,loadVerifiedViewer,loadBuyerConsent,holdProvider}=deps;
+  const scope=deps.previewScope;
+  const hostedSandbox=isAuctionPreviewScope(scope);
+  if(scope!==undefined&&!hostedSandbox)return status('unavailable');
   if(![roomId,roundId,bidId].every(key)||!Number.isInteger(amountCents)||amountCents<50||amountCents>1000000)
     return status('invalid_bid');
   try{
     const actor=await loadVerifiedViewer();
     if(!key(actor?.id)||actor.emailVerified!==true)return status('sign_in_required');
+    if(hostedSandbox&&!scope.buyerIds.includes(actor.id))return status('unavailable');
     const retry=await serviceRpc('soldkicks_auction_read_bid_retry',
       {...roomParams(roomId,roundId),p_buyer:actor.id,p_bid:bidId});
     if(retry?.bidId===bidId)return retry.amountCents===amountCents
       ?{state:'accepted',bidId,amountCents}:status('conflict');
     const room=await serviceRpc(readRoom,roomParams(roomId,roundId));
     const time=exactTime(room,roomId,roundId);
-    if(!time||room.state!=='open'||time.now<time.start||time.now>=time.end||actor.id===room.sellerId)
+    if(!time||room.state!=='open'||time.now<time.start||time.now>=time.end||actor.id===room.sellerId||
+       (hostedSandbox&&(room.sellerId!==scope.hostId||room.sellerAccount!==scope.sellerAccountId)))
       return status('unavailable');
     if(!Number.isInteger(room.nextCents)||amountCents<room.nextCents)return status('not_a_raise');
     const c=await loadBuyerConsent({roundId,buyerId:actor.id,sellerAccount:room.sellerAccount});
@@ -51,7 +57,7 @@ export async function placeCanonicalAuctionBid({roomId,roundId,bidId,amountCents
       if(h?.authenticatedProvider!==true||h?.sellerAccount!==room.sellerAccount||
          h?.idempotencyKey!=='sk-entry-v1-'+a.attemptKey||h?.customerId!==c.customerId||
          h?.paymentMethodId!==c.paymentMethodId||!valid(h?.intentId,/^pi_[A-Za-z0-9_]{4,120}$/)||
-         h?.liveMode!==true||h?.captureMethod!=='manual'||h?.status!=='canceled'||h?.currency!=='usd'||
+         h?.liveMode!==!hostedSandbox||h?.captureMethod!=='manual'||h?.status!=='canceled'||h?.currency!=='usd'||
          h?.authorizedCents!==1000||h?.releasedCents!==1000||h?.capturedCents!==0||h?.capturableCents!==0||
          !Number.isFinite(Date.parse(h?.checkedAt)))return status('verification_pending');
       const observed=await serviceRpc('soldkicks_auction_record_released_entry',{...common,
@@ -73,7 +79,7 @@ export async function placeCanonicalAuctionBid({roomId,roundId,bidId,amountCents
 // This is the timer handoff for a trusted server caller, not a public route.
 // It is never allowed to infer a different current/replacement round for a
 // stale tick. The existing database claim independently locks its own clock.
-export async function processMappedAuctionTick({roomId,roundId},{serviceRpc,settlementStore,provider}){
+export async function processMappedAuctionTick({roomId,roundId},{serviceRpc,settlementStore,provider,expectedLivemode=true}){
   if(!key(roomId)||!key(roundId))return status('invalid_round');
   try{
     const room=await serviceRpc(readRoom,roomParams(roomId,roundId));
@@ -86,6 +92,6 @@ export async function processMappedAuctionTick({roomId,roundId},{serviceRpc,sett
       openProviderAttempt:(...a)=>settlementStore.openProviderAttempt(...a),
       bindIntent:(...a)=>settlementStore.bindIntent(...a),
     };
-    return await processDueAuctionRound(roundId,{store,provider});
+    return await processDueAuctionRound(roundId,{store,provider,expectedLivemode});
   }catch{return status('provider_or_store_pending');}
 }

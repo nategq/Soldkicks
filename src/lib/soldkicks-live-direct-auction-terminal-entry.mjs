@@ -1,3 +1,4 @@
+import {isAuctionPreviewScope} from './soldkicks-direct-auction-preview-scope.mjs';
 import {buildAuctionSettlementStore} from './soldkicks-live-direct-auction-settlement-store.mjs';
 import {buildAuctionStripeEventVerifier} from './soldkicks-live-direct-auction-stripe-event.mjs';
 import {reconcileAuctionTerminal} from './soldkicks-live-direct-auction-timer-worker.mjs';
@@ -64,7 +65,11 @@ export async function receiveDirectAuctionTerminal(request,{env,makeStripe,rpc})
 
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-export async function readDirectWinnerStripeReceipt({stripe,platformId,evidence,expectedAmount,expectedIntent}){
+export async function readDirectWinnerStripeReceipt({stripe,platformId,evidence,expectedAmount,expectedIntent,previewScope=undefined}){
+  const sandbox=isAuctionPreviewScope(previewScope);
+  if(previewScope!==undefined&&(!sandbox||previewScope.platformAccountId!==platformId||
+    previewScope.sellerAccountId!==evidence?.sellerAccount))return null;
+  const live=!sandbox;
   if(evidence?.grossCents!==expectedAmount||evidence?.intentId!==expectedIntent||
     !uuid.test(evidence?.roundId??'')||!uuid.test(evidence?.claimKey??'')||
     !/^pi_[A-Za-z0-9]+$/.test(expectedIntent??'')||!/^acct_[A-Za-z0-9]+$/.test(evidence?.sellerAccount??'')||
@@ -75,13 +80,13 @@ export async function readDirectWinnerStripeReceipt({stripe,platformId,evidence,
     const current=await stripe.paymentIntents.retrieve(evidence.intentId,
       {expand:['latest_charge']},{stripeAccount:evidence.sellerAccount});
     const charge=current?.latest_charge;
-    if(current?.id!==evidence.intentId||current.livemode!==true||current.status!=='succeeded'||
+    if(current?.id!==evidence.intentId||current.livemode!==live||current.status!=='succeeded'||
       current.amount!==evidence.grossCents||current.amount_received!==evidence.grossCents||
       current.currency!=='usd'||current.application_fee_amount!==evidence.feeCents||
       current.transfer_data!=null||current.on_behalf_of!=null||
       current.metadata?.soldkicks_auction_round!==evidence.roundId||
       current.metadata?.soldkicks_auction_claim!==evidence.claimKey||
-      charge?.object!=='charge'||charge.payment_intent!==current.id||charge.livemode!==true||
+      charge?.object!=='charge'||charge.payment_intent!==current.id||charge.livemode!==live||
       charge.paid!==true||charge.status!=='succeeded'||charge.captured!==true||
       charge.currency!=='usd'||charge.amount_captured!==evidence.grossCents||
       typeof charge.receipt_url!=='string')return null;

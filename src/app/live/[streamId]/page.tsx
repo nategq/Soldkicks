@@ -3,7 +3,7 @@ import {notFound} from 'next/navigation';
 import {configured,db,viewer} from '@/lib/server';
 import type {Room} from '@/lib/market';
 import LiveRoom from './room';
-import {directAuctionPanelAvailable} from '@/lib/soldkicks-direct-auction-panel-availability';
+import {hostedAuctionPreviewPanelAvailable} from '@/lib/soldkicks-direct-auction-preview-runtime';
 
 export default async function RoomPage({params}:{params:Promise<{streamId:string}>}){
   const {streamId}=await params;
@@ -20,5 +20,5 @@ export default async function RoomPage({params}:{params:Promise<{streamId:string
   const moderator=user&&hasSoldKicksAdminAccess(user)&&(initial.status==='live'||pending)
     ?{adminId:user.id,hostId:seller_id}:null;
   return <LiveRoom initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
-    ownsRoom={user?.id===seller_id} moderator={moderator} directAuctionPanel={directAuctionPanelAvailable()}/>;
+    ownsRoom={user?.id===seller_id} moderator={moderator} directAuctionPanel={await hostedAuctionPreviewPanelAvailable({id:streamId,seller_id},user)}/>;
 }

@@ -33,18 +33,18 @@ function confirmedAuthentication(t,c){
 }
 
 // The authenticated provider transport must attest the account context independently from metadata.
-function exactIntent(x,c,expected){
+function exactIntent(x,c,expected,expectedLivemode){
   const t=x?.intent;
   return x?.stripeAccount===c.sellerAccount&&stripeId(t?.id,'pi')&&(!expected||t.id===expected)&&
-    t.livemode===true&&t.amount===c.amountCents&&t.currency==='usd'&&
+    t.livemode===expectedLivemode&&t.amount===c.amountCents&&t.currency==='usd'&&
     t.application_fee_amount===c.feeCents&&t.capture_method==='automatic'&& !t.transfer_data&&
     !t.on_behalf_of&&
     t.customer===c.customerId&&(t.payment_method===c.paymentMethodId||confirmedAuthentication(t,c))&&
     t.metadata?.soldkicks_auction_round===c.roundId&&t.metadata?.soldkicks_auction_claim===c.claimKey;
 }
 
-function providerDecision(x,c,intentId){
-  if(!exactIntent(x,c,intentId))return 'review';
+function providerDecision(x,c,intentId,expectedLivemode){
+  if(!exactIntent(x,c,intentId,expectedLivemode))return 'review';
   const t=x.intent;
   if(t.status==='succeeded')return t.amount_received===c.amountCents&&t.amount_capturable===0
     ?'await_signed_terminal':'review';
@@ -60,8 +60,8 @@ function providerDecision(x,c,intentId){
 // consent/card binding server-side; claimKey is a locator, never authority on its own.
 // openProviderAttempt must atomically fence the lane and bind exact idempotency key, before any
 // call. It denies expired or ambiguous attempts outside a conservative provider replay window.
-export async function processDueAuctionRound(roundId,{store,provider}){
-  if(!key(roundId))return result('invalid_round');
+export async function processDueAuctionRound(roundId,{store,provider,expectedLivemode=true}){
+  if(typeof expectedLivemode!=='boolean'||!key(roundId))return result('invalid_round');
   try{
     const acquired=await store.acquireDueRound(roundId);
     if(!['claimed','existing_claim'].includes(acquired?.outcome))
@@ -80,14 +80,14 @@ export async function processDueAuctionRound(roundId,{store,provider}){
         payment_method_types:['card'],
         metadata:{soldkicks_auction_round:c.roundId,soldkicks_auction_claim:c.claimKey}
       },options);
-      if(providerDecision(created,c,null)!=='may_confirm')return result('review');
+      if(providerDecision(created,c,null,expectedLivemode)!=='may_confirm')return result('review');
       intentId=created.intent.id;
       // CAS must persist this exact provider ID even when multiple delivery attempts overlap.
       if(await store.bindIntent(c,intentId)!==true)return result('review');
     }
     // A repeat always reads the bound intent first. Never substitute a different intent or card.
     const observed=await provider.retrieveIntent(intentId,accountOptions(c));
-    const decision=providerDecision(observed,c,intentId);
+    const decision=providerDecision(observed,c,intentId,expectedLivemode);
     if(decision!=='may_confirm')return result(decision);
     const options=accountOptions(c,'confirm');
     if(await store.openProviderAttempt({...c,intentId},'confirm',options.idempotencyKey)!==true)
@@ -99,10 +99,10 @@ export async function processDueAuctionRound(roundId,{store,provider}){
       // via a fresh seller-scoped read; never confirm from this catch block.
       if(!authError(error)&&!authError(error?.raw))throw error;
       const readback=await provider.retrieveIntent(intentId,accountOptions(c));
-      const recovered=providerDecision(readback,c,intentId);
+      const recovered=providerDecision(readback,c,intentId,expectedLivemode);
       return result(recovered==='may_confirm'?'provider_or_store_pending':recovered);
     }
-    const state=providerDecision(confirmed,c,intentId);
+    const state=providerDecision(confirmed,c,intentId,expectedLivemode);
     return result(state==='may_confirm'?'provider_pending':state);
   }catch{
     // Timeout, unknown outcome and declines all preserve the claim; no fallback buyer or relist.
@@ -115,17 +115,18 @@ export async function processDueAuctionRound(roundId,{store,provider}){
 // Only a server-verified signed event may advance the terminal ledger. verifySignedEvent must
 // validate signature, connected-account provenance and replay identity; it must fetch the exact
 // current PaymentIntent and, when present, validate latest successful/uncaptured Charge evidence.
-export async function reconcileAuctionTerminal(rawSignedEvent,{store,verifySignedEvent}){
+export async function reconcileAuctionTerminal(rawSignedEvent,{store,verifySignedEvent,expectedLivemode=true}){
   try{
+    if(typeof expectedLivemode!=='boolean')return result('review');
     const e=await verifySignedEvent(rawSignedEvent);
     if(!key(e?.roundId)||!key(e?.claimKey)||!stripeId(e?.eventId,'evt'))return result('review');
     const c=await store.readFrozenClaim(e.roundId,e.claimKey);
     if(!exactClaim(c,e.roundId,e.claimKey)||!c.intentId||
-       providerDecision(e.provider,c,c.intentId)!=='await_signed_terminal')return result('review');
+       providerDecision(e.provider,c,c.intentId,expectedLivemode)!=='await_signed_terminal')return result('review');
     const t=e.provider.intent;
     const charge=e.charge;
     const exactCharge=stripeId(t.latest_charge,'ch')&&charge?.id===t.latest_charge&&
-      charge.payment_intent===c.intentId&&charge.livemode===true&&charge.currency==='usd';
+      charge.payment_intent===c.intentId&&charge.livemode===expectedLivemode&&charge.currency==='usd';
     const paid=e.type==='payment_intent.succeeded'&&t.status==='succeeded'&&exactCharge&&
       charge.captured===true&&charge.paid===true&&charge.status==='succeeded'&&
       charge.amount_captured===c.amountCents;

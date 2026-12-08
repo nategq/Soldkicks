@@ -1,4 +1,4 @@
-import {directAuctionPanelAvailable} from '@/lib/soldkicks-direct-auction-panel-availability';
+import {hostedAuctionPreviewPanelAvailable} from '@/lib/soldkicks-direct-auction-preview-runtime';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import SellerDrawer from '@/components/SellerDrawer';
 import {redirect} from 'next/navigation';
@@ -12,7 +12,8 @@ import {storefrontLivePosition} from '@/lib/storefront';
 export const metadata={title:'Seller Studio'};
 
 export default async function StudioPage(){
-  if(!await viewer())redirect('/login');
+  const user=await viewer();
+  if(!user)redirect('/login');
   const seller=await syncSeller();
   if(!seller.seller_verified)return <section className="space-y-5"><div className="flex flex-wrap items-center gap-3">{!buyerDashboardPreview()&&<SellerDrawer sellerId={seller.id} active="/sell/studio"/>}<h1>Seller Studio</h1>{!buyerDashboardPreview()&&<Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link>}</div><p className="panel">Complete <Link href="/profile?view=seller" className="underline">seller verification</Link> to post sneakers and go live.</p></section>;
   const client=await db();
@@ -24,6 +25,6 @@ export default async function StudioPage(){
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div>
     <StorefrontLiveLayout initial={storefrontLivePosition(seller.store_live_position)}/>
-    <Studio inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={directAuctionPanelAvailable()}/>
+    <Studio inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={room.data?await hostedAuctionPreviewPanelAvailable({id:room.data.id,seller_id:seller.id},user):false}/>
   </div>;
 }
