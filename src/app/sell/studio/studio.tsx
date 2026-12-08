@@ -8,12 +8,13 @@ import {useClock} from '@/components/ListingCard';
 import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import LiveAuctionPayment from '@/components/LiveAuctionPayment';
 import LiveChat from '@/components/LiveChat';
+import DirectAuctionPanel from '@/components/DirectAuctionPanel';
 import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
-function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
+function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPanel}:{sellerId:string;directAuctionPanel:boolean;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
   const {session,connect,markLive,disconnect}=useBroadcast();
   const activeSession=session?.roomId===room.id?session:null;
   const video=useRef<HTMLVideoElement>(null);
@@ -40,13 +41,14 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
 
   const closedWithoutWinner=pinned?.live_auto_payment&&pinned.high_bid_cents===null&&remaining===0?pinned.id:null;
   useEffect(()=>{
-    if(!closedWithoutWinner||room.status!=='live')return;
+    if(directAuctionPanel||!closedWithoutWinner||room.status!=='live')return;
     // Close observes the same server deadline as winner settlement. The worker
     // is the independent fallback if no live room is open or the request fails.
     void send('live-auction-auto',{listingId:closedWithoutWinner}).catch(()=>null);
-  },[closedWithoutWinner,room.status]);
+  },[closedWithoutWinner,room.status,directAuctionPanel]);
 
   async function act(action:'camera'|'start'|'end'|'start_flash'|'end_flash',form?:FormData){
+    if(directAuctionPanel&&(action==='start_flash'||action==='end_flash'))return;
     setBusy(true);
     setNote('');
     try{
@@ -74,6 +76,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     finally{setBusy(false);}
   }
   async function pinScan(listingId:string,priceCents:number,seconds:number|null){
+    if(directAuctionPanel)throw new Error('Use the direct auction controls for this room.');
     await send('rooms',{action:'start_flash',roomId:room.id,listingId,seconds,priceCents,promo});
     await onRefresh();
   }
@@ -103,7 +106,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
       aria-pressed={smartScanEnabled} onClick={()=>setSmartScanEnabled(value=>!value)}>
       {smartScanEnabled?'Turn SmartScan™ off':'Turn SmartScan™ on'}
     </button>}
-    {room.status==='live'&&<section aria-labelledby="studio-payment-heading" className="space-y-2 rounded-xl border border-zinc-700 p-3">
+    {!directAuctionPanel&&room.status==='live'&&<section aria-labelledby="studio-payment-heading" className="space-y-2 rounded-xl border border-zinc-700 p-3">
       <h2 id="studio-payment-heading" className="text-base font-bold">Auction Payments</h2>
       {paymentItem&&<>
         <p className="break-words text-sm font-semibold">
@@ -117,7 +120,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     </section>}
     <button disabled={busy||fixedFundedTimer} onClick={()=>act('end')}>End Stream</button>
     {!canBroadcast&&room.status!=='live'&&<p role="status">Queue a live-only sneaker with at least one photo before going live.</p>}
-    {room.status==='live'&&<>
+    {!directAuctionPanel&&room.status==='live'&&<>
       {pinned&&<section className="space-y-2">
         <h3 className="font-bold">{pinned.brand} {pinned.model_name}</h3>
         <p>{pinned.status==='sold'?'Sold':flashOpen?(remaining===null?'Open · No Timer':remaining+' seconds remaining')
@@ -147,10 +150,10 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
     <ListingForm sellerId={sellerId} studio={{
       getVideoSource:activeSession?.live&&room.status==='live'&&smartScanEnabled?getBroadcastVideo:undefined,
       onScannerClose:disableSmartScan,
-      canPin:room.status==='live'&&!flashOpen&&!busy,
+      canPin:!directAuctionPanel&&room.status==='live'&&!flashOpen&&!busy,
       pin:pinScan,
       auctionAction:(match,close)=>{
-        if(room.status!=='live'||flashOpen||busy||!match.styleCode)return null;
+        if(directAuctionPanel||room.status!=='live'||flashOpen||busy||!match.styleCode)return null;
         const matches=candidates.filter(item=>item.style_code_sku?.toUpperCase()===match.styleCode?.toUpperCase());
         // A SKU may have several eligible sizes. Do not silently pick a variant.
         if(matches.length!==1)return null;
@@ -163,7 +166,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId}:{sellerId:string
   </div>;
 }
 
-export default function Studio({inventory:initialInventory,initial,sellerId}:{inventory:InventoryItem[];initial:Room|null;sellerId:string}){
+export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false}:{inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean}){
   const [inventory,setInventory]=useState(initialInventory);
   const [room,setRoom]=useState(initial);
   const [note,setNote]=useState('');
@@ -220,7 +223,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId}:{in
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2><Broadcast key={room.id} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2>{directAuctionPanel&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role="host"/>}<Broadcast key={room.id} directAuctionPanel={directAuctionPanel} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
     }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">

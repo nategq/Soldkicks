@@ -16,19 +16,20 @@ test('durable paid handoff atomically creates exactly one fixture order and pair
       id uuid primary key default gen_random_uuid(), listing_id uuid references public.sneaker_listings,
       buyer_id uuid not null,seller_id uuid not null,amount_cents int,fee_cents int,stripe_account_id text,
       checkout_expires_at timestamptz,status text,shipping jsonb,checkout_buyer_name text,payment_livemode boolean,
-      is_official boolean,is_dropship boolean,stripe_payment_intent_id text unique,
+      is_official boolean,is_dropship boolean,stripe_payment_intent_id text unique,stripe_session_id text,
       sneaker_title text,sneaker_size numeric,sneaker_size_system text,sneaker_photo text);
     create unique index one_independent_order on public.orders(listing_id)
       where not is_official and status in ('pending','paid','awaiting_shipment','shipped','delivered');`);
   await db.exec(await sql('due-round'));await db.exec(await sql('durable-settlement'));
-  await db.exec(await sql('order-handoff'));
+  await db.exec(await sql('order-handoff'));await db.exec(await sql('terminal-entry'));
   const first=id(1),second=id(2),third=id(3),buyer=id(4),seller=id(5);
   const address={name:'Sandbox buyer',address:{line1:'1 Test Avenue',city:'Fixture City',state:'NY',postal_code:'11111',country:'US'}};
   const rpc=async(sql,args)=>(await db.query(sql,args)).rows[0].v;
   const count=async table=>(await db.query('select count(*)::int as n from '+table)).rows[0].n;
   const seal=(round,claim,b=buyer,ship=address)=>rpc('select public.soldkicks_auction_seal_winner_shipping($1,$2,$3,$4,$5) as v',[round,claim,b,id(11),ship]);
   const apply=round=>rpc('select public.soldkicks_auction_apply_paid_handoff($1) as v',[round]);
-  const record=(round,claim,event,intent,action)=>rpc('select public.soldkicks_auction_queue_verified_terminal($1,$2,$3,$4,$5) as v',[round,claim,event,intent,action]);
+  const receipt=(order,actor)=>rpc('select public.soldkicks_auction_buyer_receipt_evidence($1,$2) as v',[order,actor]);
+  const record=(round,claim,event,intent,action)=>rpc('select public.soldkicks_auction_consume_verified_terminal($1,$2,$3,$4,$5) as v',[round,claim,event,intent,action]);
   for(const [i,round] of [[0,first],[1,second],[2,third]]){
     const listing=id(20+i),claim=id(30+i),intent='pi_SyntheticIntent'+i;
     await db.query("insert into public.sneaker_listings values($1,$2,'live_auction','active',false,false,'Dunk','Fixture',10,'US',array['shoe.webp'])",[listing,seller]);
@@ -44,21 +45,26 @@ test('durable paid handoff atomically creates exactly one fixture order and pair
     assert.equal(reserved,true);
     assert.equal(await seal(round,claim,buyer,{...address,name:'Too late'}),false);
     assert.equal(await rpc('select public.soldkicks_auction_bind_provider_intent($1,$2,$3) as v',[round,claim,intent]),true);
-    assert.equal(await record(round,claim,'evt_SyntheticEvent'+i,intent,i===2?'zero_capture_relist':'paid_order'),'applied');
+    if(i>0)assert.equal(await record(round,claim,'evt_SyntheticEvent'+i,intent,i===2?'zero_capture_relist':'paid_order'),i===2?'applied':'review');
   }
-  assert.equal((await apply(second)).outcome,'review'); // no pre-charge address
+  assert.equal((await apply(second)).outcome,'unavailable'); // no pre-charge address
   assert.equal((await apply(third)).outcome,'unavailable'); // verified zero capture
   assert.equal(await count('public.orders'),0);
   await db.exec("alter table soldkicks_auction_direct.order_notice_handoffs add constraint fixture_fail_notice check(kind<>'seller-new-sale')");
-  await assert.rejects(apply(first),/check constraint/);
+  const consumeFirst=()=>record(first,id(30),'evt_SyntheticEvent0','pi_SyntheticIntent0','paid_order');
+  await assert.rejects(consumeFirst(),/check constraint/);
+  assert.equal(await count('soldkicks_auction_direct.terminal_handoffs'),1);
+  assert.equal(await count('soldkicks_auction_direct.terminal_events'),1);
   for(const table of ['public.orders','soldkicks_auction_direct.canonical_orders','soldkicks_auction_direct.order_notice_handoffs']){
     assert.equal(await count(table),0);
   }
   assert.equal((await db.query('select status from public.sneaker_listings where id=$1',[id(20)])).rows[0].status,'active');
   await db.exec('alter table soldkicks_auction_direct.order_notice_handoffs drop constraint fixture_fail_notice');
-  const results=await Promise.all([apply(first),apply(first),apply(first)]);
-  assert.deepEqual(results.map(x=>x.outcome).sort(),['applied','duplicate','duplicate']);
-  assert.equal(new Set(results.map(x=>x.orderId)).size,1);
+  assert.deepEqual((await Promise.all([consumeFirst(),consumeFirst(),consumeFirst()])).sort(),['applied','duplicate','duplicate']);
+  const {orderId}=await apply(first);
+  assert.equal((await receipt(orderId,buyer)).intentId,'pi_SyntheticIntent0');
+  assert.equal(await receipt(orderId,seller),null);
+  assert.equal(await receipt(orderId,id(99)),null);
   assert.deepEqual((await db.query('select buyer_id,seller_id,amount_cents,fee_cents,status,payment_livemode,is_official from public.orders')).rows,
     [{buyer_id:buyer,seller_id:seller,amount_cents:1600,fee_cents:112,status:'awaiting_shipment',payment_livemode:true,is_official:false}]);
   assert.deepEqual((await db.query('select kind,recipient_id from soldkicks_auction_direct.order_notice_handoffs order by kind')).rows,
@@ -66,4 +72,6 @@ test('durable paid handoff atomically creates exactly one fixture order and pair
   assert.equal((await db.query('select status from public.sneaker_listings where id=$1',[id(20)])).rows[0].status,'sold');
   await db.exec('set role authenticated');
   await assert.rejects(apply(first),/permission denied/);
+  await assert.rejects(consumeFirst(),/permission denied/);
+  await assert.rejects(receipt(orderId,buyer),/permission denied/);
 });

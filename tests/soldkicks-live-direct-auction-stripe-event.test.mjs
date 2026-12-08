@@ -126,3 +126,61 @@ test('Sandbox mode verifies matching signed provider records and rejects either 
     signingSecret:secret,platformAccountId:'acct_platform',stripe:sdk,readFrozenClaim:async()=>claim,
   }),/Missing/);
 });
+
+test('dormant production webhook route requires exact scopes and signed readback before one atomic terminal RPC',async()=>{
+  const {receiveDirectAuctionTerminal}=await import('../src/lib/soldkicks-live-direct-auction-terminal-entry.mjs');
+  const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
+    NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',
+    SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'drain',SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret,
+    SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:'rk_live_syntheticFixtureOnlyKey'};
+  const request=(value=event,options={})=>new Request('https://soldkicks.com/api/webhooks/stripe-auction-winner',makeRequest(value,options));
+  const calls=[], seen=new Set();
+  let released=0;
+  const makeStripe=()=>({
+    webhooks:sdk.webhooks,accounts:{retrieve:async()=>({id:'acct_1UhWcfL3kS8Xmdg8'})},
+    paymentIntents:{async retrieve(id,options,scope){
+      calls.push(['read-intent',id,options,scope]);
+      return {...intent,latest_charge:{...charge,disputed:false,refunded:false,amount_refunded:0,payment_method_details:{type:'card'}}};
+    }},
+  });
+  const rpc=async(name,args)=>{
+    calls.push([name,args]);
+    if(name==='soldkicks_auction_read_exact_claim')return claim;
+    if(name==='soldkicks_auction_release_paid_room'){
+      assert.deepEqual(args,{p_round:roundId});
+      return ++released===1?'applied':'duplicate';
+    }
+    assert.equal(name,'soldkicks_auction_consume_verified_terminal');
+    assert.deepEqual(args,{p_round:roundId,p_claim:claimKey,p_event:event.id,p_intent:claim.intentId,p_action:'paid_order'});
+    if(seen.has(args.p_event))return 'duplicate';
+    seen.add(args.p_event);return 'applied';
+  };
+  const deps={env,makeStripe,rpc};
+  assert.equal((await receiveDirectAuctionTerminal(request(),{...deps,env:{...env,VERCEL_ENV:'preview'}})).status,404);
+  assert.equal((await receiveDirectAuctionTerminal(request(event,{tamper:true}),deps)).status,400);
+  assert.equal((await receiveDirectAuctionTerminal(request({...event,type:'payment_intent.processing'}),deps)).status,200);
+  assert.deepEqual(calls,[]);
+  assert.equal((await receiveDirectAuctionTerminal(request({...event,account:'acct_wrong'}),deps)).status,503);
+  assert.equal(calls.length,1);
+  calls.length=0;
+  for(let i=0;i<2;i++)assert.equal((await receiveDirectAuctionTerminal(request(),deps)).status,200);
+  assert.equal(seen.size,1);
+  assert.equal(released,2);
+  assert.deepEqual(calls[1],['read-intent',claim.intentId,{expand:['latest_charge']},{stripeAccount:claim.sellerAccount}]);
+});
+
+test('buyer receipt only reads exact connected Intent and emits canonical Stripe receipt links',async()=>{
+ const {readDirectWinnerStripeReceipt}=await import('../src/lib/soldkicks-live-direct-auction-terminal-entry.mjs');
+ const platformId='acct_1UhWcfL3kS8Xmdg8';
+ const proof={roundId,claimKey,intentId:claim.intentId,sellerAccount:claim.sellerAccount,grossCents:1100,feeCents:77};
+ const url='https://pay.stripe.com/receipts/payment/synthetic';
+ const call=(location,options={})=>readDirectWinnerStripeReceipt({platformId,evidence:proof,
+  expectedAmount:1100,expectedIntent:claim.intentId,
+  stripe:{accounts:{retrieve:async()=>({id:platformId})},paymentIntents:{async retrieve(...args){
+   assert.deepEqual(args,[claim.intentId,{expand:['latest_charge']},{stripeAccount:claim.sellerAccount}]);
+   return {...intent,...options,latest_charge:{...charge,receipt_url:location}};
+  }}}});
+ assert.equal(await call(url),url);
+ assert.equal(await call('https://pay.stripe.com.fake.invalid/receipts/payment/synthetic'),null);
+ assert.equal(await call(url,{application_fee_amount:0}),null);
+});

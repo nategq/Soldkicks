@@ -24,7 +24,7 @@ async function rawBody(request){
 
 // readFrozenClaim is a private, service-only lookup. A signed event never
 // chooses the account or Intent queried: both come from that exact DB claim.
-export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAccountId,expectedLivemode,readFrozenClaim}){
+export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAccountId,expectedLivemode,readFrozenClaim,allowSignedIgnore=false}){
   // Required compile-time/server composition input; never accept mode from the request.
   if(typeof expectedLivemode!=='boolean'||!/^whsec_[A-Za-z0-9]{16,}$/.test(signingSecret??'')||
     !stripeId(platformAccountId,'acct')||typeof readFrozenClaim!=='function'||
@@ -42,6 +42,8 @@ export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAc
     const snapshot=event?.data?.object;
     const roundId=snapshot?.metadata?.soldkicks_auction_round;
     const claimKey=snapshot?.metadata?.soldkicks_auction_claim;
+    if(allowSignedIgnore&&event?.livemode===expectedLivemode&&stripeId(event.id,'evt')&&
+      (!terminalTypes.has(event.type)||(!roundId&&!claimKey)))return {ignored:true};
     if(!terminalTypes.has(event?.type)||event.livemode!==expectedLivemode||
        !stripeId(event.id,'evt')||!stripeId(event.account,'acct')||event.account===platformAccountId||
        snapshot?.object!=='payment_intent'||snapshot.livemode!==expectedLivemode||!stripeId(snapshot.id,'pi')||
@@ -49,17 +51,17 @@ export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAc
 
     const claim=await readFrozenClaim(roundId,claimKey);
     if(claim?.roundId!==roundId||claim.claimKey!==claimKey||
-      claim.sellerAccount!==event.account||claim.intentId!==snapshot.id)return null;
+      claim.sellerAccount!==event.account||claim.intentId!==snapshot.id)return allowSignedIgnore?{unverified:true}:null;
     const current=await stripe.paymentIntents.retrieve(claim.intentId,
       {expand:['latest_charge']},{stripeAccount:claim.sellerAccount});
     if(current?.id!==claim.intentId||current.object!=='payment_intent'||current.livemode!==expectedLivemode||
       current.metadata?.soldkicks_auction_round!==roundId||
       current.metadata?.soldkicks_auction_claim!==claimKey||
-      current.status!==(event.type==='payment_intent.succeeded'?'succeeded':'canceled'))return null;
+      current.status!==(event.type==='payment_intent.succeeded'?'succeeded':'canceled'))return allowSignedIgnore?{unverified:true}:null;
     const last=current.latest_charge;
     if(last!==null&&(last?.object!=='charge'||!stripeId(last.id,'ch')||
-       last.payment_intent!==current.id||last.livemode!==expectedLivemode))return null;
-    if(last===null&&event.type!=='payment_intent.canceled')return null;
+       last.payment_intent!==current.id||last.livemode!==expectedLivemode))return allowSignedIgnore?{unverified:true}:null;
+    if(last===null&&event.type!=='payment_intent.canceled')return allowSignedIgnore?{unverified:true}:null;
     return {eventId:event.id,type:event.type,roundId,claimKey,
       provider:{stripeAccount:claim.sellerAccount,intent:{...current,latest_charge:last?.id??null}},
       charge:last,chargeAbsent:last===null};

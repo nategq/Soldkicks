@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import ListingCard,{useClock} from '@/components/ListingCard';
 import LiveAuctionPill from '@/components/LiveAuctionPill';
+import DirectAuctionPanel from '@/components/DirectAuctionPanel';
 import LiveChat from '@/components/LiveChat';
 import {useBroadcast} from '@/components/BroadcastContext';
 import {Player} from '@/components/Video';
@@ -15,8 +16,9 @@ import LiveRoomOfficialWarning from './LiveRoomOfficialWarning';
 type Bid={id:number;amount_cents:number;bidder:{username:string}|null};
 type ModeratedRoom=Room&{moderation_ended_at?:string|null;moderation_stream_ended_at?:string|null};
 
-export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null}:{
+export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null,directAuctionPanel=false}:{
   initial:ModeratedRoom;hostHandle:string|null;userId:string|null;ownsRoom:boolean;
+  directAuctionPanel?:boolean;
   moderator?:{adminId:string;hostId:string}|null;
 }){
   const [room,setRoom]=useState(initial);
@@ -75,17 +77,20 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
       <div className="min-w-0 space-y-3">
         {room.status==='live'?<div role="region" aria-label="Live broadcast" className="str-video relative aspect-video min-h-36 overflow-hidden rounded-2xl border border-sky-950 bg-black [&_video]:object-contain! [&_[class$=early-viewers-count]]:hidden! [&>p[role=alert]]:absolute [&>p[role=alert]]:inset-x-2 [&>p[role=alert]]:bottom-2 [&>p[role=alert]]:rounded-lg [&>p[role=alert]]:bg-black/90 [&>p[role=alert]]:p-2">
           <Player roomId={room.id} spectator/>
-          {item?.listing_type==='live_auction'&&item.status==='active'&&
+          {!directAuctionPanel&&item?.listing_type==='live_auction'&&item.status==='active'&&
             <LiveAuctionPill endsAt={item.ends_at} now={now} promo={room.auction_promo}/>}
         </div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
+        {directAuctionPanel&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'host':'viewer'}/>}
         {item&&<section aria-labelledby="live-item-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
           <h2 id="live-item-title" className="mb-2 text-base text-sky-300">Current live item</h2>
-          <ListingCard key={item.id} item={item} roomId={room.id} liveOffer={room.status==='live'&&room.pinned_listing_id===item.id} userId={userId} now={now} compact hideLiveCountdown/>
-          <details key={'bids-'+item.id} className="mt-2 px-1 text-sm">
+          <ListingCard key={item.id} item={item} roomId={room.id} liveOffer={!directAuctionPanel&&room.status==='live'&&room.pinned_listing_id===item.id}
+            userId={directAuctionPanel&&item.listing_type==='live_auction'?null:userId}
+            now={directAuctionPanel&&item.listing_type==='live_auction'?null:now} compact hideLiveCountdown/>
+          {!directAuctionPanel&&<details key={'bids-'+item.id} className="mt-2 px-1 text-sm">
             <summary className="w-fit cursor-pointer py-2 text-sky-300">Bid activity</summary>
             <ul className="max-h-40 space-y-1 overflow-auto" aria-live="polite">{bids.map(bid=><li key={bid.id}>@{bid.bidder?.username||'bidder'} · {dollars(bid.amount_cents)}</li>)}</ul>
             {bids.length===0&&<p className="muted">No bids yet.</p>}
-          </details>
+          </details>}
         </section>}
       </div>
       <aside aria-label="Live chat" className="panel min-w-0">

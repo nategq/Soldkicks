@@ -66,7 +66,10 @@ returns jsonb language sql stable security definer set search_path='' as $read$
     'sellerAccount',c.seller_account,'customerId',a.stripe_customer,'paymentMethodId',a.stripe_method,
     'amountCents',c.amount_cents,'feeCents',c.fee_cents,'intentId',c.stripe_intent,'state',c.state)
   from soldkicks_auction_direct.claims c
-  join soldkicks_auction_direct.due_rounds r on r.round_id=c.round_id and r.state='claimed'
+  -- A signed delivery may be replayed after the exact room slot was closed.
+  -- Worker discovery/acquisition still excludes terminal states.
+  join soldkicks_auction_direct.due_rounds r on r.round_id=c.round_id
+    and r.state in ('claimed','paid_terminal','zero_capture_terminal')
     and r.seller_id=c.seller_id and r.seller_account=c.seller_account
   join soldkicks_auction_direct.accepted_bids b on b.round_id=c.round_id
     and b.bid_id=c.bid_id and b.buyer_id=c.buyer_id and b.consent_id=c.consent_id and b.amount_cents=c.amount_cents

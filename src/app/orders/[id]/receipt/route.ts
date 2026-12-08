@@ -1,4 +1,6 @@
 import {z} from 'zod';
+import Stripe from 'stripe';
+import {auctionTerminalDrainScope,readDirectWinnerStripeReceipt} from '../../../../lib/soldkicks-live-direct-auction-terminal-entry.mjs';
 import {admin, stripeForMode, viewer} from '@/lib/server';
 import {orderStripeMode} from '@/lib/official-checkout-policy';
 import {paidOrderStatuses} from '@/lib/orders';
@@ -17,6 +19,19 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
       .eq('id', id).eq('buyer_id', user.id).in('status', paidOrderStatuses).maybeSingle();
     if (error) throw error;
     if(!data)return new Response(null,{status:404,headers});
+    const drain=auctionTerminalDrainScope(process.env);
+    if(drain&&data.payment_livemode===true&&data.stripe_payment_intent_id&&!data.stripe_session_id){
+      const privateProof=await admin().rpc('soldkicks_auction_buyer_receipt_evidence',{p_order:id,p_buyer:user.id});
+      if(privateProof.error)return new Response(null,{status:404,headers});
+      if(privateProof.data){
+        const location=await readDirectWinnerStripeReceipt({
+          stripe:new Stripe(drain.key,{timeout:8000,maxNetworkRetries:0}),platformId:drain.platform,
+          evidence:privateProof.data,expectedAmount:data.amount_cents,expectedIntent:data.stripe_payment_intent_id,
+        });
+        return location?new Response(null,{status:303,headers:{...headers,Location:location}})
+          :new Response(null,{status:404,headers});
+      }
+    }
     const mode=orderStripeMode(data);
     const billing=stripeForMode(mode);
     if(data.stripe_payment_intent_id){

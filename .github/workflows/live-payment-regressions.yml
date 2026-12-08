@@ -8,11 +8,17 @@ on:
       - 'tests/**'
       - 'src/lib/checkout-routing.ts'
       - 'src/lib/soldkicks-live-direct-auction-*.mjs'
+      - 'src/lib/soldkicks-auction-*.mjs'
+      - 'src/lib/soldkicks-direct-auction-panel-*'
+      - 'src/app/api/internal/auction-worker/**'
+      - 'src/app/api/webhooks/stripe-auction-winner/**'
+      - 'src/components/DirectAuctionPanel.tsx'
       - 'src/lib/seller-fees.ts'
       - 'src/lib/marketplace-preview-allocation.ts'
       - 'src/lib/official-checkout-policy.ts'
       - 'src/lib/us-seller-pilot-readiness.ts'
       - 'scripts/stripe-production-boundary.mjs'
+      - 'scripts/soldkicks-direct-auction-release-boundary.mjs'
       - 'scripts/stripe-us-seller-pilot-check.mjs'
       - 'src/lib/buyer-card.ts'
       - 'src/app/api/checkout/**'
@@ -49,7 +55,16 @@ jobs:
           npm install --prefix "$fixture_deps" --ignore-scripts --no-audit --no-fund --no-package-lock --no-save @electric-sql/pglite@0.3.15 stripe@23.2.0
           # Static ESM imports resolve from the fixture directory, not RUNNER_TEMP.
           ln -s "$fixture_deps/node_modules" "$GITHUB_WORKSPACE/node_modules"
-          node --test \
+          node --test --test-concurrency=1 \
+            tests/soldkicks-auction-approved-seller-provider.test.mjs \
+            tests/soldkicks-auction-worker-http.test.mjs \
+            tests/soldkicks-auction-dispatch.test.mjs \
+            tests/soldkicks-direct-auction-release-boundary.test.mjs \
+            tests/soldkicks-direct-auction-buyer-setup.fixture.mjs \
+            tests/soldkicks-direct-auction-buyer-setup.test.mjs \
+            tests/soldkicks-live-direct-auction-pilot-host.fixture.mjs \
+            tests/soldkicks-live-direct-auction-terminal-release.fixture.mjs \
+            tests/soldkicks-direct-auction-panel-contract.test.mjs \
             tests/soldkicks-live-direct-auction-entry.test.mjs \
             tests/soldkicks-live-direct-auction-due-round.fixture.mjs \
             tests/soldkicks-live-direct-auction-timer-worker.test.mjs \
