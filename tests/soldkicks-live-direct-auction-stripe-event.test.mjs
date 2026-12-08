@@ -215,3 +215,29 @@ test('verified captured payment quarantined by the durable transaction is acknow
  assert.deepEqual(calls,Array.from({length:2},()=>['soldkicks_auction_read_exact_claim','soldkicks_auction_read_exact_claim',
    'soldkicks_auction_consume_verified_terminal']).flat());
 });
+
+test('production settlement verify mode uses its future signer but never settles or needs an API key',async()=>{
+  const {receiveDirectAuctionTerminal}=await import('../src/lib/soldkicks-live-direct-auction-terminal-entry.mjs');
+  const seller='acct_1Uk6uMQ6vSdwFPCm';
+  const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
+    NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:seller,
+    SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'verify',SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:secret};
+  const never=()=>assert.fail('verify mode must never call Stripe API or Supabase');
+  const deps={env,makeStripe:never,rpc:never,verifySignature:(...args)=>sdk.webhooks.constructEventAsync(...args)};
+  const event={id:'evt_accountFixture',livemode:true,account:seller,type:'account.updated',data:{object:{object:'account',id:seller}}};
+  const request=(value=event,options={})=>new Request('https://soldkicks.com/api/webhooks/stripe-auction-winner',makeRequest(value,options));
+  const valid=await receiveDirectAuctionTerminal(request(),deps);
+  assert.equal(valid.status,200);
+  assert.deepEqual(await valid.json(),{received:true,state:'seller_account_event_route_verified_read_only'});
+  for(const r of [request(event,{tamper:true}),request({...event,livemode:false}),request({...event,account:'acct_Foreign'}),
+      request({...event,data:{object:{...event.data.object,id:'acct_Foreign'}}})]){
+    assert.equal((await receiveDirectAuctionTerminal(r,deps)).status,400);
+  }
+  const pending=await receiveDirectAuctionTerminal(request({...event,type:'payment_intent.succeeded',
+    data:{object:{object:'payment_intent',id:'pi_fixture',livemode:true}}}),deps);
+  assert.equal(pending.status,503);
+  for(const wrong of [{VERCEL_ENV:'preview'},{SOLDKICKS_DIRECT_AUCTION_REAL_MONEY:'approved'},
+      {SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'live'},{SOLDKICKS_DIRECT_AUCTION_LIVE_VERIFY_WEBHOOK_SECRET:secret}]){
+    assert.equal((await receiveDirectAuctionTerminal(request(),{...deps,env:{...env,...wrong}})).status,404);
+  }
+});
