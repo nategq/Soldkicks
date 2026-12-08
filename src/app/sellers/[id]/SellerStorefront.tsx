@@ -11,7 +11,10 @@ import type {CSSProperties} from 'react';
 import {boutiqueColor,boutiqueLayout,ownedStorefrontAsset,type BoutiqueSettings} from '@/lib/storefront-boutique';
 import styles from './StorefrontHome.module.css';
 import {z} from 'zod';
-import {configured,db,viewer} from '@/lib/server';
+import {admin,configured,db,viewer} from '@/lib/server';
+import {unstable_noStore as noStore} from 'next/cache';
+import {storefrontContactAddress,storefrontMailActive,storefrontMailto,type StorefrontContact,type StorefrontContactSettings} from '@/lib/storefront-contact';
+import StorefrontContactEditor from './StorefrontContactEditor';
 import {listingFields} from '@/lib/market';
 import {loadSellerLiveRoom} from '@/lib/live-feed';
 import StorefrontCatalog,{type StorefrontFeatured} from './StorefrontCatalog';
@@ -82,13 +85,37 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   const favorite=enhanced&&user&&!ownsStore&&!selected?await client.from('buyer_seller_affinity')
     .select('favorite_since').eq('seller_id',id).maybeSingle<{favorite_since:string|null}>():null;
   if(view==='settings'&&ownsStore){
+    let contactSettings:StorefrontContactSettings|null=null;
+    if(canEdit&&user&&from!=='official'){
+      // Owner-only draft. Neither this nor the Auth email is selected for public views.
+      noStore();
+      const service=admin();
+      const [saved,provided]=await Promise.all([
+        service.from('soldkicks_storefront_contacts').select('source,address,visible').eq('seller_id',user.id).maybeSingle<StorefrontContact>(),
+        storefrontMailActive(process.env)?service.rpc('soldkicks_eligible_storefront_mail',{p_owner:user.id}):null,
+      ]);
+      if(!saved.error)contactSettings={
+        contact:saved.data??null,
+        registered:user.email_confirmed_at?storefrontContactAddress(user.email):null,
+        provided:storefrontContactAddress(provided?.data),
+      };
+    }
     return <section data-browse-page="storefront" className="space-y-5">
       <div className="flex items-center gap-3">{(!enhanced||canEdit)&&<SellerDrawer sellerId={id} active={'/sellers/'+id+'?view=settings'}/>}<h1>Edit My Storefront</h1></div>
       {canEdit
         ?<StorefrontEditor sellerId={id} username={shop.username} bannerUrl={banner} settings={shop} livePosition={position} layoutAvailable={!layout.error} officialPreview={from==='official'} boutiqueAvailable={boutiqueAvailable} avatarUrl={avatar} wallpaperUrl={wallpaper}/>
         :<p className="panel">{!seller.customizable||profile?.error?'Storefront settings are temporarily unavailable.':<Link href="/profile?view=seller" className="underline">Complete seller verification to customize your storefront.</Link>}</p>}
+      {contactSettings&&<StorefrontContactEditor {...contactSettings}/>}
       <Link href={from==='official'?'/marketplace?shop=official':publicHref} className="underline">View public storefront</Link>
     </section>;
+  }
+  let publicEmail:string|null=null;
+  if(!selected&&view!=='settings'){
+    noStore();
+    const contact=await admin().rpc('soldkicks_public_storefront_contact',{
+      p_seller:id,p_mail_active:storefrontMailActive(process.env),
+    });
+    if(!contact.error)publicEmail=storefrontContactAddress(contact.data);
   }
   const production=productionStorefrontEnabled();
   const footwear=production?footwearBrowseCategory(search.footwear):'all';
@@ -149,6 +176,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
         <Link href={'/members/'+encodeURIComponent(shop.username)} className="inline-block text-sm underline">
           {reviews>0?`${summary.data?.rating} / 5 · ${reviews} ${reviews===1?'review':'reviews'}`:'No buyer reviews yet'}
         </Link>
+        {publicEmail&&<a href={storefrontMailto(publicEmail)} className="inline-flex min-h-11 min-w-0 max-w-full items-center break-all text-sm underline" aria-label={'Email this storefront: '+publicEmail}>{publicEmail}</a>}
         {favorite&&!favorite.error&&<FavoriteSellerButton sellerId={id} initial={Boolean(favorite.data?.favorite_since)} storeName={shop.store_name||'@'+shop.username}/>}
         {canEdit&&<Link className="button min-h-11" href={currentHref+'?view=settings'}>Edit My Storefront</Link>}
       </StorefrontBrand>
