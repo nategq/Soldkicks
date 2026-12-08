@@ -1,7 +1,17 @@
 import {pinnedSoldKicksProductionAdmin,soldKicksAdminEmail} from './soldkicks-admin-access.mjs';
 import {productionConnectPlatform} from './soldkicks-auction-worker-http.mjs';
 
-const origin='https://soldkicks.com',path='/api/admin/auction-capture-review';
+const origin='https://soldkicks.com',adminPath='/api/admin/auction-capture-review',pilotPath='/api/seller/auction-capture-review';
+const pilotOperatorProfile='f15640dd-29a2-41d7-b095-53af68694072';
+const productionDb='https://aloahvgxogdhyflipppr.supabase.co';
+
+export function pilotCaptureOperatorArguments(actor,env=process.env){
+ if(env.VERCEL_ENV!=='production'||env.NEXT_PUBLIC_APP_URL!==origin||env.NEXT_PUBLIC_SUPABASE_URL!==productionDb||
+  env.SOLDKICKS_DIRECT_AUCTION_PILOT_OPERATOR_REVIEW!=='enabled'||actor?.id!==pilotOperatorProfile||
+  pinnedSoldKicksProductionAdmin(env)!==pilotOperatorProfile||
+  !actor?.email_confirmed_at||typeof actor.email!=='string'||!actor.email.trim())return null;
+ return {p_actor:actor.id,p_email:actor.email};
+}
 const sellerAccount='acct_1Uk6uMQ6vSdwFPCm';
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const ref=(x,prefix)=>typeof x==='string'&&new RegExp('^'+prefix+'_[A-Za-z0-9]{4,120}$').test(x);
@@ -20,12 +30,20 @@ async function input(request){
   return object;
  }catch{return null;}finally{reader.releaseLock();}
 }
-export async function handleAuctionCaptureReview(request,{env,viewer,rpc,makeStripe}){
+export async function handleAuctionCaptureReview(request,{env,viewer,rpc,makeStripe,pilotSeller=false}){
  const url=new URL(request.url);
- if(env.SOLDKICKS_DIRECT_AUCTION_OPERATOR_REVIEW!=='enabled'||!pinnedSoldKicksProductionAdmin(env)||
-   url.origin!==origin||url.pathname!==path||url.search)return response(404,'unavailable');
+ if(url.origin!==origin||url.pathname!==(pilotSeller?pilotPath:adminPath)||url.search)return response(404,'unavailable');
+ if(pilotSeller?env.SOLDKICKS_DIRECT_AUCTION_PILOT_OPERATOR_REVIEW!=='enabled':
+   env.SOLDKICKS_DIRECT_AUCTION_OPERATOR_REVIEW!=='enabled'||!pinnedSoldKicksProductionAdmin(env))
+  return response(404,'unavailable');
  try{
-  const actor=await viewer(),email=soldKicksAdminEmail(actor,env);
+  const actor=await viewer();
+  let email;
+  if(pilotSeller){
+   const scope=pilotCaptureOperatorArguments(actor,env);
+   if(!scope||await rpc('soldkicks_auction_is_pilot_capture_operator',scope)!==true)return response(404,'unavailable');
+   email=scope.p_email;
+  }else email=soldKicksAdminEmail(actor,env);
   if(!actor?.id||!email)return response(404,'unavailable');
   const actorArgs={p_actor:actor.id,p_admin_email:email};
   if(request.method==='GET'){

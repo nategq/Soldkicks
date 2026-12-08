@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import DirectAuctionWinnerAuthentication from '@/components/DirectAuctionWinnerAuthentication';
 import {dollars} from '@/lib/market';
 import {auctionMillisecondsLeft,directAuctionViewRequest,makeDirectAuctionBid,readDirectAuctionView} from '@/lib/soldkicks-direct-auction-panel-contract.mjs';
 
@@ -8,7 +9,7 @@ type View=NonNullable<ReturnType<typeof readDirectAuctionView>>;
 type Intent=NonNullable<ReturnType<typeof makeDirectAuctionBid>>;
 const endpoint='/api/live/direct-auction';
 
-export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false}:{roomId:string;role:'host'|'viewer';showSandboxReceipt?:boolean}){
+export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false,livePilot=false}:{roomId:string;role:'host'|'viewer';showSandboxReceipt?:boolean;livePilot?:boolean}){
   const [latest,setLatest]=useState<{view:View;at:number}|null>(null);
   const [elapsed,setElapsed]=useState(0);
   const [amount,setAmount]=useState('');
@@ -75,7 +76,21 @@ export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false
     })();
   },[role,roomId,roundId,waitingForCard]);
 
+  async function enroll(){
+    if(!livePilot||role!=='viewer'||sending.current)return;
+    sending.current=true;setBusy(true);setNotice('');
+    try{
+      const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enroll',roomId})});
+      const data=await r.json();
+      setNotice(r.ok&&data?.state==='enrolled'?'You joined. Continue with card and shipping setup.':
+        'You could not join yet. Sign in, verify your email, and try again while the host is preparing the auction.');
+      await refresh.current?.();
+    }catch{setNotice('Could not join. Check your connection and try again.');}
+    finally{sending.current=false;setBusy(false);}
+  }
   if(!view||view.roomId!==roomId)return null;
+  const requiredCount=livePilot?(view.requiredCount??1):2;
   const consent=consentedRound===view.roundId;
   const left=auctionMillisecondsLeft(view,elapsed);
   const time=left===null?null:Math.ceil(left/1000);
@@ -135,7 +150,7 @@ export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false
       const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({action,roomId,roundId:view.roundId})});
       const data=await r.json();
-      if(r.ok&&data.state==='awaiting_buyers')setNotice('Both invited buyers must finish setup before the countdown starts.');
+      if(r.ok&&data.state==='awaiting_buyers')setNotice(livePilot?'Wait until a buyer finishes setup before starting.':'Both invited buyers must finish setup before the countdown starts.');
       else if(r.ok&&['open','canceled'].includes(data.state))setNotice(data.state==='open'?'Auction started.':'Auction canceled.');
       else setNotice('The auction could not be updated. Check its current status.');
       await refresh.current?.();
@@ -175,10 +190,12 @@ export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false
     {label!==null&&<p>Time remaining <span aria-label="Auction countdown" className="font-semibold tabular-nums">{label}</span></p>}
     {view.state==='preparing'&&<p role="status">The host is preparing this auction. Bidding has not opened.</p>}
     {role==='host'&&view.state==='preparing'&&<div className="flex flex-wrap items-center gap-2">
-      {view.readyCount!==undefined&&<p role="status">{view.readyCount} of 2 buyers ready</p>}
-      <button className="primary min-h-11" type="button" onClick={()=>void hostAction('start')} disabled={busy||view.readyCount!==2}>Start countdown</button>
+      {view.readyCount!==undefined&&<p role="status">{view.readyCount} of {requiredCount} required buyers ready</p>}
+      <button className="primary min-h-11" type="button" onClick={()=>void hostAction('start')} disabled={busy||(view.readyCount??0)<requiredCount}>Start countdown</button>
       <button className="btn min-h-11" type="button" onClick={()=>void hostAction('cancel')} disabled={busy}>Cancel prepared auction</button>
     </div>}
+    {role==='viewer'&&livePilot&&view.state==='preparing'&&!view.canBid&&
+      <button type="button" className="primary min-h-11" disabled={busy} onClick={()=>void enroll()}>Join this auction</button>}
     {role==='viewer'&&view.state==='preparing'&&view.canBid&&(view.readyToBid
       ?<p role="status">Ready to bid when the host starts the auction.</p>
       :view.cardReady===true
@@ -204,6 +221,7 @@ export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false
           <button className="btn min-h-11" type="button" onClick={()=>void card('verify')} disabled={busy}>Check card status</button>
         </div>
       </div>)}
+    {livePilot&&role==='viewer'&&view.state==='settling'&&<DirectAuctionWinnerAuthentication roomId={roomId} roundId={view.roundId}/>}
     {(left===0||view.state==='settling')&&<p role="status">Bidding is closed. Waiting for the result.</p>}
     {view.state==='paid'&&<div>
       <p role="status">Payment confirmed.</p>

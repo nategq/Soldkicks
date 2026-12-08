@@ -2,15 +2,17 @@
 import {useCallback,useEffect,useState} from 'react';
 
 type Item={roundId:string;grossCents:number;createdAt:string};
-const path='/api/admin/auction-capture-review';
+const adminPath='/api/admin/auction-capture-review',pilotPath='/api/seller/auction-capture-review';
+type ReviewPath=typeof adminPath|typeof pilotPath;
 const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
-async function fetchItems(signal?:AbortSignal):Promise<Item[]|null>{
+async function fetchItems(path:ReviewPath,signal?:AbortSignal):Promise<Item[]|null>{
  try{
   const r=await fetch(path,{cache:'no-store',signal}),d=await r.json();
   return r.ok&&d.state==='ready'&&Array.isArray(d.items)?d.items:null;
  }catch{return null;}
 }
-export default function CaptureReview(){
+export default function CaptureReview({pilotSeller=false}:{pilotSeller?:boolean}){
+ const path=pilotSeller?pilotPath:adminPath;
  const [items,setItems]=useState<Item[]>([]),[status,setStatus]=useState('Checking pending reviews…');
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const sync=useCallback((next:Item[]|null)=>{
@@ -20,9 +22,9 @@ export default function CaptureReview(){
  },[]);
  useEffect(()=>{
   const abort=new AbortController();
-  void fetchItems(abort.signal).then(next=>{if(!abort.signal.aborted)sync(next);});
+  void fetchItems(path,abort.signal).then(next=>{if(!abort.signal.aborted)sync(next);});
   return ()=>abort.abort();
- },[sync]);
+ },[path,sync]);
  async function record(roundId:string,refundId:string){
   setBusy(true);setNotice('');
   try{
@@ -30,7 +32,7 @@ export default function CaptureReview(){
     body:JSON.stringify({roundId,refundId})}),d=await r.json();
    if(!r.ok||!['recorded','duplicate'].includes(d.state))throw new Error();
    setNotice(d.state==='recorded'?'Existing Stripe refund verified and recorded.':'That verified refund is already recorded.');
-   sync(await fetchItems());
+   sync(await fetchItems(path));
   }catch{setNotice('Refund not recorded. Check the exact Stripe refund before trying again.');}
   finally{setBusy(false);}
  }

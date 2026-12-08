@@ -7,8 +7,8 @@ import {send} from '@/lib/market';
 import {browserDb} from '@/lib/browser';
 
 type Identity={apiKey:string;user:{id:string};token:string};
-type Session={client:StreamVideoClient;call:Call;roomId:string;live:boolean;release?:()=>void};
-type Controls={session:Session|null;connect:(roomId:string,live:boolean)=>Promise<void>;markLive:()=>void;disconnect:()=>Promise<void>;snapshot:(frame:HTMLVideoElement|null)=>Promise<File>};
+type Session={client:StreamVideoClient;call:Call;roomId:string;live:boolean;pilot?:boolean;release?:()=>void};
+type Controls={session:Session|null;connect:(roomId:string,live:boolean,pilot?:boolean)=>Promise<void>;markLive:()=>void;disconnect:()=>Promise<void>;snapshot:(frame:HTMLVideoElement|null)=>Promise<File>};
 const Context=createContext<Controls|null>(null);
 export function useBroadcast(){const value=useContext(Context);if(!value)throw new Error('Broadcast provider missing');return value;}
 
@@ -45,9 +45,16 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
  const [ending,setEnding]=useState(false);
  const [endError,setEndError]=useState('');
  const [endedByModeration,setEndedByModeration]=useState(false);
- async function endLive(){if(!current.current||ending)return;if(!window.confirm('End this broadcast?'))return;setEnding(true);setEndError('');try{await send('rooms',{action:'end',roomId:current.current.roomId});await disconnect();}catch(error){setEndError((error as Error).message);}finally{setEnding(false);}}
+ async function endLive(){if(!current.current||ending)return;if(!window.confirm('End this broadcast?'))return;setEnding(true);setEndError('');try{
+  const old=current.current;
+  if(old.pilot){const r=await fetch('/api/live/direct-auction',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action:'end_broadcast',roomId:old.roomId})});
+    if(!r.ok||(await r.json()).state!=='ended')throw Error('The pilot auction is still active. Keep the room open until settlement.');
+  }else await send('rooms',{action:'end',roomId:old.roomId});
+  await disconnect();
+ }catch(error){setEndError((error as Error).message);}finally{setEnding(false);}}
  const pathname=usePathname();
- const docked=pathname==='/sell/studio';
+ const docked=pathname==='/sell/studio'||pathname==='/sell/studio/live-pilot';
  async function snapshot(frame:HTMLVideoElement|null){
   const stream=frame?.srcObject;
   if(!frame||frame.paused||!frame.videoWidth||!(stream instanceof MediaStream)||
@@ -65,7 +72,7 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   if(!photo) throw new Error('No snapshot was captured. Try again.');
   return new File([photo],'sneaker-snapshot.jpg',{type:'image/jpeg'});
  }
- async function connect(roomId:string,live:boolean){
+ async function connect(roomId:string,live:boolean,pilot=false){
   if(current.current){if(current.current.roomId===roomId)return;throw new Error('End the current broadcast first.');}
   if(connecting.current)throw new Error('Camera is connecting.');
   connecting.current=true;
@@ -80,7 +87,7 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
    client=new StreamVideoClient({apiKey,user,tokenProvider:async()=>(await identity()).token});
    call=client.call('livestream',roomId);
    await call.join();await call.camera.enable();await call.microphone.enable();
-   const next={client,call,roomId,live,release};current.current=next;setSession(next);
+   const next={client,call,roomId,live,pilot,release};current.current=next;setSession(next);
   }catch(error){await call?.leave().catch(()=>{});await client?.disconnectUser().catch(()=>{});release?.();throw error;}
   finally{connecting.current=false;}
  }
@@ -116,14 +123,14 @@ export default function BroadcastProvider({children}:{children:ReactNode}){
   return ()=>{active=false;clearInterval(poll);void client.removeChannel(channel);};
  },[roomId]);
  useEffect(()=>{
-  const exit=(event:PageTransitionEvent)=>{const active=current.current;if(!event.persisted&&active?.live)void fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end',roomId:active.roomId}),keepalive:true}).catch(()=>{});};
+  const exit=(event:PageTransitionEvent)=>{const active=current.current;if(!event.persisted&&active?.live&&!active.pilot)void fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end',roomId:active.roomId}),keepalive:true}).catch(()=>{});};
   window.addEventListener('pagehide',exit);return ()=>window.removeEventListener('pagehide',exit);
  },[]);
  return <Context.Provider value={{session,connect,markLive,disconnect,snapshot}}>
   {endedByModeration&&<p role="status" className="shell py-2 text-sm text-amber-200">SoldKicks ended this broadcast.</p>}
   {session&&!docked&&<aside aria-label="Local broadcast camera" className="relative z-10 mx-auto flex max-w-full flex-wrap items-center justify-center gap-2 border-b border-zinc-700 bg-zinc-950 p-2">
    <div className="w-20 shrink-0"><BroadcastCamera session={session}/></div>
-   <Link href="/sell/studio" className="button mt-2 block text-center">Return to Studio</Link>
+   <Link href={session.pilot?"/sell/studio/live-pilot":"/sell/studio"} className="button mt-2 block text-center">Return to Studio</Link>
    <button type="button" disabled={ending} onClick={endLive} className="text-red-400">{ending?"Ending…":"End Live"}</button>
    {endError&&<p role="alert">{endError}</p>}
   </aside>}

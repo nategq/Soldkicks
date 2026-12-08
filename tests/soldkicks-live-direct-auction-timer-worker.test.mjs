@@ -192,3 +192,48 @@ test('issuer challenge response is not an actionable state after any capture',as
   assert.deepEqual(await t.turn(),{state:'review'});
   assert.deepEqual(t.effects(),[]);
 });
+
+test('exact definitive issuer decline cancels only the bound intent and awaits signed zero-capture settlement',async()=>{
+  const t=fixture({state:'charging',intentId:'pi_ExactRound'});
+  let cancel=0;
+  t.provider.confirmIntent=async()=>{
+    t.status('requires_payment_method');
+    t.intent({last_payment_error:{code:'card_declined',decline_code:'insufficient_funds',payment_method:{id:t.key.paymentMethodId}}});
+    throw Object.assign(Error('Issuer decline'),{code:'card_declined',payment_intent:{id:'pi_Untrusted'}});
+  };
+  t.provider.cancelDefinitiveDecline=async(pi,c,options)=>{
+    cancel++;
+    assert.equal(pi,'pi_ExactRound');assert.equal(c.buyerId,t.key.buyerId);
+    assert.equal(options.stripeAccount,t.key.sellerAccount);
+    assert.match(options.idempotencyKey,/^soldkicks-auction-v1-decline-cancel-/);
+    t.status('canceled');
+    return t.provider.retrieveIntent(pi,options);
+  };
+  assert.deepEqual(await t.turn(),{state:'await_signed_terminal'});
+  assert.deepEqual(await t.turn(),{state:'await_signed_terminal'});
+  assert.equal(cancel,1);assert.equal(t.terminal.length,0);
+  assert.deepEqual(await t.reconcile(t.event('payment_intent.canceled',{chargeAbsent:true})),{state:'applied'});
+  assert.equal(t.terminal[0].action,'zero_capture_relist');
+});
+
+test('generic declines, uncertain or mismatched failures and authentication never invoke cancel',async()=>{
+  for(const [code,decline,paymentMethod] of [['card_declined','generic_decline',null],
+    ['card_declined','insufficient_funds','pm_Wrong'],['authentication_required','authentication_required',null]]){
+    const t=fixture({state:'charging',intentId:'pi_ExactRound'});
+    t.status('requires_payment_method');
+    t.intent({last_payment_error:{code,decline_code:decline,
+      ...(paymentMethod?{payment_method:{id:paymentMethod}}:{})}});
+    let cancellations=0;t.provider.cancelDefinitiveDecline=async()=>{cancellations++;};
+    assert.equal((await t.turn()).state,code==='authentication_required'?'buyer_authentication_pending':'provider_pending');
+    assert.equal(cancellations,0);assert.deepEqual(t.effects(),[]);
+  }
+});
+
+test('signed canceled intent with cleared method needs exact fresh uncaptured Charge card binding',async()=>{
+ const t=fixture({state:'charging',intentId:'pi_ExactRound'});
+ t.status('canceled');t.charge('ch_Bound');t.intent({payment_method:null});
+ const event=t.event('payment_intent.canceled');
+ assert.deepEqual(await t.reconcile({...event,charge:{...event.charge,payment_method:'pm_Wrong'}}),{state:'review'});
+ assert.deepEqual(await t.reconcile({...event,charge:{...event.charge,payment_method:t.key.paymentMethodId}}),{state:'applied'});
+ assert.equal(t.terminal[0].action,'zero_capture_relist');
+});

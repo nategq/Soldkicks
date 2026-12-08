@@ -1,3 +1,4 @@
+import {readLiveAuctionBrowserScope} from '../../../lib/soldkicks-live-direct-auction-browser-scope.mjs';
 import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
 import {listingVariantsInput,validateListingVariants} from '@/lib/listing-variant-input';
 import {z} from 'zod';
@@ -10,6 +11,7 @@ import {maxStorefrontBidSeconds,minStorefrontBidSeconds,storefrontBidWindow} fro
 
 const input=listingDetails.extend({
   is_official:z.never().optional(),
+  pilot_inventory:z.literal(true).optional(),
   variants:listingVariantsInput.optional(),
   dropship:dropshipInput.optional(),
   price_cents:listingDetails.shape.price_cents.optional(),
@@ -31,8 +33,29 @@ const input=listingDetails.extend({
 });
 export const POST=endpoint(async request=>{
   const user=await account();
-  if (!user.seller_verified) throw new RequestError('Complete seller verification in your profile',403);
-  const payload=input.parse(await request.json());
+  const incoming=await request.json();
+  const delegates=incoming?.pilot_inventory===true;
+  let pilotQueueOnly=false;
+  if (!user.seller_verified){
+    const scope=readLiveAuctionBrowserScope();
+    if(!scope||(delegates?scope.hostId:scope.merchantProfileId)!==user.id)
+      throw new RequestError('Complete seller verification in your profile',403);
+    const {approvedPilotCanQueue,approvedHostCanQueueForPilot}=await import('../../../lib/soldkicks-live-direct-auction-browser-runtime');
+    const signed=await viewer();
+    pilotQueueOnly=delegates?await approvedHostCanQueueForPilot(signed):await approvedPilotCanQueue(signed);
+    if(!pilotQueueOnly)throw new RequestError('Complete seller verification in your profile',403);
+  }
+  if(delegates&&!pilotQueueOnly){
+    if(readLiveAuctionBrowserScope()?.hostId!==user.id)throw new RequestError('Pilot inventory is unavailable',403);
+    const {approvedHostCanQueueForPilot}=await import('../../../lib/soldkicks-live-direct-auction-browser-runtime');
+    pilotQueueOnly=await approvedHostCanQueueForPilot(await viewer());
+    if(!pilotQueueOnly)throw new RequestError('Pilot inventory is unavailable',403);
+  }
+  const payload=input.parse(incoming);
+  if(pilotQueueOnly&&(payload.listing_type!=='live_auction'||payload.dropship||payload.variants||
+    payload.publish_at||payload.days!==undefined||payload.duration_seconds!==undefined||payload.buy_now_cents!==undefined))
+    throw new RequestError('The seller pilot can only queue an in-hand auction sneaker.',403);
+  delete payload.pilot_inventory;
   const {photos,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,variants,...listing}=payload;
   if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
   const {min,max}=sizeRanges[listing.size_system];
@@ -78,7 +101,18 @@ export const POST=endpoint(async request=>{
     ...(bidWindow?{storefront_starts_at:bidWindow.startsAt,storefront_duration_seconds:duration,storefront_drop_notify_requested:Boolean(publish_at)}:{}),
   };
   let data:{id:string};
-  if(variants){
+  if(delegates){
+    const {queueHostInventoryForPilot}=await import('../../../lib/soldkicks-live-direct-auction-browser-runtime');
+    const id=await queueHostInventoryForPilot(await viewer(),{
+      brand:listing.brand,model_name:values.model_name,style_code_sku:listing.style_code_sku,
+      size_system:listing.size_system,us_size:listing.us_size,main_color:listing.main_color,
+      condition:listing.condition,box_status:listing.box_status,description:listing.description??null,
+      footwear_sizing:listing.footwear_sizing??null,footwear_category:variantCategory,
+      price_cents:values.price_cents,retail_price_cents:null,photos,authenticity_attested,
+    });
+    if(!id)throw new RequestError('The merchant queue could not be verified',409);
+    data={id};
+  }else if(variants){
     const result=await client.rpc('create_seller_inventory_variants',{
       p_seller:user.id,p_item:{...values,footwear_category:variantCategory},p_variants:variants,
     });
@@ -94,7 +128,7 @@ export const POST=endpoint(async request=>{
     if(result.error||!result.data)throw result.error??new Error('Listing was not saved');
     data=result.data;
   }
-  if(scan_memory&&listing.style_code_sku&&listing.model_name){
+  if(!pilotQueueOnly&&scan_memory&&listing.style_code_sku&&listing.model_name){
     const {error:memoryError}=await client.from('sneaker_catalog').insert({
       brand:listing.brand,model:listing.model_name,style_code:listing.style_code_sku.toUpperCase(),
       colorway:scan_memory.colorway||listing.main_color,review_status:'pending',retail_price_cents:scan_memory.retailPrice?Math.round(scan_memory.retailPrice*100):null,

@@ -116,3 +116,50 @@ test('grouped in-hand authoring keeps the verified seller, photo/authenticity co
   assert.equal((await POST(request('POST',groupedPayload))).status,404);
   assert.equal(state.writes.length,before);
 });
+
+test('explicit primary pilot queue sends only validated fields and owned raw photos to the delegated RPC',async()=>{
+  const host='f15640dd-29a2-41d7-b095-53af68694072',merchant='9ed2292f-23c8-45e7-befd-1af15b9d43f6';
+  const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
+    NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',SOLDKICKS_DIRECT_AUCTION_BROWSER_MODE:'pilot',
+    SOLDKICKS_DIRECT_AUCTION_REAL_MONEY:'approved',SOLDKICKS_DIRECT_AUCTION_WORKER_MODE:'live',
+    SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE:'drain',SOLDKICKS_DIRECT_AUCTION_APPROVED_PROFILE:merchant,
+    SOLDKICKS_DIRECT_AUCTION_BROADCAST_HOST_PROFILE:host,SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:'acct_1Uk6uMQ6vSdwFPCm',
+    SOLDKICKS_DIRECT_AUCTION_BUYER_STRIPE_KEY:'rk_live_SYNTHETICONLYNOPROVIDER'};
+  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));
+  const previousActor=state.actor;
+  const pilot='data:text/javascript,'+encodeURIComponent(`
+    export const approvedPilotCanQueue=async()=>false;
+    export const approvedHostCanQueueForPilot=async user=>user.id==='${host}';
+    export const queueHostInventoryForPilot=async (user,item)=>{
+      globalThis.__listingFootwearFixture.writes.push({delegatedBy:user.id,item});return '${item}';
+    };
+  `);
+  const hook=registerHooks({resolve(spec,ctx,next){
+    return next(spec.endsWith('/soldkicks-live-direct-auction-browser-runtime')?pilot:spec,ctx);
+  }});
+  try{
+    Object.assign(process.env,env);
+    state.actor={id:host,seller_verified:true};
+    const photos=[host+'/test-photo.jpg'];
+    const before=state.writes.length;
+    assert.equal((await POST(request('POST',{...create,photos,pilot_inventory:true}))).status,403);
+    assert.equal((await POST(request('POST',{...create,photos:['someone-else/photo.jpg'],pilot_inventory:true,listing_type:'live_auction'}))).status,400);
+    assert.equal(state.writes.length,before);
+    assert.equal((await POST(request('POST',{...create,photos,pilot_inventory:true,listing_type:'live_auction'}))).status,200);
+    const write=state.writes.at(-1);
+    assert.equal(write.delegatedBy,host);
+    assert.deepEqual(write.item.photos,photos);
+    assert.equal(write.item.authenticity_attested,true);
+    assert.deepEqual(Object.keys(write.item).sort(),[
+      'authenticity_attested','box_status','brand','condition','description','footwear_category','footwear_sizing','main_color',
+      'model_name','photos','price_cents','retail_price_cents','size_system','style_code_sku','us_size',
+    ]);
+    state.actor={id:actor,seller_verified:true};
+    assert.equal((await POST(request('POST',{...create,pilot_inventory:true,listing_type:'live_auction'}))).status,403);
+    assert.equal(state.writes.length,before+1);
+  }finally{
+    state.actor=previousActor;
+    for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
+    hook.deregister();
+  }
+});

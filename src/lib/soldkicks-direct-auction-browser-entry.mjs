@@ -1,3 +1,4 @@
+import {isLiveAuctionBrowserScope} from './soldkicks-live-direct-auction-browser-scope.mjs';
 // Candidate browser boundary. Only a verified dedicated Preview scope or an
 // isolated fixture can supply ports. Production never enables this module.
 import {readDirectAuctionView} from './soldkicks-direct-auction-panel-contract.mjs';
@@ -5,6 +6,7 @@ import {readDirectAuctionView} from './soldkicks-direct-auction-panel-contract.m
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
 const v='soldkicks-direct-auction-card-v1';
 const shape={
+  enroll:'action,roomId',
   bid:'action,amountCents,bidId,roomId,roundId',setup:'action,consentVersion,roomId,roundId',
   verify:'action,roomId,roundId',shipping:'action,address,roomId,roundId',prepare:'action,listingId,openingBidCents,roomId',
   start:'action,roomId,roundId',cancel:'action,roomId,roundId',
@@ -55,7 +57,8 @@ export function buildDirectAuctionBrowserEntry(ports){
   const hostedSandbox=ports?.mode==='hosted-sandbox'&&process.env.VERCEL_ENV==='preview'&&
     process.env.VERCEL_GIT_COMMIT_REF==='soldkicks-dormant-auction-timer-settlement'&&
     ports.origin==='https://'+process.env.VERCEL_URL&&/^https:\/\/soldkicks-[a-z0-9-]+\.vercel\.app$/.test(ports.origin);
-  const enabled=(isolatedFixture||hostedSandbox)&&
+  const production=isLiveAuctionBrowserScope(ports?.liveScope)&&ports.origin===ports.liveScope.origin&&typeof ports.enroll==='function';
+  const enabled=(isolatedFixture||hostedSandbox||production)&&
     [ports.viewer,ports.authorize,ports.view,ports.bid,ports.host,ports.shipping,ports.buyerSetup?.start,ports.buyerSetup?.verify]
       .every(fn=>typeof fn==='function');
   return async request=>{
@@ -83,7 +86,8 @@ export function buildDirectAuctionBrowserEntry(ports){
           canBid:view.canBid,readyToBid:view.readyToBid,nextCents:view.nextCents,
           ...(typeof view.cardReady==='boolean'?{cardReady:view.cardReady}:{}),
           ...(typeof view.shippingReady==='boolean'?{shippingReady:view.shippingReady}:{}),
-          ...(view.readyCount!==undefined?{readyCount:view.readyCount}:{})}):unavailable();
+          ...(view.readyCount!==undefined?{readyCount:view.readyCount}:{}),
+          ...(view.requiredCount!==undefined?{requiredCount:view.requiredCount}:{})}):unavailable();
       }
       const b=await readJson(request);
       if(!b||Array.isArray(b)||typeof b!=='object'||!Object.hasOwn(shape,b.action)||
@@ -94,6 +98,10 @@ export function buildDirectAuctionBrowserEntry(ports){
          ('consentVersion' in b&&b.consentVersion!==v)||('address' in b&&!validShipTo(b.address)))return json({state:'invalid_request'},400);
       const actor={actorId:session.id,roomId:b.roomId,...(b.roundId?{roundId:b.roundId}:{})};
       if(await ports.authorize({...actor,action:b.action})!==true)return unavailable();
+      if(b.action==='enroll'){
+        if(!production)return unavailable();
+        return await ports.enroll(actor)===true?json({state:'enrolled'}):unavailable();
+      }
       if(b.action==='shipping'){
         return await ports.shipping({...strip(b),buyerId:actor.actorId})===true?json({state:'saved'}):unavailable();
       }

@@ -16,9 +16,9 @@ import LiveRoomOfficialWarning from './LiveRoomOfficialWarning';
 type Bid={id:number;amount_cents:number;bidder:{username:string}|null};
 type ModeratedRoom=Room&{moderation_ended_at?:string|null;moderation_stream_ended_at?:string|null};
 
-export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null,directAuctionPanel=false}:{
+export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null,directAuctionPanel=false,livePilot=false,auctionReadAvailable=true}:{
   initial:ModeratedRoom;hostHandle:string|null;userId:string|null;ownsRoom:boolean;
-  directAuctionPanel?:boolean;
+  directAuctionPanel?:boolean;livePilot?:boolean;auctionReadAvailable?:boolean;
   moderator?:{adminId:string;hostId:string}|null;
 }){
   const [room,setRoom]=useState(initial);
@@ -80,7 +80,9 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
           {!directAuctionPanel&&item?.listing_type==='live_auction'&&item.status==='active'&&
             <LiveAuctionPill endsAt={item.ends_at} now={now} promo={room.auction_promo}/>}
         </div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
-        {directAuctionPanel&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'host':'viewer'}/>}
+        {!auctionReadAvailable&&<p role="status">Auction controls are temporarily unavailable. You can still watch and chat.</p>}
+        {livePilot&&!userId&&room.status==='live'&&<Link className="button min-h-11" href="/login">Sign in to join the auction</Link>}
+        {directAuctionPanel&&auctionReadAvailable&&(!livePilot||userId)&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'host':'viewer'} livePilot={livePilot}/>}
         {item&&<section aria-labelledby="live-item-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
           <h2 id="live-item-title" className="mb-2 text-base text-sky-300">Current live item</h2>
           <ListingCard key={item.id} item={item} roomId={room.id} liveOffer={!directAuctionPanel&&room.status==='live'&&room.pinned_listing_id===item.id}

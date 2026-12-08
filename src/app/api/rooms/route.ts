@@ -1,3 +1,4 @@
+import {legacyLiveRoomMutationAllowed} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
 import {z} from 'zod';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
@@ -19,9 +20,13 @@ export const POST=endpoint(async request=>{
   if(payload.action==='start_flash')await requireMarketplaceAccess(seller.id,true);
   if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
+  if(payload.action!=='prepare'&&!await legacyLiveRoomMutationAllowed(payload.roomId))
+    throw new RequestError('Use Live Auction Studio to manage this pilot room.',409);
   if (payload.action==='prepare') {
     let {data:room,error}=await client.from('live_streams').select('*').eq('seller_id',seller.id).neq('status','ended').maybeSingle();
     if (error) throw error;
+    if(room&&!await legacyLiveRoomMutationAllowed(room.id))
+      throw new RequestError('Use Live Auction Studio to manage this pilot room.',409);
     if (!room) {
       ({data:room,error}=await client.from('live_streams').insert({seller_id:seller.id,title:payload.title}).select().single());
       if(error?.code==='P0001')throw new RequestError(error.message,403);
