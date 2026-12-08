@@ -30,7 +30,11 @@ test('feed sorts matching sizes, then category, then preserves remaining order',
 test('buyer pages do not render seller studio, inventory, or admin paths inside the buyer surface',()=>{
   const profile=readFileSync(new URL('../src/app/profile/page.tsx',import.meta.url),'utf8');
   const buyer=profile.split('return <BuyerDashboardSurface>')[1].split('</BuyerDashboardSurface>')[0];
-  for(const control of [/<SellerTools/,/\/sell\b/,/\/admin\b/,/\/refund-review/]) assert.doesNotMatch(buyer,control);
+  const studioGate=/href=\{role\?\.seller_verified\?'\/sell':'\/profile\?view=seller'\}/g;
+  assert.equal([...buyer.matchAll(studioGate)].length,1,'one role-gated Seller Studio link');
+  assert.match(profile,/rpc\('my_marketplace_profile'\)/,'the seller role is loaded for the signed-in profile');
+  assert.doesNotMatch(buyer.replace(studioGate,''),/\/sell\b/,'no other direct seller paths');
+  for(const control of [/<SellerTools/,/\/admin\b/,/\/refund-review/]) assert.doesNotMatch(buyer,control);
   assert.match(buyer,/Favorite Sellers|BuyerShops/);
 });
 

@@ -20,6 +20,15 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     </div>,
   },
   {
+    id: 'account-email-links',
+    question: 'Which SoldKicks email link do I use?',
+    answer: <ul className="list-disc space-y-1 pl-5">
+      <li><strong>Verify your email:</strong> The welcome email confirms a new account and opens your SoldKicks dashboard.</li>
+      <li><strong>Email sign-in link (Magic Link):</strong> This lets you sign into an existing account once without a password.</li>
+      <li><strong>Forgot Password:</strong> Request a reset on the <Link className="underline" href="/login">login page</Link>, then open the newest reset email to choose a new password.</li>
+    </ul>,
+  },
+  {
     id: 'official-drops-checkout',
     question: 'How do I buy, and what are SoldKicks Official Drops?',
     answer: <div className="space-y-2">

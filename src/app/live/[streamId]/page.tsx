@@ -2,6 +2,7 @@ import {notFound} from 'next/navigation';
 import {configured,db,viewer} from '@/lib/server';
 import type {Room} from '@/lib/market';
 import LiveRoom from './room';
+import {winnerAuctionPreview} from '@/lib/seller-direct-auction-winner-charge.mjs';
 
 export default async function RoomPage({params}:{params:Promise<{streamId:string}>}){
   const {streamId}=await params;
@@ -19,5 +20,5 @@ export default async function RoomPage({params}:{params:Promise<{streamId:string
   const moderator=allowed&&user?.email_confirmed_at&&user.email?.toLowerCase()===allowed&&(initial.status==='live'||pending)
     ?{adminId:user.id,hostId:seller_id}:null;
   return <LiveRoom initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
-    ownsRoom={user?.id===seller_id} moderator={moderator}/>;
+    winnerAuctionSandbox={winnerAuctionPreview(process.env)} winnerOrdersSandbox={process.env.SOLDKICKS_WINNER_QA_ORDERS==='enabled'} ownsRoom={user?.id===seller_id} moderator={moderator}/>;
 }

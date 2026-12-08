@@ -103,7 +103,7 @@ test('discovery stores all viable candidates but only sends exact images to the 
     makeMatch('TEST-103','Sneaker News','model-colorway'),makeMatch('TEST-104','Nice Kicks','image-sku')];
   const rows=matches.map((_,i)=>({id:'id-'+i,brand:'Nike',brand_key:'nike',style_key:'TEST-'+(101+i),model_name:'Fixture',colorway:null}));
   const requests=[];
-  const query=()=>Object.fromEntries(['select','eq','is','not','gte','lt','order','limit'].map(method=>[method,function(){return this;}]));
+  const query=()=>Object.fromEntries(['select','eq','is','not','gte','lte','lt','or','order','limit'].map(method=>[method,function(){return this;}]));
   let calls=[];
   const client={
     from(table){
@@ -124,6 +124,8 @@ test('discovery stores all viable candidates but only sends exact images to the 
     if(specifier==='@/lib/server')return {shortCircuit:true,url:makeUrl('export function admin() {}')};
     if(specifier==='./dropwatch-rss-photos')return {shortCircuit:true,url:wire('getDropwatchRssPhotoCandidates')};
     if(specifier==='./dropwatch-photo-rights')return {shortCircuit:true,url:wire('licensedRssPublishers')};
+    if(specifier==='./dropwatch-calendar'&&ctx.parentURL?.endsWith('/dropwatch-photo-sync.ts'))
+      return next(new URL('./dropwatch-calendar.ts',ctx.parentURL).href,ctx);
     return next(specifier,ctx);
   }});
   let discover;

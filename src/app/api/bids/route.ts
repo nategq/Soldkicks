@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {winnerAuctionPreview} from '@/lib/seller-direct-auction-winner-charge.mjs';
 import {buyerCard} from '@/lib/buyer-card';
 import {auctionPayEnabled,placeFundedLiveBid} from '@/lib/live-auction-payment';
 import {account,admin,endpoint,RequestError,requireListingTradeAccess} from '@/lib/server';
@@ -43,6 +44,7 @@ export const POST=endpoint(async request=>{
     return data;
   }
   if(roomId){
+    if(winnerAuctionPreview(process.env))throw new RequestError('Use the Sandbox auction panel for this room.',409);
     if(listing.data?.listing_type==='live_auction'&&listing.data.live_auto_payment){
       if(!auctionPayEnabled())throw new RequestError('This auction is temporarily paused',503);
       if(!amountCents||!roundStartedAt||!Number.isFinite(Date.parse(roundStartedAt)))

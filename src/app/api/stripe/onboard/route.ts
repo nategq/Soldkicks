@@ -60,7 +60,7 @@ export const POST=endpoint(async request=>{
     } as const;
     const capabilities={card_payments:{requested:true},transfers:{requested:true}};
     const linkFor=(stripeAccount:string)=>billing.accountLinks.create({
-      account:stripeAccount,type:'account_onboarding',refresh_url:origin()+'/profile?view=seller',return_url:origin()+'/api/stripe/onboard',
+      account:stripeAccount,type:'account_onboarding',refresh_url:origin()+'/profile?view=seller&stripe=resume',return_url:origin()+'/api/stripe/onboard',
     });
     if(selection.kind==='preview'){
       // The policy allows this branch only with STRIPE_MODE=test. Never link a
@@ -141,5 +141,5 @@ export const POST=endpoint(async request=>{
 export async function GET() {
   if (!(await viewer())) return Response.redirect(origin()+'/login',303);
   if(independentSellerOnboardingEnabled(process.env))await syncSeller();
-  return Response.redirect(origin()+'/profile?view=seller',303);
+  return Response.redirect(origin()+'/profile?view=seller&stripe=returned',303);
 }

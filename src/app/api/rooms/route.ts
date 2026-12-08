@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {winnerAuctionPreview,winnerRehearsalEntry} from '@/lib/seller-direct-auction-winner-charge.mjs';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
 import {account,admin,endpoint,RequestError,requireMarketplaceAccess,video} from '@/lib/server';
@@ -15,11 +16,19 @@ const schema=z.discriminatedUnion('action',[
 export const POST=endpoint(async request=>{
   const seller=await account();
   const payload=schema.parse(await request.json());
+  if(winnerAuctionPreview(process.env)&&(payload.action==='start_flash'||payload.action==='end_flash'))
+    throw new RequestError('Use the Sandbox auction panel for this room.',409);
   if(payload.action!=='end')await assertMarketplaceCanBroadcast(seller.id);
   if(payload.action==='start_flash')await requireMarketplaceAccess(seller.id,true);
   if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
   if (payload.action==='prepare') {
+    if(winnerRehearsalEntry(process.env)){
+      const stale=await client.rpc('soldkicks_requeue_ended_preparations_qa',{
+        p_seller:seller.id,p_account:process.env.SOLDKICKS_CONNECT_SANDBOX_SELLER,
+      });
+      if(stale.error)throw stale.error;
+    }
     let {data:room,error}=await client.from('live_streams').select('*').eq('seller_id',seller.id).neq('status','ended').maybeSingle();
     if (error) throw error;
     if (!room) {
@@ -41,6 +50,18 @@ export const POST=endpoint(async request=>{
   }
   const {data:room,error}=await client.from('live_streams').select('*').eq('id',payload.roomId).eq('seller_id',seller.id).maybeSingle();
   if (error) throw error;
+  if(room&&payload.action==='end'&&winnerRehearsalEntry(process.env)){
+    // Exact Preview-only finish path: no legacy winner processing, release,
+    // settlement or Stripe side effects, even when the room already ended.
+    const candidate=await client.rpc('soldkicks_finish_rehearsal_room_qa',{
+      p_room:room.id,p_seller:seller.id,p_account:process.env.SOLDKICKS_CONNECT_SANDBOX_SELLER,
+    });
+    if(candidate.error)throw candidate.error;
+    if(typeof candidate.data?.listingRequeued!=='boolean')
+      throw new RequestError('This auction cannot be safely cleared yet. Cancel an open round or wait for reconciliation.',409);
+    await video().video.call('livestream',room.id).end();
+    return {id:room.id,listingRequeued:candidate.data.listingRequeued};
+  }
   if(room?.status==='ended' && payload.action==='end'){
     await video().video.call('livestream',room.id).end();
     return {id:room.id};
@@ -78,10 +99,12 @@ export const POST=endpoint(async request=>{
     ]);
     return {id:room.id};
   }
-  const {data:inventory,error:inventoryError}=await client.from('sneaker_listings')
-    .select('id').eq('seller_id',seller.id).eq('status','queued').eq('listing_type','live_auction').limit(1);
-  if(inventoryError) throw inventoryError;
-  if(!inventory?.length) throw new RequestError('Queue a live-only sneaker before broadcasting',409);
+  if(!winnerRehearsalEntry(process.env)){
+    const {data:inventory,error:inventoryError}=await client.from('sneaker_listings')
+      .select('id').eq('seller_id',seller.id).eq('status','queued').eq('listing_type','live_auction').limit(1);
+    if(inventoryError) throw inventoryError;
+    if(!inventory?.length) throw new RequestError('Queue a live-only sneaker before broadcasting',409);
+  }
   await call.goLive();
   // Revalidate eligibility in the database under the moderation profile/room
   // locks after Stream returns, then compensating-end a racing remote start.

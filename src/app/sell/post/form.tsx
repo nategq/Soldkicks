@@ -25,7 +25,11 @@ const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','im
 
 type StudioOptions={
   getVideoSource?:()=>HTMLVideoElement|null;
+  getPhotoVideoSource?:()=>HTMLVideoElement|null;
+  deferAuctionTerms?:boolean;
+  onStartSmartScan?:()=>void;
   onScannerClose:()=>void;
+  onQueueSaved?:(id:string)=>void;
   auctionAction?:(match:SmartScanResult,close:()=>void)=>ReactNode;
   canPin:boolean;
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
@@ -37,6 +41,11 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     :'';
   const router=useRouter();
   const [showForm,setShowForm]=useState(!studio);
+  const [scanOpen,setScanOpen]=useState(false);
+  const [matchConfirmed,setMatchConfirmed]=useState(false);
+  const uploadInput=useRef<HTMLInputElement>(null);
+  const cameraInput=useRef<HTMLInputElement>(null);
+  const [referenceFiles,setReferenceFiles]=useState<File[]>([]);
   const [detected,setDetected]=useState<SmartScanResult|null>(null);
   const [scanNotice,setScanNotice]=useState('');
   const [savedId,setSavedId]=useState<string|null>(null);
@@ -114,18 +123,41 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       ?current.filter(item=>item.path!==photo.path)
       :[...current,photo]);
   }
-  function choose(values:FileList|null){
+  function choose(values:FileList|null|File[]){
     const next=Array.from(values??[]);
-    if(next.length+selectedPhotos.length>listingPhotoCount.max||next.some(file=>!extensions[file.type]||file.size>8388608)){
+    if(!next.length)return;
+    if(next.length+photoCount>listingPhotoCount.max||next.some(file=>!extensions[file.type]||file.size===0||file.size>8388608)){
       setNote(`Choose up to ${listingPhotoCount.max} JPG, PNG, or WebP photos, each no larger than 8 MB.`);
       return;
     }
     setPaths([]);
-    setFiles(next);
+    setFiles(current=>[...current,...next]);
+    setShowForm(true);
     setNote('');
   }
+  function takePhoto(){
+    if(!studio?.getPhotoVideoSource){cameraInput.current?.click();return;}
+    const source=studio.getPhotoVideoSource();
+    if(!source||source.readyState<2||!source.videoWidth||!source.videoHeight){
+      setNote('Your live preview is not ready. Wait for the video or upload a photo.');return;
+    }
+    try{
+      const scale=Math.min(1,1600/Math.max(source.videoWidth,source.videoHeight));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(source.videoWidth*scale));
+      canvas.height=Math.max(1,Math.round(source.videoHeight*scale));
+      const ctx=canvas.getContext('2d');
+      if(!ctx)throw new Error();
+      ctx.drawImage(source,0,0,canvas.width,canvas.height);
+      canvas.toBlob(blob=>{
+        if(!blob){setNote('Could not take a snapshot. Upload a photo instead.');return;}
+        choose([new File([blob],'seller-live-snapshot.jpg',{type:blob.type})]);
+      },'image/jpeg',.9);
+    }catch{setNote('Could not take a snapshot. Upload a photo instead.');}
+  }
+
   function applyScan(result:SmartScanResult,photo?:File){
-    setDetected(result);setReferenceAdded(false);
+    setDetected(result);setReferenceAdded(false);setMatchConfirmed(false);
     setShowForm(true);
     if(result.brand){
       const normalized=result.brand.trim().toLowerCase().replace(/^air jordan$|^nike jordan$/,'jordan');
@@ -157,7 +189,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       if(!response.ok)throw new Error('Reference photo unavailable');
       const blob=await response.blob();
       if(!extensions[blob.type]||blob.size>8388608)throw new Error('Invalid reference photo');
-      setFiles(current=>[...current,new File([blob],'catalog-reference.'+extensions[blob.type],{type:blob.type})]);
+      const file=new File([blob],'catalog-reference.'+extensions[blob.type],{type:blob.type});
+      setReferenceFiles(current=>[...current,file]);
+      setFiles(current=>[...current,file]);
       setPaths([]);setReferenceAdded(true);
       setReferenceDisclaimer(true);
     }catch(error){setNote(error instanceof Error?error.message:'Reference photo unavailable');}
@@ -170,7 +204,12 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       setNote(`Choose ${listingPhotoCount.min}–${listingPhotoCount.max} photos.`);
       return;
     }
-    const queueOnly=Boolean(studio&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='save-live-queue');
+    if(!savedId&&(detected||initialMatch)&&!matchConfirmed){
+      setNote('Confirm your listing details after reviewing the SmartScan or catalog suggestions.');
+      return;
+    }
+    const queueOnly=Boolean(studio&&(studio.deferAuctionTerms||
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='save-live-queue'));
     if(busy||referenceBusy||pinned||studio&&!queueOnly&&!studio.canPin)return;
     const form=new FormData(event.currentTarget);
     const text=(key:string)=>String(form.get(key)??'');
@@ -216,7 +255,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           brand:brand==='Other Sneaker'?text('custom_brand'):brand,
           model_name:text('model_name'),style_code_sku:text('sku'),
           size_system:sizeSystem,us_size:Number(text('size')),footwear_sizing:text('footwear_sizing'),main_color:text('color'),
-          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:publicDescription,
+          condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&(!studio||studio.deferAuctionTerms)?undefined:cents('price'),description:publicDescription,
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
           ...(variants?{variants}:{}),
@@ -237,6 +276,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       if(studio&&queueOnly){
         setPinned(true);
         setNote('Sneaker saved to your live queue. Select it in Studio when you are ready to pin it.');
+        studio.onQueueSaved?.(id);
       }else if(studio){
         await studio.pin(id,cents('price'),duration==='open'?null:Number(duration));
         setPinned(true);
@@ -248,6 +288,8 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     }catch(error){setNote((error as Error).message);}
     finally{setBusy(false);}
   }
+  const ownPhotoIndex=files.findIndex(file=>!referenceFiles.includes(file));
+  const ownPhoto=previews[ownPhotoIndex]??selectedPhotos[0]?.url;
   function manualEntry(photo?:File){
     if(photo&&photoCount<listingPhotoCount.max){setFiles(current=>[...current,photo]);setPaths([]);}else if(photo){setNote('Photo queue is full (8 photos). Remove a photo before scanning again.');}
     if(showForm)formRef.current?.querySelector('select')?.focus();
@@ -262,7 +304,26 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
 
   return <div className="space-y-4">
     {initialMatch&&<p className="panel text-sm">Product details prefilled. Check the details and add your own listing photos, size, condition, and price.</p>}
-    {!studio?<SmartScan onMatch={applyScan} onManual={manualEntry} disabled={busy||Boolean(savedId)}/>:<>
+    {!pinned&&<section className="panel space-y-2" aria-label="Choose how to add listing photos">
+      <h2 className="text-lg font-semibold">Start with your sneaker</h2>
+      <p className="muted text-sm">Bring a photo, take a new one, or let SmartScan™ suggest the details. You can edit everything before posting.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)||photoCount>=listingPhotoCount.max}
+          onClick={()=>uploadInput.current?.click()}>Upload Photos</button>
+        <button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)||photoCount>=listingPhotoCount.max}
+          onClick={takePhoto}>Take Photos</button>
+        {!studio&&<button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)}
+          aria-expanded={scanOpen} onClick={()=>setScanOpen(value=>!value)}>Scan with SmartScan™</button>}
+        {studio?.onStartSmartScan&&<button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)}
+          aria-expanded={Boolean(studio.getVideoSource)} onClick={studio.onStartSmartScan}>Scan with SmartScan™</button>}
+      </div>
+      <input ref={uploadInput} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple
+        onChange={event=>{choose(event.currentTarget.files);event.currentTarget.value='';}}/>
+      <input ref={cameraInput} hidden type="file" accept="image/*" capture="environment"
+        onChange={event=>{choose(event.currentTarget.files);event.currentTarget.value='';}}/>
+      {!showForm&&note&&<p role="status" className="text-sm">{note}</p>}
+    </section>}
+    {studio?<>
       {studio.getVideoSource&&<SharedScanner autoStart getVideoSource={studio.getVideoSource}
         onCameraClose={studio.onScannerClose} submitContextActions={(match,photo)=><>
           <button type="button" className="button min-h-11" disabled={busy||Boolean(savedId)}
@@ -270,9 +331,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           {studio.auctionAction?.(match,studio.onScannerClose)}
         </>}/>}
       <button type="button" disabled={busy||Boolean(savedId)} onClick={()=>manualEntry()}>Manual Entry</button>
-    </>}
+    </>:scanOpen&&<SmartScan onMatch={(match,photo)=>{applyScan(match,photo);setScanOpen(false);}}
+      onManual={()=>{manualEntry();setScanOpen(false);}} disabled={busy||Boolean(savedId)}/>}
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
-      <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
+      <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setReferenceFiles([]);setSelectedPhotos([]);setLibraryOpen(false);
         setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
     </div>}
     {showForm&&!pinned&&<form ref={formRef} onSubmit={submit} className="panel">
@@ -280,7 +342,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     {detected&&<div className="sm:col-span-2 space-y-1">
       <p role="status" className="rounded-lg border border-emerald-600 bg-emerald-950 p-3 text-emerald-200">{scanNotice}</p>
       <div className="grid grid-cols-2 gap-2">
-        <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Your Captured Photo</p>{previews[0]?<Image unoptimized src={previews[0]} width={240} height={180} alt="Your sneaker photo" className="aspect-[4/3] w-full object-contain"/>:<p className="muted text-xs">No photo selected</p>}</div>
+        <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Your Listing Photo</p>{ownPhoto?<Image unoptimized src={ownPhoto} width={240} height={180} alt="Your sneaker photo" className="aspect-[4/3] w-full object-contain"/>:<p className="muted text-xs">No photo selected</p>}</div>
         <div className="min-w-0 rounded-lg border border-zinc-700 p-2"><p className="text-xs font-semibold">Matched Reference Sneaker</p>{detected.referencePhotoUrl?<Image unoptimized src={detected.referencePhotoUrl} width={240} height={180} alt="Catalog reference photo" className="aspect-[4/3] w-full object-contain"/>:<div className="space-y-1 p-2 text-xs"><p className="muted">Reference photo not yet available</p><strong>{detected.brand} {detected.model}</strong><p>{detected.colorway}</p><p>{detected.styleCode}</p>{detected.retailPrice!=null&&<p>MSRP: ${detected.retailPrice.toFixed(2)}</p>}</div>}</div>
       </div>
       {detected.referencePhotoUrl?.startsWith('/catalog/references/')&&<p className="text-xs"><ReferencePhotoCredit path={detected.referencePhotoUrl}/> · Reference only; upload your own listing photo.</p>}
@@ -331,7 +393,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       </fieldset>
       <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
       {variantsEnabled&&!studio&&mode==='buy_now'&&!dropship&&<ListingVariantRows seller/>}
-    </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
+    </>:<p className="muted sm:col-span-2">Save this pair to your Live Queue. Set the opening bid in Seller Studio when preparing an auction.</p>)}
     {mode==='timed_auction'&&<>
       <AuctionTimingFields scheduled={isScheduled} onSchedule={setIsScheduled}/>
       <p className="muted text-sm sm:col-span-2">Payment preview: use Stripe test cards only. No real cards are charged.</p>
@@ -413,10 +475,15 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     {libraryOpen&&<PhotoLibrary selected={selectedPhotos} onToggle={togglePhoto}
       onHide={path=>setSelectedPhotos(current=>current.filter(photo=>photo.path!==path))}
       full={photoCount>=listingPhotoCount.max} disabled={busy||Boolean(savedId)}/>}
+    {(detected||initialMatch)&&<label className="sm:col-span-2">
+      <input className="!inline-block !w-auto" type="checkbox" required checked={matchConfirmed}
+        onChange={event=>setMatchConfirmed(event.currentTarget.checked)}/> I reviewed and confirmed the suggested listing details against my pair.
+    </label>}
     <label className="sm:col-span-2"><input className="!inline-block !w-auto" name="authenticity" type="checkbox" required/> I attest that these sneakers are authentic.</label>
     </fieldset>
     <fieldset disabled={busy} className="mt-4 grid gap-4 sm:grid-cols-2">
-    {studio&&<>
+    {studio?.deferAuctionTerms&&<p className="muted sm:col-span-2">Save this pair to your queue. You set the opening bid in the auction panel, without starting the clock here.</p>}
+    {studio&&!studio.deferAuctionTerms&&<>
       <label>Starting price (USD)<input name="price" required type="number" min="5" max="10000" step=".01"/></label>
       <label>Flash bid duration<select value={duration} onChange={e=>setDuration(e.target.value)}>
         {[15,30,60].map(seconds=><option key={seconds} value={seconds}>{seconds} seconds</option>)}
@@ -426,7 +493,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       {savedId&&<p className="sm:col-span-2">The sneaker is in your live queue. You can retry pinning it here.</p>}
     </>}
     {studio&&!savedId&&<button type="submit" value="save-live-queue" className="sm:col-span-2" disabled={busy}>Save to Live Queue</button>}
-    <button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
+    {!studio?.deferAuctionTerms&&<button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Save to Live Queue':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>}
     <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
   </fieldset></form>}
   </div>;
