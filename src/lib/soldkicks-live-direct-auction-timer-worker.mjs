@@ -21,6 +21,17 @@ function exactClaim(c,roundId,claimKey){
 }
 const accountOptions=(c,lane)=>({stripeAccount:c.sellerAccount,...(lane?{idempotencyKey:idem(lane,c)}:{})});
 
+const authError=e=>e?.code==='authentication_required'||e?.decline_code==='authentication_required';
+const offeredMethod=e=>typeof e?.payment_method==='string'?e.payment_method:e?.payment_method?.id;
+function confirmedAuthentication(t,c){
+  return t.amount_received===0&&t.amount_capturable===0&&(
+    t.status==='requires_action'&&t.payment_method===c.paymentMethodId||
+    t.status==='requires_payment_method'&&authError(t.last_payment_error)&&
+      (t.payment_method===c.paymentMethodId||t.payment_method===null&&offeredMethod(t.last_payment_error)===c.paymentMethodId)&&
+      (!offeredMethod(t.last_payment_error)||offeredMethod(t.last_payment_error)===c.paymentMethodId)
+  );
+}
+
 // The authenticated provider transport must attest the account context independently from metadata.
 function exactIntent(x,c,expected){
   const t=x?.intent;
@@ -28,7 +39,7 @@ function exactIntent(x,c,expected){
     t.livemode===true&&t.amount===c.amountCents&&t.currency==='usd'&&
     t.application_fee_amount===c.feeCents&&t.capture_method==='automatic'&& !t.transfer_data&&
     !t.on_behalf_of&&
-    t.customer===c.customerId&&t.payment_method===c.paymentMethodId&&
+    t.customer===c.customerId&&(t.payment_method===c.paymentMethodId||confirmedAuthentication(t,c))&&
     t.metadata?.soldkicks_auction_round===c.roundId&&t.metadata?.soldkicks_auction_claim===c.claimKey;
 }
 
@@ -39,7 +50,8 @@ function providerDecision(x,c,intentId){
     ?'await_signed_terminal':'review';
   if(t.status==='canceled')return t.amount_received===0&&t.amount_capturable===0
     ?'await_signed_terminal':'review';
-  if(preservedStates.has(t.status))return t.status==='requires_action'?'buyer_authentication_pending':'provider_pending';
+  if(confirmedAuthentication(t,c))return 'buyer_authentication_pending';
+  if(preservedStates.has(t.status))return t.status==='requires_action'?'review':'provider_pending';
   if(t.status==='requires_confirmation'&&t.amount_received===0&&t.amount_capturable===0)return 'may_confirm';
   return 'review';
 }
@@ -80,7 +92,16 @@ export async function processDueAuctionRound(roundId,{store,provider}){
     const options=accountOptions(c,'confirm');
     if(await store.openProviderAttempt({...c,intentId},'confirm',options.idempotencyKey)!==true)
       return result('review');
-    const confirmed=await provider.confirmIntent(intentId,{off_session:true},options);
+    let confirmed;
+    try{confirmed=await provider.confirmIntent(intentId,{off_session:true},options);}
+    catch(error){
+      // An exception's bundled PaymentIntent is not authoritative. Recover only
+      // via a fresh seller-scoped read; never confirm from this catch block.
+      if(!authError(error)&&!authError(error?.raw))throw error;
+      const readback=await provider.retrieveIntent(intentId,accountOptions(c));
+      const recovered=providerDecision(readback,c,intentId);
+      return result(recovered==='may_confirm'?'provider_or_store_pending':recovered);
+    }
     const state=providerDecision(confirmed,c,intentId);
     return result(state==='may_confirm'?'provider_pending':state);
   }catch{

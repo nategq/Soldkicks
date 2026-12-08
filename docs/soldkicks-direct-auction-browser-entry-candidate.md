@@ -22,3 +22,20 @@ checks, invitation checks, and immutable shipping proof before charge.
 This patch prepares countdown start/cancel, card consent/verification and stable
 bid retry UI. Host preparation UI, shipping form, approved seller-scoped Stripe
 Customer and payment ports, and hosted exact-build verification remain required.
+
+## Dedicated hosted rehearsal composition
+
+The Next composition accepts an already-verified dedicated Preview scope and a
+separate Sandbox transport for room access, host, bid, setup, and verify. It
+binds callers to their confirmed synthetic Supabase session and exact three test
+profiles. Scope proof is per request, before any hosted eligibility/projection
+or effect. Three service-only RPCs in the **isolated test project** are expected:
+`soldkicks_auction_preview_assert_scope(p_host,p_account,p_buyers)` (return
+`{state:'sandbox_verified',databaseRef:'uorfkmptxsgwdkezacyc'}`),
+`soldkicks_auction_preview_read_actor_view(p_room,p_actor,p_host,p_account)`
+and `soldkicks_auction_preview_save_actor_shipping(p_room,p_actor,p_host,p_account,p_round,p_address)`.
+The latter uses the same narrow canonical response contract, never returns an
+address, and must lock the already verified buyer consent. There is deliberately
+no fallback to similarly named live-only procedures. The Next route remains
+disconnected pending the published test schema, connected test seller and
+provider payment path. Hosted scope alone cannot turn it on.

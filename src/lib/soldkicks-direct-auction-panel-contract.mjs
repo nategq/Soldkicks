@@ -21,6 +21,7 @@ export function readDirectAuctionView(payload,roomId){
     nextCents:cents(payload.nextCents)?payload.nextCents:null,
     readyToBid:payload.readyToBid,canBid:payload.canBid,
     ...(typeof payload.cardReady==='boolean'?{cardReady:payload.cardReady}:{}),
+    ...(typeof payload.shippingReady==='boolean'?{shippingReady:payload.shippingReady}:{}),
     ...([0,1,2].includes(payload.readyCount)?{readyCount:payload.readyCount}:{})};
 }
 

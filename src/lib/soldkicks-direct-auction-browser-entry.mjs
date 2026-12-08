@@ -1,5 +1,5 @@
-// Candidate browser boundary. Only an isolated fixture can supply ports;
-// hosted Preview and production cannot enable this module via environment.
+// Candidate browser boundary. Only a verified dedicated Preview scope or an
+// isolated fixture can supply ports. Production never enables this module.
 import {readDirectAuctionView} from './soldkicks-direct-auction-panel-contract.mjs';
 
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
@@ -17,7 +17,7 @@ const cardStates=new Set(['ready','pending','not_ready']);
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','Vary':'Origin, Cookie, Sec-Fetch-Site'}});
 const unavailable=()=>json({state:'unavailable'},404);
 const cents=x=>Number.isSafeInteger(x)&&x>=50&&x<=1000000;
-function strip({action,...body}){return body;}
+function strip(input){const body={...input};delete body.action;return body;}
 
 function validShipTo(x){
   if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='address,name')return false;
@@ -50,8 +50,12 @@ async function readJson(request){
 }
 
 export function buildDirectAuctionBrowserEntry(ports){
-  const enabled=ports?.mode==='isolated-fixture'&&!process.env.VERCEL_ENV&&
-    /^https:\/\/[a-z0-9-]+\.soldkicks\.invalid$/.test(ports.origin)&&
+  const isolatedFixture=ports?.mode==='isolated-fixture'&&!process.env.VERCEL_ENV&&
+    /^https:\/\/[a-z0-9-]+\.soldkicks\.invalid$/.test(ports.origin);
+  const hostedSandbox=ports?.mode==='hosted-sandbox'&&process.env.VERCEL_ENV==='preview'&&
+    process.env.VERCEL_GIT_COMMIT_REF==='soldkicks-dormant-auction-timer-settlement'&&
+    ports.origin==='https://'+process.env.VERCEL_URL&&/^https:\/\/soldkicks-[a-z0-9-]+\.vercel\.app$/.test(ports.origin);
+  const enabled=(isolatedFixture||hostedSandbox)&&
     [ports.viewer,ports.authorize,ports.view,ports.bid,ports.host,ports.shipping,ports.buyerSetup?.start,ports.buyerSetup?.verify]
       .every(fn=>typeof fn==='function');
   return async request=>{
@@ -78,6 +82,7 @@ export function buildDirectAuctionBrowserEntry(ports){
           endsAt:Number.isFinite(view.end)?new Date(view.end).toISOString():null,
           canBid:view.canBid,readyToBid:view.readyToBid,nextCents:view.nextCents,
           ...(typeof view.cardReady==='boolean'?{cardReady:view.cardReady}:{}),
+          ...(typeof view.shippingReady==='boolean'?{shippingReady:view.shippingReady}:{}),
           ...(view.readyCount!==undefined?{readyCount:view.readyCount}:{})}):unavailable();
       }
       const b=await readJson(request);

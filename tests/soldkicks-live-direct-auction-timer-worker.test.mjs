@@ -163,3 +163,32 @@ test('no due winner and inconsistent fee never call provider',async()=>{
   const t=fixture({feeCents:69});
   assert.deepEqual(await t.turn(),{state:'review'});assert.deepEqual(t.effects(),[]);
 });
+
+
+test('Stripe authentication-required exception recovers only from a bound seller-scoped intent read',async()=>{
+  const t=fixture({state:'charging',intentId:'pi_ExactRound'});
+  let attempted=0;
+  t.provider.confirmIntent=async()=>{
+    attempted++;
+    t.status('requires_payment_method');
+    t.intent({payment_method:null,last_payment_error:{code:'authentication_required',payment_method:{id:t.key.paymentMethodId}}});
+    throw Object.assign(new Error('Issuer challenge'),{code:'authentication_required',payment_intent:{id:'pi_Untrusted'}});
+  };
+  assert.deepEqual(await t.turn(),{state:'buyer_authentication_pending'});
+  assert.deepEqual(await t.turn(),{state:'buyer_authentication_pending'});
+  assert.equal(attempted,1);
+  assert.equal(t.terminal.length,0);
+  assert.equal(t.log.filter(([call])=>call==='retrieve').length,3);
+  t.intent({payment_method:null,last_payment_error:{code:'authentication_required',payment_method:{id:'pm_WrongCard'}}});
+  assert.deepEqual(await t.turn(),{state:'review'});
+  assert.equal(attempted,1);
+  assert.equal(t.terminal.length,0);
+});
+
+test('issuer challenge response is not an actionable state after any capture',async()=>{
+  const t=fixture({state:'charging',intentId:'pi_ExactRound'});
+  t.status('requires_action');
+  t.intent({amount_received:100});
+  assert.deepEqual(await t.turn(),{state:'review'});
+  assert.deepEqual(t.effects(),[]);
+});

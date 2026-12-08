@@ -11,7 +11,7 @@ on:
       - 'src/lib/checkout-routing.ts'
       - 'src/lib/soldkicks-live-direct-auction-*.mjs'
       - 'src/lib/soldkicks-auction-*.mjs'
-      - 'src/lib/soldkicks-direct-auction-panel-*'
+      - 'src/lib/soldkicks-direct-auction-*'
       - 'src/app/api/internal/auction-worker/**'
       - 'src/app/api/webhooks/stripe-auction-winner/**'
       - 'src/components/DirectAuctionPanel.tsx'
@@ -64,6 +64,8 @@ jobs:
             tests/soldkicks-direct-auction-release-boundary.test.mjs \
             tests/soldkicks-direct-auction-buyer-setup.fixture.mjs \
             tests/soldkicks-direct-auction-buyer-setup.test.mjs \
+            tests/soldkicks-direct-auction-preview-provider.test.mjs \
+            tests/soldkicks-direct-auction-preview-browser.test.mjs \
             tests/soldkicks-live-direct-auction-pilot-host.fixture.mjs \
             tests/soldkicks-live-direct-auction-terminal-release.fixture.mjs \
             tests/soldkicks-direct-auction-panel-contract.test.mjs \
@@ -74,6 +76,7 @@ jobs:
             tests/soldkicks-live-direct-auction-edge-cases.test.mjs \
             tests/soldkicks-live-direct-auction-legacy-fence.fixture.mjs \
             tests/soldkicks-live-direct-auction-buyer-shipping.fixture.mjs \
+            tests/soldkicks-live-direct-auction-actor-projection.fixture.mjs \
             tests/soldkicks-live-direct-auction-stripe-event.test.mjs \
             tests/soldkicks-live-direct-auction-pipeline.fixture.mjs \
             tests/soldkicks-live-direct-auction-order-handoff.fixture.mjs \
