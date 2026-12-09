@@ -8,6 +8,10 @@ on:
       - 'tests/**'
       - 'package.json'
       - 'src/app/api/live/direct-auction/**'
+      - 'src/app/api/live/direct-auction-multi-seller/**'
+      - 'src/app/api/webhooks/stripe-auction-multi-seller/**'
+      - 'src/lib/soldkicks-multi-seller-*.mjs'
+      - 'src/lib/soldkicks-multi-seller-*.ts'
       - 'src/lib/checkout-routing.ts'
       - 'src/lib/soldkicks-live-direct-auction-*.mjs'
       - 'src/lib/soldkicks-auction-*.mjs'
@@ -113,6 +117,12 @@ jobs:
             tests/soldkicks-multi-seller-live-auction-writers.fixture.mjs \
             tests/soldkicks-multi-seller-live-terminal.fixture.mjs \
             tests/soldkicks-multi-seller-live-scheduler.fixture.mjs \
+            tests/soldkicks-multi-seller-live-webhook-proof.test.mjs \
+            tests/soldkicks-multi-seller-live-browser.test.mjs \
+            tests/soldkicks-multi-seller-live-browser.fixture.mjs \
+            tests/soldkicks-multi-seller-live-entry-holds.test.mjs \
+            tests/soldkicks-multi-seller-live-panel.test.mjs \
+            tests/soldkicks-multi-seller-runtime-attestation.fixture.mjs \
             tests/multi-seller-order-evidence-http.test.mjs
           TERMINAL_MODE=moderated node tests/soldkicks-multi-seller-live-terminal.fixture.mjs
           TERMINAL_MODE=zero node tests/soldkicks-multi-seller-live-terminal.fixture.mjs

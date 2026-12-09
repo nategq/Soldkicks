@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {readSandboxWinnerChallenge,sandboxWinnerAuthenticationEndpoint} from '@/lib/soldkicks-sandbox-winner-ui.mjs';
+import {multiSellerLiveWinnerEndpoint,readMultiSellerWinnerChallenge} from '@/lib/soldkicks-multi-seller-live-panel-contract.mjs';
 
 type StripeClient={handleNextAction(options:{clientSecret:string}):Promise<{error?:unknown}>};
 type StripeFactory=(key:string,options:{stripeAccount:string})=>StripeClient|null;
@@ -21,12 +22,12 @@ function loadStripe(){
  return sdk;
 }
 
-type Scope={roomId:string;roundId:string;sandbox?:boolean};
+type Scope={roomId:string;roundId:string;sandbox?:boolean;multiSeller?:boolean};
 export default function DirectAuctionWinnerAuthentication(scope:Scope){
- return <PaymentChallenge key={scope.roomId+':'+scope.roundId+':'+(scope.sandbox?'test':'live')} {...scope}/>;
+ return <PaymentChallenge key={scope.roomId+':'+scope.roundId+':'+(scope.sandbox?'test':scope.multiSeller?'multi':'live')} {...scope}/>;
 }
-function PaymentChallenge({roomId,roundId,sandbox=false}:Scope){
- const endpoint=sandbox?sandboxWinnerAuthenticationEndpoint:productionEndpoint;
+function PaymentChallenge({roomId,roundId,sandbox=false,multiSeller=false}:Scope){
+ const endpoint=sandbox?sandboxWinnerAuthenticationEndpoint:multiSeller?multiSellerLiveWinnerEndpoint:productionEndpoint;
  const inFlight=useRef(false),challenge=useRef<AbortController|null>(null);
  useEffect(()=>()=>{challenge.current?.abort();},[]);
  const [available,setAvailable]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -70,7 +71,7 @@ function PaymentChallenge({roomId,roundId,sandbox=false}:Scope){
    if(r.ok&&data.state==='awaiting_confirmation'){
     setMessage('Waiting for Stripe to confirm your winning payment.');setAvailable(false);return;
    }
-   const material=sandbox?readSandboxWinnerChallenge(data):data;
+   const material=sandbox?readSandboxWinnerChallenge(data):multiSeller?readMultiSellerWinnerChallenge(data):data;
    if(!r.ok||data?.state!=='authentication_required'||!material?.clientSecret||!material.publishableKey||!material.stripeAccount)
     throw Error('Verification unavailable');
    const stripe=factory(material.publishableKey,{stripeAccount:material.stripeAccount});

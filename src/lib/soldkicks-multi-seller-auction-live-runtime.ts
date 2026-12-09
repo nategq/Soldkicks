@@ -4,7 +4,7 @@ import {liveMultiSellerRpcPrefix} from './soldkicks-multi-seller-auction-live-tr
 
 const publicReads=new Set(['soldkicks_auction_read_multi_seller_round','soldkicks_auction_read_multi_seller_binding']);
 const ops=new Set(['assert_scope','read_exact_room_round','acquire_mapped_round','read_exact_claim','reserve_provider_lane',
-  'bind_provider_intent','consume_verified_terminal','list_due_rounds','read_winner_auth_claim','reserve_winner_auth']);
+  'bind_provider_intent','consume_verified_terminal','release_paid_room','list_due_rounds','read_winner_auth_claim','reserve_winner_auth']);
 const liveRef='https://aloahvgxogdhyflipppr.supabase.co';
 
 export const multiSellerLiveRuntime={

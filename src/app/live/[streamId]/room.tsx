@@ -12,13 +12,14 @@ import {dollars,listingFields,type Listing,type Room} from '@/lib/market';
 import {storefrontHref} from '@/lib/storefront';
 import AdminLiveRoomBar from './AdminLiveRoomBar';
 import LiveRoomOfficialWarning from './LiveRoomOfficialWarning';
+import MultiSellerAuctionPanel from './MultiSellerAuctionPanel';
 
 type Bid={id:number;amount_cents:number;bidder:{username:string}|null};
 type ModeratedRoom=Room&{moderation_ended_at?:string|null;moderation_stream_ended_at?:string|null};
 
-export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null,directAuctionPanel=false,livePilot=false,auctionReadAvailable=true}:{
+export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null,directAuctionPanel=false,livePilot=false,liveMultiSeller=false,verifiedAuctionUser=false,auctionReadAvailable=true}:{
   initial:ModeratedRoom;hostHandle:string|null;userId:string|null;ownsRoom:boolean;
-  directAuctionPanel?:boolean;livePilot?:boolean;auctionReadAvailable?:boolean;
+  directAuctionPanel?:boolean;livePilot?:boolean;liveMultiSeller?:boolean;verifiedAuctionUser?:boolean;auctionReadAvailable?:boolean;
   moderator?:{adminId:string;hostId:string}|null;
 }){
   const [room,setRoom]=useState(initial);
@@ -82,7 +83,12 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
         </div>:<p className="panel">{room.status==='ended'?'This broadcast has ended.':'The seller is preparing this broadcast.'}</p>}
         {!auctionReadAvailable&&<p role="status">Auction controls are temporarily unavailable. You can still watch and chat.</p>}
         {livePilot&&!userId&&room.status==='live'&&<Link className="button min-h-11" href="/login">Sign in to join the auction</Link>}
-        {directAuctionPanel&&auctionReadAvailable&&(!livePilot||userId)&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'host':'viewer'} livePilot={livePilot}/>}
+        {liveMultiSeller&&room.status==='live'&&!verifiedAuctionUser&&<p role="status">
+          {userId?'Verify your SoldKicks email to join the auction.':<Link className="button min-h-11" href="/login">Sign in to join the auction</Link>}
+        </p>}
+        {liveMultiSeller&&verifiedAuctionUser&&auctionReadAvailable&&(room.status==='live'||room.status==='ended'&&!ownsRoom)&&
+          <MultiSellerAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'seller':'buyer'} quietUnavailable={room.status==='ended'}/>}
+        {directAuctionPanel&&!liveMultiSeller&&auctionReadAvailable&&(!livePilot||userId)&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'host':'viewer'} livePilot={livePilot}/>}
         {item&&<section aria-labelledby="live-item-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
           <h2 id="live-item-title" className="mb-2 text-base text-sky-300">Current live item</h2>
           <ListingCard key={item.id} item={item} roomId={room.id} liveOffer={!directAuctionPanel&&room.status==='live'&&room.pinned_listing_id===item.id}

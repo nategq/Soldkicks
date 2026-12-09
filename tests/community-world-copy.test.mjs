@@ -14,8 +14,10 @@ test('community is easy to find without turning a public browse into seller acce
   assert.match(navbar,/label:'Live Selling Streams',href:'\/live-rooms'/);
   assert.match(studio,/modules\.some\(module=>module\.id==='chat'\).*href="\/community"/);
   assert.match(studio,/href="\/live-rooms"/);
-  assert.match(seller,/if\(!seller\.seller_verified\)/);
-  assert.match(listings,/if \(!user\.seller_verified\)/);
+  assert.match(seller,/if\(!seller\.seller_verified&&!liveMultiSeller\)/);
+  assert.match(listings,/if \(!user\.seller_verified&&!independentQueueOnly\)/);
+  assert.match(seller,/seller\.id===user\.id&&await approvedMultiSellerCanHost\(user\)/);
+  assert.match(listings,/independentCandidate\?\.id===user\.id&&await approvedMultiSellerCanHost\(independentCandidate\)/);
 });
 
 test('public copy explains Timed, Live, and Preview without promising real seller payments',()=>{

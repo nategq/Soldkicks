@@ -24,6 +24,10 @@ try{
  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-admission-v1.sql'));
  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-auction-writers.sql'));
  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-terminal.sql'));
+ await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-order-evidence.sql'));
+ for(const file of ['live-browser','live-entry-holds','live-stock-release'])
+  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-'+file+'.sql'));
+ const mode=process.env.TERMINAL_MODE??'paid';
  const rpc=async(n,...args)=>(await db.query('select public.soldkicks_auction_'+n+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') v',args)).rows[0].v;
  const reserve=seller=>rpc('reserve_multi_seller',seller,scope);
  const enrollment=seller=>rpc('read_multi_seller_enrollment',seller);
@@ -116,11 +120,13 @@ try{
  assert.equal(await entry(who,true,0,a2),false);
  assert.equal(await entry(who),true);
  assert.equal(await entry(who2),true);
+ if(mode!=='no_bid'){
  assert.equal(await writer('write_bid',round,who,id(150),1300),true);
  assert.equal(await writer('write_bid',round,who,id(150),1300),true);
  assert.equal(await writer('write_bid',round,who2,id(151),1399),false);
  assert.equal(await writer('write_bid',round,who2,id(151),1400),true);
  assert.equal(await writer('write_bid',round,who,id(150),1500),false);
+ }
  await db.exec('reset role');
  await assert.rejects(db.query("update public.sneaker_listings set status='sold' where id=$1",[lot]),/Inventory is reserved/);
  await assert.rejects(db.query("update public.live_streams set pinned_listing_id=$2 where id=$1",[room,lot]),/Inventory is reserved/);
@@ -128,7 +134,47 @@ try{
  // Disposable fixture clock advance only.
  await db.exec('alter table soldkicks_auction_direct.multi_live_rounds disable trigger multi_live_round_fence');
  await db.query("update soldkicks_auction_direct.multi_live_rounds set opened_at=now()-interval '6 minutes',closes_at=now()-interval '1 minute' where round_id=$1",[round]);
- await db.exec('alter table soldkicks_auction_direct.multi_live_rounds enable trigger multi_live_round_fence;set role service_role');
+ await db.exec('alter table soldkicks_auction_direct.multi_live_rounds enable trigger multi_live_round_fence;update soldkicks_auction_direct.multi_live_writer_control set intake_open=false;set role service_role');
+ assert.equal(await writer('write_bid',round,who,id(152),1700),false);
+ const release=async(roomId=room,roundId=round)=>writer('release_unpaid_stock',roomId,roundId);
+ const releasable=(limit=3)=>writer('list_unpaid_stock_releases',limit);
+ const exactWork=[{roomId:room,roundId:round}];
+ if(mode==='no_bid'){
+  assert.equal(await release(), 'review'); // close has not been classified yet
+  assert.equal((await writer('acquire_mapped_round',room,round)).outcome,'no_bid');
+  assert.equal(await release(otherRoom),'review');
+  await db.exec('reset role');
+  // An exact bound Intent without authoritative cancellation proof must keep stock fenced.
+  await db.query(`insert into soldkicks_auction_direct.multi_live_entry_hold_attempts
+   (round_id,buyer_id,consent_id,seller_account,customer_id,method_id,intent_id,reserved_at,confirm_guard_until)
+   select round_id,buyer_id,consent_id,seller_account,customer_id,method_id,'pi_StillPendingFixture',now()-interval '1 minute',now()
+   from soldkicks_auction_direct.multi_live_buyer_proofs where round_id=$1 and buyer_id=$2`,[round,who]);
+  await db.exec('set role authenticated');
+  await assert.rejects(release(),/permission denied/);
+  await db.exec('reset role;set role service_role');
+  assert.equal(await release(),'review');
+  assert.deepEqual(await releasable(),[]);
+  await db.exec('reset role');
+  await db.query("update soldkicks_auction_direct.multi_live_entry_hold_attempts set finished_at=now() where round_id=$1",[round]);
+  await db.query("update public.sneaker_listings set moderated_at=now() where id=$1",[lot]);
+  await db.exec('set role service_role');
+  assert.equal(await release(),'review'); // even terminal no-bid cannot release a gated lot
+  await db.exec('reset role');
+  await db.query("update public.sneaker_listings set moderated_at=null where id=$1",[lot]);
+  await db.exec('set role service_role');
+  assert.deepEqual(await releasable(),exactWork);
+  assert.deepEqual(await releasable(100),[]);
+  assert.equal(await release(),'released');
+  assert.deepEqual(await releasable(),[]);
+  assert.equal(await release(),'duplicate');
+  await db.exec('reset role');
+  const evidence=(await db.query(`select reason,terminal_event,
+    (select count(*)::int from soldkicks_auction_direct.multi_live_entry_hold_attempts) as attempts,
+    (select count(*)::int from soldkicks_auction_direct.multi_live_stock_locks) as locks,
+    (select retired_at is not null from soldkicks_auction_direct.multi_seller_round_admissions_v1 where round_id=$1) as retired
+    from soldkicks_auction_direct.multi_live_stock_releases where round_id=$1`,[round])).rows[0];
+  assert.deepEqual(evidence,{reason:'no_bid',terminal_event:null,attempts:1,locks:0,retired:true});
+ }else{
  const claim=await writer('acquire_mapped_round',room,round);
  assert.equal(claim.outcome,'claimed');
  assert.equal((await writer('acquire_mapped_round',room,round)).claimKey,claim.claimKey);
@@ -142,7 +188,6 @@ try{
  await db.exec('reset role;set role authenticated');
  await assert.rejects(writer('read_exact_claim',round,claim.claimKey),/permission denied/);
  await db.exec('reset role');
- const mode=process.env.TERMINAL_MODE??'paid';
  if(mode==='moderated')await db.query("update public.sneaker_listings set moderated_at=now() where id=$1",[lot]);
  const action=mode==='zero'?'zero_capture_relist':'paid_order',evt='evt_FixtureMultiPaid';
  await db.exec('set role service_role');
@@ -152,6 +197,7 @@ try{
  assert.equal(await commit(),mode==='moderated'?'quarantined':'duplicate');
  assert.equal(await commit('evt_FixtureReplayed'),mode==='moderated'?'quarantined':'duplicate');
  assert.equal(await commit('evt_FixtureOpposing',action==='paid_order'?'zero_capture_relist':'paid_order'),'review');
+ assert.equal(await writer('release_paid_room',round),mode==='paid'?'applied':'review');
  assert.equal(await writer('release_paid_room',round),mode==='paid'?'duplicate':'review');
  assert.equal(await writer('reserve_provider_lane',round,claim.claimKey,'confirm','soldkicks-auction-v1-confirm-'+'d'.repeat(64),'pi_ExactFixtureIntent'),false);
  assert.equal(await writer('bind_provider_intent',round,claim.claimKey,'pi_ExactFixtureIntent'),false);
@@ -165,16 +211,46 @@ try{
    (select count(*) from soldkicks_auction_direct.multi_live_apply_permit)::int permits,
    (select count(*) from soldkicks_auction_direct.multi_live_stock_locks)::int stock`)).rows[0];
  assert.deepEqual(result,{orders:mode==='paid'?1:0,pilot:0,dispositions:1,events:2,permits:0,stock:1});
+ assert.equal((await db.query('select retired_at is not null as retired from soldkicks_auction_direct.multi_seller_round_admissions_v1 where round_id=$1',[round])).rows[0].retired,mode==='paid');
  if(mode==='paid'){
   const order=(await db.query("select id,buyer_id,seller_id,stripe_account_id,amount_cents,fee_cents,payment_livemode,shipping,status from public.orders")).rows[0];
   assert.deepEqual({...order,id:null},{id:null,buyer_id:who2,seller_id:one,stripe_account_id:a1,amount_cents:1400,fee_cents:98,payment_livemode:true,shipping:ship,status:'awaiting_shipment'});
   assert.equal((await db.query("select status from public.sneaker_listings where id=$1",[lot])).rows[0].status,'sold');
+  const read=(actor,orderId=order.id)=>rpc('read_multi_seller_order_evidence',orderId,actor);
+  await db.exec('set role authenticated');
+  await assert.rejects(read(who2),/permission denied/);
+  await db.exec('reset role;set role service_role');
+  const receipt={orderId:order.id,roundId:round,claimKey:claim.claimKey,buyerId:who2,sellerId:one,sellerAccount:a1,
+    intentId:'pi_ExactFixtureIntent',customerId:'cus_Fixture078',paymentMethodId:'pm_Fixture078',
+    amountCents:1400,feeCents:98,paymentLivemode:true};
+  assert.deepEqual(await read(who2),receipt);
+  assert.deepEqual(await read(one),receipt);
+  for(const outsider of [who,legacy,two,unknown])assert.equal(await read(outsider),null);
+  assert.equal(await read(who2,id(148)),null);
+  await db.exec('reset role');
   await assert.rejects(db.query("update public.orders set shipping='{}'::jsonb where id=$1",[order.id]),/immutable/);
   await assert.rejects(db.query("delete from public.orders where id=$1",[order.id]),/Retain/);
  }else{
   assert.equal((await db.query("select status from public.sneaker_listings where id=$1",[lot])).rows[0].status,'queued');
   const outcome=mode==='zero'?'zero_capture_fenced':'quarantined';
   assert.equal((await db.query('select outcome from soldkicks_auction_direct.multi_live_disposition')).rows[0].outcome,outcome);
+ }
+ await db.exec('set role service_role');
+ assert.deepEqual(await releasable(),mode==='zero'?exactWork:[]);
+ assert.equal(await release(),mode==='zero'?'released':'review');
+ if(mode==='zero'){
+  assert.equal(await release(),'duplicate');
+  assert.equal(await commit(evt),'duplicate');
+  assert.equal(await commit('evt_FixtureAfterRelease'),'duplicate');
+  assert.equal(await commit('evt_FixtureWrongAfterRelease','paid_order'),'review');
+  await db.exec('reset role');
+  const released=(await db.query(`select reason,terminal_event,
+    (select count(*)::int from soldkicks_auction_direct.multi_live_claims) as claims,
+    (select count(*)::int from soldkicks_auction_direct.multi_live_terminal_events) as events,
+    (select count(*)::int from soldkicks_auction_direct.multi_live_stock_locks) as locks
+    from soldkicks_auction_direct.multi_live_stock_releases where round_id=$1`,[round])).rows[0];
+  assert.deepEqual(released,{reason:'verified_zero_capture',terminal_event:evt,claims:1,events:3,locks:0});
+ }
  }
  console.log('Independent terminal fixture passed: '+mode);
 }finally{await db.close();}

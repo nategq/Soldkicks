@@ -1,8 +1,9 @@
 import {legacyLiveRoomMutationAllowed} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
+import {approvedMultiSellerCanHost,isCanonicalMultiSellerPaidAuctionRoom} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {z} from 'zod';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
-import {account,admin,endpoint,RequestError,requireMarketplaceAccess,video} from '@/lib/server';
+import {account,admin,endpoint,RequestError,requireMarketplaceAccess,video,viewer} from '@/lib/server';
 
 const schema=z.discriminatedUnion('action',[
   z.object({action:z.literal('prepare'),title:z.string().trim().min(1).max(100)}),
@@ -18,7 +19,11 @@ export const POST=endpoint(async request=>{
   const payload=schema.parse(await request.json());
   if(payload.action!=='end')await assertMarketplaceCanBroadcast(seller.id);
   if(payload.action==='start_flash')await requireMarketplaceAccess(seller.id,true);
-  if (!seller.seller_verified && payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
+  // Independent auction permission grants broadcast access only. It does
+  // not set the old seller flag or unlock the legacy flash/payment lane.
+  const independentCandidate=!seller.seller_verified&&(payload.action==='prepare'||payload.action==='start')?await viewer():null;
+  const independent=independentCandidate?.id===seller.id&&await approvedMultiSellerCanHost(independentCandidate);
+  if (!seller.seller_verified&&!independent&&payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
   if(payload.action!=='prepare'&&!await legacyLiveRoomMutationAllowed(payload.roomId))
     throw new RequestError('Use Live Auction Studio to manage this pilot room.',409);
@@ -55,6 +60,8 @@ export const POST=endpoint(async request=>{
     throw new RequestError('Auction promos are not enabled yet. Clear the promo to start.',503);
   }
   if (payload.action==='start_flash'||payload.action==='end_flash') {
+    if(await isCanonicalMultiSellerPaidAuctionRoom(room.id)!==false)
+      throw new RequestError('Manage this auction from the live room’s auction panel.',409);
     const args={p_room:room.id,p_seller:seller.id,p_listing:payload.listingId};
     const result=payload.action==='start_flash'
       ?await (auctionPayEnabled()

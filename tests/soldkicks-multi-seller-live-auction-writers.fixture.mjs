@@ -127,7 +127,8 @@ try{
  // Disposable fixture clock advance only.
  await db.exec('alter table soldkicks_auction_direct.multi_live_rounds disable trigger multi_live_round_fence');
  await db.query("update soldkicks_auction_direct.multi_live_rounds set opened_at=now()-interval '6 minutes',closes_at=now()-interval '1 minute' where round_id=$1",[round]);
- await db.exec('alter table soldkicks_auction_direct.multi_live_rounds enable trigger multi_live_round_fence;set role service_role');
+ await db.exec('alter table soldkicks_auction_direct.multi_live_rounds enable trigger multi_live_round_fence;update soldkicks_auction_direct.multi_live_writer_control set intake_open=false;set role service_role');
+ assert.equal(await writer('write_bid',round,who,id(152),1700),false);
  const claim=await writer('acquire_mapped_round',room,round);
  assert.equal(claim.outcome,'claimed');
  assert.equal((await writer('acquire_mapped_round',room,round)).claimKey,claim.claimKey);

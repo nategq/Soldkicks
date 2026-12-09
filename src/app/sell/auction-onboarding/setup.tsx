@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import Link from 'next/link';
 
 const endpoint='/api/stripe/open-seller-auctions';
 const messages:Record<string,string>={
@@ -66,6 +67,7 @@ export default function OpenSellerSetup({email,live,returned}:{email:string|null
     {returned&&<p>Thanks for returning from Stripe. We’ll check what Stripe still needs, if anything.</p>}
     <p role="status">{state==='stripe_ready'&&live?'Stripe verified this seller account. Paid auction availability is checked separately.':
       messages[state]??'Checking your Stripe setup…'}</p>
+    {live&&state==='stripe_ready'&&<Link className="button min-h-11" href="/sell/studio">Open Seller Studio</Link>}
     {live&&['requirements_pending','stripe_ready','unavailable'].includes(state)&&
       <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void checkStripe()}>Check Stripe status</button>}
     {!live&&state==='stripe_ready'&&!sandboxVerified&&

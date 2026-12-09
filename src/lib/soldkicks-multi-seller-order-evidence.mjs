@@ -17,12 +17,16 @@ export function buildMultiSellerOrderEvidence({rpc,readStripe}={}){
  if(typeof rpc!=='function'||typeof readStripe?.accounts?.retrieve!=='function'||
   typeof readStripe?.paymentIntents?.retrieve!=='function'||typeof readStripe?.refunds?.list!=='function')
   throw Error('Missing private order reconciliation ports');
- return async ({orderId,viewer}={})=>{
+ return async ({orderId,viewer,receiptFor}={})=>{
   if(!uuid(orderId)||!uuid(viewer?.id)||viewer.emailVerified!==true||viewer.isAnonymous!==false)return unavailable();
   const load=()=>rpc('soldkicks_auction_read_multi_seller_order_evidence',{p_order:orderId,p_actor:viewer.id});
+  let knownReceipt=false;
   try{
    const b=await load();
    if(!exact(b,orderId,viewer.id))return unavailable();
+   knownReceipt=Boolean(receiptFor);
+   if(receiptFor&&(role(b,viewer.id)!=='buyer'||receiptFor.intentId!==b.intentId||
+      receiptFor.amountCents!==b.amountCents))return review();
    if((await readStripe.accounts.retrieve(null))?.id!==platform)return review();
    const scope={stripeAccount:b.sellerAccount};
    const intent=await readStripe.paymentIntents.retrieve(b.intentId,{expand:['latest_charge']},scope);
@@ -51,9 +55,17 @@ export function buildMultiSellerOrderEvidence({rpc,readStripe}={}){
    }else return review();
 
    const current=await load();
-   if(!exact(current,orderId,viewer.id)||!bindingFields.every(field=>current[field]===b[field]))return unavailable();
+   if(!exact(current,orderId,viewer.id)||!bindingFields.every(field=>current[field]===b[field]))return knownReceipt?review():unavailable();
+   if(receiptFor){
+    // The private buyer receipt redirect is not part of the public evidence projection.
+    if(typeof charge.receipt_url!=='string')return review();
+    const url=new URL(charge.receipt_url);
+    if(url.origin!=='https://pay.stripe.com'||url.username||url.password||url.hash||
+      !url.pathname.startsWith('/receipts/payment/'))return review();
+    return {state,location:url.href};
+   }
    // No provider IDs, seller/customer contact details, shipping, or opposite actor IDs.
    return {state,orderId,role:role(b,viewer.id),amountCents:b.amountCents,currency:'usd'};
-  }catch{return unavailable();}
+  }catch{return knownReceipt?review():unavailable();}
  };
 }

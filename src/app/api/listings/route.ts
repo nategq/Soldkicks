@@ -1,3 +1,4 @@
+import {approvedMultiSellerCanHost} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {readLiveAuctionBrowserScope} from '../../../lib/soldkicks-live-direct-auction-browser-scope.mjs';
 import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
 import {listingVariantsInput,validateListingVariants} from '@/lib/listing-variant-input';
@@ -36,7 +37,9 @@ export const POST=endpoint(async request=>{
   const incoming=await request.json();
   const delegates=incoming?.pilot_inventory===true;
   let pilotQueueOnly=false;
-  if (!user.seller_verified){
+  const independentCandidate=!user.seller_verified&&!delegates?await viewer():null;
+  const independentQueueOnly=independentCandidate?.id===user.id&&await approvedMultiSellerCanHost(independentCandidate);
+  if (!user.seller_verified&&!independentQueueOnly){
     const scope=readLiveAuctionBrowserScope();
     if(!scope||(delegates?scope.hostId:scope.merchantProfileId)!==user.id)
       throw new RequestError('Complete seller verification in your profile',403);
@@ -52,9 +55,9 @@ export const POST=endpoint(async request=>{
     if(!pilotQueueOnly)throw new RequestError('Pilot inventory is unavailable',403);
   }
   const payload=input.parse(incoming);
-  if(pilotQueueOnly&&(payload.listing_type!=='live_auction'||payload.dropship||payload.variants||
+  if((pilotQueueOnly||independentQueueOnly)&&(payload.listing_type!=='live_auction'||payload.dropship||payload.variants||
     payload.publish_at||payload.days!==undefined||payload.duration_seconds!==undefined||payload.buy_now_cents!==undefined))
-    throw new RequestError('The seller pilot can only queue an in-hand auction sneaker.',403);
+    throw new RequestError('This seller can only queue an in-hand live auction sneaker.',403);
   delete payload.pilot_inventory;
   const {photos,days,duration_seconds,publish_at,buy_now_cents,authenticity_attested,scan_memory,dropship,variants,...listing}=payload;
   if(!authenticity_attested) throw new RequestError('Confirm the sneakers are authentic.');
@@ -156,6 +159,11 @@ export const PATCH=endpoint(async request=>{
   const client=await db();
   const user=await viewer();
   if(!user) throw new RequestError('Log in to continue',401);
+  // Do not allow an auction-only seller to gain a new listing lane via edits.
+  if(details.listing_type!==undefined&&details.listing_type!=='live_auction'){
+    const seller=await account();
+    if(!seller.seller_verified)throw new RequestError('Complete seller verification to change the listing type.',403);
+  }
   const {data,error}=await client.from('sneaker_listings').update(details)
     .eq('id',id).eq('seller_id',user.id).select('id').maybeSingle();
   return mutationResult(data,error);

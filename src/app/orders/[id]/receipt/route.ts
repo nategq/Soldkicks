@@ -5,6 +5,8 @@ import {admin, stripeForMode, viewer} from '@/lib/server';
 import {orderStripeMode} from '@/lib/official-checkout-policy';
 import {paidOrderStatuses} from '@/lib/orders';
 import {soldKicksBuyerReceiptPdf,soldKicksReceiptRecord} from '@/lib/soldkicks-buyer-receipt.mjs';
+import {readMultiSellerOrderEvidenceKey} from '@/lib/soldkicks-multi-seller-order-evidence-http.mjs';
+import {multiSellerOrderEvidenceRuntime} from '@/lib/soldkicks-multi-seller-order-evidence-runtime';
 
 export async function GET(request: Request, {params}: {params: Promise<{id: string}>}) {
   const user = await viewer();
@@ -19,6 +21,16 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
       .eq('id', id).eq('buyer_id', user.id).in('status', paidOrderStatuses).maybeSingle();
     if (error) throw error;
     if(!data)return new Response(null,{status:404,headers});
+    const multiSellerKey=readMultiSellerOrderEvidenceKey();
+    if(multiSellerKey&&data.payment_livemode===true&&data.stripe_payment_intent_id&&!data.stripe_session_id&&
+      user.email_confirmed_at&&user.is_anonymous===false){
+      const proof=await multiSellerOrderEvidenceRuntime.observe({key:multiSellerKey,orderId:id,
+        viewer:{id:user.id,emailVerified:true,isAnonymous:false},
+        receiptFor:{intentId:data.stripe_payment_intent_id,amountCents:data.amount_cents}});
+      if((proof?.state==='captured'||proof?.state==='refunded')&&'location' in proof&&typeof proof.location==='string')
+        return new Response(null,{status:303,headers:{...headers,Location:proof.location}});
+      if(proof?.state==='manual_review')return new Response(null,{status:404,headers});
+    }
     const drain=auctionTerminalDrainScope(process.env);
     if(drain&&data.payment_livemode===true&&data.stripe_payment_intent_id&&!data.stripe_session_id){
       const privateProof=await admin().rpc('soldkicks_auction_buyer_receipt_evidence',{p_order:id,p_buyer:user.id});

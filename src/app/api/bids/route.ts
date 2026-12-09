@@ -1,3 +1,4 @@
+import {isCanonicalMultiSellerPaidAuctionRoom} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {z} from 'zod';
 import {buyerCard} from '@/lib/buyer-card';
 import {auctionPayEnabled,placeFundedLiveBid} from '@/lib/live-auction-payment';
@@ -43,6 +44,8 @@ export const POST=endpoint(async request=>{
     return data;
   }
   if(roomId){
+    if(listing.data.listing_type==='live_auction'&&await isCanonicalMultiSellerPaidAuctionRoom(roomId)!==false)
+      throw new RequestError('Bid from the live room’s auction panel.',409);
     if(listing.data?.listing_type==='live_auction'&&listing.data.live_auto_payment){
       if(!auctionPayEnabled())throw new RequestError('This auction is temporarily paused',503);
       if(!amountCents||!roundStartedAt||!Number.isFinite(Date.parse(roundStartedAt)))

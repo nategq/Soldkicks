@@ -1,5 +1,7 @@
 import {readLiveAuctionIdentityFence} from '@/lib/soldkicks-live-direct-auction-browser-scope.mjs';
 import {isCanonicalPaidAuctionRoom} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
+import {isCanonicalMultiSellerPaidAuctionRoom} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
+import {selectLiveAuctionSurface} from '@/lib/soldkicks-multi-seller-live-panel-contract.mjs';
 import {hasSoldKicksAdminAccess} from '../../../lib/soldkicks-admin-access.mjs';
 import {notFound} from 'next/navigation';
 import {configured,db,viewer} from '@/lib/server';
@@ -30,9 +32,13 @@ export default async function RoomPage({params}:{params:Promise<{streamId:string
   const pending=initial.moderation_ended_at!==null&&initial.moderation_stream_ended_at===null;
   const moderator=user&&hasSoldKicksAdminAccess(user)&&(initial.status==='live'||pending)
     ?{adminId:user.id,hostId:seller_id}:null;
-  const canonical=await isCanonicalPaidAuctionRoom(streamId);
-  const livePilot=canonical===true;
+  const [pilot,multi]=await Promise.all([isCanonicalPaidAuctionRoom(streamId),isCanonicalMultiSellerPaidAuctionRoom(streamId)]);
+  const preview=pilot===false&&multi===false&&await hostedAuctionPreviewPanelAvailable({id:streamId,seller_id},user);
+  const surface=selectLiveAuctionSurface({pilot,multi,preview});
+  const livePilot=surface==='pilot';
   const ownsRoom=livePilot?user?.id===readLiveAuctionIdentityFence()?.hostId&&Boolean(user?.email_confirmed_at)&&!user?.is_anonymous:user?.id===seller_id;
-  return <LiveRoom livePilot={livePilot} auctionReadAvailable={canonical!==null} initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
-    ownsRoom={ownsRoom} moderator={moderator} directAuctionPanel={canonical!==false||await hostedAuctionPreviewPanelAvailable({id:streamId,seller_id},user)}/>;
+  const verifiedUser=Boolean(user?.id&&user?.email_confirmed_at&&!user?.is_anonymous);
+  return <LiveRoom livePilot={livePilot} liveMultiSeller={surface==='multi'} verifiedAuctionUser={verifiedUser}
+    auctionReadAvailable={surface!=='unavailable'} initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
+    ownsRoom={ownsRoom} moderator={moderator} directAuctionPanel={surface!=='legacy'}/>;
 }

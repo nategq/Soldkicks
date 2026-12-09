@@ -26,7 +26,7 @@ test('room mounts the sandbox variant using the isolated same-origin endpoint',a
  assert.match(app,/winnerSeat&&<DirectAuctionWinnerAuthentication \{\.\.\.winnerSeat\} sandbox/);
  assert.equal(sandboxWinnerAuthenticationEndpoint,'/api/live/direct-auction-sandbox/winner-auth');
  const component=await readFile(new URL('../src/components/DirectAuctionWinnerAuthentication.tsx',import.meta.url),'utf8');
- assert.match(component,/endpoint=sandbox\?sandboxWinnerAuthenticationEndpoint:productionEndpoint/);
+ assert.match(component,/endpoint=sandbox\?sandboxWinnerAuthenticationEndpoint:multiSeller\?multiSellerLiveWinnerEndpoint:productionEndpoint/);
  assert.match(component,/credentials:'same-origin',cache:'no-store'/);
  assert.doesNotMatch(component,/localStorage|sessionStorage|console\./);
 });

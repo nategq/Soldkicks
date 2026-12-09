@@ -13,7 +13,7 @@ export const multiSellerOrderEvidenceRuntime={
     const user=await viewer();
     return user?{id:user.id,emailVerified:Boolean(user.email_confirmed_at),isAnonymous:user.is_anonymous!==false}:null;
   },
-  async observe({key,orderId,viewer:actor}:{key:string;orderId:string;viewer:Actor}){
+  async observe({key,orderId,viewer:actor,receiptFor}:{key:string;orderId:string;viewer:Actor;receiptFor?:{intentId:string;amountCents:number}}){
     if(key!==readMultiSellerOrderEvidenceKey())return null;
     // Only pass read operations, not a Stripe client with write capabilities.
     const stripe=new Stripe(key,{timeout:5000,maxNetworkRetries:0});
@@ -31,6 +31,6 @@ export const multiSellerOrderEvidenceRuntime={
         refunds:{list:(params:Stripe.RefundListParams,scope:Stripe.RequestOptions)=>stripe.refunds.list(params,scope)},
       },
     });
-    return observe({orderId,viewer:actor});
+    return observe({orderId,viewer:actor,receiptFor});
   },
 };

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const sql=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const [seller,buyer,rival,room,lot,legacy]=[1,2,3,4,5,6].map(id);
+const account='acct_IndependentFixture';
+const db=new PGlite();
+try{
+ await db.exec(sql('./fixtures/soldkicks-auction-production/baseline.sql'));
+ await db.exec(sql('./fixtures/soldkicks-auction-production/production-triggers.sql'));
+ await db.exec('create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean default false)');
+ for(const [i,x] of [seller,buyer,rival,legacy].entries()){
+  await db.query('insert into marketplace_profiles(id,username) values($1,$2)',[x,'fixture-'+i]);
+  await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[x,'fixture-'+i+'@example.test']);
+ }
+ await db.query("insert into soldkicks_live_direct_seller_pilot(profile_id,consent_version,consent_at,stripe_account_id) values($1,'soldkicks-live-direct-onboarding-v1',now(),'acct_1Uk6uMQ6vSdwFPCm')",[legacy]);
+ await db.exec("set soldkicks.auction_claims_install_scope='aloahvgxogdhyflipppr:canonical-claims-only-v1';");
+ for(const file of ['claims-bootstrap','due-round','writer','pipeline','durable-settlement','order-handoff','stock-gate','legacy-fence','pilot-host'])
+  await db.exec(sql('../supabase/release-candidates/soldkicks-live-direct-auction-'+file+'.sql'));
+ for(const file of ['auction-enrollment','admission-v1','live-auction-writers','live-terminal','live-browser','live-entry-holds'])
+  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-'+file+'.sql'));
+ const rpc=async(n,...args)=>(await db.query('select public.soldkicks_auction_'+n+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') v',args)).rows[0].v;
+ const setup=(round,act,op,v={})=>rpc('multi_live_browser_setup',room,round,act,op,v);
+ const view=(act)=>rpc('multi_live_browser_actor',room,act);
+ await db.query("insert into public.live_streams(id,seller_id,status,title) values($1,$2,'live','Fixture')",[room,seller]);
+ await db.query("insert into public.sneaker_listings(id,seller_id,listing_type,status,photo_urls,price_cents,brand,model_name,us_size,size_system) values($1,$2,'live_auction','queued',array['shoe.webp'],500,'Fixture','Pair',10,'US')",[lot,seller]);
+ await db.exec("set role service_role");
+ assert.equal(await rpc('multi_live_browser_room',room),false);
+ assert.equal(await view(seller),null);
+ await db.exec('reset role; update soldkicks_auction_direct.multi_seller_mode set onboarding_open=true,round_mapping_open=true;update soldkicks_auction_direct.multi_seller_admission_control_v1 set preparation_open=true;update soldkicks_auction_direct.multi_live_writer_control set intake_open=true;set role service_role');
+ const sellerReservation=await rpc('reserve_multi_seller',seller,'soldkicks_live_direct_marketplace_v1');
+ assert.equal(await rpc('bind_multi_seller',seller,sellerReservation.requestKey,account),true);
+ assert.equal(await rpc('record_multi_seller_eligibility',seller,account,true),true);
+ assert.equal(await view(seller),null); // even with intake flags, non-attested DB stays closed
+ await db.exec("reset role; create or replace function public.soldkicks_auction_multi_live_assert_scope(p_platform text,p_purpose text) returns jsonb language sql immutable security definer as $$select jsonb_build_object('state','multi_seller_runtime_verified','databaseRef','aloahvgxogdhyflipppr', 'purpose',p_purpose)||case when p_purpose='browser' then jsonb_build_object('deploymentSha',repeat('a',40)) else '{}'::jsonb end $$;set role service_role");
+ assert.equal((await view(buyer)).state,'idle');
+ assert.equal((await view(seller)).lots[0].id,lot);
+ assert.equal(await rpc('multi_live_browser_prepare',room,buyer,lot,500),null);
+ const prep=await rpc('multi_live_browser_prepare',room,seller,lot,500);
+ const round=prep.roundId;
+ assert.equal(prep.state,'preparing');
+ assert.equal((await view(buyer)).listingLabel,'Fixture Pair');
+ assert.equal((await rpc('multi_live_browser_prepare',room,seller,lot,500)).roundId,round);
+ assert.equal(await rpc('multi_live_publish',seller,room,round),false);
+ assert.equal(await setup(round,seller,'reserve',{version:'soldkicks-direct-auction-card-v1',customerId:'cus_FixtureCustomer'}),null);
+ const b=await setup(round,buyer,'reserve',{version:'soldkicks-direct-auction-card-v1',customerId:'cus_FixtureCustomer'});
+ assert.equal(b.state,'reserved');
+ const sessionId='cs_live_FixtureSession';
+ assert.equal(await setup(round,buyer,'bind',{sessionId,consentId:id(7)}),null);
+ assert.equal((await setup(round,buyer,'bind',{sessionId,consentId:b.consentId})).state,'session_bound');
+ const card={sessionId,consentId:b.consentId,setupId:'seti_FixtureSetup',methodId:'pm_FixtureCard'};
+ assert.equal(await setup(round,rival,'ready',card),null);
+ assert.equal((await setup(round,buyer,'ready',card)).state,'ready');
+ const address={name:'Synthetic Buyer',address:{line1:'1 Fixture Lane',city:'Fixture City',state:'NY',postal_code:'11111',country:'US'}};
+ assert.equal((await view(buyer)).readyToBid,false);
+ assert.equal((await setup(round,buyer,'shipping',address)).state,'ready');
+ assert.equal((await view(buyer)).readyToBid,true);
+ assert.equal(await rpc('multi_live_publish',buyer,room,round),false);
+ assert.equal(await rpc('multi_live_publish',seller,room,round),true);
+ assert.equal((await view(buyer)).entryReleased,false);
+ assert.equal(await rpc('multi_live_browser_cancel',room,seller,round),false);
+ assert.equal(await rpc('multi_live_write_bid',round,buyer,id(8),500),false);
+ const hold=await rpc('multi_live_reserve_entry_hold',round,buyer);
+ assert.equal(hold.sellerAccount,account);
+ assert.equal(hold.intentId,null);
+ assert.equal(await rpc('multi_live_bind_entry_hold',round,rival,hold.attemptKey,'pi_FixtureHold'),false);
+ assert.equal(await rpc('multi_live_bind_entry_hold',round,buyer,hold.attemptKey,'pi_FixtureHold'),true);
+ assert.equal((await rpc('multi_live_reserve_entry_hold',round,buyer)).intentId,'pi_FixtureHold');
+ assert.deepEqual(await rpc('multi_live_list_entry_hold_cleanup',3),[]);
+ assert.equal(await rpc('multi_live_finish_entry_hold_cleanup',hold.attemptKey,'pi_WrongHold'),false);
+ assert.equal(await rpc('multi_live_finish_entry_hold_cleanup',hold.attemptKey,'pi_FixtureHold'),true);
+ assert.equal(await rpc('multi_live_record_entry',round,buyer,account,'cus_FixtureCustomer','pm_FixtureCard','pi_FixtureHold',true,'usd','canceled',1000,0),true);
+ assert.equal((await view(buyer)).entryReleased,true);
+ assert.equal(await rpc('multi_live_write_bid',round,buyer,id(8),500),true);
+ assert.equal(await rpc('multi_live_write_bid',round,buyer,id(8),500),true);
+ assert.equal(await rpc('multi_live_write_bid',round,buyer,id(8),600),false);
+ await db.exec('reset role; set role authenticated');
+ await assert.rejects(rpc('multi_live_browser_actor',room,seller),/permission denied/);
+ await assert.rejects(db.query('select * from soldkicks_auction_direct.multi_live_browser_setup'),/permission denied/);
+ console.log('Independent browser SQL: closed scope, exact actor, private Checkout proof, host start, no bid without release, replay passed.');
+}finally{await db.close();}

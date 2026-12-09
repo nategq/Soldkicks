@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -25,8 +26,9 @@ test('scope admits a separately provisioned restricted read key on the exact web
  for(const variant of [{SOLDKICKS_MULTI_SELLER_ORDER_EVIDENCE_MODE:undefined},{VERCEL_ENV:'preview'},
   {NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co'},{NEXT_PUBLIC_APP_URL:'https://www.soldkicks.com'},
   {SOLDKICKS_MULTI_SELLER_ORDER_EVIDENCE_READ_KEY:('sk_live_'+'Z'.repeat(24))},
-  {SOLDKICKS_MULTI_SELLER_ORDER_EVIDENCE_READ_KEY:'rk_test_1234567890abcdefghij'},
-  {SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY:key},{SOLDKICKS_DIRECT_AUCTION_OPERATOR_STRIPE_READ_KEY:key}])
+  {SOLDKICKS_MULTI_SELLER_ORDER_EVIDENCE_READ_KEY:('rk_test_'+randomBytes(24).toString('hex'))},
+  {SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY:key},{SOLDKICKS_DIRECT_AUCTION_OPERATOR_STRIPE_READ_KEY:key},
+  {SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_KEY:key},{SOLDKICKS_MULTI_SELLER_AUCTION_RECONCILE_KEY:key}])
   assert.equal(readMultiSellerOrderEvidenceKey({...env,...variant}),null);
 });
 

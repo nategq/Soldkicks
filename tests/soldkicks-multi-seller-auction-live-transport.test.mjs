@@ -10,7 +10,7 @@ const key=x=>'rk_live_'+x+randomBytes(20).toString('hex');
 const secret='whsec_'+randomBytes(20).toString('hex'),bearer='synthetic-worker-test-only-valid-0123456';
 const readKey=key('Read'),writeKey=key('Write');
 const schedSecret='synthetic-scheduler-test-only-0123456';
-const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:origin,
+const env={VERCEL_ENV:'production',VERCEL_GIT_COMMIT_SHA:'a'.repeat(40),STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:origin,
   NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',SOLDKICKS_MULTI_SELLER_AUCTION_RUNTIME:'approved',SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT:'drain',
   SOLDKICKS_MULTI_SELLER_AUCTION_WINNER_AUTH:'enabled',SOLDKICKS_MULTI_SELLER_AUCTION_PUBLISHABLE_KEY:('pk_live_'+'Y'.repeat(24)),
   SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_KEY:writeKey,SOLDKICKS_MULTI_SELLER_AUCTION_RECONCILE_KEY:readKey,
@@ -40,7 +40,7 @@ function fixture({suffix='First',other=false,mode=true,attested=true,authenticat
   const prefix='soldkicks_auction_multi_live_';
   assert.ok(name.startsWith(prefix));
   const operation=name.slice(prefix.length);
-  if(operation==='assert_scope')return attested?{state:'multi_seller_runtime_verified',databaseRef:'aloahvgxogdhyflipppr',purpose:args.p_purpose}:null;
+  if(operation==='assert_scope')return attested?{state:'multi_seller_runtime_verified',databaseRef:'aloahvgxogdhyflipppr',purpose:args.p_purpose,...(args.p_purpose==='worker'?{deploymentSha:env.VERCEL_GIT_COMMIT_SHA}:{})}:null;
   if(operation==='read_winner_auth_claim')return args.p_buyer===buyerId&&linked?{...claim,state:'charging',intentId:linked}:null;
   if(operation==='reserve_winner_auth')return args.p_buyer===buyerId&&args.p_intent===linked;
   if(operation==='list_due_rounds'){assert.equal(args.p_limit,3);return [ids];}
@@ -48,6 +48,7 @@ function fixture({suffix='First',other=false,mode=true,attested=true,authenticat
   if(operation==='acquire_mapped_round')return {...ids,claimKey,outcome:'claimed'};
   if(operation==='reserve_provider_lane')return true;
   if(operation==='bind_provider_intent'){linked=args.p_intent;return true;}
+  if(operation==='release_paid_room'){assert.equal(args.p_round,roundId);assert.ok(orders.size>0);return 'duplicate';}
   if(operation==='consume_verified_terminal'){
     assert.equal(args.p_intent,paidId);assert.equal(args.p_round,roundId);assert.equal(args.p_action,'paid_order');
     if(orders.has(args.p_event))return 'duplicate';orders.add(args.p_event);return 'applied';
@@ -126,6 +127,9 @@ test('default off, missing attestation, reusing pilot keys and cross-mode provid
    assert.equal((await webhook(no.event(),ports)).status,404);
  }
  assert.deepEqual(no.calls,[]);
+ const changed=fixture();
+ assert.equal((await worker(changed.job(),{...changed.ports,env:{...env,VERCEL_GIT_COMMIT_SHA:'b'.repeat(40)}})).status,404);
+ assert.deepEqual(changed.calls,['soldkicks_auction_multi_live_assert_scope']);
  const missing=fixture({attested:false});
  assert.equal((await worker(missing.job(),missing.ports)).status,404);
  assert.equal((await webhook(missing.event(),missing.ports)).status,404);
@@ -142,7 +146,11 @@ test('signed HEAD scheduler accepts only exact origin and purpose; bounded work 
   method,headers:{'X-SoldKicks-Auction-Time':stamp,'X-SoldKicks-Auction-Signature':
    createHmac('sha256',signer).update('soldkicks-auction-multi-seller-v1:HEAD:'+path+':'+stamp).digest('hex')},
  });
- const ports={...x.ports,defer:f=>pending.push(f),reportReview:()=>assert.fail('unexpected dispatch failure')};
+ let recoveries=0;
+ const ports={...x.ports,defer:f=>pending.push(f),reportReview:()=>assert.fail('unexpected dispatch failure'),
+   cleanupEntryHolds:async()=>{recoveries++;return {state:'complete'}},cleanupConfigured:()=>true,
+   listUnpaidStockReleases:async()=>[],releaseUnpaidStock:()=>assert.fail('No stock release pending'),
+ };
  for(const bad of [build('GET'),build('HEAD','?seller=acct_Unrelated'),build('HEAD','',String(Math.floor(Date.now()/1000)-60)),
   build('HEAD','',undefined,bearer)])assert.equal((await scheduler(bad,ports)).status,404);
  assert.deepEqual(x.calls,[]);
@@ -152,8 +160,48 @@ test('signed HEAD scheduler accepts only exact origin and purpose; bounded work 
  await pending.shift()();
  assert.equal(x.captures.size,1);
  assert.equal(x.orders.size,0);
+ assert.equal(recoveries,1);
  const missing=fixture({attested:false});
  assert.equal((await scheduler(build(),{...missing.ports,defer:()=>assert.fail('no DB authority')})).status,404);
+ const probeStamp=String(Math.floor(Date.now()/1000));
+ const probe=(prefix='soldkicks-auction-multi-seller-probe-v1')=>new Request(origin+path,{method:'HEAD',headers:{
+  'X-SoldKicks-Auction-Time':probeStamp,'X-SoldKicks-Auction-Purpose':'probe',
+  'X-SoldKicks-Auction-Signature':createHmac('sha256',schedSecret).update(prefix+':HEAD:'+path+':'+probeStamp).digest('hex'),
+ }});
+ const beforeProbe=[...x.calls], probeResponse=await scheduler(probe(),{...ports,defer:()=>assert.fail('must not dispatch')});
+ assert.equal(probeResponse.status,200);assert.equal(probeResponse.headers.get('x-soldkicks-auction-state'),'verified_read_only');
+ assert.deepEqual(x.calls,[...beforeProbe,'soldkicks_auction_multi_live_assert_scope']);
+ assert.equal((await scheduler(probe('soldkicks-auction-multi-seller-v1'),ports)).status,404);
+ assert.equal((await scheduler(probe(),missing.ports)).status,404);
+ assert.equal((await scheduler(probe(),{...ports,cleanupConfigured:()=>false})).status,404);
+ assert.equal(recoveries,1); // Probe and bad authentication never invoke cleanup.
+ const noDue={...ports,rpc:(name,args)=>name.endsWith('_list_due_rounds')?[]:x.ports.rpc(name,args)};
+ assert.equal((await scheduler(build(),noDue)).status,202);
+ await pending.shift()();
+ assert.equal(recoveries,2);
+ const targets=[{roomId:id(888),roundId:id(889)}], released=[];
+ const stockOnly={...noDue,cleanupEntryHolds:async()=>({state:'complete'}),
+   listUnpaidStockReleases:async limit=>{assert.equal(limit,3);return targets;},
+   releaseUnpaidStock:async r=>{released.push(r);return 'released';}};
+ assert.equal((await scheduler(probe(),stockOnly)).status,200);
+ assert.deepEqual(released,[]); // The proof cannot release inventory.
+ assert.equal((await scheduler(build(),stockOnly)).status,202);
+ await pending.shift()();
+ assert.deepEqual(released,targets);
+ const badTargets={...stockOnly,listUnpaidStockReleases:async()=>[...targets,...targets],
+   releaseUnpaidStock:()=>assert.fail('Duplicate stock target dispatched'),reportReview:()=>released.push('review')};
+ assert.equal((await scheduler(build(),badTargets)).status,202);
+ await pending.shift()();
+ assert.deepEqual(released,[...targets,'review']);
+ let reviews=0;
+ const failedDiscovery={...noDue,reportReview:()=>{reviews++},
+   async rpc(name,args){if(name.endsWith('_list_due_rounds'))throw Error('database unavailable');return x.ports.rpc(name,args);}};
+ assert.equal((await scheduler(build(),failedDiscovery)).status,202);
+ await pending.shift()();
+ assert.equal(recoveries,3);
+ assert.equal(reviews,1);
+
+
 });
 
 test('browser winner 3DS confirms only original card and intent after namespaced durable reservation',async()=>{

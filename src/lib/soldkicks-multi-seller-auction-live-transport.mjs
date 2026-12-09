@@ -5,6 +5,7 @@ import {buildMultiSellerAuctionPaymentRouting} from './soldkicks-multi-seller-au
 import {processMappedAuctionTick} from './soldkicks-live-direct-auction-pipeline.mjs';
 import {buildAuctionSettlementStore} from './soldkicks-live-direct-auction-settlement-store.mjs';
 import {isDefinitiveAuctionDecline,reconcileAuctionTerminal} from './soldkicks-live-direct-auction-timer-worker.mjs';
+import {readSignedAuctionStripeEvent} from './soldkicks-live-direct-auction-stripe-event.mjs';
 import {productionConnectPlatform as platform} from './soldkicks-auction-worker-http.mjs';
 
 const origin='https://soldkicks.com',ref='aloahvgxogdhyflipppr';
@@ -19,7 +20,8 @@ const workOps=new Set(['read_exact_room_round','acquire_mapped_round','reserve_p
 function scope(env,purpose){
   if(env?.VERCEL_ENV!=='production'||env.NEXT_PUBLIC_APP_URL!==origin||
     env.NEXT_PUBLIC_SUPABASE_URL!=='https://'+ref+'.supabase.co'||env.STRIPE_MODE!=='test'||
-    env.SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT!=='drain')return null;
+    (purpose==='webhook_proof'?env.SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT!=='verify':
+      env.SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT!=='drain'))return null;
   const write=env.SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_KEY,read=env.SOLDKICKS_MULTI_SELLER_AUCTION_RECONCILE_KEY;
   const bearer=env.SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_SECRET,sign=env.SOLDKICKS_MULTI_SELLER_AUCTION_WEBHOOK_SECRET;
   const prior=[env.STRIPE_SECRET_KEY,env.STRIPE_LIVE_SECRET_KEY,env.SOLDKICKS_LIVE_DIRECT_ONBOARDING_KEY,
@@ -57,9 +59,10 @@ async function choices(request,fields='roomId,roundId'){
 }
 export const liveMultiSellerRpcPrefix='soldkicks_auction_multi_live_';
 const runtime=(rpc,op,args)=>rpc(liveMultiSellerRpcPrefix+op,args);
-async function attest(rpc,purpose){
+async function attest(rpc,purpose,deployedSha){
   const result=await runtime(rpc,'assert_scope',{p_platform:platform,p_purpose:purpose});
-  return result?.state==='multi_seller_runtime_verified'&&result.databaseRef===ref&&result.purpose===purpose;
+  return result?.state==='multi_seller_runtime_verified'&&result.databaseRef===ref&&result.purpose===purpose&&
+    (purpose!=='worker'||(/^[a-f0-9]{40}$/.test(deployedSha??'')&&result.deploymentSha===deployedSha));
 }
 async function authoritativePlatform(stripe){
   if((await stripe.accounts.retrieve(null))?.id!==platform)throw Error('Stripe platform mismatch');
@@ -88,7 +91,7 @@ export async function multiSellerLiveWorker(request,{env,rpc,makeStripe}){
     return answer(404,'unavailable');
   try{
     const ids=await choices(request);if(!ids)return answer(400,'invalid_request');
-    if(!await attest(rpc,'worker'))return answer(404,'unavailable');
+    if(!await attest(rpc,'worker',env.VERCEL_GIT_COMMIT_SHA))return answer(404,'unavailable');
     const readStripe=makeStripe(cfg.read),writeStripe=makeStripe(cfg.write);
     await Promise.all([authoritativePlatform(readStripe),authoritativePlatform(writeStripe)]);
     const routing=compose(rpc,readStripe);
@@ -173,6 +176,25 @@ export async function multiSellerLiveWorker(request,{env,rpc,makeStripe}){
 }
 
 export async function multiSellerLiveWebhook(request,{env,rpc,makeStripe}){
+  // Before activation the dedicated destination may prove a genuine live
+  // Connect event without reading the order ledger or mutating payments.
+  // Never acknowledge terminal events in this mode: Stripe must retry them.
+  if(env?.SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT==='verify'){
+    const proofCfg=scope(env,'webhook_proof');
+    if(!proofCfg||!exactRequest(request,webhookPath))return answer(404,'unavailable');
+    try{
+      const stripe=makeStripe(proofCfg.read);
+      const event=await readSignedAuctionStripeEvent(request,stripe,proofCfg.sign);
+      if(event?.livemode!==true||!/^evt_[A-Za-z0-9]{4,120}$/.test(event.id??''))
+        return answer(400,'unverified');
+      if(event.type!=='account.updated')return answer(503,'retry');
+      if(!leaderId(event.account)||event.data?.object?.object!=='account'||event.data.object.id!==event.account)
+        return answer(400,'unverified');
+      await authoritativePlatform(stripe);
+      if((await stripe.accounts.retrieve(event.account))?.id!==event.account)return answer(400,'unverified');
+      return answer(200,'signed_connect_delivery_verified');
+    }catch{return answer(503,'retry');}
+  }
   const cfg=scope(env,'settlement');
   if(!cfg||!exactRequest(request,webhookPath))return answer(404,'unavailable');
   try{
@@ -196,8 +218,13 @@ export async function multiSellerLiveWebhook(request,{env,rpc,makeStripe}){
         async commitVerifiedTerminal({claim,eventId,intentId,action}){
           // Server-side terminal RPC must atomically fence the frozen mapping
           // again and dedupe the captured order or zero-capture result.
-          return runtime(rpc,'consume_verified_terminal',{p_round:claim.roundId,p_claim:claim.claimKey,
+          const state=await runtime(rpc,'consume_verified_terminal',{p_round:claim.roundId,p_claim:claim.claimKey,
             p_event:eventId,p_intent:intentId,p_action:action});
+          if(action==='paid_order'&&['applied','duplicate'].includes(state)){
+            const retired=await runtime(rpc,'release_paid_room',{p_round:claim.roundId});
+            if(!['applied','duplicate'].includes(retired))return 'review';
+          }
+          return state;
         },
       },
     });
@@ -210,33 +237,51 @@ const schedReply=(status,state)=>new Response(null,{status,headers:{
   'Cache-Control':'private, no-store','X-SoldKicks-Auction-State':state,
 }});
 const schedulerContext='soldkicks-auction-multi-seller-v1:HEAD:'+schedulerPath+':';
+const schedulerProbeContext='soldkicks-auction-multi-seller-probe-v1:HEAD:'+schedulerPath+':';
 const noBrowserHeaders=request=>!['origin','cookie','sec-fetch-site'].some(h=>request.headers.has(h));
 export async function multiSellerLiveScheduler(request,ports){
-  const {env,rpc,defer,reportReview}=ports, cfg=scope(env,'worker');
+  const {env,rpc,defer,reportReview,cleanupEntryHolds,cleanupConfigured,listUnpaidStockReleases,releaseUnpaidStock}=ports, cfg=scope(env,'worker');
   const secret=env?.SOLDKICKS_MULTI_SELLER_AUCTION_SCHEDULER_SECRET;
   const url=new URL(request.url);
   const stamp=request.headers.get('x-soldkicks-auction-time')??'';
   const sig=request.headers.get('x-soldkicks-auction-signature')??'';
+  const purpose=request.headers.get('x-soldkicks-auction-purpose');
+  const probe=purpose==='probe';
   const now=Math.floor(Date.now()/1000);
   if(!cfg||request.method!=='HEAD'||url.origin!==origin||url.pathname!==schedulerPath||url.search||!noBrowserHeaders(request)||
-    typeof defer!=='function'||!/^[A-Za-z0-9_-]{32,160}$/.test(secret??'')||
+    (purpose!==null&&!probe)||(!probe&&typeof defer!=='function')||!/^[A-Za-z0-9_-]{32,160}$/.test(secret??'')||
     [cfg.bearer,env.CRON_SECRET,env.CONNECT_PREVIEW_CRON_SECRET,env.STOREFRONT_DROPS_CRON_SECRET,
       env.SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET,env.SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET].includes(secret)||
     !/^\d{10}$/.test(stamp)||!/^[a-f0-9]{64}$/.test(sig)||Math.abs(now-Number(stamp))>30||
-    !timingSafeEqual(Buffer.from(sig,'hex'),createHmac('sha256',secret).update(schedulerContext+stamp).digest()))
+    !timingSafeEqual(Buffer.from(sig,'hex'),createHmac('sha256',secret).update((probe?schedulerProbeContext:schedulerContext)+stamp).digest()))
     return schedReply(404,'unavailable');
   try{
     if(!await attest(rpc,'scheduler'))return schedReply(404,'unavailable');
+    if(probe)return cleanupConfigured?.()===true?schedReply(200,'verified_read_only'):schedReply(404,'unavailable');
     defer(async()=>{
-      try{
+      // Recovery does not depend on round discovery or intake being open;
+      // isolate failures so a bad auction cannot leave unrelated holds pending.
+      const processDueRounds=async()=>{
         const due=await runtime(rpc,'list_due_rounds',{p_limit:3});
         if(!Array.isArray(due)||due.length>3||due.some(r=>!uuid(r?.roomId)||!uuid(r?.roundId))||
-          new Set(due.map(r=>r.roundId)).size!==due.length){reportReview?.();return;}
+          new Set(due.map(r=>r.roundId)).size!==due.length)return false;
         const done=await Promise.allSettled(due.map(({roomId,roundId})=>multiSellerLiveWorker(
           new Request(origin+workerPath,{method:'POST',body:JSON.stringify({roomId,roundId}),
             headers:{Authorization:'Bearer '+cfg.bearer,'Content-Type':'application/json'}}),ports)));
-        if(done.some(r=>r.status==='rejected'||r.value.status!==200))reportReview?.();
-      }catch{reportReview?.();}
+        return done.every(r=>r.status==='fulfilled'&&r.value.status===200);
+      };
+      const recoverHolds=async()=>typeof cleanupEntryHolds==='function'&&(await cleanupEntryHolds())?.state==='complete';
+      const releaseProvenUnpaid=async()=>{
+        if(typeof listUnpaidStockReleases!=='function'||typeof releaseUnpaidStock!=='function')return false;
+        const rows=await listUnpaidStockReleases(3);
+        if(!Array.isArray(rows)||rows.length>3||rows.some(r=>!uuid(r?.roomId)||!uuid(r?.roundId)||
+          Object.keys(r).sort().join(',')!=='roomId,roundId')||new Set(rows.map(r=>r.roundId)).size!==rows.length)
+          return false;
+        const done=await Promise.allSettled(rows.map(row=>releaseUnpaidStock(row)));
+        return done.every(r=>r.status==='fulfilled'&&['released','duplicate'].includes(r.value));
+      };
+      const result=await Promise.allSettled([recoverHolds(),processDueRounds(),releaseProvenUnpaid()]);
+      if(result.some(x=>x.status!=='fulfilled'||x.value!==true))reportReview?.();
     });
     return schedReply(202,'accepted');
   }catch{return schedReply(503,'review');}

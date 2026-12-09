@@ -22,6 +22,19 @@ async function rawBody(request){
   }finally{reader.releaseLock();}
 }
 
+// Only a provider-signed envelope is returned. Callers still enforce exact
+// event type, mode, merchant ownership, and disposition for their own lane.
+export async function readSignedAuctionStripeEvent(request,stripe,signingSecret){
+  if(request?.method!=='POST'||typeof request.headers?.get!=='function'||
+     !/^whsec_[A-Za-z0-9]{16,}$/.test(signingSecret??''))return null;
+  const signature=request.headers.get('stripe-signature');
+  if(!signature||signature.length>4096)return null;
+  const body=await rawBody(request);
+  if(!body)return null;
+  try{return await stripe.webhooks.constructEventAsync(body,signature,signingSecret,300);}
+  catch{return null;}
+}
+
 // readFrozenClaim is a private, service-only lookup. A signed event never
 // chooses the account or Intent queried: both come from that exact DB claim.
 export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAccountId,expectedLivemode,readFrozenClaim,allowSignedIgnore=false,expectedSellerAccount=undefined}){
@@ -32,14 +45,8 @@ export function buildAuctionStripeEventVerifier({stripe,signingSecret,platformAc
     typeof stripe?.webhooks?.constructEventAsync!=='function'||
     typeof stripe?.paymentIntents?.retrieve!=='function')throw new Error('Missing Stripe verification ports');
   return async request=>{
-    if(request?.method!=='POST'||typeof request.headers?.get!=='function')return null;
-    const signature=request.headers.get('stripe-signature');
-    if(!signature||signature.length>4096)return null;
-    const body=await rawBody(request);
-    if(!body)return null;
-    let event;
-    try{event=await stripe.webhooks.constructEventAsync(body,signature,signingSecret,300);}
-    catch{return null;}
+    const event=await readSignedAuctionStripeEvent(request,stripe,signingSecret);
+    if(!event)return null;
     const snapshot=event?.data?.object;
     const roundId=snapshot?.metadata?.soldkicks_auction_round;
     const claimKey=snapshot?.metadata?.soldkicks_auction_claim;

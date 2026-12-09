@@ -148,16 +148,21 @@ create trigger multi_live_stock_hold before insert or update of listing_id on pu
 -- signed terminal/release migration must explicitly replace this function.
 create function public.soldkicks_auction_multi_live_assert_scope(p_platform text,p_purpose text)
 returns jsonb language sql immutable security definer set search_path='' as $$ select null::jsonb $$;
-create function soldkicks_auction_direct.multi_live_enabled()
+create function soldkicks_auction_direct.multi_live_stock_fences_ready()
 returns boolean language sql stable set search_path='' as $f$
- select exists(select 1 from soldkicks_auction_direct.multi_live_writer_control where intake_open)
-  and (select count(*) from pg_trigger t where t.tgfoid='soldkicks_auction_direct.multi_live_block_stock_write()'::regprocedure
+ select (select count(*) from pg_trigger t where t.tgfoid='soldkicks_auction_direct.multi_live_block_stock_write()'::regprocedure
     and t.tgenabled in ('O','A') and (t.tgrelid,t.tgname) in
       (('public.sneaker_listings'::regclass,'multi_live_stock_listing'),('public.live_streams'::regclass,'multi_live_stock_pin'),
        ('public.orders'::regclass,'multi_live_stock_order'),('public.bids'::regclass,'multi_live_stock_bid'),
        ('public.live_bid_holds'::regclass,'multi_live_stock_hold')))=5
 $f$;
-revoke all on function soldkicks_auction_direct.multi_live_enabled() from public,anon,authenticated,service_role;
+create function soldkicks_auction_direct.multi_live_enabled()
+returns boolean language sql stable set search_path='' as $f$
+ select soldkicks_auction_direct.multi_live_stock_fences_ready()
+   and exists(select 1 from soldkicks_auction_direct.multi_live_writer_control where intake_open)
+$f$;
+revoke all on function soldkicks_auction_direct.multi_live_stock_fences_ready(),soldkicks_auction_direct.multi_live_enabled()
+ from public,anon,authenticated,service_role;
 
 -- Called only by a trusted server after checking the exact signed-in buyer,
 -- live seller-scoped SetupIntent and card, versioned consent, and private address.
@@ -278,7 +283,11 @@ returns jsonb language plpgsql security definer set search_path='' as $f$
 declare r soldkicks_auction_direct.multi_live_rounds; c soldkicks_auction_direct.multi_live_claims;
  b soldkicks_auction_direct.multi_live_bids; p soldkicks_auction_direct.multi_live_buyer_proofs;
 begin
- if not soldkicks_auction_direct.multi_live_enabled() then return jsonb_build_object('outcome','unavailable'); end if;
+ -- A pause closes new bids, not settlement of already accepted bids.
+ if not soldkicks_auction_direct.multi_live_stock_fences_ready()
+  or public.soldkicks_auction_multi_live_assert_scope('acct_1UhWcfL3kS8Xmdg8','settlement')
+       is distinct from jsonb_build_object('state','multi_seller_runtime_verified','databaseRef','aloahvgxogdhyflipppr','purpose','settlement')
+ then return jsonb_build_object('outcome','unavailable'); end if;
  select * into r from soldkicks_auction_direct.multi_live_rounds where room_id=p_room and round_id=p_round for update;
  if not found then return jsonb_build_object('outcome','unavailable'); end if;
  select * into c from soldkicks_auction_direct.multi_live_claims where round_id=p_round;

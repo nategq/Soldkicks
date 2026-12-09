@@ -1,3 +1,4 @@
+import {approvedMultiSellerCanHost} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {readLiveAuctionBrowserScope} from '@/lib/soldkicks-live-direct-auction-browser-scope.mjs';
 import {hostedAuctionPreviewPanelAvailable} from '@/lib/soldkicks-direct-auction-preview-runtime';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
@@ -18,7 +19,8 @@ export default async function StudioPage(){
   if(user.email_confirmed_at&&!user.is_anonymous&&readLiveAuctionBrowserScope()?.hostId===user.id)
     redirect('/sell/studio/live-pilot');
   const seller=await syncSeller();
-  if(!seller.seller_verified)return <section className="space-y-5"><div className="flex flex-wrap items-center gap-3">{!buyerDashboardPreview()&&<SellerDrawer sellerId={seller.id} active="/sell/studio"/>}<h1>Seller Studio</h1>{!buyerDashboardPreview()&&<Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link>}</div><p className="panel">Complete <Link href="/profile?view=seller" className="underline">seller verification</Link> to post sneakers and go live.</p></section>;
+  const liveMultiSeller=!seller.seller_verified&&seller.id===user.id&&await approvedMultiSellerCanHost(user);
+  if(!seller.seller_verified&&!liveMultiSeller)return <section className="space-y-5"><div className="flex flex-wrap items-center gap-3">{!buyerDashboardPreview()&&<SellerDrawer sellerId={seller.id} active="/sell/studio"/>}<h1>Seller Studio</h1>{!buyerDashboardPreview()&&<Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link>}</div><p className="panel">Complete <Link href="/profile?view=seller" className="underline">seller verification</Link> to post sneakers and go live.</p></section>;
   const client=await db();
   const [items,room]=await Promise.all([
     loadInventory(client,seller.id,true),
@@ -28,6 +30,6 @@ export default async function StudioPage(){
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div>
     <StorefrontLiveLayout initial={storefrontLivePosition(seller.store_live_position)}/>
-    <Studio inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={room.data?await hostedAuctionPreviewPanelAvailable({id:room.data.id,seller_id:seller.id},user):false}/>
+    <Studio liveMultiSeller={liveMultiSeller} inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={room.data?await hostedAuctionPreviewPanelAvailable({id:room.data.id,seller_id:seller.id},user):false}/>
   </div>;
 }

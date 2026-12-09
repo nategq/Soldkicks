@@ -127,18 +127,10 @@ begin
   or p_action is null or p_action not in ('paid_order','zero_capture_relist') then return 'review'; end if;
  select * into r from soldkicks_auction_direct.multi_live_rounds where round_id=p_round and state='claimed' for update;
  if not found then return 'review'; end if;
- select moderation_ended_at is not null into moderated_room from public.live_streams
-  where id=r.room_id and seller_id=r.seller_id for share;
- if not found then return 'review'; end if;
- select * into lot from public.sneaker_listings where id=r.listing_id and seller_id=r.seller_id
-  and listing_type='live_auction' and is_official is false and is_dropship is false for update;
- if not found then return 'review'; end if;
+ -- An exact replay is classified from durable signed evidence, not mutable
+ -- listing/room state or the stock reservation that may already be released.
  select * into c from soldkicks_auction_direct.multi_live_claims where round_id=p_round and claim_key=p_claim and intent_id=p_intent for update;
- if not found or not exists(select 1 from soldkicks_auction_direct.multi_live_stock_locks where listing_id=r.listing_id and round_id=p_round)
-  then return 'review'; end if;
- select * into b from soldkicks_auction_direct.multi_live_buyer_proofs
-   where round_id=p_round and buyer_id=c.buyer_id and consent_id=c.consent_id and seller_account=r.seller_account;
- if not found or soldkicks_auction_direct.order_address_ok(b.shipping) is not true then return 'review'; end if;
+ if not found then return 'review'; end if;
  select round_id into event_round from soldkicks_auction_direct.multi_live_terminal_events where event_id=p_event;
  if found and event_round<>p_round then return 'review'; end if;
  select * into h from soldkicks_auction_direct.multi_live_terminal where round_id=p_round;
@@ -150,6 +142,17 @@ begin
   select round_id into event_round from soldkicks_auction_direct.multi_live_terminal_events where event_id=p_event;
   return case when event_round is distinct from p_round then 'review' when d.outcome='quarantined' then 'quarantined' else 'duplicate' end;
  end if;
+ select moderation_ended_at is not null into moderated_room from public.live_streams
+  where id=r.room_id and seller_id=r.seller_id for share;
+ if not found then return 'review'; end if;
+ select * into lot from public.sneaker_listings where id=r.listing_id and seller_id=r.seller_id
+  and listing_type='live_auction' and is_official is false and is_dropship is false for update;
+ if not found then return 'review'; end if;
+ if not exists(select 1 from soldkicks_auction_direct.multi_live_stock_locks where listing_id=r.listing_id and round_id=p_round)
+  then return 'review'; end if;
+ select * into b from soldkicks_auction_direct.multi_live_buyer_proofs
+   where round_id=p_round and buyer_id=c.buyer_id and consent_id=c.consent_id and seller_account=r.seller_account;
+ if not found or soldkicks_auction_direct.order_address_ok(b.shipping) is not true then return 'review'; end if;
  if lot.status<>'queued' or exists(select 1 from public.orders where listing_id=r.listing_id) then return 'review'; end if;
  insert into soldkicks_auction_direct.multi_live_terminal(round_id,claim_key,intent_id,initial_event,action)
   values(p_round,p_claim,p_intent,p_event,p_action);
@@ -207,7 +210,10 @@ returns table("roomId" uuid,"roundId" uuid) language sql stable security definer
  select r.room_id,r.round_id from soldkicks_auction_direct.multi_live_rounds r
  where p_limit between 1 and 3 and r.state in ('open','claimed') and r.closes_at<=statement_timestamp()
   and not exists(select 1 from soldkicks_auction_direct.multi_live_terminal h where h.round_id=r.round_id)
- order by r.closes_at,r.round_id limit case when p_limit between 1 and 3 then p_limit else 0 end
+ -- Previously claimed rounds can be waiting for the winner's bank. Never
+ -- let those retries consume every tick while unopened claims go overdue.
+ order by (r.state='open') desc,r.closes_at,r.round_id
+ limit case when p_limit between 1 and 3 then p_limit else 0 end
 $f$;
 create or replace function public.soldkicks_auction_multi_live_reserve_provider_lane(p_round uuid,p_claim uuid,p_lane text,p_key text,p_intent text)
 returns boolean language plpgsql security definer set search_path='' as $f$
