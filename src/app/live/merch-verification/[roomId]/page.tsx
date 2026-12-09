@@ -22,6 +22,6 @@ export default async function MerchVerification({params}:{params:Promise<{roomId
     <h1>Sandbox live room merchandising</h1>
     <p>Test room only. No video, auctions or checkout can start here.</p>
     {ownsRoom&&<LiveRoomMerchHost roomId={roomId}/>}
-    <LiveRoomMerchViewer roomId={roomId} userId={user?.id??null} ownsRoom={ownsRoom}/>
+    <LiveRoomMerchViewer roomId={roomId}/>
   </section>;
 }

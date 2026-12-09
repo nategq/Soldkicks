@@ -90,7 +90,7 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
         {liveMultiSeller&&verifiedAuctionUser&&auctionReadAvailable&&(room.status==='live'||room.status==='ended'&&!ownsRoom)&&
           <MultiSellerAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'seller':'buyer'} quietUnavailable={room.status==='ended'}/>}
         {directAuctionPanel&&!liveMultiSeller&&auctionReadAvailable&&(!livePilot||userId)&&room.status==='live'&&<DirectAuctionPanel key={room.id} roomId={room.id} role={ownsRoom?'host':'viewer'} livePilot={livePilot}/>}
-        {liveMerch&&room.status==='live'&&<LiveRoomMerchViewer key={room.id} roomId={room.id} userId={userId} ownsRoom={ownsRoom}/>}
+        {liveMerch&&room.status==='live'&&<LiveRoomMerchViewer key={room.id} roomId={room.id}/>}
         {item&&<section aria-labelledby="live-item-title" className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
           <h2 id="live-item-title" className="mb-2 text-base text-sky-300">Current live item</h2>
           <ListingCard key={item.id} item={item} roomId={room.id} liveOffer={!directAuctionPanel&&room.status==='live'&&room.pinned_listing_id===item.id}

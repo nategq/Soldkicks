@@ -20,8 +20,7 @@ test('both live views mount the room merch panels behind server-side opt-in with
   assert.match(source('src/app/live/[streamId]/room.tsx'),/liveMerch&&room.status==='live'&&<LiveRoomMerchViewer/);
   assert.match(source('src/app/sell/studio/studio.tsx'),/liveMerch&&room&&room.status!=='ended'&&<LiveRoomMerchHost/);
   const card=source('src/components/LiveRoomMerch.tsx');
-  assert.match(card,/send\('checkout',\{listingId:featured.id\}\)/);
-  assert.match(card,/stripeHostedTestCheckoutUrl\(answer.url\)/);
+  assert.doesNotMatch(card,/send\('checkout'|stripeHostedTestCheckoutUrl/);
   assert.doesNotMatch(card,/send\('bids'/);
   assert.match(source('src/app/api/rooms/merch/route.ts'),/p_host:seller.id/);
 });

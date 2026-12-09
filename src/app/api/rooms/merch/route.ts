@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {checkoutRoute} from '@/lib/official-checkout-policy';
+import {projectLiveRoomMerch} from '@/lib/live-room-buy-now-policy.mjs';
 import {account,admin,endpoint,RequestError,requireMarketplaceAccess,viewer} from '@/lib/server';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
 import {readMultiSellerSandboxGeneratedOrigin} from '@/lib/soldkicks-multi-seller-auction-sandbox-origin.mjs';
@@ -33,9 +33,7 @@ export const GET=endpoint(async(request)=>{
   const {data,error}=await admin().rpc('soldkicks_live_room_merch_read',{p_room:roomId,p_host:host?.id??null});
   if(error)throw error;
   if(!data)throw new RequestError('Live room items are unavailable.',404);
-  // This is a presentation decision only; the checkout endpoint independently
-  // enforces its payment mode, buyer access, listing kind and reservation lock.
-  return {...data,checkoutEnabled:data.presentationOnly!==true&&checkoutRoute(process.env,{is_official:false,listing_type:'buy_now'})==='configured'};
+  return projectLiveRoomMerch(data);
 },true);
 
 export const POST=endpoint(async(request)=>{

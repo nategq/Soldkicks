@@ -1,14 +1,13 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {dollars,formattedFootwearSize,send} from '@/lib/market';
-import {stripeHostedTestCheckoutUrl} from '@/lib/storefront-preview-policy';
+import {liveRoomBuyNowUnavailable} from '@/lib/live-room-buy-now-policy.mjs';
 
 type Card={id:string;brand:string;model:string;size:number;sizeSystem:string|null;sizing:'mens'|'womens'|null;
   condition:string;priceCents:number;retailCents:number|null;photo:string|null};
-type Merch={queue:Card[];buyNow:Card|null;queueOptions:Card[]|null;buyNowOptions:Card[]|null;checkoutEnabled:boolean};
+type Merch={queue:Card[];buyNow:Card|null;queueOptions:Card[]|null;buyNowOptions:Card[]|null};
 const title=(card:Card)=>[card.brand,card.model].filter(Boolean).join(' ');
 const shoeSize=(card:Card)=>formattedFootwearSize(card.size,card.sizeSystem,card.sizing);
 function photoUrl(value:string|null){
@@ -54,31 +53,15 @@ function useMerch(roomId:string,host:boolean){
   return {data,failed,refresh};
 }
 
-export function LiveRoomMerchViewer({roomId,userId,ownsRoom}:{roomId:string;userId:string|null;ownsRoom:boolean}){
-  const {data,refresh}=useMerch(roomId,false);
-  const [busy,setBusy]=useState(false);
-  const [notice,setNotice]=useState('');
+export function LiveRoomMerchViewer({roomId}:{roomId:string}){
+  const {data}=useMerch(roomId,false);
   const featured=data?.buyNow;
-  async function purchase(){
-    if(busy||ownsRoom||!featured||!data?.checkoutEnabled)return;
-    setBusy(true);setNotice('');
-    try{
-      const answer=await send('checkout',{listingId:featured.id});
-      const url=stripeHostedTestCheckoutUrl(answer.url);
-      if(!url)throw Error('Checkout is unavailable.');
-      window.location.assign(url);
-    }catch(error){setNotice(error instanceof Error?error.message:'Could not open checkout.');await refresh();}
-    finally{setBusy(false);}
-  }
   if(!data||(!data.queue.length&&!featured))return null;
   return <section aria-label="Sneakers in this live show" className="panel space-y-3">
-    {featured&&<section className="space-y-2" aria-label="Pinned Buy Now sneaker">
-      <h2 className="text-base font-bold text-orange-300">Pinned Buy Now</h2>
+    {featured&&<section className="space-y-2" aria-label="Pinned fixed-price sneaker">
+      <h2 className="text-base font-bold text-orange-300">Pinned fixed-price sneaker</h2>
       <Item card={featured} showPrice/>
-      {!data.checkoutEnabled?<p className="text-sm text-zinc-300">Checkout is not available for this item yet.</p>:
-        !ownsRoom&&(userId?<button type="button" className="primary min-h-11" onClick={()=>void purchase()} disabled={busy}>
-          {busy?'Opening checkout…':'Buy Now'}</button>:<Link className="button min-h-11" href="/login">Sign in to buy</Link>)}
-      {notice&&<p role="status" className="text-sm">{notice}</p>}
+      <p className="text-sm text-zinc-300">{liveRoomBuyNowUnavailable}</p>
     </section>}
     {data.queue.length>0&&<details open className="space-y-2">
       <summary className="cursor-pointer font-bold text-sky-300">Up Next · {data.queue.length}</summary>
@@ -108,7 +91,7 @@ export function LiveRoomMerchHost({roomId}:{roomId:string}){
   const options=data.queueOptions.filter(x=>!queuedIds.includes(x.id));
   const pin=data.buyNow;
   return <details className="panel space-y-4">
-    <summary className="cursor-pointer font-bold text-sky-300">Up Next &amp; Buy Now</summary>
+    <summary className="cursor-pointer font-bold text-sky-300">Up Next &amp; Fixed Price</summary>
     <p className="text-sm text-zinc-300">Choose which sneakers viewers see. The queue does not open bidding or change your live auction pin.</p>
     <form className="space-y-2" onSubmit={add}>
       <label>Up Next sneaker<select value={options.some(x=>x.id===queueChoice)?queueChoice:''} onChange={e=>setQueueChoice(e.target.value)}>
@@ -126,16 +109,16 @@ export function LiveRoomMerchHost({roomId}:{roomId:string}){
           onClick={()=>void save('queue',queuedIds.filter(id=>id!==card.id),'Removed from Up Next.')}>Remove</button>
       </div>
     </li>)}</ol>
-    <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(buyChoice)void save('buy_now',[buyChoice],'Buy Now item pinned.');}}>
+    <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(buyChoice)void save('buy_now',[buyChoice],'Fixed-price item pinned.');}}>
       <label>Fixed-price sneaker<select value={data.buyNowOptions.some(x=>x.id===buyChoice)?buyChoice:''} onChange={e=>setBuyChoice(e.target.value)}>
         <option value="">Choose an active fixed-price listing</option>{data.buyNowOptions.map(x=><option key={x.id} value={x.id}>{title(x)} · {shoeSize(x)} · {dollars(x.priceCents)}</option>)}
       </select></label>
-      <button className="button" disabled={busy||!buyChoice}>Pin Buy Now</button>
+      <button className="button" disabled={busy||!buyChoice}>Pin fixed-price item</button>
     </form>
     {pin&&<div className="space-y-2"><Item card={pin} showPrice/>
-      <button type="button" className="button" disabled={busy} onClick={()=>void save('buy_now',[],'Buy Now item unpinned.')}>Unpin Buy Now</button>
+      <button type="button" className="button" disabled={busy} onClick={()=>void save('buy_now',[],'Fixed-price item unpinned.')}>Unpin fixed-price item</button>
     </div>}
-    {!data.checkoutEnabled&&<p className="text-sm text-zinc-300">Pinned items can be shown now. Independent fixed-price checkout is not available here yet.</p>}
+    <p className="text-sm text-zinc-300">Viewers can see pinned fixed-price items, but can’t check out from this room yet.</p>
     <p role="status" className="text-sm">{message}</p>
   </details>;
 }
