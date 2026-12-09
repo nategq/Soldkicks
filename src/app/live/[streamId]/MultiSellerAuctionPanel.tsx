@@ -27,32 +27,34 @@ const notes:Record<string,string>={
  review:'This action needs review. Don’t submit a separate payment.',
 };
 
-export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=false}:{roomId:string;role:'buyer'|'seller';quietUnavailable?:boolean}){
+export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=false,verification=false}:{roomId:string;role:'buyer'|'seller';quietUnavailable?:boolean;verification?:boolean}){
  const [view,setView]=useState<View|null>(null),[elapsed,setElapsed]=useState(0),[busy,setBusy]=useState(false);
  const [notice,setNotice]=useState(''),[listing,setListing]=useState(''),[opening,setOpening]=useState(''),[pendingBid,setPendingBid]=useState<PendingBid|null>(null);
  const checking=useRef(false),mounted=useRef(false),baseline=useRef(0),refresh=useRef<null|(()=>Promise<void>)>(null);
  const returnRead=useRef(false),posting=useRef(false),mutation=useRef<AbortController|null>(null);
  useEffect(()=>{
    const control=new AbortController();mounted.current=true;
+   const query=new URLSearchParams({roomId});
+   if(verification)query.set('verificationSeat',role);
    const load=async()=>{
      if(checking.current||control.signal.aborted)return;
      checking.current=true;
      try{
-       const r=await fetch(endpoint+'?roomId='+encodeURIComponent(roomId),{
+       const r=await fetch(endpoint+'?'+query,{
          signal:control.signal,cache:'no-store',credentials:'same-origin',redirect:'error'});
-       const data=r.ok?readMultiSellerLivePanel(await r.json(),{roomId,role}):null;
+       const data=r.ok?readMultiSellerLivePanel(await r.json(),{roomId,role,verification}):null;
        if(!control.signal.aborted){baseline.current=performance.now();setElapsed(0);setView(data);}
      }catch{if(!control.signal.aborted)setView(null);}
      finally{checking.current=false;}
    };
    refresh.current=load;void load();
-   const poll=window.setInterval(()=>void load(),2500);
-   const clock=window.setInterval(()=>setElapsed(Math.max(0,performance.now()-baseline.current)),200);
+   const poll=verification?undefined:window.setInterval(()=>void load(),2500);
+   const clock=verification?undefined:window.setInterval(()=>setElapsed(Math.max(0,performance.now()-baseline.current)),200);
    return ()=>{mounted.current=false;control.abort();mutation.current?.abort();refresh.current=null;clearInterval(poll);clearInterval(clock);};
- },[roomId,role]);
+ },[roomId,role,verification]);
 
  async function send(action:Record<string,unknown>){
-   if(posting.current)return;
+   if(verification||posting.current)return;
    posting.current=true;const ctl=new AbortController();mutation.current=ctl;
    setNotice('');setBusy(true);
    try{
@@ -84,7 +86,7 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
 
  const liveRound=view?.roundId,preparing=view?.state==='preparing';
  useEffect(()=>{
-   if(role!=='buyer'||!liveRound||!preparing||returnRead.current)return;
+   if(verification||role!=='buyer'||!liveRound||!preparing||returnRead.current)return;
    const current=new URL(window.location.href),returned=current.searchParams.get('auctionCard');
    if(returned!=='complete'&&returned!=='canceled')return;
    returnRead.current=true;current.searchParams.delete('auctionCard');
@@ -93,7 +95,7 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
    else queueMicrotask(()=>setNotice('Card setup canceled. Continue to Stripe when you’re ready.'));
    // Only a matching prepared round consumes the same-origin return flag.
    // eslint-disable-next-line react-hooks/exhaustive-deps
- },[liveRound,preparing,role]);
+ },[liveRound,preparing,role,verification]);
 
  if(!view)return quietUnavailable?null:<p role="status">Auction controls are not available right now. You can still watch and chat.</p>;
  const seconds=view.state==='open'?Math.max(0,Math.ceil((view.end-view.clock-elapsed)/1000)):null;
@@ -107,7 +109,7 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
      line1:get('line1'),...(line2?{line2}:{}),city:get('city'),state:get('state').toUpperCase(),postal_code:get('postal'),country:'US',
    }}});
  }
- return <section className="panel min-w-0 space-y-3" aria-label="Paid live auction">
+ return <section className="panel min-w-0 space-y-3" aria-label={verification?'Auction browser verification':'Paid live auction'}>
    <h2 className="text-base font-semibold text-sky-300">Live auction</h2>
    {view.listingLabel&&<p className="wrap-break-word font-medium">{view.listingLabel}</p>}
    <p role="status">{seconds===0?'Bidding has closed':labels[view.state]}</p>
@@ -124,26 +126,26 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
      <label>Opening bid (USD)<input type="number" min="5" max="10000" step=".01" required value={opening} onChange={ev=>setOpening(ev.target.value)}/></label>
      <button type="submit" className="primary min-h-11" disabled={busy||!listing}>Prepare auction</button>
    </form>}
-   {role==='seller'&&preparing&&view.payments&&liveRound&&<>
+   {role==='seller'&&preparing&&(view.payments||verification)&&liveRound&&<>
      <p>{view.readyCount} {view.readyCount===1?'buyer':'buyers'} ready to bid</p>
      <div className="flex flex-wrap gap-2">
        <button type="button" className="primary min-h-11" disabled={busy||!startAllowed} onClick={()=>void send({action:'start',roundId:liveRound})}>Start auction countdown</button>
-       <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void send({action:'cancel',roundId:liveRound})}>Cancel preparation</button>
+       <button type="button" className="button min-h-11" disabled={busy||verification} onClick={()=>void send({action:'cancel',roundId:liveRound})}>Cancel preparation</button>
      </div>
    </>}
    {view.canCancel&&!preparing&&liveRound&&
      <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void send({action:'cancel',roundId:liveRound})}>Clear expired preparation</button>}
-   {role==='buyer'&&preparing&&view.canBid&&liveRound&&<>
+   {role==='buyer'&&preparing&&(view.canBid||verification)&&liveRound&&<>
      {!view.cardReady?<form className="space-y-2" onSubmit={ev=>{
        ev.preventDefault();const consent=new FormData(ev.currentTarget).get('auctionConsent');
        if(consent==='yes')void send({action:'setup',roundId:liveRound,consentVersion:'soldkicks-direct-auction-card-v1'});
      }}>
-       <label className="flex items-start gap-2"><input type="checkbox" name="auctionConsent" value="yes" required/>
+       <label className="flex items-start gap-2"><input type="checkbox" name="auctionConsent" value="yes" required disabled={verification}/>
          <span>Save my card for this auction. I authorize the final auction charge only if I win. Bidding does not place a hold.</span>
        </label>
        <div className="flex flex-wrap gap-2">
-         <button type="submit" className="primary min-h-11" disabled={busy}>Continue to Stripe to add a card</button>
-         <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void send({action:'verify',roundId:liveRound})}>Check card status</button>
+         <button type="submit" className="primary min-h-11" disabled={busy||verification}>Continue to Stripe to add a card</button>
+         <button type="button" className="button min-h-11" disabled={busy||verification} onClick={()=>void send({action:'verify',roundId:liveRound})}>Check card status</button>
        </div>
      </form>:<p>Card verified</p>}
      {view.cardReady&&!view.shippingReady&&<form className="space-y-2" onSubmit={saveShipping}>
@@ -166,8 +168,8 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
    {sameBid&&<button type="button" className="button min-h-11" disabled={busy} onClick={()=>void send(sameBid)}>
      Check previous {dollars(sameBid.amountCents)} bid
    </button>}
-   {view.winnerSeat&&liveRound&&<DirectAuctionWinnerAuthentication roomId={roomId} roundId={liveRound} multiSeller/>}
-   {view.orderId&&<Link className="button min-h-11" href={'/orders/'+view.orderId}>View order and receipt</Link>}
+   {!verification&&view.winnerSeat&&liveRound&&<DirectAuctionWinnerAuthentication roomId={roomId} roundId={liveRound} multiSeller/>}
+   {!verification&&view.orderId&&<Link className="button min-h-11" href={'/orders/'+view.orderId}>View order and receipt</Link>}
    {notice&&<p role="status">{notice}</p>}
  </section>;
 }

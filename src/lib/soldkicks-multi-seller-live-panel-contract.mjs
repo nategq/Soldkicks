@@ -12,10 +12,11 @@ export function selectLiveAuctionSurface({pilot,multi,preview}){
  return multi?'multi':pilot?'pilot':preview?'preview':'legacy';
 }
 
-export function readMultiSellerLivePanel(input,{roomId,role}){
+export function readMultiSellerLivePanel(input,{roomId,role,verification=false}){
  if(!id(roomId)||!['buyer','seller'].includes(role)||input?.roomId!==roomId||
     input.testMode!==false||input.role!==role||!states.has(input.state)||
     typeof input.payments!=='boolean'||typeof input.canBid!=='boolean')return null;
+ if(verification?(input.verification!==true||input.state!=='preparing'||input.payments||input.canBid):input.verification===true)return null;
  const {state}=input,roundId=id(input.roundId)?input.roundId:null;
  if(['preparing','open','settling','paid'].includes(state)&&!roundId)return null;
  const clock=Date.parse(input.serverNow),end=Date.parse(input.endsAt);

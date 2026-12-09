@@ -2,6 +2,7 @@ import {hasSoldKicksAdminAccess} from './lib/soldkicks-admin-access.mjs';
 import {createServerClient} from '@supabase/ssr';
 import {NextRequest,NextResponse} from 'next/server';
 import {captureListingIntent,listingIntentCookie,listingIntentPath,listingIntentTtlSeconds} from './lib/dropwatch-listing-intent';
+import {liveAuctionVerificationRoomId} from './lib/soldkicks-live-auction-browser-verification.mjs';
 
 export async function proxy(request: NextRequest) {
   let response=NextResponse.next({request});
@@ -10,7 +11,7 @@ export async function proxy(request: NextRequest) {
   const pathname=request.nextUrl.pathname;
   const matches=(prefix:string)=>pathname===prefix || pathname.startsWith(prefix+'/');
   const privateRoute=['/admin','/profile','/sell','/orders','/refund-review','/account','/checkout','/releases/alerts','/scan/photo','/community'].some(matches);
-  const qaRoute=matches('/official-grouped-sandbox');
+  const qaRoute=matches('/official-grouped-sandbox')||pathname.toLowerCase()==='/live/'+liveAuctionVerificationRoomId;
   const noindex=qaRoute || privateRoute || matches('/login') || matches('/auth');
   const finish=(result:NextResponse)=>{
     if(noindex) result.headers.set('X-Robots-Tag','noindex, nofollow');

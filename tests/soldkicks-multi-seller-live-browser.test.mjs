@@ -2,6 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {buildMultiSellerLiveBrowser} from '../src/lib/soldkicks-multi-seller-auction-live-browser.mjs';
+import {liveAuctionVerificationRoomId} from '../src/lib/soldkicks-live-auction-browser-verification.mjs';
 const origin='https://soldkicks.com', url=origin+'/api/live/direct-auction-multi-seller/room';
 const U=i=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0');
 const [room,seller,buyer,listing,round,bid]=[1,2,3,4,5,6].map(U);
@@ -42,6 +43,15 @@ test('a different attested Git commit never reads or writes room state',async()=
  const {port,calls}=fixture({mode:{...env,VERCEL_GIT_COMMIT_SHA:'b'.repeat(40)}});
  assert.equal((await port.handle(req({action:'start',roundId:round}))).status,404);
  assert.deepEqual(calls.map(x=>x[0]),['soldkicks_auction_multi_live_assert_scope']);
+});
+test('the owner verification room never enters the real auction browser handler',async()=>{
+ const {port,calls}=fixture({row:{...snapshot,roomId:liveAuctionVerificationRoomId}});
+ assert.equal(await port.view(liveAuctionVerificationRoomId),null);
+ for(const action of [{action:'start'},{action:'setup',consentVersion:'soldkicks-direct-auction-card-v1'},
+   {action:'bid',bidId:bid,amountCents:500}]){
+   assert.equal((await port.handle(req({...action,roomId:liveAuctionVerificationRoomId,roundId:round}))).status,404);
+ }
+ assert.deepEqual(calls,[]);
 });
 test('host stages exact listing and publishes an exact ready round after fresh seller verification',async()=>{
  const {port,calls}=fixture();

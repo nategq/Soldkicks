@@ -11,9 +11,21 @@ import AuctionRehearsalRoom from '@/components/AuctionRehearsalRoom';
 import {isPrivateRehearsalRoom} from '@/lib/soldkicks-auction-rehearsal-room.mjs';
 import {readAuctionPreviewScope} from '@/lib/soldkicks-direct-auction-preview-scope.mjs';
 import {hostedPrivateAuctionRehearsalRole,hostedAuctionPreviewPanelAvailable} from '@/lib/soldkicks-direct-auction-preview-runtime';
+import {canReadLiveAuctionVerification,isLiveAuctionVerificationRoom,liveAuctionVerificationRoomId,liveAuctionVerificationStudioPath} from '@/lib/soldkicks-live-auction-browser-verification.mjs';
+import Link from 'next/link';
+import MultiSellerAuctionPanel from './MultiSellerAuctionPanel';
 
 export default async function RoomPage({params}:{params:Promise<{streamId:string}>}){
   const {streamId}=await params;
+  if(isLiveAuctionVerificationRoom(streamId)){
+    if(!canReadLiveAuctionVerification(await viewer()))notFound();
+    return <section className="mx-auto max-w-3xl space-y-4">
+      <Link href={liveAuctionVerificationStudioPath} className="button">Seller dashboard verification</Link>
+      <h1>Live auction room verification</h1>
+      <p>Read-only buyer view. Inspect the SetupIntent consent and card setup controls with checkout disabled.</p>
+      <MultiSellerAuctionPanel roomId={liveAuctionVerificationRoomId} role="buyer" verification/>
+    </section>;
+  }
   if(isPrivateRehearsalRoom(streamId)){
     if(!readAuctionPreviewScope())notFound();
     const role=await hostedPrivateAuctionRehearsalRole(streamId,await viewer());

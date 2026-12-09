@@ -1,6 +1,7 @@
 import {buildAuctionBuyerSetup} from './soldkicks-direct-auction-buyer-setup.mjs';
 import {validShipTo} from './soldkicks-direct-auction-browser-entry.mjs';
 import {readDirectAuctionView} from './soldkicks-direct-auction-panel-contract.mjs';
+import {isLiveAuctionVerificationRoom} from './soldkicks-live-auction-browser-verification.mjs';
 
 const origin='https://soldkicks.com', ref='aloahvgxogdhyflipppr', platform='acct_1UhWcfL3kS8Xmdg8';
 const path='/api/live/direct-auction-multi-seller/room';
@@ -136,7 +137,7 @@ async function cardAction({x,row,actor,stripe,rpc}){
 export function buildMultiSellerLiveBrowser({env=process.env,viewer,rpc,makeStripe}={}){
  const key=buyerKey(env);
  async function actor(roomId){
-   if(!key||!uuid(roomId)||typeof viewer!=='function'||typeof rpc!=='function'||typeof makeStripe!=='function')return null;
+   if(!key||!uuid(roomId)||isLiveAuctionVerificationRoom(roomId)||typeof viewer!=='function'||typeof rpc!=='function'||typeof makeStripe!=='function')return null;
    const who=await viewer();
    if(!uuid(who?.id)||who.emailVerified!==true||who.isAnonymous!==false||!await browserAttested(rpc,env))return null;
    const row=await rpc(prefix+'browser_actor',{p_room:roomId,p_actor:who.id});
