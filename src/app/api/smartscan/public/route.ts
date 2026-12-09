@@ -14,8 +14,15 @@ const input=z.object({
   query:z.string().trim().min(2).max(64).optional(),
   embedding:z.array(z.number().finite()).length(512).optional(),
 }).strict();
+const exactArgs=(code:string)=>({p_barcode:code,
+  p_styles:styleCodePattern.test(code)?scanStyleAliases(code).map(value=>value.toUpperCase()):[],
+});
 export const POST=endpoint(async request=>{
-  const {client,key,secret,payload}=await publicScanRequest(request,'lookup',16000);
+  const {client,key,secret,payload,exactRows}=await publicScanRequest(request,'lookup',16000,body=>{
+    const parsed=input.safeParse(body);
+    const code=parsed.data?.code;
+    return code&&!parsed.data?.query&&!parsed.data?.embedding?exactArgs(code):undefined;
+  });
   const {query,code,embedding}=input.parse(payload);
   const catalog=()=>client.from('sneaker_catalog').select(scanCatalogFields).eq('review_status','approved');
   const show=(row:Entry)=>showScanEntry(client,row);
@@ -67,8 +74,7 @@ export const POST=endpoint(async request=>{
       ?issueVisualScanToken(secret,key,row.id,bands):issueScanToken(secret,key,row.id,false)};
   }
   if(code){
-    const styles=styleCodePattern.test(code)?scanStyleAliases(code).map(value=>value.toUpperCase()):[];
-    const fast=await client.rpc('smartscan_exact_codes',{p_barcode:code,p_styles:styles});
+    const fast=exactRows?{data:exactRows,error:null}:await client.rpc('smartscan_exact_codes',exactArgs(code));
     if(!fast.error){
       const rows=(fast.data??[]) as (Entry&{release_id?:string})[];
       if(rows.length>1)return {matches:[],confidence:null,ambiguousCode:true,verificationToken:issueScanToken(secret,key,null,false)};

@@ -28,15 +28,33 @@ test('indexed exact lookup returns approved identities, preserves release links 
     `);
     const sql=await readFile(new URL('../supabase/migrations/20261209203000_smartscan_exact_codes.sql',import.meta.url),'utf8');
     await db.exec(sql);
+    const readMigration=name=>readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8');
+    const budget=await readMigration('20261204203000_public_smartscan.sql');
+    await db.exec(budget.slice(budget.indexOf('create table public.public_smartscan_rate('),budget.indexOf('create table public.public_smartscan_feedback_queue(')));
+    await db.exec(budget.slice(budget.indexOf('create function public.public_smartscan_admit('),budget.indexOf('create function public.public_smartscan_feedback(')));
+    await db.exec(await readMigration('20261209210000_smartscan_atomic_exact_lookup.sql'));
     await db.exec('set role service_role');
     const find=async (barcode,styles)=>(await db.query('select style_code, release_id from public.smartscan_exact_codes($1,$2)',[barcode,styles])).rows;
     assert.deepEqual(await find('0000000000001',['DUMMY-001']),[{style_code:'DUMMY-001',release_id:'00000000-0000-4000-8000-000000000004'}]);
     assert.deepEqual(await find('missing',['DUMMY-002']),[{style_code:'DUMMY-002',release_id:null}]);
     assert.deepEqual(await find('0000000000003',['DUMMY-003']),[]);
     assert.equal((await find('0000000000001',['DUMMY-002'])).length,2);
+    const admit=async key=>(await db.query(
+      'select public.smartscan_admitted_exact_codes($1,$2,$3) as result',[key,'0000000000001',['DUMMY-001']]
+    )).rows[0].result;
+    assert.deepEqual(await admit('invalid'),{admitted:false});
+    const key='a'.repeat(43);
+    // Keep the original quota and do not return any rows when it is exceeded.
+    for(let i=0;i<24;i++){
+      const result=await admit(key);
+      assert.equal(result.admitted,true);
+      assert.equal(result.rows[0].style_code,'DUMMY-001');
+    }
+    assert.deepEqual(await admit(key),{admitted:false});
     for(const role of ['anon','authenticated']){
       await db.exec('reset role; set role '+role);
       await assert.rejects(find('0000000000001',[]),/permission denied/);
+      await assert.rejects(admit(key),/permission denied/);
     }
   }finally{await db.close()}
 });
