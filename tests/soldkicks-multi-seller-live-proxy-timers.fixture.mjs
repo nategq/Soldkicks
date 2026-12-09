@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
 const sql=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const candidate=n=>sql('../supabase/release-candidates/soldkicks-'+n+'.sql');
-const db=new PGlite(),platform='acct_1UhWcfL3kS8Xmdg8';
+const db=new PGlite();
 try{
  await db.exec(sql('./fixtures/soldkicks-auction-production/baseline.sql'));
  await db.exec(sql('./fixtures/soldkicks-auction-production/production-triggers.sql'));
