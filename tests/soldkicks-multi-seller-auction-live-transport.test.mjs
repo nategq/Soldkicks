@@ -233,3 +233,23 @@ test('browser winner 3DS confirms only original card and intent after namespaced
  assert.ok(x.calls.indexOf('soldkicks_auction_multi_live_reserve_winner_auth')<x.calls.lastIndexOf('confirm'));
  assert.equal(x.orders.size,0);
 });
+
+test('live winner 3DS can reuse the platform publishable identifier without accepting test keys',async()=>{
+ const x=fixture({authentication:true});
+ assert.equal((await (await worker(x.job(),x.ports)).json()).state,'buyer_authentication_pending');
+ const request=()=>new Request(origin+'/api/live/direct-auction-multi-seller/winner-auth',{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({...x.ids,action:'start'}),
+ });
+ const fallbackEnv={...env,SOLDKICKS_MULTI_SELLER_AUCTION_PUBLISHABLE_KEY:undefined};
+ const from=(candidate,overrides={})=>({...x.ports,env:{...fallbackEnv,
+   SOLDKICKS_DIRECT_AUCTION_LIVE_PUBLISHABLE_KEY:candidate,...overrides}});
+ assert.equal((await winnerAuth(request(),from(undefined))).status,404);
+ assert.equal((await winnerAuth(request(),from('pk_test_'+'X'.repeat(24)))).status,404);
+ const liveKey='pk_live_'+'P'.repeat(24);
+ assert.equal((await winnerAuth(request(),from(liveKey,{SOLDKICKS_MULTI_SELLER_AUCTION_PUBLISHABLE_KEY:'invalid'}))).status,404);
+ const result=await winnerAuth(request(),from(liveKey));
+ assert.equal(result.status,200);
+ assert.equal((await result.json()).publishableKey,liveKey);
+ assert.equal(x.calls.filter(n=>n==='create').length,1);
+ assert.equal(x.orders.size,0);
+});

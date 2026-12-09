@@ -296,7 +296,9 @@ const authReply=(status,state,details={})=>Response.json({state,...details},{sta
   headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}});
 export async function multiSellerLiveWinnerAuth(request,{env,rpc,makeStripe,viewer}){
   const cfg=scope(env,'worker'),url=new URL(request.url);
-  const pk=env?.SOLDKICKS_MULTI_SELLER_AUCTION_PUBLISHABLE_KEY;
+  // Both live auction lanes run on the same SoldKicks Stripe platform.
+  // Only the client-side publishable identifier is shareable; server credentials stay separate.
+  const pk=env?.SOLDKICKS_MULTI_SELLER_AUCTION_PUBLISHABLE_KEY??env?.SOLDKICKS_DIRECT_AUCTION_LIVE_PUBLISHABLE_KEY;
   if(!cfg||env.SOLDKICKS_MULTI_SELLER_AUCTION_WINNER_AUTH!=='enabled'||!/^pk_live_[A-Za-z0-9]{16,}$/.test(pk??'')||
     request.method!=='POST'||url.origin!==origin||url.pathname!==authPath||url.search||
     request.headers.get('origin')!==origin||![null,'same-origin'].includes(request.headers.get('sec-fetch-site')))
