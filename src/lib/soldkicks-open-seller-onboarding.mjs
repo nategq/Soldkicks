@@ -1,0 +1,116 @@
+const scopeMarker='soldkicks_live_direct_marketplace_v1';
+const platform='acct_1UhOA1LgC2aFSiLC';
+const branch='soldkicks-open-seller-auctions';
+const endpoint='/api/stripe/open-seller-auctions';
+const page='/sell/auction-onboarding';
+const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
+const account=x=>typeof x==='string'&&/^acct_[A-Za-z0-9]{4,120}$/.test(x)&&x!==platform;
+const privateHeaders={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','Vary':'Origin, Cookie, Sec-Fetch-Site'};
+const response=(state,status=200,extras={})=>Response.json({state,...extras},{status,headers:privateHeaders});
+export const openSellerConsent=scopeMarker;
+const replayMs=30*60*1000;
+const scopes=new WeakSet();
+
+export function openSellerPreviewScope(env=process.env){
+  const host=env.VERCEL_URL;
+  const key=env.SOLDKICKS_OPEN_SELLER_SANDBOX_KEY;
+  const ids=env.SOLDKICKS_OPEN_SELLER_SANDBOX_PROFILES?.split(',')??[];
+  if(env.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!==branch||
+    !/^[a-f0-9]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA??'')||!/^soldkicks-[a-z0-9]{8,12}-extra-a4a9\.vercel\.app$/.test(host??'')||
+    env.NEXT_PUBLIC_SUPABASE_URL!=='https://uorfkmptxsgwdkezacyc.supabase.co'||env.STRIPE_MODE!=='test'||
+    env.SOLDKICKS_OPEN_SELLER_ONBOARDING!=='enabled'||!/^rk_test_[A-Za-z0-9]{16,}$/.test(key??'')||
+    [env.STRIPE_SECRET_KEY,env.STRIPE_LIVE_SECRET_KEY,env.SOLDKICKS_CONNECT_SANDBOX_KEY,
+      env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_STRIPE_KEY].includes(key)||
+    env.SOLDKICKS_DIRECT_AUCTION_REAL_MONEY==='approved'||env.SOLDKICKS_DIRECT_AUCTION_WORKER_MODE==='live'||
+    env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE==='drain'||
+    ids.length<1||ids.length>10||new Set(ids).size!==ids.length||!ids.every(uuid))return null;
+  const ctx=Object.freeze({origin:'https://'+host,key,profiles:Object.freeze(ids)});
+  scopes.add(ctx);return ctx;
+}
+export const openSellerPreviewActor=(scope,id)=>scopes.has(scope)&&scope.profiles.includes(id);
+
+const sellerAccountParams=id=>({country:'US',controller:{
+  fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'},
+},capabilities:{card_payments:{requested:true},transfers:{requested:true}},metadata:{
+  profile_id:id,soldkicks_direct_scope:scopeMarker,
+}});
+function exactAccount(a,id,actor){
+  return account(a?.id)&&a.id===id&&a.livemode!==true&&a.country==='US'&&
+    a.metadata?.profile_id===actor&&a.metadata?.soldkicks_direct_scope===scopeMarker&&
+    a.controller?.fees?.payer==='account'&&a.controller?.losses?.payments==='stripe'&&
+    a.controller?.requirement_collection==='stripe'&&a.controller?.stripe_dashboard?.type==='full';
+}
+function eligible(a){
+  return a.type==='standard'&&a.charges_enabled===true&&a.payouts_enabled===true&&a.details_submitted===true&&
+    a.capabilities?.card_payments==='active'&&a.capabilities?.transfers==='active'&&a.requirements?.disabled_reason===null&&
+    ['currently_due','past_due','pending_verification'].every(k=>Array.isArray(a.requirements[k])&&a.requirements[k].length===0);
+}
+function linkUrl(value){
+  try{const u=new URL(value);return u.origin==='https://connect.stripe.com'&&!u.username&&!u.password&&
+    u.pathname.startsWith('/setup/')?u.href:null;}catch{return null;}
+}
+async function exactConsent(request){
+  if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')??''))return false;
+  const reader=request.body?.getReader();if(!reader)return false;
+  let raw='',size=0;const decoder=new TextDecoder('utf-8',{fatal:true});
+  try{
+    for(;;){const {done,value}=await reader.read();if(done)break;
+      size+=value.byteLength;if(size>512){await reader.cancel();return false;}raw+=decoder.decode(value,{stream:true});}
+    const x=JSON.parse(raw+decoder.decode());
+    return x&&Object.keys(x).sort().join(',')==='consent,country'&&x.consent===openSellerConsent&&x.country==='US';
+  }catch{return false;}finally{reader.releaseLock();}
+}
+
+/** @param {{scope?: object|null,viewer?: () => Promise<unknown>,mayEnroll?: (actorId:string) => Promise<boolean>,
+ * db?: object,stripe?: object,now?: () => number}} [ports] */
+export function buildOpenSellerOnboarding({scope,viewer,mayEnroll,db,stripe,now=Date.now}={}){
+  const enabled=scopes.has(scope)&&[viewer,mayEnroll,db?.get,db?.reserve,db?.bind,stripe?.accounts?.retrieve,
+    stripe?.accounts?.create,stripe?.accountLinks?.create].every(f=>typeof f==='function');
+  return async request=>{
+    if(!enabled)return response('unavailable',404);
+    const u=new URL(request.url),o=request.headers.get('origin');
+    if(u.origin!==scope.origin||u.pathname!==endpoint||u.search||
+       !['GET','POST'].includes(request.method)||o&&o!==scope.origin||
+       request.method==='POST'&&o!==scope.origin||
+       ![null,'same-origin'].includes(request.headers.get('sec-fetch-site')))return response('unavailable',404);
+    try{
+      const user=await viewer();
+      if(!openSellerPreviewActor(scope,user?.id)||user.emailVerified!==true||user.isAnonymous!==false||
+         await mayEnroll(user.id)!==true)return response('unavailable',404);
+      const actor=user.id;
+      const creating=request.method==='POST';
+      if(creating&&!await exactConsent(request))return response('consent_required',400);
+      let row=creating?await db.reserve(actor,openSellerConsent):await db.get(actor);
+      if(row?.state==='not_enrolled'&&row.sellerId===actor&&!creating)return response('not_started');
+      if(row?.sellerId!==actor)return response('unavailable',404);
+      if(row.state==='existing_connection_review')return response('existing_connection_review',409);
+      if(row.state==='reservation_review')return response('reconciliation_required',409);
+      if(row.state==='reserved'&&!creating)return response('not_started');
+      if(!['reserved','bound'].includes(row.state)||!uuid(row.requestKey))
+        return response('unavailable',404);
+      const p=await stripe.accounts.retrieve(null);
+      if(p?.id!==platform||p.livemode===true)return response('unavailable',404);
+      if(row.state==='reserved'){
+        const start=Date.parse(row.reservedAt??''),age=now()-start;
+        if(row.accountId!==null||!Number.isFinite(age)||age<0||age>=replayMs)return response('reconciliation_required',409);
+        const created=await stripe.accounts.create(sellerAccountParams(actor),{
+          idempotencyKey:'sk-open-seller-onboarding-test-v1-'+actor+'-'+row.requestKey,
+        });
+        if(!exactAccount(created,created?.id,actor))return response('reconciliation_required',409);
+        if(await db.bind(actor,row.requestKey,created.id)!==true)return response('reconciliation_required',409);
+        // Accept only the durable same-account binding after a CAS replay.
+        row=await db.get(actor);
+        if(row?.sellerId!==actor||row.state!=='bound'||row.accountId!==created.id)return response('reconciliation_required',409);
+      }
+      if(!account(row.accountId))return response('unavailable',404);
+      const a=await stripe.accounts.retrieve(row.accountId);
+      if(!exactAccount(a,row.accountId,actor))return response('existing_connection_review',409);
+      if(eligible(a))return response('stripe_ready');
+      if(!creating)return response('requirements_pending');
+      const link=await stripe.accountLinks.create({account:row.accountId,type:'account_onboarding',
+        refresh_url:scope.origin+page+'?resume=1',return_url:scope.origin+page+'?returned=1'});
+      const url=linkUrl(link?.url);
+      return url?response('requirements_pending',200,{url}):response('unavailable',503);
+    }catch{return response('unavailable',503);}
+  };
+}

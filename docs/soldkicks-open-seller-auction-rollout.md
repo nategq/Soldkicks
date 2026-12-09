@@ -55,3 +55,36 @@ webhook, exact 7% fee, single charge/order/receipt, refund review, and replay.
 Reject mismatches, inactive Stripe accounts, and cross-seller access. Verify
 regular checkout and Official Drops are unchanged. Confirm the production
 configuration with paid bidding still closed before opening public admission.
+
+## Hosted acceptance evidence for the merge decision
+
+Record the exact commit and protected Preview deployment. Use only the Stripe
+Sandbox and the isolated SoldKicks Sandbox database. Check that each existing
+test seller is explicitly mapped to the correct distinct enabled Stripe Sandbox
+account before exercising Checkout. Do not reuse an exposed credential, copy
+production credentials, weaken deployment protection, or send test events to a
+production destination.
+
+| Gate | Evidence required |
+| --- | --- |
+| Seller onboarding | Seller A and Seller B resume their own enrollment; a repeated request creates no additional account. |
+| Account isolation | The same two buyers bid in both sellers' rooms; Stripe reports a distinct connected account for each winning payment; neither seller can read or settle the other round. |
+| Settlement | Record one captured winner charge per round, no losing captures, released entry holds, exact 7% application fee, one linked paid order and a working receipt. |
+| Authentication | Force a winner challenge in Stripe Sandbox and complete the same PaymentIntent; an abandoned or declined challenge must not produce a paid order. |
+| Replay and exceptions | Observe successful signed webhook delivery and replay the genuine event; confirm one order, one charge, and the expected refund/review state without another payment write. |
+| Production isolation | Confirm paid admission is still closed, existing pilot/legacy paths are unchanged, and Official Drops are unaffected. |
+
+## Current integration boundary
+
+The open-seller onboarding route and page target a protected Sandbox Preview,
+not production. The staged room and settlement modules do not replace the
+deployed single-pilot endpoints. In particular, the canonical claims writer
+still requires the pilot account, and the existing admission, hold and 3DS
+confirmation writers still depend on the pilot room/actor authorization.
+
+The next runtime change must introduce multi-seller writer proofs or a separate
+versioned write lane for these invariants, rather than removing the legacy
+checks. Then connect the private due-round scheduler, Checkout, 3DS,
+verified Stripe events and order/refund handling to that same lane. The shared
+Sandbox is verified to lack the canonical auction settlement tables; do not
+point the Preview to the production database to bypass this gap.

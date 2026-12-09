@@ -93,6 +93,16 @@ jobs:
             tests/soldkicks-live-direct-auction-pipeline.fixture.mjs \
             tests/soldkicks-live-direct-auction-order-handoff.fixture.mjs \
             tests/soldkicks-live-direct-auction-stock-gate.fixture.mjs
+      - name: Verify dormant open-seller routing boundaries
+        run: |
+          node --test --test-concurrency=1 \
+            tests/soldkicks-multi-seller-auction-routing.test.mjs \
+            tests/soldkicks-multi-seller-auction-payment-routing.test.mjs \
+            tests/soldkicks-open-auction-room-routing.test.mjs \
+            tests/soldkicks-open-seller-onboarding.test.mjs \
+            tests/soldkicks-multi-seller-auction-enrollment.fixture.mjs \
+            tests/soldkicks-multi-seller-winner-auth-read.fixture.mjs \
+            tests/soldkicks-preview-open-seller-enrollment.fixture.mjs
       - name: Rehearse composed production settlement with synthetic records
         run: |
           node tests/soldkicks-auction-production-operator.fixture.mjs
