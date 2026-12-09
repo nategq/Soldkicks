@@ -1,9 +1,9 @@
+import {dedicatedSellerFixture,dedicatedSellerFixtures} from './soldkicks-sandbox-dedicated-sellers.mjs';
 const scopeMarker='soldkicks_live_direct_marketplace_v1';
 const sandboxPlatform='acct_1UhOA1LgC2aFSiLC';
 const livePlatform='acct_1UhWcfL3kS8Xmdg8';
 const pilotActors=['f15640dd-29a2-41d7-b095-53af68694072','9ed2292f-23c8-45e7-befd-1af15b9d43f6'];
 const branch='soldkicks-open-seller-auctions';
-const sandboxFixture=Object.freeze({sellerId:'19ea7346-52ca-45c4-a575-f898fd04ed5d',accountId:'acct_1Ujk8ALgC2nAxcaz'});
 const endpoint='/api/stripe/open-seller-auctions';
 const page='/sell/auction-onboarding';
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
@@ -56,10 +56,10 @@ const sellerAccountParams=id=>({country:'US',controller:{
   profile_id:id,soldkicks_direct_scope:scopeMarker,
 }});
 function exactAccount(a,id,actor,live,existingFixture=false){
+  const fixture=existingFixture?dedicatedSellerFixture(actor,id):null;
   return account(a?.id)&&(live||id!=='acct_1UhZiHLXC9a8QD9m')&&a.id===id&&(a.livemode===undefined||a.livemode===live)&&a.country==='US'&&
     a.metadata?.profile_id===actor&&(existingFixture
-      ? !live&&actor===sandboxFixture.sellerId&&id===sandboxFixture.accountId&&
-        a.metadata?.soldkicks_onboarding_scope==='soldkicks_sandbox_direct_onboarding_v1'&&
+      ? !live&&fixture&&a.metadata?.soldkicks_onboarding_scope===fixture.marker&&
         a.metadata?.soldkicks_direct_scope===undefined
       : a.metadata?.soldkicks_direct_scope===scopeMarker)&&
     a.controller?.fees?.payer==='account'&&a.controller?.losses?.payments==='stripe'&&
@@ -75,15 +75,16 @@ function eligible(a,previewControllerAccount=false){
 // Standard-style responsibilities and original onboarding metadata.
 export function isExistingOpenSellerSandboxFixtureReady({scope,actor,row,platform,connected}={}){
   return scopes.has(scope)&&scope.livemode===false&&scope.platform===sandboxPlatform&&
-    openSellerOnboardingActor(scope,actor)&&actor===sandboxFixture.sellerId&&
-    row?.sellerId===actor&&row.state==='existing_test_binding'&&row.accountId===sandboxFixture.accountId&&
+    openSellerOnboardingActor(scope,actor)&&row?.sellerId===actor&&row.state==='existing_test_binding'&&
+    dedicatedSellerFixture(actor,row.accountId)!==null&&
     platform?.id===sandboxPlatform&&(platform.livemode===undefined||platform.livemode===false)&&
-    exactAccount(connected,sandboxFixture.accountId,actor,false,true)&&eligible(connected,true);
+    exactAccount(connected,row.accountId,actor,false,true)&&eligible(connected,true);
 }
 // No browser account identifier or generic adapter can authorize the historical
 // mapping. Call with the protected exact Sandbox scope and verified actor.
 export async function attestExistingOpenSellerSandboxFixture({scope,actor,readBinding,stripe,rpc}={}){
-  if(!scopes.has(scope)||scope.livemode||actor!==sandboxFixture.sellerId||
+  const sandboxFixture=dedicatedSellerFixtures.find(f=>f.sellerId===actor);
+  if(!scopes.has(scope)||scope.livemode||!sandboxFixture||
      !openSellerOnboardingActor(scope,actor)||typeof readBinding!=='function'||typeof rpc!=='function')return false;
   try{
     const row=await readBinding(actor);
@@ -143,12 +144,12 @@ export function buildOpenSellerOnboarding({scope,viewer,mayEnroll,db,stripe,now=
       if(row?.state==='not_enrolled'&&row.sellerId===actor&&!creating)return response('not_started');
       if(row?.sellerId!==actor)return response('unavailable',404);
       if(row.state==='existing_test_binding'){
-        if(scope.livemode||actor!==sandboxFixture.sellerId||row.accountId!==sandboxFixture.accountId)
+        if(scope.livemode||!dedicatedSellerFixture(actor,row.accountId))
           return response('existing_connection_review',409);
         const platform=await stripe.accounts.retrieve(null);
         if(platform?.id!==sandboxPlatform||(platform.livemode!==undefined&&platform.livemode!==false))
           return response('unavailable',404);
-        const existing=await stripe.accounts.retrieve(sandboxFixture.accountId);
+        const existing=await stripe.accounts.retrieve(row.accountId);
         // This bridge is read only: never create, rebind, or reopen onboarding on the historical account.
         return isExistingOpenSellerSandboxFixtureReady({scope,actor,row,platform,connected:existing})
           ?response('stripe_ready'):response('existing_connection_review',409);

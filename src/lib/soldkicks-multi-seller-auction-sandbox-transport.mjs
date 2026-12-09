@@ -1,3 +1,4 @@
+import {dedicatedSellerFixture,conflictsWithDedicatedSeller} from './soldkicks-sandbox-dedicated-sellers.mjs';
 // Isolated hosted Sandbox composition. Never shares an RPC, key or route with
 // production or the original one-seller rehearsal.
 import {createHash,timingSafeEqual} from 'node:crypto';
@@ -11,8 +12,6 @@ import {multiSellerSandboxDatabaseRef as sandboxRef,
   readMultiSellerSandboxGeneratedOrigin} from './soldkicks-multi-seller-auction-sandbox-origin.mjs';
 const livePlatform='acct_1UhWcfL3kS8Xmdg8';
 const excludedSeller='acct_1UhZiHLXC9a8QD9m';
-const historicalSeller='acct_1Ujk8ALgC2nAxcaz';
-const historicalProfile='19ea7346-52ca-45c4-a575-f898fd04ed5d';
 const excludedProfiles=['f15640dd-29a2-41d7-b095-53af68694072','9ed2292f-23c8-45e7-befd-1af15b9d43f6'];
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
 const stripeId=(x,p)=>typeof x==='string'&&new RegExp('^'+p+'_[A-Za-z0-9]{4,120}$').test(x);
@@ -71,17 +70,17 @@ async function platformOK(stripe,scope){
   const platform=await stripe.accounts.retrieve(null);
   if(platform?.id!==scope.platform||(platform.livemode!==undefined&&platform.livemode!==false))throw Error('Sandbox platform mismatch');
 }
-async function sellerOK(stripe,scope,seller,profile){
+export async function assertMultiSellerSandboxSeller(stripe,scope,seller,profile){
   if(!stripeId(seller,'acct')||!uuid(profile)||excludedProfiles.includes(profile)||
     [scope.platform,livePlatform,excludedSeller].includes(seller)||
-    (seller===historicalSeller)!==(profile===historicalProfile))throw Error('Sandbox seller mismatch');
-  const historical=seller===historicalSeller;
+    conflictsWithDedicatedSeller(profile,seller))throw Error('Sandbox seller mismatch');
+  const historical=dedicatedSellerFixture(profile,seller);
   if(historical&&scope.platform!==historicalPlatform)throw Error('Sandbox seller mismatch');
   await platformOK(stripe,scope);
   const a=await stripe.accounts.retrieve(seller);
   if(a?.id!==seller||(a.livemode!==undefined&&a.livemode!==false)||a.country!=='US'||
     a.metadata?.profile_id!==profile||
-    (historical?(a.metadata.soldkicks_onboarding_scope!=='soldkicks_sandbox_direct_onboarding_v1'||
+    (historical?(a.metadata.soldkicks_onboarding_scope!==historical.marker||
       a.metadata.soldkicks_direct_scope!==undefined):a.metadata.soldkicks_direct_scope!=='soldkicks_live_direct_marketplace_v1')||
     !(a.type==='standard'||historical&&a.type==='none')||a.controller?.fees?.payer!=='account'||
     a.controller?.losses?.payments!=='stripe'||a.controller?.requirement_collection!=='stripe'||a.controller?.stripe_dashboard?.type!=='full'||
@@ -131,7 +130,7 @@ export async function multiSellerSandboxWorker(request,{env,makeStripe,rpc}){
         !exact(await frozen()))throw Error('Sandbox round binding mismatch');
       const c=await dbFence('soldkicks_auction_read_exact_claim',{p_round:ids.roundId,p_claim:meta.soldkicks_auction_claim});
       if(!c||c.intentId!==pi)throw Error('Sandbox claim changed');
-      if(forWrite)await sellerOK(stripe,scope,account,c.sellerId);
+      if(forWrite)await assertMultiSellerSandboxSeller(stripe,scope,account,c.sellerId);
       return c;
     };
     const retrieve=async (pi,opts)=>{
@@ -252,7 +251,7 @@ export async function multiSellerSandboxWinnerAuth(request,{env,makeStripe,rpc,v
     let pi=await observe();
     if(needsSameCard(pi)){
       if(ids.action==='status')return answer(200,'authentication_required');
-      await sellerOK(stripe,scope,initial.sellerAccount,initial.sellerId);
+      await assertMultiSellerSandboxSeller(stripe,scope,initial.sellerAccount,initial.sellerId);
       if(!await frozen()||!same(await read()))return answer(404,'unavailable');
       const key='soldkicks-win-auth-v1-'+hash(
         [initial.roundId,initial.claimKey,initial.intentId,initial.sellerAccount,initial.paymentMethodId].join(':')).toString('hex');

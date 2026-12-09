@@ -28,7 +28,7 @@ const paid={...winner,status:'succeeded',amount_received:2000,latest_charge:{obj
   payment_intent:intentId,livemode:false,currency:'usd',paid:true,captured:true,status:'succeeded',amount_captured:2000,
   refunded:false,disputed:false,amount_refunded:0,payment_method_details:{type:'card'}}};
 function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=sellerId,
-  connectPlatform=platform,type='standard',providerProfile=host,providerDashboard='full'}={}){
+  connectPlatform=platform,type='standard',providerProfile=host,providerDashboard='full',providerMarker='soldkicks_sandbox_dashboard_fixture_v1'}={}){
  const merchant={sellerId:host,sellerAccount:account};
  let c=initial?{...claim,...merchant,state:'charging',intentId}:{...claim,...merchant},pi=initial;
  const calls=[],events=new Set();
@@ -56,7 +56,8 @@ function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=s
    requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]},
    controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:providerDashboard}},
    metadata:{profile_id:providerProfile,...(account==='acct_1Ujk8ALgC2nAxcaz'
-     ?{soldkicks_onboarding_scope:'soldkicks_sandbox_direct_onboarding_v1'}:{soldkicks_direct_scope:'soldkicks_live_direct_marketplace_v1'})}};}},paymentIntents:{
+     ?{soldkicks_onboarding_scope:'soldkicks_sandbox_direct_onboarding_v1'}:account==='acct_1UkZ7LLgC2TriSn5'
+     ?{soldkicks_onboarding_scope:providerMarker}:{soldkicks_direct_scope:'soldkicks_live_direct_marketplace_v1'})}};}},paymentIntents:{
    async create(p,opts){assert.equal(opts.stripeAccount,account);calls.push('create');assert.equal(p.confirm,false);return pi=winner;},
    async retrieve(i,_p,opts){assert.equal(i,intentId);assert.equal(opts.stripeAccount,account);calls.push('retrieve');return pi;},
    async confirm(i,p,opts){assert.equal(i,intentId);assert.equal(opts.stripeAccount,account);calls.push('confirm');
@@ -137,5 +138,18 @@ test('only the pinned historical profile/account may use a fully attested contro
    assert.equal((await worker(job(),x.deps)).status,503);
    assert.equal(x.calls.includes('create'),false);
    assert.equal(x.calls.includes('confirm'),false);
+ }
+});
+
+test('the second dashboard test seller can settle but cannot use live enrollment provenance',async()=>{
+ const b={account:'acct_1UkZ7LLgC2TriSn5',host:'896d353c-2422-4a5e-9f5e-a4e276fc514b'};
+ const ok=fixture(b);
+ assert.deepEqual(await (await worker(job(),ok.deps)).json(),{state:'await_signed_terminal'});
+ assert.equal(ok.calls.filter(x=>x==='create').length,1);
+ for(const alter of [{providerMarker:'soldkicks_live_direct_marketplace_v1'},{providerProfile:sellerId},
+   {providerDashboard:'express'},{host:sellerId}]){
+   const wrong=fixture({...b,...alter});
+   assert.equal((await worker(job(),wrong.deps)).status,503);
+   assert.equal(wrong.calls.includes('create'),false);
  }
 });

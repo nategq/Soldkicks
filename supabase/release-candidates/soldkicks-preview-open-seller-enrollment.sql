@@ -28,7 +28,7 @@ create table soldkicks_preview_open_seller.enrollments(
  reserved_at timestamptz not null default clock_timestamp(),
  consent_version text not null check(consent_version='soldkicks_live_direct_marketplace_v1'),
  account_id text unique check(account_id ~ '^acct_[a-zA-Z0-9]{4,120}$'
-  and account_id not in ('acct_1UhOA1LgC2aFSiLC','acct_1UhWcfL3kS8Xmdg8','acct_1Ujk8ALgC2nAxcaz','acct_1Uk6uMQ6vSdwFPCm','acct_1UhZiHLXC9a8QD9m')),
+  and account_id not in ('acct_1UhOA1LgC2aFSiLC','acct_1UhWcfL3kS8Xmdg8','acct_1Ujk8ALgC2nAxcaz','acct_1Uk6uMQ6vSdwFPCm','acct_1UhZiHLXC9a8QD9m','acct_1UkZ7LLgC2TriSn5')),
  bound_at timestamptz,
  check((account_id is null)=(bound_at is null))
 );
@@ -46,17 +46,19 @@ returns boolean language sql stable set search_path='' as $f$
      and public.marketplace_user_trade_restricted(r.profile_id) is false)
 $f$;
 
--- This single historical fixture is admitted only when the independently
--- verified Sandbox profile still owns the exact existing test account.
+-- Dedicated existing test fixtures only: no writes to legacy identities.
 create function soldkicks_preview_open_seller.existing_fixture(p_actor uuid)
 returns jsonb language sql stable set search_path='' as $f$
- select jsonb_build_object('sellerId',p.id,'state','existing_test_binding','accountId',p.stripe_preview_account_id)
- from public.marketplace_profiles p join auth.users u on u.id=p.id
- where p.id=p_actor and p.id='19ea7346-52ca-45c4-a575-f898fd04ed5d'
-   and lower(u.email)='nategq+soldkicks-preview-host@gmail.com'
-   and p.stripe_preview_account_id='acct_1Ujk8ALgC2nAxcaz' and p.stripe_account_id is null
+ select jsonb_build_object('sellerId',p.id,'state','existing_test_binding','accountId',d.account_id)
+ from (values ('19ea7346-52ca-45c4-a575-f898fd04ed5d'::uuid,'acct_1Ujk8ALgC2nAxcaz'),
+              ('896d353c-2422-4a5e-9f5e-a4e276fc514b'::uuid,'acct_1UkZ7LLgC2TriSn5')) d(profile_id,account_id)
+ join public.marketplace_profiles p on p.id=d.profile_id join auth.users u on u.id=p.id
+ where p.id=p_actor and p.stripe_account_id is null
+   and ((p.id='19ea7346-52ca-45c4-a575-f898fd04ed5d' and p.stripe_preview_account_id=d.account_id
+      and lower(u.email)='nategq+soldkicks-preview-host@gmail.com')
+    or (p.id='896d353c-2422-4a5e-9f5e-a4e276fc514b' and p.stripe_preview_account_id is null))
    and not exists(select 1 from public.marketplace_profiles other where other.id<>p.id
-     and (other.stripe_preview_account_id=p.stripe_preview_account_id or other.stripe_account_id=p.stripe_preview_account_id))
+     and (other.stripe_preview_account_id=d.account_id or other.stripe_account_id=d.account_id))
    and not exists(select 1 from public.sneaker_listings l where l.seller_id=p.id and l.is_official is true)
    and not exists(select 1 from soldkicks_preview_open_seller.enrollments e where e.seller_id=p.id)
 $f$;
@@ -114,6 +116,9 @@ begin
  if not found then return null; end if;
  select * into r from soldkicks_preview_open_seller.roster where profile_id=p_actor for update;
  if not found or not soldkicks_preview_open_seller.actor_allowed(p_actor) then return null; end if;
+ if p_actor in ('19ea7346-52ca-45c4-a575-f898fd04ed5d','896d353c-2422-4a5e-9f5e-a4e276fc514b') then
+   return jsonb_build_object('sellerId',p_actor,'state','existing_connection_review');
+ end if;
  if soldkicks_preview_open_seller.has_unowned_connection(p_actor) then
    return jsonb_build_object('sellerId',p_actor,'state','existing_connection_review');
  end if;
@@ -136,7 +141,7 @@ returns boolean language plpgsql security definer set search_path='' as $f$
 declare e soldkicks_preview_open_seller.enrollments%rowtype; r soldkicks_preview_open_seller.roster%rowtype;
 begin
  if p_account is null or p_account !~ '^acct_[a-zA-Z0-9]{4,120}$' or
-   p_account in ('acct_1UhOA1LgC2aFSiLC','acct_1UhWcfL3kS8Xmdg8','acct_1Ujk8ALgC2nAxcaz','acct_1Uk6uMQ6vSdwFPCm','acct_1UhZiHLXC9a8QD9m') then return false; end if;
+   p_account in ('acct_1UhOA1LgC2aFSiLC','acct_1UhWcfL3kS8Xmdg8','acct_1Ujk8ALgC2nAxcaz','acct_1Uk6uMQ6vSdwFPCm','acct_1UhZiHLXC9a8QD9m','acct_1UkZ7LLgC2TriSn5') then return false; end if;
  perform 1 from public.marketplace_profiles where id=p_actor for update;
  if not found then return false; end if;
  select * into r from soldkicks_preview_open_seller.roster where profile_id=p_actor for update;

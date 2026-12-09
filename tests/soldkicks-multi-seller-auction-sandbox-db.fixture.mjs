@@ -120,17 +120,26 @@ test('verified historical Sandbox binding alone can enter isolated settlement wi
  await db.exec(compose);
  await db.query('insert into auth.users values($1,$2,clock_timestamp(),false)',[seller,'nategq+soldkicks-preview-host@gmail.com']);
  await db.query('insert into public.marketplace_profiles values($1,null,$2)',[seller,account]);
- const attest=async(a=seller,m='test')=>(await db.query('select public.'+prefix+'attest_historical_seller($1,$2,$3,$4,$5,$6) as v',
-   [seller,account,platform,origin,a,m])).rows[0].v;
+ const second='896d353c-2422-4a5e-9f5e-a4e276fc514b',secondAccount='acct_1UkZ7LLgC2TriSn5';
+ await db.query("insert into auth.users values($1,'sandbox-b@example.test',clock_timestamp(),false)",[second]);
+ await db.query('insert into public.marketplace_profiles values($1,null,null)',[second]);
+ const attest=async(a=seller,m='test',p=seller,c=account)=>(await db.query('select public.'+prefix+'attest_historical_seller($1,$2,$3,$4,$5,$6) as v',
+   [p,c,platform,origin,a,m])).rows[0].v;
  assert.equal(await attest(),false);
  await db.query('insert into soldkicks_preview_open_seller.roster(profile_id,enabled) values($1,true)',[seller]);
  await db.exec('set role authenticated');await assert.rejects(attest(),/permission denied/);
  await db.exec('reset role; set role service_role');
  assert.equal(await attest(sellerB),false);assert.equal(await attest(seller,'live'),false);
  assert.equal(await attest(),true);assert.equal(await attest(),true);
+ assert.equal(await attest(second,'test',second,secondAccount),false);
+ await db.exec('reset role');
+ await db.query('insert into soldkicks_preview_open_seller.roster(profile_id,enabled) values($1,true)',[second]);
+ await db.exec('set role service_role');
+ assert.equal(await attest(second,'test',second,account),false);
+ assert.equal(await attest(second,'test',second,secondAccount),true);
  await db.exec('reset role');
  assert.equal((await db.query('select stripe_account_id from '+schema+'.soldkicks_live_direct_seller_pilot')).rows[0].stripe_account_id,account);
  await assert.rejects(db.query('update '+schema+".soldkicks_live_direct_seller_pilot set stripe_account_id='acct_WrongRebind'"),/immutable/);
  assert.deepEqual((await db.query('select stripe_account_id,stripe_preview_account_id from public.marketplace_profiles')).rows,
-  [{stripe_account_id:null,stripe_preview_account_id:account}]);
+  [{stripe_account_id:null,stripe_preview_account_id:account},{stripe_account_id:null,stripe_preview_account_id:null}]);
 });

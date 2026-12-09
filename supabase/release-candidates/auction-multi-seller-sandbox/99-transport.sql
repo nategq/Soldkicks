@@ -12,7 +12,7 @@ returns jsonb language sql stable security definer set search_path='' as $attest
   and to_regnamespace('soldkicks_auction_direct') is null
   and (select count(*) from soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot)=2
   and not exists(select 1 from soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot p
-    where p.stripe_account_id='acct_1Ujk8ALgC2nAxcaz' and not exists(
+    where p.stripe_account_id in ('acct_1Ujk8ALgC2nAxcaz','acct_1UkZ7LLgC2TriSn5') and not exists(
      select 1 from soldkicks_auction_multi_test.historical_seller_attestation a
        where a.profile_id=p.profile_id and a.account_id=p.stripe_account_id))
   and exists(select 1 from pg_trigger

@@ -62,10 +62,11 @@ test('actual Sandbox browser transport addresses two exact merchants and enrolle
  const paymentEnv={...env,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER_PAYMENTS:'rehearsal'};
  const customers=new Map(),sessions=new Map(),holds=new Map();let seq=0;
  const fixtureAccount={type:'standard',country:'US',charges_enabled:true,payouts_enabled:true,details_submitted:true,
-   capabilities:{card_payments:'active'},controller:{stripe_dashboard:{type:'full'},fees:{payer:'account'},losses:{payments:'stripe'}},
+   capabilities:{card_payments:'active',transfers:'active'},controller:{stripe_dashboard:{type:'full'},fees:{payer:'account'},
+     losses:{payments:'stripe'},requirement_collection:'stripe'},
    requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
  const stripe={
-   accounts:{retrieve:async x=>x?{...fixtureAccount,id:x}:({id:paymentEnv.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM})},
+   accounts:{retrieve:async x=>x?{...fixtureAccount,id:x,metadata:{profile_id:x===accountA?sellerA:sellerB,soldkicks_direct_scope:'soldkicks_live_direct_marketplace_v1'}}:({id:paymentEnv.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM})},
    customers:{create:async (p,o)=>{const x={id:'cus_TestCustomer'+(++seq),livemode:false,metadata:p.metadata};
      customers.set(x.id,{data:x,account:o.stripeAccount});return x;},
      retrieve:async (x,_p,o)=>{assert.equal(customers.get(x).account,o.stripeAccount);return customers.get(x).data;}},

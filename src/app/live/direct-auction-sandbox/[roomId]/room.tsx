@@ -1,5 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import DirectAuctionWinnerAuthentication from '@/components/DirectAuctionWinnerAuthentication';
+import {sandboxWinnerSeat} from '@/lib/soldkicks-sandbox-winner-ui.mjs';
 import {dollars} from '@/lib/market';
 import type {buildMultiSellerSandboxBrowser} from '@/lib/soldkicks-multi-seller-auction-sandbox-browser.mjs';
 
@@ -47,6 +49,7 @@ export default function BrowserRoom({initial}:{initial:State}){
    finally{setBusy(false);}
  }
  const remaining=x.state==='open'&&'endsAt' in x&&x.endsAt&&x.serverNow?Math.max(0,Math.ceil((Date.parse(x.endsAt)-Date.parse(x.serverNow)-clock)/1000)):null;
+ const winnerSeat=sandboxWinnerSeat(x,initial.roomId);
  return <section className="panel mx-auto max-w-3xl space-y-4">
    <h1>Private auction rehearsal</h1>
    <p>{x.role==='seller'?'Seller test seat':'Buyer test seat'} · {x.payments?'Stripe Sandbox only. Use test cards and fabricated shipping details.':'No bidding or card payments from this page.'}</p>
@@ -98,6 +101,7 @@ export default function BrowserRoom({initial}:{initial:State}){
          bid.current={roundId:x.roundId,amount,id:crypto.randomUUID()};
        void run({action:'bid',roundId:x.roundId,amountCents:amount,bidId:bid.current.id});
      }}>Place test bid at {dollars(x.nextCents)}</button>}
+   {winnerSeat&&<DirectAuctionWinnerAuthentication {...winnerSeat} sandbox />}
    <button type="button" className="button" disabled={busy} onClick={()=>void run()}>Refresh status</button>
    {note&&<p role="alert">{note}</p>}
  </section>;

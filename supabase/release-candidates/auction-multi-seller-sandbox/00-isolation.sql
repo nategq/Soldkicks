@@ -34,25 +34,28 @@ create table soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot(
  consent_version text not null check(consent_version='soldkicks-live-direct-onboarding-v1'),consent_at timestamptz not null default clock_timestamp(),
  stripe_account_id text not null unique check(stripe_account_id~'^acct_[A-Za-z0-9]{4,120}$'
    and stripe_account_id not in ('acct_1UhWcfL3kS8Xmdg8','acct_1Uk6uMQ6vSdwFPCm','acct_1UhOA1LgC2aFSiLC','acct_1UhZiHLXC9a8QD9m')
-   and (stripe_account_id<>'acct_1Ujk8ALgC2nAxcaz' or profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d')),
+   and (stripe_account_id<>'acct_1Ujk8ALgC2nAxcaz' or profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d')
+   and (stripe_account_id<>'acct_1UkZ7LLgC2TriSn5' or profile_id='896d353c-2422-4a5e-9f5e-a4e276fc514b')),
  unique(profile_id,stripe_account_id)
 );
--- Private, append-only proof for the one approved pre-existing Sandbox pair.
+-- Private, append-only proof for approved pre-existing Sandbox pair.
 -- Service role can call the attestor, but cannot seed or mutate these tables.
 create table soldkicks_auction_multi_test.historical_seller_attestation(
- profile_id uuid primary key check(profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d'),
- account_id text not null unique check(account_id='acct_1Ujk8ALgC2nAxcaz'),
+ profile_id uuid primary key,
+ account_id text not null unique,
+ check((profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d' and account_id='acct_1Ujk8ALgC2nAxcaz')
+    or (profile_id='896d353c-2422-4a5e-9f5e-a4e276fc514b' and account_id='acct_1UkZ7LLgC2TriSn5')),
  attested_at timestamptz not null default clock_timestamp()
 );
 create function soldkicks_auction_multi_test.guard_historical_seller() returns trigger
 language plpgsql set search_path='' as $f$
 begin
  if tg_op<>'INSERT' then
-  if old.stripe_account_id='acct_1Ujk8ALgC2nAxcaz' or old.profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d'
+  if old.stripe_account_id in ('acct_1Ujk8ALgC2nAxcaz','acct_1UkZ7LLgC2TriSn5') or old.profile_id in ('19ea7346-52ca-45c4-a575-f898fd04ed5d','896d353c-2422-4a5e-9f5e-a4e276fc514b')
   then raise exception 'Historical Sandbox seller is immutable'; end if;
   if tg_op='DELETE' then return old; end if;
  end if;
- if new.profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d' then
+ if new.profile_id in ('19ea7346-52ca-45c4-a575-f898fd04ed5d','896d353c-2422-4a5e-9f5e-a4e276fc514b') then
   if not exists(select 1 from soldkicks_auction_multi_test.historical_seller_attestation a
    where a.profile_id=new.profile_id and a.account_id=new.stripe_account_id)
   then raise exception 'Historical Sandbox seller requires attestation'; end if;
@@ -69,8 +72,9 @@ create function public.soldkicks_auction_multi_test_attest_historical_seller(
 ) returns boolean language plpgsql security definer set search_path='' as $f$
 declare evidence jsonb;
 begin
- if p_actor is distinct from '19ea7346-52ca-45c4-a575-f898fd04ed5d'::uuid
-   or p_provider_profile is distinct from p_actor or p_account is distinct from 'acct_1Ujk8ALgC2nAxcaz'
+ if not coalesce((p_actor='19ea7346-52ca-45c4-a575-f898fd04ed5d' and p_account='acct_1Ujk8ALgC2nAxcaz')
+  or (p_actor='896d353c-2422-4a5e-9f5e-a4e276fc514b' and p_account='acct_1UkZ7LLgC2TriSn5'),false)
+   or p_provider_profile is distinct from p_actor
    or p_provider_mode is distinct from 'test'
    or not exists(select 1 from soldkicks_auction_multi_test.scope s where not s.livemode
      and s.platform=p_platform and s.origin=p_origin and s.database_ref='uorfkmptxsgwdkezacyc')

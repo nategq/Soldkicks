@@ -1,3 +1,4 @@
+import {assertMultiSellerSandboxSeller,readMultiSellerAuctionSandboxScope} from './soldkicks-multi-seller-auction-sandbox-transport.mjs';
 import {buildAuctionBuyerSetup} from './soldkicks-direct-auction-buyer-setup.mjs';
 import {buildMultiSellerSandboxBuyerStripeProvider} from './soldkicks-direct-auction-preview-provider.mjs';
 import {placeCanonicalAuctionBid} from './soldkicks-live-direct-auction-pipeline.mjs';
@@ -25,7 +26,12 @@ export async function runMultiSellerSandboxBuyerAction({env,rpc,makeStripe,actor
      p_host:scope.hostId,p_account:seller,p_address:body.address})===true?'saved':'unavailable');
  }
  if(typeof makeStripe!=='function')return outcome('unavailable');
- const provider=buildMultiSellerSandboxBuyerStripeProvider({scope,stripe:makeStripe(env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY)});
+ const sellerScope=readMultiSellerAuctionSandboxScope(env);
+ if(!sellerScope||sellerScope.origin!==scope.origin||sellerScope.platform!==scope.platformAccountId)return outcome('unavailable');
+ const stripe=makeStripe(sellerScope.key);
+ try{await assertMultiSellerSandboxSeller(stripe,sellerScope,seller,scope.hostId);}
+ catch{return outcome('unavailable');}
+ const provider=buildMultiSellerSandboxBuyerStripeProvider({scope,stripe});
  if(body.action==='bid'){
    if(frame.roundState!=='open'||frame.readyToBid!==true)return outcome('unavailable');
    const r=await placeCanonicalAuctionBid({roomId:scope.roomId,roundId:scope.roundId,bidId:body.bidId,amountCents:body.amountCents},{
