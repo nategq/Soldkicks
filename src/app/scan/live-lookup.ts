@@ -42,7 +42,9 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
     if(candidate.crop&&!crop)return undefined;
     return whileScanning(clipEmbedding(crop??photo,signal),signal);
   })().catch(()=>undefined);
-  const labelSignal=scanDeadline(signal,8000);
+  // Live OCR starts at capture. Bound the time it can hold up a loose-shoe
+  // match while keeping the longer budget for a deliberate label photo.
+  const labelSignal=scanDeadline(signal,candidate.label?4000:8000);
   const label=candidate.label?await whileScanning(candidate.label,labelSignal)
     :await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
   const style=label?.styleCode;

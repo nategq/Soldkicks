@@ -585,7 +585,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
               releaseId:catalog?.releaseId,
             },frame&&!frame.code&&!frame.size?frame.photo:undefined);
           }
-          if(last)resumeLiveMatch(message);
+          if(last&&(onDraftMatch||submitContextActions))resumeLiveMatch(message);
           else setFeedbackNote(message);
         }
         else setFeedbackNote(message);
@@ -631,14 +631,23 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       </div>
     </section>
 
-    {scanComplete&&!chosen&&<p className="text-sm text-[#e1edf8]">No verified reference was found. Try a box label or enter the model or SKU under Edit Sneaker.</p>}
+    {current&&<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {selected?.token&&confirmState!=='confirmed'&&confirmState!=='queued'&&
+        <button type="button" className="primary min-h-11" onClick={()=>void sendFeedback('approve')}
+          disabled={disabled||feedbackPending}>{current.source==='gemini'?'Yes, suggest this sneaker':'Yes, this is my sneaker'}</button>}
+      <button type="button" className="min-h-11" aria-expanded={correction} disabled={disabled||feedbackPending}
+        onClick={()=>{setCorrection(value=>!value);setFeedbackNote('');}}>
+        {correction?'Hide other matches':'Not right / Choose another match'}
+      </button>
+    </div>}
+    {scanComplete&&!chosen&&<p className="text-sm text-[#e1edf8]">No verified reference was found. Try a box label or search by model or SKU.</p>}
     {current?.description&&<p className="wrap-break-word text-sm text-[#e1edf8]">{current.description}</p>}
     {scanResult&&scanResult.matches.length>1&&<section aria-label="Other scan matches" className="space-y-2">
       <h2 className="!text-base">Compare possible matches</h2>
       <MatchList matches={scanResult.matches} label="Scan matches" onSelect={match=>select(match,scanResult)}/>
     </section>}
 
-    {closest.length>0&&<details open={scanResult?.matches.length===0?true:undefined} className="rounded-xl border border-[#006BB6]/45 p-3">
+    {closest.length>0&&(correction||!chosen)&&<details open className="rounded-xl border border-[#006BB6]/45 p-3">
       <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">Not this shoe? Pick closest match</summary>
       <MatchList matches={closest} label="Closest catalog matches" onSelect={match=>select(match,{matches:[match],confidence:'possible'})}/>
     </details>}
@@ -655,13 +664,11 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
         <p role="status" className="text-sm">No catalog matches yet. Try a shorter model name or the exact style code from the box.</p>)}
       </>}
       <div className="flex flex-wrap gap-2">
-        {current&&selected?.token&&confirmState!=='confirmed'&&confirmState!=='queued'&&
-          <button type="button" className="min-h-11" onClick={()=>void sendFeedback('approve')} disabled={disabled||feedbackPending}>Confirm Sneaker</button>}
-        {scanComplete&&fromCamera&&<button type="button" className="min-h-11" disabled={disabled||feedbackPending} onClick={skipLiveMatch}>
-          {chosen?'Not This Sneaker':'Keep Scanning'}
+        {scanComplete&&fromCamera&&<button type="button" className="min-h-11" disabled={disabled||feedbackPending} onClick={confirmState?collapseCameraResult:skipLiveMatch}>
+          Keep Scanning
         </button>}
         {mode==='photo'&&scanComplete&&chosen&&<button type="button" className="min-h-11" disabled={disabled||feedbackPending} onClick={rejectPhotoMatch}>Not This Sneaker</button>}
-        {(canCorrect||fromCamera)&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
+        {!current&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
           {correction?'Close Edit':'Edit Sneaker'}
         </button>}
       </div>

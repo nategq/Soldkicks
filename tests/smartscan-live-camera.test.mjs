@@ -223,7 +223,7 @@ test('compare only approved catalog storage images, never generated or unrelated
 
 test('the shared review presents identical controls and never posts a listing',()=>{
  const publicSource=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
- for(const label of ['Confirm Sneaker','Not This Sneaker','Edit Sneaker','No approved reference photo available'])
+ for(const label of ['Yes, this is my sneaker','Not right / Choose another match','Keep Scanning','Edit Sneaker','No approved reference photo available'])
    assert.ok(publicSource.includes(label));
  assert.match(publicSource,/if\(onDraftMatch&&!submitContextActions&&!access.current\)/);
  assert.doesNotMatch(publicSource,/\/api\/listings|Camera Shutter|Take Photo/);
