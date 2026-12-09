@@ -4,6 +4,11 @@ import {boundedScanBody,scanClientKey} from './public-smartscan';
 
 export async function publicScanRequest(request:Request,kind:'lookup'|'feedback',limit:number){
   if(!validRequestOrigin(request))throw new RequestError('Invalid request origin',403);
+  // This QA branch inherits the project's Preview defaults unless explicitly
+  // rebound. Fail before touching Supabase when those defaults point at live data.
+  if(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='soldkicks-smartscan-upgrade'
+      && process.env.NEXT_PUBLIC_SUPABASE_URL!=='https://uorfkmptxsgwdkezacyc.supabase.co')
+    throw new RequestError('SmartScan QA is not connected to its isolated Sandbox.',503);
   const secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!secret||!process.env.NEXT_PUBLIC_SUPABASE_URL)throw new RequestError('Scan lookup is temporarily unavailable.',503);
   const forwarded=process.env.VERCEL==='1'?request.headers.get('x-vercel-forwarded-for')?.trim():null;
