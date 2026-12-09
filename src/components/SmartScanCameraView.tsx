@@ -2,6 +2,7 @@
 
 import type {ReactNode,Ref} from 'react';
 import styles from './SmartScanCameraView.module.css';
+import reticle from './SmartScanCameraReticle.module.css';
 
 export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,onCollapseResult,result,children}:{
   dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;onCollapseResult:()=>void;result?:ReactNode;children?:ReactNode;
@@ -11,6 +12,7 @@ export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,
     if(result)onCollapseResult();else onClose();
   }}>
     <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview"/>
+    <div aria-hidden="true" className={reticle.reticle} data-locked={Boolean(result)}/>
     <header className={styles.header}>
       <div className={styles.brand}>
         <strong>SoldKicks SmartScan™</strong>

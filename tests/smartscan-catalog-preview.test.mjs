@@ -131,3 +131,23 @@ test('licensed Thorogood fixture belongs to one exact code and its 512-dimension
  assert.ok(entry.embedding.every(Number.isFinite));
  assert.ok(Math.hypot(...entry.embedding)>0.01);
 });
+
+test('catalog enrichment keeps editorial exceptions seed-only and preserves asset provenance', async () => {
+ const {catalogCoverage}=await import('../scripts/smartscan-catalog-coverage.mjs');
+ const coverage=await catalogCoverage();
+ assert.equal(coverage.identities,seeds.length);
+ assert.equal(coverage.with_size_barcode_evidence,0);
+ const byStyle=new Map(coverage.styles.map(row=>[row.style_code,row]));
+ for(const code of ['DD1391-101','DN3707-100','DX2454-106','DC1788-029','804-4200']){
+  assert.ok(byStyle.get(code).reference_photos[0].sha256);
+  assert.ok(byStyle.get(code).reference_photos[0].attribution);
+ }
+ assert.equal(byStyle.get('DD1391-101').us_msrp_cents,11500);
+ const adidas=seeds.find(row=>row.style_code==='IH5564');
+ assert.match(byStyle.get('IH5564').manufacturer_source,/^https:\/\/news\.adidas\.com\//);
+ assert.equal(byStyle.get('IH5564').reference_photos.length,0);
+ const release={...adidas,published:true,status:'confirmed',feed_revision:1};
+ assert.deepEqual(planCatalog([], [release]),[]);
+ assert.deepEqual(planCatalog([{...adidas,style_code:'IH5565'}]),[]);
+ assert.deepEqual(planCatalog([{...adidas,brand:'Nike'}]),[]);
+});

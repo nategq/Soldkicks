@@ -78,22 +78,75 @@ export function catalogStyleFromLabel(text:string){
   return compact?catalogBarcode(compact[0]):undefined;
 }
 
-export async function readLocalLabelDetails(photo:File,signal:AbortSignal){
-  try{
-    const {createWorker}=await import('tesseract.js');
-    if(signal.aborted)return undefined;
-    const worker=await createWorker('eng');
-    const stop=()=>{void worker.terminate().catch(()=>{});};
-    signal.addEventListener('abort',stop,{once:true});
-    try{
-      if(signal.aborted)return undefined;
-      const text=(await worker.recognize(photo)).data.text;
+export type LocalLabel={styleCode?:string;sizeTag?:string};
+type LabelWorker=Pick<Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>,'recognize'|'terminate'>;
+
+const loadLabelWorker=async():Promise<LabelWorker>=>{
+  const {createWorker}=await import('tesseract.js');
+  return createWorker('eng');
+};
+
+// One lazy worker per camera. No frame queue or concurrent jobs. An unresponsive
+// worker is replaced only after its actual startup/termination has completed.
+export function localLabelReader(lifetime:AbortSignal,load=loadLabelWorker){
+  let worker:Promise<LabelWorker>|undefined;
+  let busy=false;
+  const dispose=(instance:Promise<LabelWorker>)=>{
+    if(worker===instance)worker=undefined;
+    return instance.then(entry=>entry.terminate()).catch(()=>{});
+  };
+  lifetime.addEventListener('abort',()=>{if(worker)void dispose(worker);},{once:true});
+  return async(input:File|HTMLCanvasElement,deadlineMs=8000):Promise<LocalLabel|undefined>=>{
+    if(busy||lifetime.aborted)return undefined;
+    busy=true;
+    const instance=worker??=Promise.resolve().then(load);
+    let timedOut=false;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const work=instance.then(async entry=>{
+      if(lifetime.aborted||timedOut||worker!==instance)return undefined;
+      const text=(await entry.recognize(input)).data.text;
       return {styleCode:catalogStyleFromLabel(text),sizeTag:sizeTagFromLabel(text)};
+    }).catch(()=>{
+      if(worker===instance)void dispose(instance);
+      return undefined;
+    });
+    try{
+      return await whileScanning(Promise.race([work,new Promise<undefined>(resolve=>{
+        timer=setTimeout(()=>{
+          timedOut=true;
+          void dispose(instance).finally(()=>{busy=false;});
+          resolve(undefined);
+        },deadlineMs);
+      })]),lifetime);
     }finally{
-      signal.removeEventListener('abort',stop);
-      await worker.terminate().catch(()=>{});
+      clearTimeout(timer);
+      if(!timedOut)busy=false;
     }
-  }catch{return undefined;}
+  };
+}
+
+export function readLocalLabelDetails(photo:File,signal:AbortSignal){
+  const control=new AbortController();
+  const stop=()=>control.abort();
+  if(signal.aborted)stop();
+  else signal.addEventListener('abort',stop,{once:true});
+  return localLabelReader(control.signal)(photo).finally(()=>{
+    signal.removeEventListener('abort',stop);
+    control.abort();
+  });
+}
+
+// An alignment crop, not a semantic bounding box. The original frame is
+// retained for the comparison photo and a bounded full-frame fallback.
+export async function focusCrop(frame:HTMLCanvasElement){
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(.8,768/Math.max(frame.width,frame.height));
+  canvas.width=Math.max(1,Math.round(frame.width*scale));
+  canvas.height=Math.max(1,Math.round(frame.height*scale));
+  const context=canvas.getContext('2d');
+  if(!context)return;
+  context.drawImage(frame,frame.width*.1,frame.height*.1,frame.width*.8,frame.height*.8,0,0,canvas.width,canvas.height);
+  return takeSneakerPhoto(canvas);
 }
 
 // Return promptly if the user closes the camera or a device-side model times out.

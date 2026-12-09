@@ -7,7 +7,7 @@ export type ScanMatch={
   description:string|null;referencePhotoUrl?:string;releaseId?:string;source:string;verificationToken?:string;
 };
 export type ScanLookup={
-  matches:ScanMatch[];confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;
+  matches:ScanMatch[];alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;
 };
 type LookupRequest=(body:object,signal:AbortSignal)=>Promise<ScanLookup>;
 
@@ -38,15 +38,17 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   // must not exhaust the entire appearance budget on a mobile device.
   const visual=(async()=>{
     if((await catalog)?.visualAvailable!==true||signal.aborted)return undefined;
-    return whileScanning(clipEmbedding(photo,signal),signal);
+    const crop=await candidate.crop;
+    return whileScanning(crop?clipEmbedding(crop,signal):clipEmbedding(photo,signal),signal);
   })().catch(()=>undefined);
-  if(!code){
-    const labelSignal=scanDeadline(signal,8000);
-    const label=await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
-    code=label?.styleCode;
-    size=label?.sizeTag;
-    if(!signal.aborted&&code)result=await lookup({code},signal);
-  }
+  const labelSignal=scanDeadline(signal,8000);
+  const label=candidate.label?await whileScanning(candidate.label,labelSignal)
+    :await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
+  const style=label?.styleCode;
+  size=label?.sizeTag;
+  if(!signal.aborted&&style&&style!==code&&!result?.ambiguousCode)result=await lookup({code:style},signal);
+  code=style??code;
+  if(result?.ambiguousCode)return {result,code,size,embedding};
   if(!result?.matches.length&&!signal.aborted){
     embedding=await visual;
     if(embedding&&!signal.aborted)result=await lookup({embedding},signal);
@@ -56,8 +58,11 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
     if(embedding&&!result?.matches.length&&!signal.aborted&&takeFullFramePass?.()){
       const whole=await whileScanning(clipEmbedding(photo,signal,true),signal);
       if(whole&&!signal.aborted){
-        result=await lookup({embedding:whole},signal);
-        if(result.matches.length)embedding=whole;
+        const wider=await lookup({embedding:whole},signal);
+        if(wider.matches.length||(!result?.alternatives?.length&&wider.alternatives?.length)){
+          result=wider;
+          embedding=whole;
+        }
       }
     }
   }
@@ -69,7 +74,7 @@ export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidat
   localSignal:AbortSignal,cameraSignal:AbortSignal,
   tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>,takeFullFramePass?:()=>boolean){
   const result=await inspectLiveScan(photo,candidate,catalog,localSignal,fetchScanCatalog,takeFullFramePass);
-  if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.code||result.size)return result;
-  const vision=await tryVision(photo,await catalog,cameraSignal);
+  if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.result?.ambiguousCode||result.size)return result;
+  const vision=await tryVision((await candidate.crop)??photo,await catalog,cameraSignal);
   return vision?.matches.length?{...result,result:vision}:result;
 }

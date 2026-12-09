@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {liveScanGate,scanDeadline} from '../src/app/scan/live-scan-gate.ts';
+import {registerHooks} from 'node:module';
+import {liveScanGate,measureScanFrame,scanCadenceMs,scanDeadline,usableScanFrame} from '../src/app/scan/live-scan-gate.ts';
 const shoe=Array.from({length:64},(_,i)=>i%2?58:138);
 const another=shoe.map(x=>x+40);
 test('detects usable live frames without a barcode or shutter',()=>{
@@ -15,6 +16,70 @@ test('detects usable live frames without a barcode or shutter',()=>{
   assert.equal(gate({signature:another},7400),false);
   assert.equal(gate({signature:another},8100),true);
 });
+test('camera samples every half second and rejects dim, blown-out, flat, and blurred frames',()=>{
+ const sample=fn=>measureScanFrame(Uint8Array.from({length:64},(_,i)=>fn(i%8,Math.floor(i/8))),8,8);
+ assert.equal(scanCadenceMs,500);
+ for(const invalid of [sample(()=>0),sample(()=>255),sample(()=>120),sample(x=>62+x*15)])
+   assert.equal(usableScanFrame(invalid),false);
+ const quality=sample(x=>x<4?58:138);
+ assert.equal(usableScanFrame(quality),true);
+ const gate=liveScanGate();
+ assert.equal(gate({code:'first',signature:shoe,quality},0),false);
+ assert.equal(gate({code:'first',signature:shoe,quality},500),true);
+ assert.equal(gate({code:'second',signature:another,quality},1000),false);
+ assert.equal(gate({code:'second',signature:another,quality},1500),true);
+});
+
+test('camera shares lazy OCR across result-sheet pauses and starts it before snapshot encoding',()=>{
+ const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+ const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
+ const shell=readFileSync(new URL('../src/components/SmartScanCameraView.tsx',import.meta.url),'utf8');
+ assert.match(scanner,/const readLabel=localLabelReader\(session.signal\);[\s\S]*?restartRecognition.current=\([\s\S]*?\},previous,readLabel\);/);
+ assert.match(camera,/candidate.label=readLabel\(frame\);[\s\S]*?void takeSneakerPhoto\(frame\)/);
+ assert.match(shell,/className=\{reticle.reticle\} data-locked=\{Boolean\(result\)\}/);
+ assert.match(scanner,/\.filter\(match=>match.id!==scanResult\?\.matches\[0\]\?\.id&&Boolean\(match.verificationToken\)\)\.slice\(0,3\)/);
+});
+
+test('camera OCR is lazy, non-queued, reusable, and terminates on close',async()=>{
+ const hook=registerHooks({
+   resolve(specifier,context,next){
+     if(specifier==='@/lib/smartscan' || specifier==='@/lib/smartscan-size')
+       return next(new URL('../src/'+specifier.slice(2)+'.ts',import.meta.url).href,context);
+     return next(specifier,context);
+   }
+ });
+ let localLabelReader;
+ try{({localLabelReader}=await import('../src/app/scan/local-camera.ts'));}
+ finally{hook.deregister();}
+ const controller=new AbortController();
+ let started=0,terminated=0,recognitions=0,resolve;
+ const worker=async()=>{
+   started++;
+   return {
+     recognize:()=>{
+       recognitions++;
+       return new Promise(r=>{resolve=r;});
+     },
+     terminate:async()=>{terminated++;}
+   };
+ };
+ const read=localLabelReader(controller.signal,worker);
+ assert.equal(started,0);
+ const first=read(new File(['frame'],'test.jpeg'));
+ assert.equal(await read(new File(['frame'],'test.jpeg')),undefined);
+ await new Promise(setImmediate);
+ assert.equal(started,1);
+ resolve({data:{text:'STYLE: DZ5485-612 US 10.5'}});
+ assert.deepEqual(await first,{styleCode:'DZ5485-612',sizeTag:'US 10.5'});
+ const second=read(new File(['frame'],'test.jpeg'));
+ await Promise.resolve();
+ assert.equal(recognitions,2);
+ assert.equal(started,1);
+ controller.abort();
+ assert.equal(await second,undefined);
+ assert.equal(terminated,1);
+});
+
 test('treats a new barcode as an immediate hit, without repeatedly submitting one code',()=>{
   const gate=liveScanGate();
   assert.equal(gate({code:'1234',signature:shoe},0),true);

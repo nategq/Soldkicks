@@ -6,7 +6,7 @@ import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
 import {wideFrameBudget} from '@/lib/smartscan-full-frame';
 import {openSmartScanStream,preferSmartScanContinuousFocus,waitForSmartScanPlayback,waitForSmartScanSource} from './camera-access';
-import {prepareVisionPhoto,readLocalBarcode,validLocalSneakerPhoto,whileScanning} from './local-camera';
+import {localLabelReader,prepareVisionPhoto,readLocalBarcode,validLocalSneakerPhoto,whileScanning} from './local-camera';
 import {startLiveScan} from './live-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
 import {loadLiveScanCatalog,inspectAutomaticScan,type ScanLookup as Lookup,type ScanMatch as Match} from './live-lookup';
@@ -255,7 +255,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
 
   function showCameraResult(photo:File|undefined,result:Lookup,candidate:LiveScanCandidate,size?:string,code?:string,embedding?:number[]){
     if(!cameraView.current?.open)return;
-    cameraMatch.current=candidate;
+    cameraMatch.current={code:candidate.code,signature:candidate.signature};
     const captured=photo?{photo,initial:result.matches[0],code,size,embedding}:undefined;
     capture.current=captured;
     setSheetCapture(captured);
@@ -276,6 +276,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     setCorrection(!result.matches.length);
     if(result.matches[0])select(result.matches[0],result);
     setNote(result.matches.length?'Match found. Compare the sneaker before confirming.':
+      result.alternatives?.length?'Compare up to three possible matches. Only confirm the right pair.':
       code?'Read '+code+'. No verified match yet. Search or submit a correction.':
         'No match yet. Search by model or SKU, or submit a correction.');
     requestAnimationFrame(()=>{
@@ -343,6 +344,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       setCameraMessage('Scanning automatically. Hold the footwear or label steady.');
       const catalog=loadLiveScanCatalog(session.signal);
       const takeFullFramePass=wideFrameBudget();
+      const readLabel=localLabelReader(session.signal);
       let pauseUntil=0;
       restartRecognition.current=(previous?:LiveScanCandidate)=>{
         if(!current())return;
@@ -360,8 +362,8 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
             const {result,size,code,embedding}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision,takeFullFramePass);
             if(!current()||control.signal.aborted)return;
             if(signal.aborted&&!result?.matches.length){setCameraMessage('Still scanning. Try a well-lit side view of the whole shoe.');return;}
-            if(result?.matches.length){
-              if(recent.current.has(result.matches[0])){
+            if(result&&(result.matches.length||result.alternatives?.length)){
+              if(result.matches[0]&&recent.current.has(result.matches[0])){
                 setCameraMessage('Already reviewed. Point at the next sneaker, or choose Scan Again.');
                 return;
               }
@@ -375,7 +377,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
             pauseUntil=Date.now()+15_000;
             setCameraMessage(error instanceof Error?error.message:'Scan paused. Try again shortly or search by model.');
           }
-        },previous);
+        },previous,readLabel);
       };
       restartRecognition.current();
     }catch(error){
@@ -555,6 +557,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   const correctionReady=[scanResult?.verificationToken,searchResult?.verificationToken,selected?.token]
     .some(value=>value&&value!==consumedProof);
   const reviewedReference=referenceUrl(current);
+  const closest=(scanResult?.alternatives??[]).filter(match=>match.id!==scanResult?.matches[0]?.id&&Boolean(match.verificationToken)).slice(0,3);
   const review=(<>
     {(fromCamera||scanComplete)&&<h2 className="!text-base">Is this the sneaker or boot?</h2>}
     <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
@@ -587,6 +590,11 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       <h2 className="!text-base">Compare possible matches</h2>
       <MatchList matches={scanResult.matches} label="Scan matches" onSelect={match=>select(match,scanResult)}/>
     </section>}
+
+    {closest.length>0&&<details open={scanResult?.matches.length===0?true:undefined} className="rounded-xl border border-[#006BB6]/45 p-3">
+      <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">Not this shoe? Pick closest match</summary>
+      <MatchList matches={closest} label="Closest catalog matches" onSelect={match=>select(match,{matches:[match],confidence:'possible'})}/>
+    </details>}
 
     <section aria-label="Search or correct the match" className="space-y-3 rounded-xl border border-[#006BB6]/45 bg-zinc-950/85 p-3 sm:p-4">
       {(!fromCamera||correction)&&<>
