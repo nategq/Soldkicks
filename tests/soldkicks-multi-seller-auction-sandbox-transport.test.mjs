@@ -31,8 +31,8 @@ function fixture({initial=null,verified=true,actor=buyerId}={}){
  let c=initial?{...claim,state:'charging',intentId}:claim,pi=initial;
  const calls=[],events=new Set();
  const rpc=async(name,args)=>{
-  assert.ok(name.startsWith('soldkicks_auction_multi_seller_sandbox_'));
-  const op=name.slice('soldkicks_auction_multi_seller_sandbox_'.length);calls.push(op);
+  assert.ok(name.startsWith('soldkicks_auction_multi_test_'));
+  const op=name.slice('soldkicks_auction_multi_test_'.length);calls.push(op);
   if(op==='assert_scope')return verified?{state:'sandbox_verified',databaseRef:'uorfkmptxsgwdkezacyc'}:null;
   if(op==='read_exact_room_round')return round;
   if(op==='acquire_mapped_round')return {roundId,claimKey,outcome:'claimed'};

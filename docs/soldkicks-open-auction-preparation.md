@@ -1,0 +1,8 @@
+# Open-seller auction preparation entry (default off)
+
+This is a non-payment seller transport layered on top of observation and the separate dormant admission SQL. It does not start a clock, enroll a buyer, touch a stream, hold a card, or change an order. All existing pilot and public routes are unchanged.
+
+- Closed unless the exact SoldKicks observation lane is valid and SOLDKICKS_OPEN_AUCTION_PREPARATION_MODE is staged-only or retire-only. Retire-only accepts no new draft acts. This can also be retired through a scoped authenticated operator workflow after the SQL enrollment/preparation flags close, without reopening paid gates.
+- Same-origin POST to /api/live/open-seller-auction/prepare. Stage body: action=stage, roomId, roundId, listingId, openingCents. It accepts no seller identity or account hints. The signed-in verified seller is derived on the server, then stage SQL locks/revalidates immutable mapping, own queued item, fresh eligible binding, private staging gates, and no legacy activity. A staging failure never creates a new mapping. Treat output as a staged draft only; it exposes no provider or buyer identifiers and no clock.
+- Retire body: action=retire, roomId, roundId. The private Studio observation screen offers explicit confirmation only with writer scope active. The SQL is idempotent for already-retired preparations and refuses to retire a published due round. Queue keeps its current state.
+- Stage still requires the existing authorized mapping operator or a future atomic freeze-and-stage flow. No public live admission, auction start button, mapping writer, buyer setup, authorization, or worker path is connected here.

@@ -12,18 +12,21 @@ const messages:Record<string,string>={
   unavailable:'Seller setup is unavailable for this account or environment.',
 };
 
-export default function OpenSellerSetup({email,live}:{email:string|null;live:boolean}){
+export default function OpenSellerSetup({email,live,returned}:{email:string|null;live:boolean;returned:boolean}){
   const [state,setState]=useState('');
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
   const sending=useRef(false);
   useEffect(()=>{
     const abort=new AbortController();
-    void fetch(endpoint,{signal:abort.signal,cache:'no-store',credentials:'same-origin',redirect:'error'})
+    // Live entry automatically refreshes provider eligibility for the signed-in
+    // bound seller. GET remains read-only; returning from Stripe is not proof.
+    void fetch(endpoint,{signal:abort.signal,cache:'no-store',credentials:'same-origin',redirect:'error',
+      ...(live?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify'})}:{})})
       .then(r=>r.json()).then(x=>{if(!abort.signal.aborted)setState(x.state??'unavailable');})
       .catch(()=>{if(!abort.signal.aborted)setState('unavailable');});
     return ()=>abort.abort();
-  },[]);
+  },[live]);
   async function start(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(!consent||sending.current)return;
@@ -58,9 +61,10 @@ export default function OpenSellerSetup({email,live}:{email:string|null;live:boo
         {live?<p>Use Stripe’s secure site for identity and banking details. Setup alone does not enable paid bidding, checkout, or payouts through SoldKicks.</p>:
       <p>Protected Sandbox only. Use Stripe test details, not legal documents or banking information. No real payments.</p>}
     {email&&<p className="wrap-break-word">Signed in and verified as <strong>{email}</strong></p>}
-    <p role="status">{state==='stripe_ready'&&live?'Stripe verified this seller account. Auction admission is a separate approval.':
+    {returned&&<p>Thanks for returning from Stripe. We’ll check what Stripe still needs, if anything.</p>}
+    <p role="status">{state==='stripe_ready'&&live?'Stripe verified this seller account. Paid auction availability is checked separately.':
       messages[state]??'Checking your Stripe setup…'}</p>
-    {live&&['requirements_pending','stripe_ready'].includes(state)&&
+    {live&&['requirements_pending','stripe_ready','unavailable'].includes(state)&&
       <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void checkStripe()}>Check Stripe status</button>}
     {['not_started','requirements_pending','consent_required'].includes(state)&&<form onSubmit={start} className="space-y-3">
       <label className="flex items-start gap-2"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>

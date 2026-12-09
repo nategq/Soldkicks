@@ -11,7 +11,7 @@ export const multiSellerAuctionSandboxRuntime={
     return new Stripe(key,{timeout:7000,maxNetworkRetries:0});
   },
   async rpc(name:string,args:Record<string,unknown>){
-    if(!readMultiSellerAuctionSandboxScope(process.env)||!/^soldkicks_auction_multi_seller_sandbox_[a-z_]+$/.test(name))
+    if(!readMultiSellerAuctionSandboxScope(process.env)||!/^soldkicks_auction_multi_test_[a-z_]+$/.test(name))
       throw Error('Isolated auction Sandbox is unavailable');
     const {data,error}=await admin().rpc(name,args);
     if(error)throw Error('Isolated auction Sandbox database is unavailable');

@@ -105,3 +105,26 @@ be opened based on Preview smoke tests. The new Sandbox worker, webhook and
 winner authentication HTTP handlers only run against the exact protected
 Preview, test-mode Stripe, and the separate settlement RPCs. Until those RPCs
 and their auth proofs are installed in Sandbox, every payment remains blocked.
+
+## Requested two-seller rehearsal identities
+
+Only in the isolated SoldKicks Stripe/Supabase Sandbox:
+- Seller A: `nathangilgar@gmail.com`, keep the existing first test connected
+  account and do not displace its current profile binding.
+- Seller B: `nategq@gmail.com`, reuse the existing second test connected
+  account; do not create a new Stripe account for the rehearsal.
+
+Before linking, check the authenticated user and profile in the exact Sandbox,
+confirmed email, account identity/readiness under the test platform, and
+one-to-one binding uniqueness. Never infer an existing binding from the same
+email used in Production or copy a production user record. If a named test
+profile is missing, or a target account is already linked to another profile,
+stop that binding and retain the existing data. These specific test fixtures
+are not the production enrollment process: production derives the profile from
+the verified session and binds the account returned by Stripe automatically.
+
+Current Sandbox readback: the exact Seller B email has neither an Auth user nor
+an Auth identity; the exact Seller A profile is unconfirmed and is not the
+profile already linked to the first test connected account. Do not reassign
+that legacy fixture, auto-confirm an email, or create duplicate Stripe
+accounts as a workaround. No live seller bindings were edited.

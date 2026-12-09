@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Stripe from 'stripe';
+import {randomBytes} from 'node:crypto';
+import {multiSellerLiveWorker as worker,multiSellerLiveWebhook as webhook} from '../src/lib/soldkicks-multi-seller-auction-live-transport.mjs';
+
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const platform='acct_1UhWcfL3kS8Xmdg8',origin='https://soldkicks.com';
+const key=x=>'rk_live_'+x+randomBytes(20).toString('hex');
+const secret='whsec_'+randomBytes(20).toString('hex'),bearer='synthetic-worker-test-only-valid-0123456';
+const readKey=key('Read'),writeKey=key('Write');
+const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:origin,
+  NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',SOLDKICKS_MULTI_SELLER_AUCTION_RUNTIME:'approved',SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT:'drain',
+  SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_KEY:writeKey,SOLDKICKS_MULTI_SELLER_AUCTION_RECONCILE_KEY:readKey,
+  SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_SECRET:bearer,SOLDKICKS_MULTI_SELLER_AUCTION_WEBHOOK_SECRET:secret};
+const sdk=new Stripe('sk_test_'+randomBytes(20).toString('hex'));
+const now=new Date().toISOString(),ago=new Date(Date.now()-45000).toISOString();
+function fixture({suffix='First',other=false,mode=true,attested=true}={}){
+ const offset=suffix==='First'?0:10;
+ const [roomId,roundId,claimKey,sellerId,buyerId]=[1,2,3,4,5].map(n=>id(n+offset));
+ const ids={roomId,roundId},frozenSeller='acct_Independent'+suffix;
+ const paidId='pi_Winner'+suffix,customer='cus_Buyer'+suffix,card='pm_Card'+suffix;
+ const metadata={soldkicks_auction_round:roundId,soldkicks_auction_claim:claimKey};
+ const round={...ids,sellerId,sellerAccount:frozenSeller,state:'claimed',openedAt:ago,closesAt:now,serverNow:now};
+ const claim={...ids,claimKey,sellerId,buyerId,sellerAccount:frozenSeller,state:'reserved',intentId:null,
+   amountCents:1500,feeCents:105,customerId:customer,paymentMethodId:card,bidId:id(6+offset),consentId:id(7+offset)};
+ const initial={id:paidId,object:'payment_intent',livemode:mode,amount:1500,application_fee_amount:105,currency:'usd',
+   customer,payment_method:card,payment_method_types:['card'],capture_method:'automatic',metadata,
+   status:'requires_confirmation',amount_received:0,amount_capturable:0};
+ let intent,linked,approval=true;
+ const calls=[],captures=new Set(),orders=new Set();
+ async function rpc(name,args){
+  calls.push(name);
+  if(name==='soldkicks_auction_read_multi_seller_binding')return {sellerId,accountId:frozenSeller,kind:'independent',scope:'soldkicks_live_direct_marketplace_v1',approved:approval,tradeAllowed:approval};
+  if(name==='soldkicks_auction_read_multi_seller_round')return {...ids,immutable:true,sellerId,kind:'independent',accountId:frozenSeller};
+  if(name==='soldkicks_auction_read_multi_seller_claim')return linked?{...claim,state:'charging',intentId:linked}:claim;
+  const prefix='soldkicks_auction_multi_seller_runtime_';
+  assert.ok(name.startsWith(prefix));
+  const operation=name.slice(prefix.length);
+  if(operation==='assert_scope')return attested?{state:'multi_seller_runtime_verified',databaseRef:'aloahvgxogdhyflipppr',purpose:args.p_purpose}:null;
+  if(operation==='read_exact_room_round')return round;
+  if(operation==='acquire_mapped_round')return {...ids,claimKey,outcome:'claimed'};
+  if(operation==='reserve_provider_lane')return true;
+  if(operation==='bind_provider_intent'){linked=args.p_intent;return true;}
+  if(operation==='consume_verified_terminal'){
+    assert.equal(args.p_intent,paidId);assert.equal(args.p_round,roundId);assert.equal(args.p_action,'paid_order');
+    if(orders.has(args.p_event))return 'duplicate';orders.add(args.p_event);return 'applied';
+  }
+  throw Error('old or unknown mutation');
+ }
+ const stripeRead={webhooks:sdk.webhooks,accounts:{async retrieve(a){
+  if(a===null)return {id:platform};
+  assert.equal(a,frozenSeller);
+  return {id:a,livemode:true,type:'standard',country:'US',charges_enabled:true,payouts_enabled:true,
+    details_submitted:true,capabilities:{card_payments:'active',transfers:'active'},
+    metadata:{profile_id:sellerId,soldkicks_direct_scope:'soldkicks_live_direct_marketplace_v1'},
+    controller:{stripe_dashboard:{type:'full'},requirement_collection:'stripe',fees:{payer:'account'},losses:{payments:'stripe'}},
+    requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
+ }},paymentIntents:{async retrieve(pi,_p,o){calls.push('retrieve');assert.equal(pi,paidId);assert.equal(o.stripeAccount,frozenSeller);return intent;}}};
+ const stripeWrite={accounts:stripeRead.accounts,paymentIntents:{
+  async create(p,o){calls.push('create');assert.equal(o.stripeAccount,frozenSeller);assert.equal(p.confirm,false);return intent=initial;},
+  async confirm(pi,p,o){
+    calls.push('confirm');assert.equal(pi,paidId);assert.equal(o.stripeAccount,frozenSeller);assert.match(o.idempotencyKey,/^soldkicks-auction-v1-confirm-[a-f0-9]{64}$/);
+    assert.equal(p.off_session,true);captures.add(o.idempotencyKey);
+    return intent={...initial,status:'succeeded',amount_received:1500,
+      latest_charge:{object:'charge',id:'ch_ValidWinner',livemode:true,payment_intent:paidId,paid:true,captured:true,
+        amount_captured:1500,status:'succeeded',currency:'usd',refunded:false,disputed:false,amount_refunded:0,
+        payment_method_details:{type:'card'}}};
+  },
+ }};
+ function event(overrides={},tamper=false){
+  const payload=JSON.stringify({id:'evt_Terminal'+suffix,account:other?'acct_UnrelatedSeller':frozenSeller,livemode:true,
+    type:'payment_intent.succeeded', data:{object:{id:paidId,object:'payment_intent',livemode:true,metadata}},...overrides});
+  return new Request(origin+'/api/webhooks/stripe-auction-multi-seller',{method:'POST',body:payload+(tamper?' ':''),
+    headers:{'stripe-signature':sdk.webhooks.generateTestHeaderString({payload,secret})}});
+ }
+ const job=()=>new Request(origin+'/api/internal/auction-multi-seller-worker',{method:'POST',body:JSON.stringify(ids),
+   headers:{'Content-Type':'application/json',Authorization:'Bearer '+bearer}});
+ return {job,event,calls,orders,captures,withdraw:()=>{approval=false;},
+   ports:{env,rpc,makeStripe(k){assert.ok(k===readKey||k===writeKey);return k===readKey?stripeRead:stripeWrite;}}};
+}
+test('two independent frozen merchants route to their own Stripe account, without a second charge or order on replay',async()=>{
+ for(const suffix of ['First','Second']){
+   const x=fixture({suffix});
+   for(let i=0;i<2;i++)assert.deepEqual(await (await worker(x.job(),x.ports)).json(),{state:'await_signed_terminal'});
+   assert.equal(x.captures.size,1);
+   assert.equal(x.calls.filter(n=>n==='confirm').length,1);
+   assert.ok(x.calls.indexOf('soldkicks_auction_multi_seller_runtime_bind_provider_intent')<x.calls.indexOf('confirm'));
+   x.withdraw(); // Frozen settlement remains valid after prospective eligibility is withdrawn.
+   x.ports.env={...env,SOLDKICKS_MULTI_SELLER_AUCTION_RUNTIME:'off',SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_KEY:undefined};
+   assert.equal((await worker(x.job(),x.ports)).status,404);
+   assert.equal((await webhook(x.event({account:'acct_WrongConnectedSeller'}),x.ports)).status,503);
+   assert.equal((await webhook(x.event({},true),x.ports)).status,400);
+   assert.equal(x.orders.size,0);
+   assert.deepEqual(await (await webhook(x.event(),x.ports)).json(),{state:'applied'});
+   assert.deepEqual(await (await webhook(x.event(),x.ports)).json(),{state:'duplicate'});
+   assert.equal(x.orders.size,1);
+ }
+});
+test('default off, missing attestation, reusing pilot keys and cross-mode provider data never create a payable order',async()=>{
+ const no=fixture();
+ for(const change of [{SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT:undefined},{VERCEL_ENV:'preview'},
+   {SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:readKey}]){
+   const ports={...no.ports,env:{...env,...change}};
+   assert.equal((await worker(no.job(),ports)).status,404);
+   assert.equal((await webhook(no.event(),ports)).status,404);
+ }
+ assert.deepEqual(no.calls,[]);
+ const missing=fixture({attested:false});
+ assert.equal((await worker(missing.job(),missing.ports)).status,404);
+ assert.equal((await webhook(missing.event(),missing.ports)).status,404);
+ const invalid=fixture({mode:false});
+ assert.equal((await worker(invalid.job(),invalid.ports)).status,503);
+ assert.equal(invalid.captures.size,0);
+ assert.equal(invalid.orders.size,0);
+});

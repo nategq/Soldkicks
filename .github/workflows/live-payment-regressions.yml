@@ -99,7 +99,11 @@ jobs:
             tests/soldkicks-multi-seller-auction-routing.test.mjs \
             tests/soldkicks-multi-seller-auction-payment-routing.test.mjs \
             tests/soldkicks-multi-seller-auction-sandbox-transport.test.mjs \
+            tests/soldkicks-multi-seller-auction-sandbox-db.fixture.mjs \
+            tests/soldkicks-multi-seller-auction-live-transport.test.mjs \
+            tests/multi-seller-order-evidence.test.mjs \
             tests/soldkicks-open-auction-observation.test.mjs \
+            tests/soldkicks-open-auction-preparation.test.mjs \
             tests/soldkicks-open-auction-room-routing.test.mjs \
             tests/soldkicks-open-seller-onboarding.test.mjs \
             tests/soldkicks-multi-seller-auction-enrollment.fixture.mjs \

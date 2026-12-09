@@ -60,11 +60,11 @@ function dbPort(rpc){
   return (name,args)=>{
     const prefix='soldkicks_auction_';
     if(!name.startsWith(prefix)||!ops.has(name.slice(prefix.length)))throw Error('Unknown test-only auction operation');
-    return rpc('soldkicks_auction_multi_seller_sandbox_'+name.slice(prefix.length),args);
+    return rpc('soldkicks_auction_multi_test_'+name.slice(prefix.length),args);
   };
 }
 async function prove(rpc,scope){
-  const a=await rpc('soldkicks_auction_multi_seller_sandbox_assert_scope',{p_platform:scope.platform,p_origin:scope.origin});
+  const a=await rpc('soldkicks_auction_multi_test_assert_scope',{p_platform:scope.platform,p_origin:scope.origin});
   return a?.state==='sandbox_verified'&&a.databaseRef===sandboxRef;
 }
 async function platformOK(stripe,scope){

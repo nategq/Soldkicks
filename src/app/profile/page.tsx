@@ -1,3 +1,4 @@
+import {canShowOpenSellerSetup,openSellerSetupPath} from '@/lib/soldkicks-open-seller-onboarding-entry';
 import SignedInAccountLabel from '@/components/SignedInAccountLabel';
 import {accountIdentity} from '@/lib/signed-in-account';
 import SignOut from '@/components/SignOut';
@@ -58,11 +59,12 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
     <h1>Seller Account</h1><SignedInAccountLabel account={accountIdentity(user)}/><SellerTools user={user} separate/>
   </section>;
-  const [{data:role},{alerts},{data:moderation},privateSetup]=await Promise.all([
+  const [{data:role},{alerts},{data:moderation},privateSetup,openSetup]=await Promise.all([
     (await db()).rpc('my_marketplace_profile').maybeSingle<{seller_verified:boolean}>(),
     loadDropWatchAlerts(),
     (await db()).rpc('my_marketplace_restrictions'),
     canShowPrivateSellerSetup(user),
+    canShowOpenSellerSetup(user,true),
   ]);
   const restrictions=restrictionScopes.filter(scope=>(moderation as RestrictionState|null)?.[scope]?.active);
   const accessibleViews=views.filter(item=>enhanced?item.key!=='seller':item.key!=='favorites');
@@ -84,6 +86,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
         {privateSetup?<Link href={liveSellerPilotEntryPath} className="button primary inline-flex min-h-11 items-center font-bold">Complete Seller Setup</Link>:
+        openSetup?<Link href={openSellerSetupPath} className="button primary inline-flex min-h-11 items-center font-bold">Become a Seller</Link>:
         <Link href={sellEntry.href} className="button primary inline-flex min-h-11 items-center font-bold">{sellEntry.label}</Link>}
         <DashboardMailLink/>
         {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="button min-h-11">SoldKicks Footwear Library™</Link>}
@@ -204,11 +207,15 @@ async function AccountSettings({user,result,enhanced}:{user:User;result?:string;
 async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
   const userId=user.id;
   const onboardingOpen=independentSellerOnboardingEnabled(process.env);
-  const [seller,client,privateSetup]=await Promise.all([onboardingOpen?syncSeller():account(),db(),
-    onboardingOpen?false:canShowPrivateSellerSetup(user)]);
+  const [seller,client,privateSetup,openSetup]=await Promise.all([onboardingOpen?syncSeller():account(),db(),
+    onboardingOpen?false:canShowPrivateSellerSetup(user),canShowOpenSellerSetup(user,true)]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
-    {!onboardingOpen&&<SellerSetupStatus privateSetup={privateSetup} existingSeller={seller.seller_verified&&!privateSetup} overview/>}
+    {openSetup&&!privateSetup&&<section className="panel space-y-2">
+      <h2>Set up auction selling</h2>
+      <Link href={openSellerSetupPath} className="button primary inline-flex min-h-11 items-center">Become a Seller</Link>
+    </section>}
+    {!onboardingOpen&&(!openSetup||privateSetup)&&<SellerSetupStatus privateSetup={privateSetup} existingSeller={seller.seller_verified&&!privateSetup} overview/>}
     {seller.seller_verified&&<section className="panel space-y-3">
       <h2>Seller Tools</h2>
       <p role="status">{onboardingOpen?'Seller Verified / Stripe Onboarded':'Your existing Seller Studio and listings remain available.'}</p>
@@ -220,7 +227,7 @@ async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
       {onboardingOpen&&<ProfileActions mode="seller" verified/>}
     </section>}
     {!onboardingOpen&&<p className="muted text-sm">Independent marketplace fee: 7% when enabled. Payment processing is separate. <Link href="/seller-guide" className="underline">Read the Seller Guide</Link></p>}
-    {onboardingOpen&&!seller.seller_verified&&<ProfileActions mode="seller"
+    {onboardingOpen&&!openSetup&&!seller.seller_verified&&<ProfileActions mode="seller"
       sellerSandbox={process.env.STRIPE_MODE==='test'} linkedSeller={Boolean(seller.stripe_account_id)}
       linkedCountry={seller.stripe_account_country} previewCountry={seller.stripe_preview_country}/>}
     {(seller.seller_verified||inventory.length>0)&&<PostedSneakers listings={inventory} suppressedIds={suppressed}/>}
