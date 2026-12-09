@@ -141,7 +141,7 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
    <h2 className="text-base font-semibold text-sky-300">Live auction</h2>
    {view.listingLabel&&<p className="wrap-break-word font-medium">{view.listingLabel}</p>}
    <p role="status">{seconds===0?'Time is up. Checking auction status…':labels[view.state]}</p>
-   {view.timerMode&&view.durationSeconds&&<p className="text-sm">{timerModeLabel[view.timerMode]} · {view.durationSeconds}s{view.incrementCents?` · ${dollars(view.incrementCents)} increments`:''}</p>
+   {view.timerMode&&view.durationSeconds&&<p className="text-sm">{timerModeLabel[view.timerMode]} · {view.durationSeconds}s{view.incrementCents?` · ${dollars(view.incrementCents)} increments`:''}</p>}
    {seconds!==null&&<p role="timer" aria-label="Time left">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</p>}
    {view.nextCents!==null&&(preparing||seconds!==null&&seconds>0)&&<p>Next bid: {dollars(view.nextCents)}</p>}
    {role==='seller'&&view.payments&&view.state==='idle'&&<form className="space-y-2" onSubmit={ev=>{
