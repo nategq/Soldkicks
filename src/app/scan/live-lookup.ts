@@ -8,7 +8,7 @@ export type ScanMatch={
   description:string|null;referencePhotoUrl?:string;releaseId?:string;source:string;verificationToken?:string;
 };
 export type ScanLookup={
-  matches:ScanMatch[];alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;startupError?:string;
+  matches:ScanMatch[];alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;paidVisionToken?:string;startupError?:string;
 };
 type ScanStage='Matching catalog'|'Barcode detected. Matching catalog'|'Style code detected. Matching catalog'|'Waiting for Gemini consent';
 type LookupRequest=(body:object,signal:AbortSignal)=>Promise<ScanLookup>;
@@ -92,10 +92,12 @@ export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidat
   const result=await inspectLiveScan(photo,candidate,catalog,localSignal,fetchScanCatalog,takeFullFramePass,onStage);
   if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.result?.ambiguousCode||result.size)return result;
   const availability=await catalog;
-  if(!availability?.visionAvailable||!availability.verificationToken)return result;
+  const paid=result.result?.paidVisionToken;
+  if(!paid&&(!availability?.visionAvailable||!availability.verificationToken))return result;
   const crop=await candidate.crop;
-  if(candidate.crop&&!crop)return result;
+  // Paid inference is offered only for the cropped loose-shoe camera capture.
+  if((paid||candidate.crop)&&!crop)return result;
   onStage?.('Waiting for Gemini consent');
-  const vision=await tryVision(crop??photo,availability,cameraSignal);
+  const vision=await tryVision(crop??photo,paid?result.result:availability,cameraSignal);
   return vision?.matches.length?{...result,result:{...vision,alternatives:result.result?.alternatives}}:result;
 }
