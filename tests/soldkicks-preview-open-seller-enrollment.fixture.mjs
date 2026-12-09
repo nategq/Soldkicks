@@ -13,7 +13,7 @@ async function fixture(){
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema auth;
-    create table auth.users(id uuid primary key,email_confirmed_at timestamptz,is_anonymous boolean not null default false);
+    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean not null default false);
     create table public.marketplace_profiles(id uuid primary key,stripe_account_id text,stripe_preview_account_id text,restricted boolean not null default false);
     create table public.sneaker_listings(seller_id uuid,is_official bool);
     create function public.marketplace_account_is_banned(uuid) returns bool language sql
@@ -22,7 +22,7 @@ async function fixture(){
       as 'select public.marketplace_account_is_banned($1)';
   `);
   for(const id of [a,b,previous,unverified,outside]){
-    await db.query('insert into auth.users values($1,$2,false)',[id,id===unverified?null:'2026-01-01']);
+    await db.query('insert into auth.users values($1,null,$2,false)',[id,id===unverified?null:'2026-01-01']);
     await db.query('insert into public.marketplace_profiles values($1,null,$2,false)',[id,id===previous?'acct_OlderPreview':null]);
   }
   return {db,call:async(name,args)=>{
@@ -82,5 +82,28 @@ test('candidate is closed by default; approved Sandbox actors get distinct immut
     assert.equal((await reserve(b)).state,'reservation_review');
     assert.equal((await read(a)).accountId,'acct_SandboxNewA');
     assert.equal((await db.query('select stripe_preview_account_id from public.marketplace_profiles where id=$1',[previous])).rows[0].stripe_preview_account_id,'acct_OlderPreview');
+  }finally{await db.close();}
+});
+
+test('exact existing Sandbox fixture can be read without adopting it; conflicts fail closed',async()=>{
+  const {db,call}=await fixture();
+  const actor='19ea7346-52ca-45c4-a575-f898fd04ed5d';
+  const account='acct_1Ujk8ALgC2nAxcaz';
+  const read=()=>call('read_multi_seller_enrollment',[actor]);
+  try{
+    await approved(db);
+    await db.query('insert into auth.users values($1,$2,clock_timestamp(),false)',[actor,'nategq+soldkicks-preview-host@gmail.com']);
+    await db.query('insert into public.marketplace_profiles values($1,null,$2,false)',[actor,account]);
+    assert.equal(await read(),null);
+    await db.query('insert into soldkicks_preview_open_seller.roster(profile_id,enabled) values($1,true)',[actor]);
+    assert.deepEqual(await read(),{sellerId:actor,state:'existing_test_binding',accountId:account});
+    assert.equal((await call('reserve_multi_seller',[actor,consent])).state,'existing_connection_review');
+    assert.equal(await call('bind_multi_seller',[actor,a,account]),false);
+    await db.query('update public.marketplace_profiles set stripe_preview_account_id=$1 where id=$2',[account,b]);
+    assert.equal((await read()).state,'existing_connection_review');
+    await db.query('update public.marketplace_profiles set stripe_preview_account_id=null where id=$1',[b]);
+    await db.query('update auth.users set email=$1 where id=$2',['changed@example.test',actor]);
+    assert.equal((await read()).state,'existing_connection_review');
+    assert.equal((await db.query('select count(*) as total from soldkicks_preview_open_seller.enrollments')).rows[0].total,0);
   }finally{await db.close();}
 });

@@ -19,7 +19,8 @@ $attest$;
 
 -- Grant only the already reviewed Sandbox settlement transport ports. Test
 -- admission/consent/entry fixture calls remain owner-only until their own
--- hosted browser and provider scope is reviewed. Private tables stay private.
+-- hosted browser and provider scope is reviewed. Browser draft calls cannot open a clock.
+-- Private tables stay private.
 do $access$
 declare f record;
 begin
@@ -27,7 +28,7 @@ begin
   where p.pronamespace='public'::regnamespace and starts_with(p.proname,'soldkicks_auction_multi_test_') loop
    execute format('revoke all on function %s from public,anon,authenticated,service_role',f.signature);
    if replace(f.proname,'soldkicks_auction_multi_test_','') in (
-    'assert_scope','read_exact_room_round','acquire_mapped_round','read_exact_claim','reserve_provider_lane',
+    'assert_scope','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round','read_exact_claim','reserve_provider_lane',
     'bind_provider_intent','consume_verified_terminal','release_paid_room','read_winner_auth_claim','reserve_winner_auth'
    ) then execute format('grant execute on function %s to service_role',f.signature); end if;
  end loop;

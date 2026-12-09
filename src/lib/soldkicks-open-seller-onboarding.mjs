@@ -3,6 +3,7 @@ const sandboxPlatform='acct_1UhOA1LgC2aFSiLC';
 const livePlatform='acct_1UhWcfL3kS8Xmdg8';
 const pilotActors=['f15640dd-29a2-41d7-b095-53af68694072','9ed2292f-23c8-45e7-befd-1af15b9d43f6'];
 const branch='soldkicks-open-seller-auctions';
+const sandboxFixture=Object.freeze({sellerId:'19ea7346-52ca-45c4-a575-f898fd04ed5d',accountId:'acct_1Ujk8ALgC2nAxcaz'});
 const endpoint='/api/stripe/open-seller-auctions';
 const page='/sell/auction-onboarding';
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
@@ -54,9 +55,12 @@ const sellerAccountParams=id=>({country:'US',controller:{
 },capabilities:{card_payments:{requested:true},transfers:{requested:true}},metadata:{
   profile_id:id,soldkicks_direct_scope:scopeMarker,
 }});
-function exactAccount(a,id,actor,live){
+function exactAccount(a,id,actor,live,existingFixture=false){
   return account(a?.id)&&a.id===id&&(a.livemode===undefined||a.livemode===live)&&a.country==='US'&&
-    a.metadata?.profile_id===actor&&a.metadata?.soldkicks_direct_scope===scopeMarker&&
+    a.metadata?.profile_id===actor&&(existingFixture
+      ? !live&&actor===sandboxFixture.sellerId&&id===sandboxFixture.accountId&&
+        a.metadata?.soldkicks_onboarding_scope==='soldkicks_sandbox_direct_onboarding_v1'
+      : a.metadata?.soldkicks_direct_scope===scopeMarker)&&
     a.controller?.fees?.payer==='account'&&a.controller?.losses?.payments==='stripe'&&
     a.controller?.requirement_collection==='stripe'&&a.controller?.stripe_dashboard?.type==='full';
 }
@@ -105,6 +109,17 @@ export function buildOpenSellerOnboarding({scope,viewer,mayEnroll,db,stripe,now=
       let row=await db.get(actor);
       if(row?.state==='not_enrolled'&&row.sellerId===actor&&!creating)return response('not_started');
       if(row?.sellerId!==actor)return response('unavailable',404);
+      if(row.state==='existing_test_binding'){
+        if(scope.livemode||actor!==sandboxFixture.sellerId||row.accountId!==sandboxFixture.accountId)
+          return response('existing_connection_review',409);
+        const platform=await stripe.accounts.retrieve(null);
+        if(platform?.id!==sandboxPlatform||(platform.livemode!==undefined&&platform.livemode!==false))
+          return response('unavailable',404);
+        const existing=await stripe.accounts.retrieve(sandboxFixture.accountId);
+        // This bridge is read only: never create, rebind, or reopen onboarding on the historical account.
+        return exactAccount(existing,sandboxFixture.accountId,actor,false,true)&&eligible(existing)
+          ?response('stripe_ready'):response('existing_connection_review',409);
+      }
       if(creating&&['not_enrolled','reserved','bound'].includes(row.state)){
         const reserved=await db.reserve(actor,openSellerConsent);
         if(reserved?.sellerId!==actor)return response('unavailable',404);

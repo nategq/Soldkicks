@@ -45,6 +45,21 @@ returns boolean language sql stable set search_path='' as $f$
      and public.marketplace_user_trade_restricted(r.profile_id) is false)
 $f$;
 
+-- This single historical fixture is admitted only when the independently
+-- verified Sandbox profile still owns the exact existing test account.
+create function soldkicks_preview_open_seller.existing_fixture(p_actor uuid)
+returns jsonb language sql stable set search_path='' as $f$
+ select jsonb_build_object('sellerId',p.id,'state','existing_test_binding','accountId',p.stripe_preview_account_id)
+ from public.marketplace_profiles p join auth.users u on u.id=p.id
+ where p.id=p_actor and p.id='19ea7346-52ca-45c4-a575-f898fd04ed5d'
+   and lower(u.email)='nategq+soldkicks-preview-host@gmail.com'
+   and p.stripe_preview_account_id='acct_1Ujk8ALgC2nAxcaz' and p.stripe_account_id is null
+   and not exists(select 1 from public.marketplace_profiles other where other.id<>p.id
+     and (other.stripe_preview_account_id=p.stripe_preview_account_id or other.stripe_account_id=p.stripe_preview_account_id))
+   and not exists(select 1 from public.sneaker_listings l where l.seller_id=p.id and l.is_official is true)
+   and not exists(select 1 from soldkicks_preview_open_seller.enrollments e where e.seller_id=p.id)
+$f$;
+
 -- Never expose an existing account identity as a self-service adoption option.
 create function soldkicks_preview_open_seller.has_unowned_connection(p_actor uuid)
 returns boolean language plpgsql stable set search_path='' as $f$
@@ -72,9 +87,11 @@ $f$;
 
 create function public.soldkicks_auction_preview_read_multi_seller_enrollment(p_actor uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $f$
-declare e soldkicks_preview_open_seller.enrollments%rowtype;
+declare e soldkicks_preview_open_seller.enrollments%rowtype; fixture jsonb;
 begin
  if not soldkicks_preview_open_seller.actor_allowed(p_actor) then return null; end if;
+ fixture:=soldkicks_preview_open_seller.existing_fixture(p_actor);
+ if fixture is not null then return fixture; end if;
  if soldkicks_preview_open_seller.has_unowned_connection(p_actor) then
    return jsonb_build_object('sellerId',p_actor,'state','existing_connection_review');
  end if;

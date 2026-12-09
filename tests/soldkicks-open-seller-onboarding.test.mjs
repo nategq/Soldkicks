@@ -172,3 +172,38 @@ test('live pilot identities, existing connections, and wrong provider metadata n
   assert.equal((await wrongMode.run(liveReq('POST',{action:'verify'}))).status,409);
   assert.deepEqual(wrongMode.calls,[]);
 });
+
+test('a historical Sandbox fixture is read-only, exact and cannot route a second account',async()=>{
+  const sellerId='19ea7346-52ca-45c4-a575-f898fd04ed5d',accountId='acct_1Ujk8ALgC2nAxcaz';
+  const isolated=openSellerPreviewScope({...env,SOLDKICKS_OPEN_SELLER_SANDBOX_PROFILES:sellerId+','+sellerB});
+  const calls=[];
+  let actor=sellerId,mapped=accountId,platform='acct_1UhOA1LgC2aFSiLC',livemode=false;
+  const deny=()=>{calls.push('unexpected_write');throw Error('unexpected_write');};
+  const run=buildOpenSellerOnboarding({scope:isolated,
+    viewer:async()=>({id:actor,emailVerified:true,isAnonymous:false}),
+    mayEnroll:async()=>true,
+    db:{get:async()=>({sellerId:actor,accountId:mapped,state:'existing_test_binding'}),reserve:deny,bind:deny},
+    stripe:{accounts:{retrieve:async id=>{
+      calls.push(id);
+      if(!id)return {id:platform,livemode:false};
+      return {id,livemode,country:'US',type:'standard',charges_enabled:true,payouts_enabled:true,details_submitted:true,
+        controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'}},
+        metadata:{profile_id:sellerId,soldkicks_onboarding_scope:'soldkicks_sandbox_direct_onboarding_v1'},
+        capabilities:{card_payments:'active',transfers:'active'},
+        requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
+    },create:deny},accountLinks:{create:deny}},
+  });
+  assert.deepEqual(await (await run(req('GET'))).json(),{state:'stripe_ready'});
+  assert.deepEqual(await (await run(req())).json(),{state:'stripe_ready'});
+  assert.deepEqual(calls,[null,accountId,null,accountId]);
+  mapped='acct_UnknownSandboxB';
+  assert.equal((await run(req('GET'))).status,409);
+  mapped=accountId;actor=sellerB;
+  assert.equal((await run(req('GET'))).status,409);
+  assert.equal(calls.length,4);
+  actor=sellerId;livemode=true;
+  assert.equal((await run(req('GET'))).status,409);
+  platform='acct_1UhWcfL3kS8Xmdg8';
+  assert.equal((await run(req('GET'))).status,404);
+  assert.equal(calls.includes('unexpected_write'),false);
+});

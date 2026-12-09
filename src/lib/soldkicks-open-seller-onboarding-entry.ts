@@ -14,6 +14,7 @@ export async function canShowOpenSellerSetup(user:User,liveOnly=false){
     await requireMarketplaceAccess(user.id,true);
     const prefix=scope.livemode?'soldkicks_auction_':'soldkicks_auction_preview_';
     const {data,error}=await admin().rpc(prefix+'read_multi_seller_enrollment',{p_actor:user.id});
-    return !error&&data?.sellerId===user.id&&['not_enrolled','reserved','bound','reservation_review'].includes(data.state);
+    return !error&&data?.sellerId===user.id&&(['not_enrolled','reserved','bound','reservation_review'].includes(data.state)||
+      !scope.livemode&&data.state==='existing_test_binding');
   }catch{return false;}
 }

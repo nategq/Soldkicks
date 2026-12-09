@@ -128,3 +128,18 @@ an Auth identity; the exact Seller A profile is unconfirmed and is not the
 profile already linked to the first test connected account. Do not reassign
 that legacy fixture, auto-confirm an email, or create duplicate Stripe
 accounts as a workaround. No live seller bindings were edited.
+
+### Dedicated Sandbox fixtures supersede the earlier email plan
+
+Do not use either of the owner's regular email addresses. A verified existing
+dedicated Sandbox host matches the Stripe test account metadata's profile ID;
+it does not carry the newer onboarding-scope marker required by the import
+guard, and the protected settlement fixture still excludes that legacy account.
+Do not loosen these checks or change the old link. A separate synthetic Seller B
+Auth and marketplace profile has been created in Sandbox only; it has no Stripe
+account attached. Existing synthetic buyer profiles were left unchanged.
+
+The new scheduler, account-scoped worker, 3DS and read-only refund endpoints are
+staged. The production writer candidate intentionally returns no attestation
+until the signed terminal/order and inventory disposition bridge has been
+reviewed. No production cron registration is part of this stage.
