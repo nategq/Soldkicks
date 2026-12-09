@@ -64,7 +64,11 @@ function fixture({suffix='First',other=false,mode=true,attested=true,authenticat
     requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
  }},paymentIntents:{async retrieve(pi,_p,o){calls.push('retrieve');assert.equal(pi,paidId);assert.equal(o.stripeAccount,frozenSeller);return intent;}}};
  const stripeWrite={accounts:stripeRead.accounts,paymentIntents:{
-  async create(p,o){calls.push('create');assert.equal(o.stripeAccount,frozenSeller);assert.equal(p.confirm,false);return intent=initial;},
+  async create(p,o){
+    calls.push('create');assert.equal(o.stripeAccount,frozenSeller);assert.equal(p.confirm,false);
+    assert.equal('payment_method_types' in p,false);assert.deepEqual(p.allowed_payment_method_types,['card']);
+    return intent=initial;
+  },
   async confirm(pi,p,o){
     calls.push('confirm');assert.equal(pi,paidId);assert.equal(o.stripeAccount,frozenSeller);
     if(authentication){

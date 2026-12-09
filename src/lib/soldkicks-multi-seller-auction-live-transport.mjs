@@ -144,7 +144,10 @@ export async function multiSellerLiveWorker(request,{env,rpc,makeStripe}){
           params.customer!==route.claim.customerId||params.payment_method!==route.claim.paymentMethodId||
           params.amount!==route.claim.amountCents||params.application_fee_amount!==route.claim.feeCents)
           throw Error('Auction charge eligibility changed');
-        return {stripeAccount:account,intent:await writeStripe.paymentIntents.create(params,{...opts,idempotencyKey:p.idempotencyKey})};
+        const {payment_method_types:methods,...dynamicParams}=params;
+        if(!Array.isArray(methods)||methods.join(',')!=='card')throw Error('Auction winner card-only scope mismatch');
+        return {stripeAccount:account,intent:await writeStripe.paymentIntents.create(
+          {...dynamicParams,allowed_payment_method_types:['card']},{...opts,idempotencyKey:p.idempotencyKey})};
       },
       retrieveIntent:observe,
       async confirmIntent(pi,params,p){
