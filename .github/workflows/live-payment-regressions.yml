@@ -115,6 +115,8 @@ jobs:
             tests/soldkicks-preview-open-seller-enrollment.fixture.mjs \
             tests/soldkicks-multi-seller-sandbox-browser.fixture.mjs \
             tests/soldkicks-multi-seller-live-auction-writers.fixture.mjs \
+            tests/soldkicks-multi-seller-live-proxy-timers.fixture.mjs \
+            tests/soldkicks-phase2-auction-panel.test.mjs \
             tests/soldkicks-multi-seller-live-terminal.fixture.mjs \
             tests/soldkicks-multi-seller-live-scheduler.fixture.mjs \
             tests/soldkicks-multi-seller-live-webhook-proof.test.mjs \

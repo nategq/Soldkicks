@@ -4,18 +4,21 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import Link from 'next/link';
 import DirectAuctionWinnerAuthentication from '@/components/DirectAuctionWinnerAuthentication';
 import {dollars} from '@/lib/market';
-import {auctionCheckoutUrl,multiSellerLiveRoomEndpoint as endpoint,readMultiSellerLivePanel} from '@/lib/soldkicks-multi-seller-live-panel-contract.mjs';
+import {auctionCheckoutUrl,auctionClockAtReceipt,liveAuctionDurations,liveAuctionIncrements,liveAuctionTimerModes,multiSellerLiveRoomEndpoint as endpoint,parseAuctionDollarAmount,readMultiSellerLivePanel} from '@/lib/soldkicks-multi-seller-live-panel-contract.mjs';
 
 type View=NonNullable<ReturnType<typeof readMultiSellerLivePanel>>;
-type PendingBid={action:'bid';roundId:string;bidId:string;amountCents:number};
+type PendingBid={roundId:string;bidId:string}&({action:'bid';amountCents:number}|{action:'max_bid';maxCents:number});
+type AuctionClock={roundId:string;serverClock:number;receivedAt:number};
 const maxCents=1_000_000;
+const definitiveBidFailure=new Set(['not_a_raise','closed','not_ready','verification_required','conflict','invalid_max','max_too_low']);
+const timerModeLabel={sudden_death:'Sudden Death',anti_snipe:'Anti-Snipe (+5s)'};
 const labels:Record<string,string>={
  idle:'No active auction',preparing:'Getting ready to bid',open:'Bidding is open',closed:'Bidding has closed',
  settling:'Verifying the winner’s payment',paid:'Auction paid',review:'Auction needs review',
  canceled:'Auction canceled',relisted:'The item can be auctioned again',no_bid:'No bids received',ended:'Auction ended',
 };
 const notes:Record<string,string>={
- accepted:'Bid accepted.',saved:'Shipping confirmed for this auction.',ready:'Card setup verified.',
+ accepted:'Bid accepted.',max_saved:'Maximum bid saved.',invalid_max:'Enter a valid maximum bid.',max_too_low:'Your maximum is below the latest minimum. Refresh and try again.',saved:'Shipping confirmed for this auction.',ready:'Card setup verified.',
  open:'Countdown started.',preparing:'Auction prepared. Give viewers time to get ready.',
  canceled:'Auction preparation canceled.',awaiting_buyers:'At least one buyer needs to finish setup before you start.',
  preparation_expired:'This preparation expired. Prepare another auction.',
@@ -30,10 +33,14 @@ const notes:Record<string,string>={
 export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=false,verification=false}:{roomId:string;role:'buyer'|'seller';quietUnavailable?:boolean;verification?:boolean}){
  const [view,setView]=useState<View|null>(null),[elapsed,setElapsed]=useState(0),[busy,setBusy]=useState(false);
  const [notice,setNotice]=useState(''),[listing,setListing]=useState(''),[opening,setOpening]=useState(''),[pendingBid,setPendingBid]=useState<PendingBid|null>(null);
+ const [timerMode,setTimerMode]=useState<(typeof liveAuctionTimerModes)[number]>('sudden_death');
+ const [durationSeconds,setDurationSeconds]=useState<(typeof liveAuctionDurations)[number]>(30);
+ const [incrementCents,setIncrementCents]=useState<(typeof liveAuctionIncrements)[number]>(100);
+ const clockSample=useRef<AuctionClock|null>(null), fastPoll=useRef(false);
  const checking=useRef(false),mounted=useRef(false),baseline=useRef(0),refresh=useRef<null|(()=>Promise<void>)>(null);
  const returnRead=useRef(false),posting=useRef(false),mutation=useRef<AbortController|null>(null);
  useEffect(()=>{
-   const control=new AbortController();mounted.current=true;
+   const control=new AbortController();mounted.current=true;clockSample.current=null;fastPoll.current=false;
    const query=new URLSearchParams({roomId});
    if(verification)query.set('verificationSeat',role);
    const load=async()=>{
@@ -43,14 +50,32 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
        const r=await fetch(endpoint+'?'+query,{
          signal:control.signal,cache:'no-store',credentials:'same-origin',redirect:'error'});
        const data=r.ok?readMultiSellerLivePanel(await r.json(),{roomId,role,verification}):null;
-       if(!control.signal.aborted){baseline.current=performance.now();setElapsed(0);setView(data);}
+       if(!control.signal.aborted){
+         const receivedAt=performance.now();
+         baseline.current=receivedAt;
+         fastPoll.current=data?.enhancedBidding===true&&data.state==='open';
+         if(data?.roundId&&data.state==='open'){
+           const previous=clockSample.current?.roundId===data.roundId?clockSample.current:null;
+           const clock=auctionClockAtReceipt(previous,data.clock,receivedAt);
+           clockSample.current={roundId:data.roundId,serverClock:clock,receivedAt};
+           setView({...data,clock});
+         }else{clockSample.current=null;setView(data);}
+         setElapsed(0);
+       }
      }catch{if(!control.signal.aborted)setView(null);}
      finally{checking.current=false;}
    };
    refresh.current=load;void load();
-   const poll=verification?undefined:window.setInterval(()=>void load(),2500);
+   let poll:number|undefined;
+   function schedulePoll(){
+     poll=window.setTimeout(async()=>{
+       await load();
+       if(!control.signal.aborted)schedulePoll();
+     },fastPoll.current?750:2500);
+   }
+   if(!verification)schedulePoll();
    const clock=verification?undefined:window.setInterval(()=>setElapsed(Math.max(0,performance.now()-baseline.current)),200);
-   return ()=>{mounted.current=false;control.abort();mutation.current?.abort();refresh.current=null;clearInterval(poll);clearInterval(clock);};
+   return ()=>{mounted.current=false;control.abort();mutation.current?.abort();refresh.current=null;clearTimeout(poll);clearInterval(clock);};
  },[roomId,role,verification]);
 
  async function send(action:Record<string,unknown>){
@@ -70,13 +95,14 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
      const state=typeof result?.state==='string'?result.state:'';
      // Only definitive responses resolve a pending bid. A lost or ambiguous
      // response must never cause us to silently submit a larger second bid.
-     if(action.action==='bid'&&((r.ok&&state==='accepted')||(r.status===409&&['not_a_raise','closed','not_ready','verification_required','conflict'].includes(state))))
+     const bidWrite=action.action==='bid'||action.action==='max_bid';
+     if(bidWrite&&((r.ok&&['accepted','max_saved'].includes(state))||([400,409].includes(r.status)&&definitiveBidFailure.has(state))))
        setPendingBid(null);
-     setNotice(Object.hasOwn(notes,state)?notes[state]:
+     setNotice(r.ok&&state==='accepted'&&action.action==='max_bid'?notes.max_saved:Object.hasOwn(notes,state)?notes[state]:
        'Could not confirm this action. Check the auction status before retrying.');
    }catch{
-     if(mounted.current&&!ctl.signal.aborted)setNotice(action.action==='bid'
-       ?'Couldn’t confirm that bid. Check the same bid before placing another.'
+     if(mounted.current&&!ctl.signal.aborted)setNotice(action.action==='bid'||action.action==='max_bid'
+       ?'Couldn’t confirm that bid. Retry the same bid before placing another.'
        :action.action==='setup'?'Could not open Stripe. Try card setup again.':'Could not confirm this action. Check the auction status before retrying.');
    }finally{
      posting.current=false;
@@ -101,6 +127,8 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
  const seconds=view.state==='open'?Math.max(0,Math.ceil((view.end-view.clock-elapsed)/1000)):null;
  const sameBid=pendingBid?.roundId===liveRound?pendingBid:null;
  const startAllowed=role==='seller'&&preparing&&view.payments&&view.readyCount>=1;
+ const minimumMax=view.nextCents===null?null:Math.max(view.nextCents,(view.yourMaxCents??0)+1);
+ const canPlaceBid=role==='buyer'&&Boolean(liveRound)&&view.readyToBid&&seconds!==null&&seconds>0&&view.nextCents!==null&&!sameBid;
  function saveShipping(ev:FormEvent<HTMLFormElement>){
    ev.preventDefault();
    if(!view?.cardReady||!view.roundId||!view.canBid)return;
@@ -112,18 +140,35 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
  return <section className="panel min-w-0 space-y-3" aria-label={verification?'Auction browser verification':'Paid live auction'}>
    <h2 className="text-base font-semibold text-sky-300">Live auction</h2>
    {view.listingLabel&&<p className="wrap-break-word font-medium">{view.listingLabel}</p>}
-   <p role="status">{seconds===0?'Bidding has closed':labels[view.state]}</p>
+   <p role="status">{seconds===0?'Time is up. Checking auction status…':labels[view.state]}</p>
+   {view.timerMode&&view.durationSeconds&&<p className="text-sm">{timerModeLabel[view.timerMode]} · {view.durationSeconds}s{view.incrementCents?` · ${dollars(view.incrementCents)} increments`:''}</p>}
    {seconds!==null&&<p role="timer" aria-label="Time left">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</p>}
    {view.nextCents!==null&&(preparing||seconds!==null&&seconds>0)&&<p>Next bid: {dollars(view.nextCents)}</p>}
    {role==='seller'&&view.payments&&view.state==='idle'&&<form className="space-y-2" onSubmit={ev=>{
-      ev.preventDefault();const amount=Math.round(Number(opening)*100);
-      if(!view.lots.some(l=>l.id===listing)||!/^\d+(?:\.\d{1,2})?$/.test(opening)||amount<500||amount>maxCents)return;
-      void send({action:'prepare',listingId:listing,openingCents:amount});
+      ev.preventDefault();const amount=parseAuctionDollarAmount(opening);
+      if(!view.lots.some(l=>l.id===listing)||amount===null)return;
+      void send({action:'prepare',listingId:listing,openingCents:amount,
+        ...(view.enhancedBidding?{timerMode,durationSeconds,incrementCents}:{})});
    }}>
      <label>Queued sneaker<select value={listing} onChange={ev=>setListing(ev.target.value)} required>
        <option value="">Choose a sneaker</option>{view.lots.map(l=><option value={l.id} key={l.id}>{l.label}</option>)}
      </select></label>
      <label>Opening bid (USD)<input type="number" min="5" max="10000" step=".01" required value={opening} onChange={ev=>setOpening(ev.target.value)}/></label>
+     {view.enhancedBidding&&<fieldset className="grid gap-2 sm:grid-cols-3">
+       <legend className="font-medium">Auction timer and bidding</legend>
+       <label>Timer mode<select value={timerMode} onChange={ev=>{
+         const mode=liveAuctionTimerModes.find(m=>m===ev.target.value);if(mode)setTimerMode(mode);
+       }}>{liveAuctionTimerModes.map(mode=><option key={mode} value={mode}>{timerModeLabel[mode]}</option>)}</select></label>
+       <label>Duration<select value={durationSeconds} onChange={ev=>{
+         const seconds=liveAuctionDurations.find(d=>d===Number(ev.target.value));if(seconds)setDurationSeconds(seconds);
+       }}>{liveAuctionDurations.map(seconds=><option key={seconds} value={seconds}>{seconds} seconds</option>)}</select></label>
+       <label>Bid increment<select value={incrementCents} onChange={ev=>{
+         const cents=liveAuctionIncrements.find(i=>i===Number(ev.target.value));if(cents)setIncrementCents(cents);
+       }}>{liveAuctionIncrements.map(cents=><option key={cents} value={cents}>{dollars(cents)}</option>)}</select></label>
+       <p className="text-sm sm:col-span-3">{timerMode==='anti_snipe'
+         ?'An accepted bid in the last 3 seconds adds 5 seconds.'
+         :'The timer ends as shown. Bids never extend it.'}</p>
+     </fieldset>}
      <button type="submit" className="primary min-h-11" disabled={busy||!listing}>Prepare auction</button>
    </form>}
    {role==='seller'&&preparing&&(view.payments||verification)&&liveRound&&<>
@@ -159,14 +204,32 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
      </form>}
      {view.readyToBid&&<p>Ready to bid when the seller starts.</p>}
    </>}
-   {role==='buyer'&&liveRound&&view.readyToBid&&seconds!==null&&seconds>0&&view.nextCents!==null&&!sameBid&&
+   {canPlaceBid&&liveRound&&view.nextCents!==null&&
      <button type="button" className="primary min-h-11" disabled={busy} onClick={()=>{
        if(posting.current||view.nextCents===null)return;
        const intent:PendingBid={action:'bid',roundId:liveRound,bidId:crypto.randomUUID(),amountCents:view.nextCents};
        setPendingBid(intent);void send(intent);
      }}>Bid {dollars(view.nextCents)}</button>}
+   {role==='buyer'&&view.enhancedBidding&&view.yourMaxCents!==null&&
+     <p className="text-sm">Your private maximum: {dollars(view.yourMaxCents)}{view.state==='open'&&view.leading?' · You’re leading':''}</p>}
+   {view.enhancedBidding&&view.timerMode&&canPlaceBid&&liveRound&&minimumMax!==null&&minimumMax<=maxCents&&
+     <details className="space-y-2" key={liveRound}>
+       <summary className="cursor-pointer font-medium">{view.yourMaxCents===null?'Set a max bid':'Raise your max bid'}</summary>
+       <p className="text-sm">SoldKicks will bid for you up to this private limit. You pay only if you win. Shipping and any applicable tax are separate.</p>
+       <form className="flex flex-wrap items-end gap-2" onSubmit={ev=>{
+         ev.preventDefault();
+         const amount=parseAuctionDollarAmount(new FormData(ev.currentTarget).get('maxBid'));
+         if(posting.current||amount===null||amount<minimumMax)return;
+         const intent:PendingBid={action:'max_bid',roundId:liveRound,bidId:crypto.randomUUID(),maxCents:amount};
+         setPendingBid(intent);void send(intent);
+       }}>
+         <label>Maximum item bid (USD)<input name="maxBid" type="number" inputMode="decimal"
+           required min={(minimumMax/100).toFixed(2)} max="10000" step=".01"/></label>
+         <button type="submit" className="button min-h-11" disabled={busy}>Save max bid</button>
+       </form>
+     </details>}
    {sameBid&&<button type="button" className="button min-h-11" disabled={busy} onClick={()=>void send(sameBid)}>
-     Check previous {dollars(sameBid.amountCents)} bid
+     {sameBid.action==='max_bid'?'Check previous max bid':`Check previous ${dollars(sameBid.amountCents)} bid`}
    </button>}
    {!verification&&view.winnerSeat&&liveRound&&<DirectAuctionWinnerAuthentication roomId={roomId} roundId={liveRound} multiSeller/>}
    {!verification&&view.orderId&&<Link className="button min-h-11" href={'/orders/'+view.orderId}>View order and receipt</Link>}
