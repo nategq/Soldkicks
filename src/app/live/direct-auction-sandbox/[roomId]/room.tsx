@@ -9,7 +9,7 @@ type State=NonNullable<Awaited<ReturnType<ReturnType<typeof buildMultiSellerSand
 const api='/api/live/direct-auction-sandbox/room';
 export default function BrowserRoom({initial}:{initial:State}){
  const [x,setX]=useState(initial),[lot,setLot]=useState(''),[price,setPrice]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState('');
- const [clock,setClock]=useState(0),received=useRef(Date.now()),bid=useRef<{roundId:string;amount:number;id:string}|null>(null),returned=useRef(false);
+ const [clock,setClock]=useState(0),received=useRef(Date.now()),bid=useRef<{roundId:string;amount:number;id:string}|null>(null),returned=useRef(false),emptyClose=useRef<string|null>(null);
  useEffect(()=>{if(!x.payments)return;const timer=window.setInterval(()=>setClock(Date.now()-received.current),500);
    return ()=>window.clearInterval(timer);},[x.payments]);
  useEffect(()=>{if(!x.payments)return;const t=window.setInterval(()=>{if(!busy)void refresh().catch(()=>undefined);},2500);
@@ -21,6 +21,18 @@ export default function BrowserRoom({initial}:{initial:State}){
    returned.current=true;u.searchParams.delete('auctionCard');window.history.replaceState(null,'',u.pathname+u.search);
    void run({action:'verify',roundId:x.roundId});
  });
+ useEffect(()=>{
+   if(!x.payments||x.role!=='seller'||x.state!=='settling'||!('roundId' in x)||emptyClose.current===x.roundId)return;
+   emptyClose.current=x.roundId;
+   // The server closes only an expired round with zero accepted bids.
+   void fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({action:'close_empty',roomId:initial.roomId,roundId:x.roundId})})
+     .then(async r=>{
+       if(!r.ok)return;
+       if((await r.json()).state==='closed_entry_review')setNote('Round closed. A test entry authorization still needs operator review.');
+       await refresh();
+     }).catch(()=>undefined);
+ },[x]);
  async function refresh(){
    const r=await fetch(api+'?roomId='+encodeURIComponent(initial.roomId),{cache:'no-store'});
    if(!r.ok)throw Error();
@@ -41,6 +53,7 @@ export default function BrowserRoom({initial}:{initial:State}){
          window.location.assign(url.href);return;
        }
        if(result.state==='accepted')bid.current=null;
+       if(result.state==='closed_entry_review')setNote('Round closed. A test entry authorization still needs operator review.');
        if(['awaiting_buyers','preparation_expired','pending','not_ready','verification_pending','verification_required','not_a_raise','conflict','review'].includes(result.state))
          setNote('Not completed: '+String(result.state).replaceAll('_',' ')+'. Check the current test status before retrying.');
      }
@@ -56,7 +69,7 @@ export default function BrowserRoom({initial}:{initial:State}){
    <p role="status">{x.state==='idle'?'No auction draft yet':x.state==='preparing'?'Draft prepared · No countdown':x.state}</p>
    {'nextCents' in x&&x.nextCents!==null&&<p>Next amount: {dollars(x.nextCents)}</p>}
    {'readyCount' in x&&typeof x.readyCount==='number'&&<p>{x.readyCount} of 2 test buyers ready</p>}
-   {x.role==='seller'&&x.state==='idle'&&<form className="space-y-3" onSubmit={e=>{
+   {x.role==='seller'&&['idle','closed'].includes(x.state)&&x.lots.length>0&&<form className="space-y-3" onSubmit={e=>{
      e.preventDefault();
      if(!lot||!/^\d+(?:\.\d{1,2})?$/.test(price))return;
      void run({action:'prepare',listingId:lot,openingCents:Math.round(Number(price)*100)});
@@ -69,6 +82,9 @@ export default function BrowserRoom({initial}:{initial:State}){
    </form>}
    {x.role==='seller'&&x.state==='preparing'&&'roundId' in x&&<button type="button" className="button" disabled={busy}
      onClick={()=>void run({action:'cancel',roundId:x.roundId})}>Cancel test draft</button>}
+   {x.payments&&x.role==='seller'&&['settling','closed'].includes(x.state)&&'roundId' in x&&
+     <button type="button" className="button" disabled={busy}
+       onClick={()=>void run({action:'close_empty',roundId:x.roundId})}>Close without an accepted bid</button>}
    {remaining!==null&&<p>Test timer: {remaining}s</p>}
    {x.payments&&x.role==='seller'&&x.state==='preparing'&&'roundId' in x&&<button type="button" className="primary"
      disabled={busy||!('readyCount' in x)||x.readyCount!==2} onClick={()=>void run({action:'start',roundId:x.roundId})}>Start test countdown</button>}

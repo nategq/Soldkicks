@@ -37,6 +37,7 @@ function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=s
   const op=name.slice('soldkicks_auction_multi_test_'.length);calls.push(op);
   if(op==='assert_scope'){assert.deepEqual(args,{p_platform:platform,p_origin:scope});return verified?{state:'sandbox_verified',databaseRef:'uorfkmptxsgwdkezacyc'}:null;}
   if(op==='read_exact_room_round')return {...round,...merchant};
+  if(op==='close_empty_round')return 'unavailable';
   if(op==='acquire_mapped_round')return {roundId,claimKey,outcome:'claimed'};
   if(op==='read_exact_claim')return c;
   if(op==='reserve_provider_lane')return true;

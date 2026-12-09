@@ -113,5 +113,34 @@ test('actual Sandbox browser transport addresses two exact merchants and enrolle
  assert.equal(holds.size,1);assert.equal([...holds.values()][0].status,'canceled');
  await db.exec('reset role');
  assert.equal((await db.query('select count(*)::int n from '+s+'.due_rounds')).rows[0].n,1);
+ // Model the reviewed bid as a reservation without terminal Stripe evidence.
+ const expired=uid(999);
+ await db.query(`insert into ${s}.host_preparations(round_id,room_id,listing_id,seller_id,seller_account,
+   buyer_a,buyer_b,opening_cents,state,created_at,prepare_until)
+   values($1,$2,$3,$4,$5,$6,$7,2000,'published',clock_timestamp()-interval '6 minutes',clock_timestamp()+interval '5 minutes')`,
+   [expired,roomB,lotB,sellerB,accountB,buyerA,buyerB]);
+ // Seed an already expired historical round without replaying its original start.
+ await db.exec(`alter table ${s}.due_rounds disable trigger soldkicks_direct_auction_round_shipping_guard`);
+ await db.query(`insert into ${s}.due_rounds(round_id,room_id,listing_id,seller_id,seller_account,opened_at,closes_at,opening_cents,increment_cents)
+   values($1,$2,$3,$4,$5,clock_timestamp()-interval '5 minutes',clock_timestamp()-interval '1 minute',2000,100)`,
+   [expired,roomB,lotB,sellerB,accountB]);
+ await db.exec(`alter table ${s}.due_rounds enable trigger soldkicks_direct_auction_round_shipping_guard`);
+ await db.query(`update ${s}.sneaker_listings l set status='active',stream_id=r.room_id,ends_at=r.closes_at,
+   live_round_started_at=r.opened_at from ${s}.due_rounds r where r.round_id=$1 and l.id=r.listing_id`,[expired]);
+ await db.query(`update ${s}.live_streams set pinned_listing_id=$1 where id=$2`,[lotB,roomB]);
+ await db.query(`insert into ${s}.entry_attempts(round_id,buyer_id,consent_id,seller_account,stripe_customer,stripe_method,started_at,replay_until)
+   values($1,$2,$3,$4,'cus_TestUnresolved','pm_TestUnresolved',clock_timestamp()-interval '3 minutes',clock_timestamp()+interval '1 day')`,
+   [expired,buyerB,uid(1000),accountB]);
+ const close={action:'close_empty',roomId:roomB,roundId:expired};
+ assert.equal((await post(payActor(buyerB),close)).status,404);
+ assert.equal((await post(hostPay,{...ids,action:'close_empty'})).status,404);
+ for(let retry=0;retry<2;retry++){
+   const result=await post(payActor(sellerB),close);
+   assert.equal(result.status,200);
+   assert.equal((await result.json()).state,'closed_entry_review');
+ }
+ assert.equal((await (await get(payActor(buyerB),roomB)).json()).state,'closed');
+ assert.equal((await db.query(`select pinned_listing_id from ${s}.live_streams where id=$1`,[roomB])).rows[0].pinned_listing_id,lotB);
+ assert.equal((await db.query(`select count(*)::int as n from ${s}.entry_attempts where round_id=$1`,[expired])).rows[0].n,1);
  assert.deepEqual((await db.query('select * from public.orders')).rows,[{sentinel:'untouched'}]);
 });

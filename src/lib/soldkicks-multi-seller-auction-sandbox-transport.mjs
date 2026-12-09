@@ -133,6 +133,11 @@ export async function multiSellerSandboxWorker(request,{env,makeStripe,rpc}){
       stripeId(r.sellerAccount,'acct')&&![scope.platform,livePlatform].includes(r.sellerAccount)&&
       r.sellerId===round?.sellerId&&r.sellerAccount===round?.sellerAccount;
     if(!exact(round))return answer(404,'unavailable');
+    // An expired round without an accepted bid can close without calling Stripe.
+    const closed=await rpc('soldkicks_auction_multi_test_close_empty_round',{
+      p_platform:scope.platform,p_origin:scope.origin,p_room:ids.roomId,p_actor:round.sellerId,p_round:ids.roundId,
+    });
+    if(['closed','closed_entry_review'].includes(closed))return answer(200,closed);
     const stripe=makeStripe(scope.key),account=round.sellerAccount;
     await platformOK(stripe,scope);
     const dbFence=async (name,args)=>{

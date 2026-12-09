@@ -12,3 +12,18 @@ protected Preview. Historical Seller A can be admitted only through the
 verified-pair attestation in the isolated schema. Seller B must use an exact,
 independently verified Stripe Sandbox binding. Neither fixture may use a
 personal sign-in or a production credential.
+
+## Expired round with no accepted bids
+
+On the isolated Sandbox database, install
+`auction-multi-seller-sandbox/101-close-empty-round.sql` before deploying the
+browser and worker changes. The due worker and the host's protected room can
+close an expired round with zero accepted bids. The same database lock protects
+bid acceptance and the close. A pending entry authorization is excluded from
+winner selection and retained for reconciliation. The listing stays pinned if
+any entry attempt lacks terminal release evidence.
+
+Use the Sandbox Stripe connected account and the exact round and consent
+metadata to reconcile an unresolved entry attempt before manually releasing its
+inventory. Verify the exact intent's capture and cancellation status. A closed
+round or the browser's `review` result alone does not establish its Stripe status.
