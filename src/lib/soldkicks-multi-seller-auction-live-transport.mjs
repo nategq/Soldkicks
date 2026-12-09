@@ -175,25 +175,34 @@ export async function multiSellerLiveWorker(request,{env,rpc,makeStripe}){
   }catch{return answer(503,'review');}
 }
 
-export async function multiSellerLiveWebhook(request,{env,rpc,makeStripe}){
+export async function multiSellerLiveWebhook(request,{env,rpc,makeStripe,reportVerificationFailure}){
   // Before activation the dedicated destination may prove a genuine live
   // Connect event without reading the order ledger or mutating payments.
   // Never acknowledge terminal events in this mode: Stripe must retry them.
   if(env?.SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT==='verify'){
     const proofCfg=scope(env,'webhook_proof');
     if(!proofCfg||!exactRequest(request,webhookPath))return answer(404,'unavailable');
+    let verificationStage='stripe_client';
     try{
       const stripe=makeStripe(proofCfg.read);
+      verificationStage='signed_event';
       const event=await readSignedAuctionStripeEvent(request,stripe,proofCfg.sign);
       if(event?.livemode!==true||!/^evt_[A-Za-z0-9]{4,120}$/.test(event.id??''))
         return answer(400,'unverified');
       if(event.type!=='account.updated')return answer(503,'retry');
       if(!leaderId(event.account)||event.data?.object?.object!=='account'||event.data.object.id!==event.account)
         return answer(400,'unverified');
+      verificationStage='platform_read';
       await authoritativePlatform(stripe);
+      verificationStage='seller_read';
       if((await stripe.accounts.retrieve(event.account))?.id!==event.account)return answer(400,'unverified');
       return answer(200,'signed_connect_delivery_verified');
-    }catch{return answer(503,'retry');}
+    }catch(error){
+      const status=error?.statusCode;
+      try{reportVerificationFailure?.(verificationStage,[401,403,404,429,500,502,503,504].includes(status)?status:null);}
+      catch{ /* Diagnostics must not alter delivery behavior. */ }
+      return answer(503,'retry');
+    }
   }
   const cfg=scope(env,'settlement');
   if(!cfg||!exactRequest(request,webhookPath))return answer(404,'unavailable');

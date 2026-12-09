@@ -13,17 +13,18 @@ const env={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https
  SOLDKICKS_MULTI_SELLER_AUCTION_RECONCILE_KEY:key,SOLDKICKS_MULTI_SELLER_AUCTION_WEBHOOK_SECRET:secret};
 const stripe=new Stripe(('sk_test_'+randomBytes(24).toString('hex')));
 const good={id:'evt_ProofFixture',type:'account.updated',livemode:true,account:seller,data:{object:{id:seller,object:'account'}}};
-const run=(overrides={}, {deployment=env,sign=true,owner=platform,origin=url}={})=>{
+const run=(overrides={}, {deployment=env,sign=true,owner=platform,origin=url,sellerStatus=null}={})=>{
  const payload=JSON.stringify({...good,...overrides});
  const headers={'Stripe-Signature':stripe.webhooks.generateTestHeaderString({payload,secret})+(sign?'':'invalid')};
- const calls=[];
+ const calls=[], diagnostics=[];
  const out=receive(new Request(origin,{method:'POST',headers,body:payload}),{env:deployment,
+  reportVerificationFailure:(stage,status)=>diagnostics.push([stage,status]),
   rpc:()=>assert.fail('proof cannot read or mutate auction ledger'),
   makeStripe:k=>{assert.equal(k,key);return {webhooks:stripe.webhooks,accounts:{retrieve:async id=>{
-   calls.push(id);return {id:id??owner};
+   calls.push(id);if(id===seller&&sellerStatus!==null)throw Object.assign(new Error('private diagnostic fixture'),{statusCode:sellerStatus});return {id:id??owner};
   }},paymentIntents:{retrieve:()=>assert.fail('proof cannot read or mutate a payment')}};}
  });
- return {out,calls};
+ return {out,calls,diagnostics};
 };
 test('a signed production Connect update verifies with no auction or payment side effects',async()=>{
  const {out,calls}=run();
@@ -40,4 +41,13 @@ test('verification does not swallow a terminal event or accept test mode, tamper
  assert.equal((await run({}, {owner:'acct_WrongPlatform'}).out).status,503);
  assert.equal((await run({}, {origin:url+'?fixture=1'}).out).status,404);
  assert.equal((await run({}, {deployment:{...env,VERCEL_ENV:'preview'}}).out).status,404);
+});
+
+
+test('a verification retry reports only the stage and allowed Stripe status',async()=>{
+ const {out,diagnostics}=run({}, {sellerStatus:403});
+ const response=await out;
+ assert.equal(response.status,503);
+ assert.deepEqual(await response.json(),{state:'retry'});
+ assert.deepEqual(diagnostics,[['seller_read',403]]);
 });
