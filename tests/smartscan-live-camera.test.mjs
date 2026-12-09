@@ -352,3 +352,24 @@ test('continuous focus is optional and never changes a borrowed broadcast camera
   const component=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
   assert.ok(component.includes('media=await openSmartScanStream(session.signal);\n        void preferSmartScanContinuousFocus(media,session.signal);'));
 });
+
+test('a no-match or camera request error opens an actionable result without waiting for a tap',()=>{
+ const source=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+ const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
+ const loop=source.slice(source.indexOf('scanAnyway.current=startLiveScan'),source.indexOf('},previous,readLabel'));
+ assert.match(loop,/showCameraResult\(photo,result\?\?\{matches:\[\]\},candidate,size,code,embedding\);/);
+ assert.match(loop,/showCameraResult\(photo,\{matches:\[\]\},candidate,undefined,candidate.code,undefined,\s+error instanceof Error\?error.message/);
+ assert.match(source,/scanComplete&&!chosen&&<section[^>]*aria-label="Scan outcome"/);
+ assert.match(source,/No catalog match found/);
+ assert.match(source,/Search manually/);
+ assert.match(lookup,/Barcode detected\. Matching catalog/);
+ assert.match(lookup,/Style code detected\. Matching catalog/);
+});
+
+test('loose-shoe fallback preserves a preview of the exact crop until consent',()=>{
+ const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
+ const consent=readFileSync(new URL('../src/app/scan/vision-consent.tsx',import.meta.url),'utf8');
+ assert.match(lookup,/if\(candidate.crop&&!crop\)return result;[\s\S]*?tryVision\(crop\?\?photo,availability,cameraSignal\)/);
+ assert.match(consent,/if\(!approved\)return;[\s\S]*?fetch\('\/api\/smartscan\/public\/vision'/);
+ assert.match(consent,/The exact frame proposed for sharing/);
+});

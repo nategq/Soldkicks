@@ -1,7 +1,7 @@
 import {catalogBarcode,focusCrop,localLabelReader,snapshotCanvas,takeSneakerPhoto,whileScanning} from './local-camera';
 import {liveScanGate,measureScanFrame,scanCadenceMs,scanCropRect,scanDeadline,usableScanFrame,type LiveScanCandidate} from './live-scan-gate';
 
-export type LiveScanStatus='quality'|'low_light'|'glare'|'capturing'|'capture_failed'|'preview_unavailable'|'wait';
+export type LiveScanStatus='quality'|'low_light'|'glare'|'capturing'|'capturing_barcode'|'capture_failed'|'preview_unavailable'|'wait';
 
 export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   onFrame:(photo:File,candidate:LiveScanCandidate)=>Promise<void>,previous?:LiveScanCandidate,
@@ -85,7 +85,7 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
       return;
     }
     checking=true;
-    onStatus('capturing');
+    onStatus(candidate.code?'capturing_barcode':'capturing');
     candidate.label=readLabel(frame);
     candidate.crop=focusCrop(frame).catch(()=>undefined);
     const photo=takeSneakerPhoto(frame);

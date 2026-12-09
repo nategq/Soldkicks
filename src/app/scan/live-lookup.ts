@@ -10,6 +10,7 @@ export type ScanMatch={
 export type ScanLookup={
   matches:ScanMatch[];alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;startupError?:string;
 };
+type ScanStage='Matching catalog'|'Barcode detected. Matching catalog'|'Style code detected. Matching catalog'|'Waiting for Gemini consent';
 type LookupRequest=(body:object,signal:AbortSignal)=>Promise<ScanLookup>;
 
 export async function fetchScanCatalog(body:object,signal:AbortSignal):Promise<ScanLookup>{
@@ -27,11 +28,14 @@ export function loadLiveScanCatalog(signal:AbortSignal){
 }
 
 export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
-  signal:AbortSignal,lookup:LookupRequest=fetchScanCatalog,takeFullFramePass?:()=>boolean){
+  signal:AbortSignal,lookup:LookupRequest=fetchScanCatalog,takeFullFramePass?:()=>boolean,onStage?:(stage:ScanStage)=>void){
   let code=candidate.code;
   let result:ScanLookup|undefined;
   let embedding:number[]|undefined;
-  if(!signal.aborted&&code)result=await lookup({code},signal);
+  if(!signal.aborted&&code){
+    onStage?.('Barcode detected. Matching catalog');
+    result=await lookup({code},signal);
+  }
   if(result?.matches.length)return {result,code,size:undefined,embedding};
   // Start the on-device visual pass alongside OCR. A slow/illegible label
   // must not exhaust the entire appearance budget on a mobile device.
@@ -49,7 +53,10 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
     :await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
   const style=label?.styleCode;
   const size=label?.sizeTag;
-  if(!signal.aborted&&style&&style!==code&&!result?.ambiguousCode)result=await lookup({code:style},signal);
+  if(!signal.aborted&&style&&style!==code&&!result?.ambiguousCode){
+    onStage?.('Style code detected. Matching catalog');
+    result=await lookup({code:style},signal);
+  }
   code=style??code;
   if(result?.ambiguousCode)return {result,code,size,embedding};
   if(!result?.matches.length&&!signal.aborted){
@@ -80,9 +87,9 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
 export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
   localSignal:AbortSignal,cameraSignal:AbortSignal,
   tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>,takeFullFramePass?:()=>boolean,
-  onStage?:(stage:'Matching catalog'|'Waiting for Gemini consent')=>void){
+  onStage?:(stage:ScanStage)=>void){
   onStage?.('Matching catalog');
-  const result=await inspectLiveScan(photo,candidate,catalog,localSignal,fetchScanCatalog,takeFullFramePass);
+  const result=await inspectLiveScan(photo,candidate,catalog,localSignal,fetchScanCatalog,takeFullFramePass,onStage);
   if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.result?.ambiguousCode||result.size)return result;
   const availability=await catalog;
   if(!availability?.visionAvailable||!availability.verificationToken)return result;
