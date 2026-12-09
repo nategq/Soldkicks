@@ -16,8 +16,13 @@ const scopes=new WeakSet();
 
 export function openSellerPreviewScope(env=process.env){
   const host=env.VERCEL_URL;
-  const key=env.SOLDKICKS_OPEN_SELLER_SANDBOX_KEY;
   const ids=env.SOLDKICKS_OPEN_SELLER_SANDBOX_PROFILES?.split(',')??[];
+  const existingFixturesOnly=env.SOLDKICKS_OPEN_SELLER_SANDBOX_KEY===undefined;
+  if(existingFixturesOnly&&(
+    env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX!=='enabled'||
+    env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM!==sandboxPlatform||
+    ids.length!==dedicatedSellerFixtures.length||!dedicatedSellerFixtures.every(f=>ids.includes(f.sellerId))))return null;
+  const key=existingFixturesOnly?env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY:env.SOLDKICKS_OPEN_SELLER_SANDBOX_KEY;
   if(env.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!==branch||
     !/^[a-f0-9]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA??'')||!/^soldkicks-[a-z0-9]{8,12}-extra-a4a9\.vercel\.app$/.test(host??'')||
     env.NEXT_PUBLIC_SUPABASE_URL!=='https://uorfkmptxsgwdkezacyc.supabase.co'||env.STRIPE_MODE!=='test'||
@@ -27,7 +32,7 @@ export function openSellerPreviewScope(env=process.env){
     env.SOLDKICKS_DIRECT_AUCTION_REAL_MONEY==='approved'||env.SOLDKICKS_DIRECT_AUCTION_WORKER_MODE==='live'||
     env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE==='drain'||
     ids.length<1||ids.length>10||new Set(ids).size!==ids.length||!ids.every(id=>uuid(id)&&!pilotActors.includes(id)))return null;
-  const ctx=Object.freeze({origin:'https://'+host,key,platform:sandboxPlatform,livemode:false,profiles:Object.freeze(ids),excluded:Object.freeze([])});
+  const ctx=Object.freeze({origin:'https://'+host,key,platform:sandboxPlatform,livemode:false,existingFixturesOnly,profiles:Object.freeze(ids),excluded:Object.freeze([])});
   scopes.add(ctx);return ctx;
 }
 export function openSellerLiveScope(env=process.env){
@@ -141,6 +146,7 @@ export function buildOpenSellerOnboarding({scope,viewer,mayEnroll,db,stripe,now=
         readBinding:db.get,stripe,rpc:db.attestHistorical}))?response('stripe_ready'):response('unavailable',409);
       const creating=op==='setup';
       let row=await db.get(actor);
+      if(scope.existingFixturesOnly&&row?.state!=='existing_test_binding')return response('unavailable',404);
       if(row?.state==='not_enrolled'&&row.sellerId===actor&&!creating)return response('not_started');
       if(row?.sellerId!==actor)return response('unavailable',404);
       if(row.state==='existing_test_binding'){

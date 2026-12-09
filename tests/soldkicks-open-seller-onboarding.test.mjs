@@ -225,3 +225,27 @@ test('a historical Sandbox fixture is read-only, exact and cannot route a second
   assert.equal(calls.filter(x=>Array.isArray(x)).length,1);
   assert.equal(calls.includes('unexpected_write'),false);
 });
+
+test('shared restricted key admits only the two dedicated Sandbox fixtures and cannot start onboarding',async()=>{
+  const {dedicatedSellerFixtures}=await import('../src/lib/soldkicks-sandbox-dedicated-sellers.mjs');
+  const ids=dedicatedSellerFixtures.map(f=>f.sellerId);
+  const settings={...env,SOLDKICKS_OPEN_SELLER_SANDBOX_KEY:undefined,
+    SOLDKICKS_OPEN_SELLER_SANDBOX_PROFILES:ids.join(','),
+    SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX:'enabled',
+    SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM:'acct_1UhOA1LgC2aFSiLC',
+    SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY:'rk_test_'+'C'.repeat(24)};
+  const existing=openSellerPreviewScope(settings);
+  assert.equal(existing.existingFixturesOnly,true);
+  for(const bad of [{SOLDKICKS_OPEN_SELLER_SANDBOX_PROFILES:[ids[0],sellerB].join(',')},
+    {SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM:'acct_1UhWcfL3kS8Xmdg8'},
+    {VERCEL_ENV:'production'},{SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY:'rk_live_'+'C'.repeat(24)}])
+    assert.equal(openSellerPreviewScope({...settings,...bad}),null);
+  let touched=0;
+  const unexpected=async()=>{touched++;throw Error('not allowed');};
+  const run=buildOpenSellerOnboarding({scope:existing,
+    viewer:async()=>({id:ids[0],emailVerified:true,isAnonymous:false}),mayEnroll:async()=>true,
+    db:{get:async()=>({sellerId:ids[0],state:'not_enrolled'}),reserve:unexpected,bind:unexpected},
+    stripe:{accounts:{retrieve:unexpected,create:unexpected},accountLinks:{create:unexpected}}});
+  assert.equal((await run(req())).status,404);
+  assert.equal(touched,0);
+});
