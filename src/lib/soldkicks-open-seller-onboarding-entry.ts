@@ -2,8 +2,9 @@ import 'server-only';
 import type {User} from '@supabase/supabase-js';
 import {admin,requireMarketplaceAccess} from '@/lib/server';
 import {openSellerOnboardingActor,openSellerOnboardingScope} from './soldkicks-open-seller-onboarding.mjs';
+import {auctionSellerSetupPath} from './studio-signin';
 
-export const openSellerSetupPath='/sell/auction-onboarding';
+export const openSellerSetupPath=auctionSellerSetupPath;
 
 // Keep buyer-facing entry absent until all app and DB admission gates agree.
 export async function canShowOpenSellerSetup(user:User,liveOnly=false){

@@ -14,6 +14,8 @@ import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
+import {publicMultiSellerLaunchStatus} from '@/lib/soldkicks-multi-seller-launch-runtime';
+import {openSellerSetupPath} from '@/lib/soldkicks-open-seller-onboarding-entry';
 import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import {defaultFeedPreference,loadBuyerFeedPreference} from '@/lib/buyer-feed';
 import {configured,db,viewer} from '@/lib/server';
@@ -28,6 +30,7 @@ export const metadata: Metadata = {
 
 export default async function Home(){
   const enabled=configured();
+  const launchStatus=publicMultiSellerLaunchStatus();
   let listings:HomeSneaker[]=[];
   let official:HomeSneaker[]=[];
   let rooms:LiveFeedPage={rooms:[],next:null};
@@ -46,6 +49,8 @@ export default async function Home(){
     if(live.status==='fulfilled') rooms=live.value;
     error=[items,drops,live].some(result=>result.status==='rejected');
   }
+  const {sellerOnboarding,liveAuctions}=await launchStatus;
+  const publicAuctions=sellerOnboarding||liveAuctions;
   return <div className="space-y-9">
     <section className="market-hero">
       <h1>Find your <em>next pair.</em></h1>
@@ -63,7 +68,7 @@ export default async function Home(){
           See what you can do on SoldKicks
         </summary>
         <ul className="mb-0 mt-2 list-disc space-y-1.5 pl-5 marker:text-[#F58426]">
-          <li><strong>Sneaker community:</strong> Watch live rooms, browse timed auctions, and find your next pair. Sign in to talk kicks and share pickups in Community Chat. Verified sellers can customize their storefront, host a live room, or create listings where enabled. Independent seller payments are not yet open.</li>
+          <li><strong>Sneaker community:</strong> Watch live rooms, browse timed auctions, and find your next pair. Sign in to talk kicks and share pickups in Community Chat. Verified sellers can customize their storefront, host a live room, or create listings where enabled.{!publicAuctions&&' Independent seller payments are not yet open.'}</li>
           <li><strong>SoldKicks SmartScan™:</strong> Scan. Identify. Discover. Identify sneakers and boots with your camera, no account needed.</li>
           <li><strong>DropWatch™:</strong> Browse upcoming releases and follow drops for email reminders.</li>
           <li><strong>SoldKicks Mail:</strong> After signup, claim an optional @soldkicks.com address. Use your dashboard inbox or forward copies to your personal email.</li>
@@ -98,7 +103,16 @@ export default async function Home(){
         <Link href="/seller-tools" className="button min-h-11">Explore Seller Tools</Link>
       </div>
     </section>
-    {!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
+    {publicAuctions?<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
+      <h2 id="top-seller-drops-heading">{liveAuctions?'Live Auctions':'Seller Onboarding'}</h2>
+      <div className="panel flex flex-wrap items-center gap-3 border-[#F58426]/40">
+        {sellerOnboarding&&<a href={openSellerSetupPath} className="button primary min-h-11">Start Selling</a>}
+        {liveAuctions&&<>
+          <Link href="/sell/studio" className="button min-h-11">Host Live Auctions</Link>
+          <Link href="/live-rooms" className="button min-h-11">Join Live Auctions</Link>
+        </>}
+      </div>
+    </section>:!independentSellerOnboardingEnabled(process.env)&&<section id="top-seller-drops" aria-labelledby="top-seller-drops-heading" className="space-y-3">
       <h2 id="top-seller-drops-heading">Top Seller Drops</h2>
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-[#F58426]/40">
         <div className="space-y-1">

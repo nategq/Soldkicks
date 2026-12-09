@@ -27,6 +27,10 @@ function buyerKey(env){
    !Object.entries(env).some(([k,v])=>k!=='SOLDKICKS_MULTI_SELLER_AUCTION_BUYER_KEY'&&v===key)?key:null;
 }
 
+export function liveAuctionBrowserConfigured(env=process.env){
+ return Boolean(buyerKey(env))&&env.SOLDKICKS_MULTI_SELLER_AUCTION_HOLD_CLEANUP==='approved';
+}
+
 async function browserAttested(rpc,env){
  const a=await rpc(prefix+'assert_scope',{p_platform:platform,p_purpose:'browser'});
  return a?.state==='multi_seller_runtime_verified'&&a.databaseRef===ref&&a.purpose==='browser'&&
