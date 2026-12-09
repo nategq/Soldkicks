@@ -49,3 +49,24 @@ test('identity mismatch mints no links; a failed OTP is redacted and cleans up',
  const partial=deps({failOTP:true});const r=await buyerAuthCheck(req(),partial);
  assert.equal(r.status,502);assert.doesNotMatch(await r.text(),/hiddenToken|nategq/);assert.deepEqual(partial.counts(),[1,2,2]);
 });
+
+test('operator may establish just one fixed browser buyer session and revoke that session',async()=>{
+ const d=deps();
+ const claimed=new Set();
+ let who=null,revoked=0;
+ const run=(slot)=>buyerAuthCheck(new Request(origin+checkPath,{method:'POST',
+  headers:{origin,'Content-Type':'application/x-www-form-urlencoded'},body:'code='+operator+'&slot='+slot}),{
+    ...d,claimBrowserOnce:async(_scope,s)=>{if(claimed.has(s))return false;claimed.add(s);return true;},
+    makeBrowserBuyer:async()=>({
+      verifyOtp:async()=>{who={id:ids[0]};return {data:{user:who,session:{access_token:'not-to-be-disclosed'}}};},
+      getUser:async()=>({data:{user:who}}),
+      signOut:async()=>{who=null;revoked++;return{};}
+    }),
+ });
+ const p=await run('a');
+ assert.equal(p.status,200);assert.deepEqual(await p.json(),{state:'sandbox_browser_buyer_signed_in',buyer:'a',fullRehearsalPassed:false});
+ assert.equal(revoked,0);
+ assert.equal((await run('b')).status,409);
+ assert.equal((await run('logout')).status,200);assert.equal(revoked,1);
+ assert.equal((await run('a')).status,409);
+});

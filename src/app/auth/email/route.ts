@@ -3,6 +3,7 @@ import {db,origin,validRequestOrigin} from '@/lib/server';
 import {authRedirect,finishEmailLink,linkHeaders} from '@/lib/auth-link-response';
 import {inviteSessionMatches,privateSellerSetupDestination} from '@/lib/seller-invite-landing.mjs';
 import {studioLandingPath} from '@/lib/studio-signin';
+import {qaMagicLinkOrigin} from '@/lib/soldkicks-pr155-qa-email-origin.mjs';
 
 function flow(value:unknown) {
   return value==='signup'||value==='magiclink'||value==='recovery'||value==='invite'?value:null;
@@ -36,7 +37,8 @@ export async function GET(request:Request) {
 }
 
 export async function POST(request:Request) {
-  if(!validRequestOrigin(request)||request.headers.get('origin')!==origin()) {
+  const incoming=request.headers.get('origin');
+  if(!validRequestOrigin(request)||(incoming!==origin()&&!qaMagicLinkOrigin(process.env,incoming,'magiclink'))) {
     return new Response('Invalid request origin',{status:403,headers:linkHeaders});
   }
   if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length'))>1024){
@@ -51,6 +53,10 @@ export async function POST(request:Request) {
     return authRedirect('/login?error=callback');
   }
   const type=flow(params.get('type'));
+  const sandboxOrigin=qaMagicLinkOrigin(process.env,incoming,type);
+  if(incoming!==origin()&&!sandboxOrigin) {
+    return new Response('Invalid request origin',{status:403,headers:linkHeaders});
+  }
   const tokenHash=params.get('token_hash');
   const failure=type==='recovery'?'/login?forgot=1&error=recovery':'/login?error=callback';
   if(!type||!tokenHash||!/^(?:pkce_)?[a-fA-F0-9]{56}$/.test(tokenHash)) return authRedirect(failure);
@@ -64,5 +70,6 @@ export async function POST(request:Request) {
     if(currentError||!inviteSessionMatches(data.session,data.user,current.user))return authRedirect(failure);
     return authRedirect(privateSellerSetupDestination(process.env,current.user)??studioLandingPath);
   }
+  if(sandboxOrigin) return new Response(null,{status:303,headers:{...linkHeaders,Location:sandboxOrigin+studioLandingPath}});
   return finishEmailLink(auth,data.session,data.user,type==='recovery');
 }
