@@ -11,12 +11,12 @@ begin
 end;
 $guard$;
 
-create function public.soldkicks_auction_multi_test_winner_receipt(
+create or replace function public.soldkicks_auction_multi_test_winner_receipt(
  p_platform text,p_origin text,p_room uuid,p_round uuid,p_buyer uuid
 ) returns jsonb language sql stable security definer set search_path='' as $read$
  select jsonb_build_object('roomId',r.room_id,'roundId',r.round_id,'orderId',o.id,'buyerId',h.buyer_id,
    'sellerId',h.seller_id,'sellerAccount',h.seller_account,'claimKey',h.claim_key,'intentId',h.intent_id,
-   'customerId',a.stripe_customer,'paymentMethodId',a.stripe_method,'grossCents',h.amount_cents,'feeCents',h.fee_cents)
+   'customerId',setup.customer_id,'paymentMethodId',setup.payment_method_id,'grossCents',h.amount_cents,'feeCents',h.fee_cents)
  from soldkicks_auction_multi_test.due_rounds r
  join soldkicks_auction_multi_test.host_rooms host on host.room_id=r.room_id and host.seller_id=r.seller_id
     and host.seller_account=r.seller_account and p_buyer in (host.buyer_a,host.buyer_b)
@@ -33,8 +33,8 @@ create function public.soldkicks_auction_multi_test_winner_receipt(
  join soldkicks_auction_multi_test.orders o on o.id=m.order_id and o.listing_id=r.listing_id
     and row(o.buyer_id,o.seller_id,o.stripe_account_id,o.amount_cents,o.fee_cents,o.stripe_payment_intent_id)
        =row(h.buyer_id,h.seller_id,h.seller_account,h.amount_cents,h.fee_cents,h.intent_id)
- join soldkicks_auction_multi_test.entry_attempts a on a.round_id=c.round_id and a.buyer_id=c.buyer_id
-    and a.consent_id=c.consent_id and a.seller_account=c.seller_account
+ join soldkicks_auction_multi_test.buyer_setup_consent setup on setup.round_id=c.round_id and setup.buyer_id=c.buyer_id
+    and setup.room_id=r.room_id and setup.consent_id=c.consent_id and setup.account_id=c.seller_account and setup.state='ready'
  where r.room_id=p_room and r.round_id=p_round and r.state='paid_terminal'
    and o.payment_livemode is false and o.is_official is false and o.is_dropship is false
    and o.stripe_session_id is null and o.status in ('paid','awaiting_shipment','shipped','delivered')

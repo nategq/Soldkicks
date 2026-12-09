@@ -9,7 +9,7 @@ type State=NonNullable<Awaited<ReturnType<ReturnType<typeof buildMultiSellerSand
 const api='/api/live/direct-auction-sandbox/room';
 export default function BrowserRoom({initial}:{initial:State}){
  const [x,setX]=useState(initial),[lot,setLot]=useState(''),[price,setPrice]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState('');
- const [clock,setClock]=useState(0),received=useRef(Date.now()),bid=useRef<{roundId:string;amount:number;id:string}|null>(null),returned=useRef(false),emptyClose=useRef<string|null>(null);
+ const [clock,setClock]=useState(0),received=useRef(Date.now()),bid=useRef<{roundId:string;amount:number;id:string}|null>(null),returned=useRef(false),settlementCheck=useRef({roundId:'',at:0,inFlight:false});
  useEffect(()=>{if(!x.payments)return;const timer=window.setInterval(()=>setClock(Date.now()-received.current),500);
    return ()=>window.clearInterval(timer);},[x.payments]);
  useEffect(()=>{if(!x.payments)return;const t=window.setInterval(()=>{if(!busy)void refresh().catch(()=>undefined);},2500);
@@ -22,15 +22,15 @@ export default function BrowserRoom({initial}:{initial:State}){
    void run({action:'verify',roundId:x.roundId});
  });
  useEffect(()=>{
-   if(!x.payments||x.role!=='seller'||x.state!=='settling'||!('roundId' in x)||emptyClose.current===x.roundId)return;
-   emptyClose.current=x.roundId;
-   // The server closes only an expired round with zero accepted bids.
+   if(!x.payments||x.state!=='settling'||!('roundId' in x))return;
+   const now=Date.now(),last=settlementCheck.current;
+   if(last.roundId===x.roundId&&(last.inFlight||now-last.at<10000))return;
+   const check={roundId:x.roundId,at:now,inFlight:true};
+   settlementCheck.current=check;
+   // Only locators are sent. The worker locks the due round and selects the winning bid.
    void fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({action:'close_empty',roomId:x.roomId,roundId:x.roundId})})
-     .then(async r=>{
-       if(!r.ok)return;
-       if((await r.json()).state==='closed_entry_review')setNote('Round closed. A test entry authorization still needs operator review.');
-     }).catch(()=>undefined);
+     body:JSON.stringify({action:'settle_due',roomId:x.roomId,roundId:x.roundId})})
+     .catch(()=>undefined).finally(()=>{check.inFlight=false;});
  },[x]);
  async function refresh(){
    const r=await fetch(api+'?roomId='+encodeURIComponent(initial.roomId),{cache:'no-store'});
@@ -90,7 +90,7 @@ export default function BrowserRoom({initial}:{initial:State}){
    {x.payments&&x.role==='buyer'&&x.canBid&&'roundId' in x&&x.state==='preparing'&&<>
       {'cardReady' in x&&x.cardReady?<p>Test card verified</p>:<form onSubmit={e=>{e.preventDefault();
         void run({action:'setup',roundId:x.roundId,consentVersion:'soldkicks-direct-auction-card-v1'});}}>
-        <label><input type="checkbox" required/> I authorize the temporary $10 test authorization at my first bid (immediately released) and the final winning amount only if I win this test auction.</label>
+        <label><input type="checkbox" required/> Save my test card for this auction. I authorize the final test charge only if I win. Bidding does not place a hold.</label>
         <button type="submit" className="primary" disabled={busy}>Continue to Stripe Sandbox</button>
         <button type="button" className="button" disabled={busy} onClick={()=>void run({action:'verify',roundId:x.roundId})}>Verify test card</button>
       </form>}

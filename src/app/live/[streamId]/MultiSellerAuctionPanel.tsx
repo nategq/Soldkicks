@@ -139,7 +139,7 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
        if(consent==='yes')void send({action:'setup',roundId:liveRound,consentVersion:'soldkicks-direct-auction-card-v1'});
      }}>
        <label className="flex items-start gap-2"><input type="checkbox" name="auctionConsent" value="yes" required/>
-         <span>I authorize a temporary $10 card hold on my first bid. SoldKicks releases that hold after verification. I authorize the final auction charge only if I win.</span>
+         <span>Save my card for this auction. I authorize the final auction charge only if I win. Bidding does not place a hold.</span>
        </label>
        <div className="flex flex-wrap gap-2">
          <button type="submit" className="primary min-h-11" disabled={busy}>Continue to Stripe to add a card</button>

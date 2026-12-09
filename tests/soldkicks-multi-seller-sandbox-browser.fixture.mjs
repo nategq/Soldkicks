@@ -85,7 +85,8 @@ test('actual Sandbox browser transport addresses two exact merchants and enrolle
      cancel:async (id,_p,o)=>{assert.equal(o.stripeAccount,accountA);await new Promise(r=>setTimeout(r,3));
        Object.assign(holds.get(id),{status:'canceled',amount_capturable:0});return holds.get(id);}},
  };
- const payActor=uid=>actor(uid,{env:paymentEnv,makeStripe:()=>stripe,rpc:async(n,a)=>(await db.query('select public.'+n+'('+Object.keys(a).map((k,i)=>k+'=>$'+(i+1)).join(',')+') as v',Object.values(a))).rows[0].v});
+ const payRpc=async(n,a)=>(await db.query('select public.'+n+'('+Object.keys(a).map((k,i)=>k+'=>$'+(i+1)).join(',')+') as v',Object.values(a))).rows[0].v;
+ const payActor=uid=>actor(uid,{env:paymentEnv,makeStripe:()=>stripe,rpc:payRpc});
  const hostPay=payActor(sellerA);
  const prepared=await (await post(hostPay,{action:'prepare',roomId:roomA,listingId:lotA,openingCents:1400})).json();
  assert.equal(prepared.state,'preparing');
@@ -110,7 +111,7 @@ test('actual Sandbox browser transport addresses two exact merchants and enrolle
  const bid={...ids,action:'bid',bidId:uid(333),amountCents:1400};
  const first=await post(payActor(buyerA),bid);assert.equal((await first.json()).state,'accepted');
  assert.equal((await (await post(payActor(buyerA),bid)).json()).state,'accepted');
- assert.equal(holds.size,1);assert.equal([...holds.values()][0].status,'canceled');
+ assert.equal(holds.size,0);
  await db.exec('reset role');
  assert.equal((await db.query('select count(*)::int n from '+s+'.due_rounds')).rows[0].n,1);
  // Model the reviewed bid as a reservation without terminal Stripe evidence.
@@ -131,6 +132,13 @@ test('actual Sandbox browser transport addresses two exact merchants and enrolle
  await db.query(`insert into ${s}.entry_attempts(round_id,buyer_id,consent_id,seller_account,stripe_customer,stripe_method,started_at,replay_until)
    values($1,$2,$3,$4,'cus_TestUnresolved','pm_TestUnresolved',clock_timestamp()-interval '3 minutes',clock_timestamp()+interval '1 day')`,
    [expired,buyerB,uid(1000),accountB]);
+ const ticks=[];
+ const invited=actor(buyerB,{env:paymentEnv,makeStripe:()=>stripe,rpc:payRpc,
+   settleDueRound:async(room,round)=>{ticks.push([room,round]);return true;}});
+ assert.equal((await post(invited,{action:'settle_due',roomId:roomB,roundId:ids.roundId})).status,404);
+ assert.equal((await post(invited,{action:'settle_due',...ids})).status,404);
+ assert.equal((await post(invited,{action:'settle_due',roomId:roomB,roundId:expired})).status,200);
+ assert.deepEqual(ticks,[[roomB,expired]]);
  const close={action:'close_empty',roomId:roomB,roundId:expired};
  assert.equal((await post(payActor(buyerB),close)).status,404);
  assert.equal((await post(hostPay,{...ids,action:'close_empty'})).status,404);

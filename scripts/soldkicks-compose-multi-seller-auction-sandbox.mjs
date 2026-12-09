@@ -39,7 +39,8 @@ function scoped(name){
 export function composeMultiSellerAuctionSandbox(){
  return ['begin;',source('auction-multi-seller-sandbox/00-isolation.sql'),...schemas.map(scoped),
   one(source('auction-multi-seller-sandbox/99-transport.sql'),'-- Grant only the already reviewed',
-  source('auction-multi-seller-sandbox/98-browser.sql')+'\n-- Grant only the already reviewed'),source('auction-multi-seller-sandbox/101-close-empty-round.sql'),'commit;'].join('\n');
+  source('auction-multi-seller-sandbox/98-browser.sql')+'\n-- Grant only the already reviewed'),source('auction-multi-seller-sandbox/101-close-empty-round.sql'),
+  source('auction-multi-seller-sandbox/102-setup-only-bids.sql'),'commit;'].join('\n');
 }
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1])
  process.stdout.write(composeMultiSellerAuctionSandbox());

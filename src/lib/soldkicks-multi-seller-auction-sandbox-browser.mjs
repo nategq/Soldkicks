@@ -27,7 +27,7 @@ async function body(request){
    const fields=Object.keys(x??{}).sort().join(',');
    if(!x||!uuid(x.roomId))return null;
    if(x.action==='prepare'&&fields==='action,listingId,openingCents,roomId'&&uuid(x.listingId)&&validCents(x.openingCents))return x;
-   if(['cancel','start','verify','close_empty'].includes(x.action)&&fields==='action,roomId,roundId'&&uuid(x.roundId))return x;
+   if(['cancel','start','verify','close_empty','settle_due'].includes(x.action)&&fields==='action,roomId,roundId'&&uuid(x.roundId))return x;
    if(x.action==='setup'&&fields==='action,consentVersion,roomId,roundId'&&uuid(x.roundId)&&x.consentVersion==='soldkicks-direct-auction-card-v1')return x;
    if(x.action==='shipping'&&fields==='action,address,roomId,roundId'&&uuid(x.roundId))return x;
    if(x.action==='bid'&&fields==='action,amountCents,bidId,roomId,roundId'&&[x.roundId,x.bidId].every(uuid)&&Number.isSafeInteger(x.amountCents)&&x.amountCents>=50&&x.amountCents<=1000000)return x;
@@ -51,8 +51,8 @@ function snapshot(x,roomId,payments){
 }
 
 /** @param {{env?:NodeJS.ProcessEnv,viewer?:()=>Promise<{id:string,emailVerified:boolean,isAnonymous:boolean}|null>,
- * makeStripe?:(key:string)=>unknown,rpc?:(name:string,args:Record<string,unknown>)=>Promise<unknown>}} [ports] */
-export function buildMultiSellerSandboxBrowser({env=process.env,viewer,rpc,makeStripe}={}){
+ * makeStripe?:(key:string)=>unknown,settleDueRound?:(roomId:string,roundId:string)=>Promise<boolean>,rpc?:(name:string,args:Record<string,unknown>)=>Promise<unknown>}} [ports] */
+export function buildMultiSellerSandboxBrowser({env=process.env,viewer,rpc,makeStripe,settleDueRound}={}){
  const scope=readMultiSellerSandboxBrowserScope(env);
  const payments=env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER_PAYMENTS==='rehearsal'&&typeof makeStripe==='function';
  async function actor(roomId){
@@ -87,6 +87,12 @@ export function buildMultiSellerSandboxBrowser({env=process.env,viewer,rpc,makeS
        if(['ready','pending','not_ready','saved','accepted','verification_pending','verification_required','not_a_raise','conflict','review'].includes(r?.state))
          return Response.json({state:r.state},{headers});
        return absent();
+     }
+     if(x.action==='settle_due'){
+       if(!payments||who.read.state!=='settling'||who.read.roundId!==x.roundId||
+          !(Date.parse(who.read.serverNow)>=Date.parse(who.read.endsAt))||typeof settleDueRound!=='function')return absent();
+       const settled=await settleDueRound(x.roomId,x.roundId);
+       return Response.json({state:settled?'settlement_checked':'pending'},{status:settled?200:503,headers});
      }
      if(x.action==='close_empty'){
        if(!payments||who.read.role!=='seller'||who.read.roundId!==x.roundId||

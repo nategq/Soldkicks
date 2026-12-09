@@ -1,5 +1,4 @@
 import {buildAuctionBuyerSetup} from './soldkicks-direct-auction-buyer-setup.mjs';
-import {releaseMultiSellerEntryBeforeBid} from './soldkicks-multi-seller-auction-live-entry-holds.mjs';
 import {validShipTo} from './soldkicks-direct-auction-browser-entry.mjs';
 import {readDirectAuctionView} from './soldkicks-direct-auction-panel-contract.mjs';
 
@@ -182,15 +181,7 @@ export function buildMultiSellerLiveBrowser({env=process.env,viewer,rpc,makeStri
          ?answer('open',{roomId:x.roomId,roundId:x.roundId}):unavailable();
      }
      if(x.action==='bid'){
-       if(!a.view.readyToBid)return answer('verification_pending');
-       if(a.row.entryReleased!==true){
-         if(env.SOLDKICKS_MULTI_SELLER_AUCTION_HOLD_CLEANUP!=='approved'||a.view.state!=='open'||!a.view.canBid)
-           return answer('verification_pending');
-         const stripe=makeStripe(key);
-         if(!await eligible(stripe,a.row.accountId,a.row.sellerId)||!await releaseMultiSellerEntryBeforeBid({
-           stripe,rpc,roundId:x.roundId,buyerId:a.id,sellerAccount:a.row.accountId,
-         }))return answer('verification_pending');
-       }
+       if(!a.view.readyToBid||a.view.state!=='open'||!a.view.canBid)return answer('verification_pending');
        return await rpc(prefix+'write_bid',{p_round:x.roundId,p_buyer:a.id,p_bid:x.bidId,p_cents:x.amountCents})===true
          ?answer('accepted'):answer('conflict',{},409);
      }

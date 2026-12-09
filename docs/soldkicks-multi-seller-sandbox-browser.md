@@ -4,7 +4,7 @@ The private page /live/direct-auction-sandbox/[roomId] uses the same signed-acto
 
 - Requires a protected Preview of the exact SoldKicks branch and release commit, the isolated database and Stripe Sandbox platform, and an immutable database attestation matching the deployed origin. Both the room and payment switches default off: `SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER=rehearsal` and `SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER_PAYMENTS=rehearsal`. Do not turn either on without the reviewed test scope.
 - The server derives the room, seller and exactly two invited buyer roles from database records. Test buyers accept payment terms and open Stripe Sandbox Checkout in setup mode, return to the same room to verify the card, and save test shipping details. Both buyers must be ready before the test seller can start the countdown.
-- During the round, only an invited buyer with current card and shipping proofs can bid. The first entry requires a verified canceled test hold before bid insertion. Replayed requests reuse the original proof rather than creating another hold.
+- During the round, only an invited buyer with verified SetupIntent and shipping can bid. Bid submission writes only to the private ledger. A winner PaymentIntent is created after the countdown through the settlement worker.
 - Local HTTP and isolated PostgreSQL fixtures use a synthetic Stripe double. They do not prove hosted Stripe Checkout, the real issuer challenge, signed Stripe event delivery, a receipt or production activation.
 
 Hosted rehearsal still requires two admitted test sellers on the exact
@@ -27,3 +27,16 @@ Use the Sandbox Stripe connected account and the exact round and consent
 metadata to reconcile an unresolved entry attempt before manually releasing its
 inventory. Verify the exact intent's capture and cancellation status. A closed
 round or the browser's `review` result alone does not establish its Stripe status.
+
+
+## Setup-only bids and settlement
+
+Apply `102-setup-only-bids.sql` to the isolated Sandbox, and reapply
+`97-winner-receipt.sql` with its receipt install scope if receipt access is
+enabled. Existing holds and accepted bids remain available for reconciliation.
+The worker selects from accepted bids alone. The open room can send a signed-in
+settlement kick on expiry. The owner's scheduled worker in `103-settlement-scheduler.sql` also needs to be active
+so rounds can settle after all participants leave.
+
+If a winning card requires authentication, complete 3DS on the bound
+PaymentIntent. Keep signed webhook delivery active while the order is pending.

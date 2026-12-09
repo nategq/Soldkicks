@@ -18,7 +18,7 @@ try{
  await db.exec("set soldkicks.auction_claims_install_scope='aloahvgxogdhyflipppr:canonical-claims-only-v1';");
  for(const file of ['claims-bootstrap','due-round','writer','pipeline','durable-settlement','order-handoff','stock-gate','legacy-fence','pilot-host'])
   await db.exec(sql('../supabase/release-candidates/soldkicks-live-direct-auction-'+file+'.sql'));
- for(const file of ['auction-enrollment','admission-v1','live-auction-writers','live-terminal','live-browser','live-entry-holds'])
+ for(const file of ['auction-enrollment','admission-v1','live-auction-writers','live-terminal','live-browser','live-entry-holds','live-setup-only-bids'])
   await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-'+file+'.sql'));
  const rpc=async(n,...args)=>(await db.query('select public.soldkicks_auction_'+n+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') v',args)).rows[0].v;
  const setup=(round,act,op,v={})=>rpc('multi_live_browser_setup',room,round,act,op,v);
@@ -60,7 +60,8 @@ try{
  assert.equal(await rpc('multi_live_publish',seller,room,round),true);
  assert.equal((await view(buyer)).entryReleased,false);
  assert.equal(await rpc('multi_live_browser_cancel',room,seller,round),false);
- assert.equal(await rpc('multi_live_write_bid',round,buyer,id(8),500),false);
+ assert.equal(await rpc('multi_live_write_bid',round,rival,id(10),500),false);
+ assert.equal(await rpc('multi_live_write_bid',round,buyer,id(8),500),true);
  const hold=await rpc('multi_live_reserve_entry_hold',round,buyer);
  assert.equal(hold.sellerAccount,account);
  assert.equal(hold.intentId,null);
@@ -78,5 +79,5 @@ try{
  await db.exec('reset role; set role authenticated');
  await assert.rejects(rpc('multi_live_browser_actor',room,seller),/permission denied/);
  await assert.rejects(db.query('select * from soldkicks_auction_direct.multi_live_browser_setup'),/permission denied/);
- console.log('Independent browser SQL: closed scope, exact actor, private Checkout proof, host start, no bid without release, replay passed.');
+ console.log('Independent browser SQL: closed scope, exact actor, private Checkout proof, host start, no bid without card and shipping, replay passed.');
 }finally{await db.close();}

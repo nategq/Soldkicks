@@ -61,15 +61,15 @@ test('receipt requires the exact winner and signed isolated paid order terminal 
    assert.equal(await rpc('mark_buyer_setup_ready',room,round,buyer,consentId,session,'seti_'+suffix,method),true);
    const addr={name:'Synthetic Buyer',address:{line1:'1 Fixture Lane',city:'Fixture City',state:'NY',postal_code:'11111',country:'US'}};
    assert.equal(await rpc('save_actor_shipping',room,round,buyer,host,account,addr),true);
-   leases.push({buyer,consentId,customer,method,suffix});
+   leases.push({buyer,consentId,customer,method});
   }
   assert.equal((await hostOp('start',round)).state,'open');
-  for(const [i,{buyer,consentId,customer,method,suffix}] of leases.entries()){
-   const attempt=await rpc('reserve_entry',round,buyer,consentId,account,customer,method);
-   assert.equal(attempt.outcome,'reserved');
-   const values=[round,buyer,attempt.attemptKey,account,customer,method,'pi_Hold'+suffix,'canceled','usd',1000,1000,0];
-   assert.equal((await rpc('record_released_entry',...values,true,new Date().toISOString())).outcome,'invalid_proof');
-   assert.equal((await rpc('record_released_entry',...values,false,new Date().toISOString())).outcome,'released');
+  for(const [i,{buyer,consentId,customer,method}] of leases.entries()){
+   // Retain an unresolved pre-upgrade reservation without treating it as a bid or requiring it to settle.
+   if(n===1&&i===0){
+    assert.equal((await rpc('reserve_entry',round,buyer,consentId,account,customer,method)).outcome,'reserved');
+    continue;
+   }
    assert.equal((await rpc('write_verified_bid',round,buyer,id(n*100+i),1300+i*100)).outcome,'accepted');
   }
   assert.equal((await rpc('acquire_mapped_round',room,round)).outcome,'not_due');

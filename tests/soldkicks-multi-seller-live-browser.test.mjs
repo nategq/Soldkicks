@@ -56,11 +56,11 @@ test('host stages exact listing and publishes an exact ready round after fresh s
  assert.equal((await mismatch.port.handle(req({action:'start',roundId:round}))).status,404);
  assert.equal(mismatch.calls.some(([n])=>n.endsWith('publish')),false);
 });
-test('unreleased entry refuses a new authorization; a settled proof allows exact idempotent DB bid',async()=>{
+test('verified card and shipping allow an exact idempotent bid without calling Stripe',async()=>{
  const row={...snapshot,role:'buyer',state:'open',startsAt:'2026-12-09T00:00:00Z',endsAt:'2026-12-09T00:05:00Z',nextCents:500};
  const unsafe=fixture({actor:buyer,row,mode:{...env,SOLDKICKS_MULTI_SELLER_AUCTION_HOLD_CLEANUP:undefined}});
- assert.equal((await (await unsafe.port.handle(req({action:'bid',roundId:round,bidId:bid,amountCents:500}))).json()).state,'verification_pending');
- assert.equal(unsafe.calls.some(([n])=>n.endsWith('write_bid')),false);
+ assert.equal((await (await unsafe.port.handle(req({action:'bid',roundId:round,bidId:bid,amountCents:500}))).json()).state,'accepted');
+ assert.equal(unsafe.calls.some(([n])=>n.endsWith('write_bid')),true);
  const safe=fixture({actor:buyer,row:{...row,entryReleased:true}});
  for(let i=0;i<2;i++)assert.equal((await (await safe.port.handle(req({action:'bid',roundId:round,bidId:bid,amountCents:500}))).json()).state,'accepted');
  assert.deepEqual(safe.calls.at(-1),['soldkicks_auction_multi_live_write_bid',{p_round:round,p_buyer:buyer,p_bid:bid,p_cents:500}]);
