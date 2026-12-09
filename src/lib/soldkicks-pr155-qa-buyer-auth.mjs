@@ -36,7 +36,7 @@ async function readCredential(request){
 export async function buyerAuthCheck(request,{env,claimOnce,makeAdmin,makeBuyer}){
   const scope=qaBuyerCheckScope(env),u=new URL(request.url);
   if(!scope||u.origin!==scope.origin||u.pathname!==checkPath||u.search)return json(404,'unavailable');
-  if(request.method==='GET')return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Sandbox buyer check</title><h1>Sandbox buyer session check</h1><form method="post"><label>One-time operator code <input type="password" autocomplete="off" name="code" required></label><button>Run session check</button></form>',{headers:{...header,'Content-Type':'text/html; charset=utf-8'}});
+  if(request.method==='GET')return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Sandbox buyer check</title><h1>Sandbox buyer session check</h1><form method="post"><label>One-time operator code <input type="password" autocomplete="off" name="code" required></label><button>Run session check</button></form>',{headers:{...header,'Referrer-Policy':'same-origin','Content-Type':'text/html; charset=utf-8'}});
   if(request.method!=='POST'||request.headers.get('origin')!==scope.origin)return json(404,'unavailable');
   const sessions=[];let checked=0,cleaned=0;
   try{
