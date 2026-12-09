@@ -29,11 +29,10 @@ export function loadLiveScanCatalog(signal:AbortSignal){
 export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
   signal:AbortSignal,lookup:LookupRequest=fetchScanCatalog,takeFullFramePass?:()=>boolean){
   let code=candidate.code;
-  let size:string|undefined;
   let result:ScanLookup|undefined;
   let embedding:number[]|undefined;
   if(!signal.aborted&&code)result=await lookup({code},signal);
-  if(result?.matches.length)return {result,code,size,embedding};
+  if(result?.matches.length)return {result,code,size:undefined,embedding};
   // Start the on-device visual pass alongside OCR. A slow/illegible label
   // must not exhaust the entire appearance budget on a mobile device.
   const visual=(async()=>{
@@ -45,7 +44,7 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   const label=candidate.label?await whileScanning(candidate.label,labelSignal)
     :await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
   const style=label?.styleCode;
-  size=label?.sizeTag;
+  const size=label?.sizeTag;
   if(!signal.aborted&&style&&style!==code&&!result?.ambiguousCode)result=await lookup({code:style},signal);
   code=style??code;
   if(result?.ambiguousCode)return {result,code,size,embedding};
