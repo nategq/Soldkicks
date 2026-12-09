@@ -33,10 +33,9 @@ test('camera samples every half second and rejects dim, blown-out, flat, and blu
 test('camera shares lazy OCR across result-sheet pauses and starts it before snapshot encoding',()=>{
  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
- const shell=readFileSync(new URL('../src/components/SmartScanCameraView.tsx',import.meta.url),'utf8');
  assert.match(scanner,/const readLabel=localLabelReader\(session.signal\);[\s\S]*?restartRecognition.current=\([\s\S]*?\},previous,readLabel\);/);
  assert.match(camera,/candidate.label=readLabel\(frame\);[\s\S]*?void takeSneakerPhoto\(frame\)/);
- assert.match(shell,/className=\{reticle.reticle\} data-locked=\{Boolean\(result\)\}/);
+ assert.match(scanner,/className=\{reticle.scope\} data-locked=\{Boolean\(fromCamera&&selected\)\}/);
  assert.match(scanner,/\.filter\(match=>match.id!==scanResult\?\.matches\[0\]\?\.id&&Boolean\(match.verificationToken\)\)\.slice\(0,3\)/);
 });
 
