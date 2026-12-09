@@ -35,7 +35,9 @@ begin
   where p.pronamespace='public'::regnamespace and starts_with(p.proname,'soldkicks_auction_multi_test_') loop
    execute format('revoke all on function %s from public,anon,authenticated,service_role',f.signature);
    if replace(f.proname,'soldkicks_auction_multi_test_','') in (
-    'assert_scope','attest_historical_seller','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round','read_exact_claim','reserve_provider_lane',
+    'assert_scope','attest_historical_seller','browser_actor','browser_draft','browser_payment_frame',
+    'get_buyer_setup','reserve_buyer_setup','bind_buyer_setup','mark_buyer_setup_ready','save_actor_shipping',
+    'read_bid_retry','reserve_entry','record_released_entry','write_verified_bid','read_exact_room_round','acquire_mapped_round','read_exact_claim','reserve_provider_lane',
     'bind_provider_intent','consume_verified_terminal','release_paid_room','read_winner_auth_claim','reserve_winner_auth'
    ) then execute format('grant execute on function %s to service_role',f.signature); end if;
  end loop;

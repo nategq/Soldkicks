@@ -33,7 +33,7 @@ create table soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot(
  profile_id uuid primary key references soldkicks_auction_multi_test.marketplace_profiles(id),
  consent_version text not null check(consent_version='soldkicks-live-direct-onboarding-v1'),consent_at timestamptz not null default clock_timestamp(),
  stripe_account_id text not null unique check(stripe_account_id~'^acct_[A-Za-z0-9]{4,120}$'
-   and stripe_account_id not in ('acct_1UhWcfL3kS8Xmdg8','acct_1Uk6uMQ6vSdwFPCm','acct_1UhOA1LgC2aFSiLC')
+   and stripe_account_id not in ('acct_1UhWcfL3kS8Xmdg8','acct_1Uk6uMQ6vSdwFPCm','acct_1UhOA1LgC2aFSiLC','acct_1UhZiHLXC9a8QD9m')
    and (stripe_account_id<>'acct_1Ujk8ALgC2nAxcaz' or profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d')),
  unique(profile_id,stripe_account_id)
 );

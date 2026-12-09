@@ -6,7 +6,10 @@ import {pathToFileURL} from 'node:url';
 const branch='soldkicks-open-seller-auctions';
 const sandboxRef='uorfkmptxsgwdkezacyc';
 const sandboxPlatform='acct_1UhOA1LgC2aFSiLC';
-const oldAccount='acct_1Ujk8ALgC2nAxcaz';
+const historicalAccount='acct_1Ujk8ALgC2nAxcaz';
+const historicalProfile='19ea7346-52ca-45c4-a575-f898fd04ed5d';
+const wrongProfileAccount='acct_1UhZiHLXC9a8QD9m';
+const historicalMarker='soldkicks_sandbox_direct_onboarding_v1';
 const livePlatform='acct_1UhWcfL3kS8Xmdg8';
 const liveSeller='acct_1Uk6uMQ6vSdwFPCm';
 const shaPattern=/^[a-f0-9]{40}$/;
@@ -29,14 +32,19 @@ function sameEvents(events){
   return Array.isArray(events)&&[...events].sort().join(',')===requiredEvents.join(',');
 }
 function distinctFixtures(rows){
-  return Array.isArray(rows)&&rows.length===2&&
-    new Set(rows.map(x=>x?.accountId)).size===2&&new Set(rows.map(x=>x?.profileId)).size===2&&rows.every(x=>
-      /^acct_[A-Za-z0-9]{4,120}$/.test(x?.accountId??'')&&uuid.test(x?.profileId??'')&&
-      ![oldAccount,livePlatform,liveSeller,sandboxPlatform].includes(x.accountId)&&
-      x.providerAttested===true&&x.databaseApproved===true&&x.testMode===true);
+  if(!Array.isArray(rows)||rows.length!==2||new Set(rows.map(x=>x?.accountId)).size!==2||
+    new Set(rows.map(x=>x?.profileId)).size!==2)return false;
+  return rows.every(x=>{
+    if(!/^acct_[A-Za-z0-9]{4,120}$/.test(x?.accountId??'')||!uuid.test(x?.profileId??'')||
+      [wrongProfileAccount,livePlatform,liveSeller,sandboxPlatform].includes(x.accountId)||
+      x.providerProfileId!==x.profileId||x.providerAttested!==true||x.databaseApproved!==true||x.testMode!==true)return false;
+    if(x.accountId!==historicalAccount&&x.profileId!==historicalProfile)return true;
+    return x.accountId===historicalAccount&&x.profileId===historicalProfile&&x.historicalAttestation===true&&
+      x.soldkicks_onboarding_scope===historicalMarker;
+  });
 }
 function rpcReady(db){
-  const ops=['assert_scope','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round',
+  const ops=['assert_scope','attest_historical_seller','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round',
     'read_exact_claim','reserve_provider_lane','bind_provider_intent','read_winner_auth_claim','reserve_winner_auth',
     'consume_verified_terminal','release_paid_room'];
   return Array.isArray(db?.serviceOnlyOperations)&&new Set(db.serviceOnlyOperations).size===ops.length&&ops.every(op=>db?.serviceOnlyOperations.includes(op));

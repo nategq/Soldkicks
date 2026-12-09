@@ -73,6 +73,7 @@ test('candidate is closed by default; approved Sandbox actors get distinct immut
     assert.equal((await reserve(a)).requestKey,ba.requestKey);
     assert.equal(await bind(b,ba.requestKey,'acct_SandboxNewA'),false);
     assert.equal(await bind(a,ba.requestKey,'acct_1UhOA1LgC2aFSiLC'),false);
+    assert.equal(await bind(a,ba.requestKey,'acct_1UhZiHLXC9a8QD9m'),false);
     assert.equal(await bind(a,ba.requestKey,'acct_SandboxNewA'),true);
     assert.equal(await bind(a,ba.requestKey,'acct_SandboxNewA'),true);
     assert.equal(await bind(a,ba.requestKey,'acct_Replacement'),false);

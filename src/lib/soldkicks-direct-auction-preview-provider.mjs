@@ -1,3 +1,4 @@
+import {isMultiSellerSandboxBuyerScope} from './soldkicks-multi-seller-auction-sandbox-buyer-scope.mjs';
 import {isLiveAuctionBrowserScope} from './soldkicks-live-direct-auction-browser-scope.mjs';
 import {isAuctionPreviewScope} from './soldkicks-direct-auction-preview-scope.mjs';
 
@@ -12,6 +13,11 @@ export function buildAuctionPreviewStripeProvider({scope,stripe}){
   return buildAuctionBuyerStripeProvider({scope,stripe});
 }
 
+export function buildMultiSellerSandboxBuyerStripeProvider({scope,stripe}){
+  if(!isMultiSellerSandboxBuyerScope(scope))throw Error('Multi-seller auction Sandbox is unavailable');
+  return buildAuctionBuyerStripeProvider({scope,stripe});
+}
+
 export function buildLiveAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
   if(!isLiveAuctionBrowserScope(scope))throw Error('Auction buyer connection is unavailable');
   return buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent});
@@ -20,6 +26,7 @@ export function buildLiveAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIn
 function buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
   if(!stripe)throw Error('Auction buyer connection is unavailable');
   const live=isLiveAuctionBrowserScope(scope);
+  const multi=isMultiSellerSandboxBuyerScope(scope);
   const sessionMode=live?'cs_live_':'cs_test_';
   const buyerMarker=live?'soldkicks_private_auction_live_buyer':metadataKey;
   const seller=scope.sellerAccountId;
@@ -30,7 +37,7 @@ function buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
     if(platform?.id!==scope.platformAccountId)throw Error('The Stripe Sandbox platform does not match');
     const connected=await stripe.accounts.retrieve(seller);
     if(connected?.id!==seller||connected.type!=='standard'||connected.charges_enabled!==true||
-      connected.payouts_enabled!==true||(live&&(connected.country!=='US'||connected.details_submitted!==true||
+      connected.payouts_enabled!==true||multi&&connected.livemode===true||((live||multi)&&(connected.country!=='US'||connected.details_submitted!==true||
         connected.capabilities?.card_payments!=='active'||connected.controller?.stripe_dashboard?.type!=='full'||
         connected.controller?.fees?.payer!=='account'||connected.controller?.losses?.payments!=='stripe'||
         connected.requirements?.disabled_reason!=null||connected.requirements?.currently_due?.length!==0||
@@ -51,22 +58,22 @@ function buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
     return customer;
   }
   function exactLaunch(url,room,status){
-    return url===scope.origin+'/live/'+room+'?auctionCard='+status;
+    return (!multi||scope.roomId===room)&&url===scope.origin+(multi?'/live/direct-auction-sandbox/':'/live/')+room+'?auctionCard='+status;
   }
   return {
     async requireSeller(){await assertSeller(seller);return true;},
     async reserveCustomer({buyerId,sellerAccount,customerId,roundId}){
-      if(!buyerAllowed(buyerId)||(live&&!key(roundId)))throw Error('Auction Sandbox buyer is unavailable');
+      if(!buyerAllowed(buyerId)||(live&&!key(roundId))||(multi&&roundId!==scope.roundId))throw Error('Auction Sandbox buyer is unavailable');
       await assertSeller(sellerAccount);
       if(customerId)return (await readCustomer(customerId,buyerId)).id;
       const customer=await stripe.customers.create({metadata:{[buyerMarker]:buyerId}},
-        {...account,idempotencyKey:(live?'sk-private-auction-live-customer-v1-'+roundId+'-':'sk-private-auction-qa-customer-v1-')+buyerId});
+        {...account,idempotencyKey:(live?'sk-private-auction-live-customer-v1-'+roundId+'-':multi?'sk-multi-auction-qa-customer-v1-'+roundId+'-':'sk-private-auction-qa-customer-v1-')+buyerId});
       return requireCustomer(customer,buyerId).id;
     },
     async createSetupSession(params,{stripeAccount,idempotencyKey}){
       const m=params?.metadata;
       if(params?.mode!=='setup'||params.currency!=='usd'||params?.allowed_payment_method_types?.join(',')!=='card'||
-        !id(params.customer,'cus')||m?.sk_scope!==setupVersion||![m.sk_room,m.sk_round,m.sk_consent].every(key)||
+        !id(params.customer,'cus')||m?.sk_scope!==setupVersion||multi&&m.sk_round!==scope.roundId||![m.sk_room,m.sk_round,m.sk_consent].every(key)||
         idempotencyKey!=='sk-auction-buyer-setup-'+m.sk_consent||
         Object.keys(m).length!==4||Object.keys(m).some(k=>params.setup_intent_data?.metadata?.[k]!==m[k])||
         !exactLaunch(params.success_url,m.sk_room,'complete')||!exactLaunch(params.cancel_url,m.sk_room,'canceled'))
@@ -92,7 +99,7 @@ function buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
     async authorizeAndRelease(input){
       const {roundId,buyerId,consentId,sellerAccount,customerId,paymentMethodId,amountCents,currency,
         replayUntil,idempotencyKey}=input;
-      if(![roundId,consentId].every(key)||!buyerAllowed(buyerId)||!id(customerId,'cus')||!id(paymentMethodId,'pm')||
+      if(multi&&roundId!==scope.roundId||![roundId,consentId].every(key)||!buyerAllowed(buyerId)||!id(customerId,'cus')||!id(paymentMethodId,'pm')||
         amountCents!==1000||currency!=='usd'||!idempotencyKey?.startsWith('sk-entry-v1-')||
         !key(idempotencyKey.slice(12))||!(Date.now()<Date.parse(replayUntil)))
         throw Error('Auction Sandbox authorization is unavailable');

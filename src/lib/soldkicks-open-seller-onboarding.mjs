@@ -26,7 +26,7 @@ export function openSellerPreviewScope(env=process.env){
       env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_STRIPE_KEY].includes(key)||
     env.SOLDKICKS_DIRECT_AUCTION_REAL_MONEY==='approved'||env.SOLDKICKS_DIRECT_AUCTION_WORKER_MODE==='live'||
     env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE==='drain'||
-    ids.length<1||ids.length>10||new Set(ids).size!==ids.length||!ids.every(uuid))return null;
+    ids.length<1||ids.length>10||new Set(ids).size!==ids.length||!ids.every(id=>uuid(id)&&!pilotActors.includes(id)))return null;
   const ctx=Object.freeze({origin:'https://'+host,key,platform:sandboxPlatform,livemode:false,profiles:Object.freeze(ids),excluded:Object.freeze([])});
   scopes.add(ctx);return ctx;
 }
@@ -56,7 +56,7 @@ const sellerAccountParams=id=>({country:'US',controller:{
   profile_id:id,soldkicks_direct_scope:scopeMarker,
 }});
 function exactAccount(a,id,actor,live,existingFixture=false){
-  return account(a?.id)&&a.id===id&&(a.livemode===undefined||a.livemode===live)&&a.country==='US'&&
+  return account(a?.id)&&(live||id!=='acct_1UhZiHLXC9a8QD9m')&&a.id===id&&(a.livemode===undefined||a.livemode===live)&&a.country==='US'&&
     a.metadata?.profile_id===actor&&(existingFixture
       ? !live&&actor===sandboxFixture.sellerId&&id===sandboxFixture.accountId&&
         a.metadata?.soldkicks_onboarding_scope==='soldkicks_sandbox_direct_onboarding_v1'&&

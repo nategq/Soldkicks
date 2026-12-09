@@ -28,7 +28,13 @@ evidence statement must come from its own authoritative surface.
   The server requires `NEXT_PUBLIC_APP_URL === https://${VERCEL_URL}`.
   A reusable branch alias or old preview hostname fails. If matching the
   generated URL through secure platform configuration cannot be done on the
-  intended deployment, keep the rehearsal blocked; do not relax the guard.
+  intended deployment, keep the rehearsal blocked. A later reviewed change
+  may derive the origin on the server only from Vercel's system VERCEL_URL
+  after strict generated SoldKicks hostname, exact Git branch, exact test
+  Stripe platform and Sandbox DB checks. Gate every browser, worker and
+  callback against that generated origin and the immutable same-origin DB
+  attestation. Never use an incoming host, branch alias, production domain,
+  client-provided redirect or broad *.vercel.app match.
 - **Sandbox Supabase `db`**: `projectRef, namespace, withoutBrowserPrivileges,
   scopeState, scopeOrigin, platformId, serviceOnlyOperations`. Capture only
   the reviewed RPC suffixes, not row dumps. Check actual database location, then
@@ -38,10 +44,18 @@ evidence statement must come from its own authoritative surface.
   on production. `withoutBrowserPrivileges` requires anon/authenticated
   cannot invoke directly and cannot access private tables/schema.
 - **Stripe Sandbox `sandboxStripe`**: `platformId, livemode, sellers, endpoint`.
-  Each seller record is limited to
-  `{accountId,profileId,providerAttested,databaseApproved,testMode}`; match
-  two independently approved fixture profiles and connected test sellers. Do
-  not use the single-seller rehearsal merchant or any live seller. Endpoint
+  Each seller record includes accountId, profileId, providerProfileId,
+  providerAttested, databaseApproved, and testMode. The providerProfileId is
+  the exact profile ID confirmed in Stripe metadata. Match two independently
+  approved fixture profiles and connected test sellers. The existing seller
+  ending nAxcaz is allowed only for the original profile 19ea…ed5d after
+  verifying Stripe Test ownership and the exact Stripe
+  soldkicks_onboarding_scope=soldkicks_sandbox_direct_onboarding_v1 marker,
+  plus the independently verified private Sandbox DB historical attestation.
+  Include the marker and historicalAttestation:true only when readback proves
+  them. Neither historical identifier may be paired differently. The
+  other merchant ending a8QD9m remains excluded because it belongs to another
+  profile. Never use a live platform/merchant or fabricate proof. Endpoint
   metadata is `{origin,path,status,connect,livemode,events,protectionBypassScoped}`.
   Inspect the targeted destination and same generated host using authorized
   metadata, strip the protection query before populating origin/path.

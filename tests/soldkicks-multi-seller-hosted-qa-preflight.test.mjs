@@ -14,11 +14,12 @@ const exact={
     liveFlagsOff:true,keyModeVerified:'test',publishableModeVerified:'test',distinctCredentialLanes:true},
   db:{projectRef:sandbox,namespace:'soldkicks_auction_multi_test',scopeOrigin:host,platformId:platform,
     withoutBrowserPrivileges:true,scopeState:'sandbox_verified',
-    serviceOnlyOperations:['assert_scope','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round',
+    serviceOnlyOperations:['assert_scope','attest_historical_seller','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round',
       'read_exact_claim','reserve_provider_lane','bind_provider_intent','read_winner_auth_claim','reserve_winner_auth',
       'consume_verified_terminal','release_paid_room']},
   sandboxStripe:{platformId:platform,livemode:false,sellers:[1,2].map(i=>({
     accountId:'acct_SyntheticSeller'+i,profileId:'00000000-0000-4000-8000-00000000000'+i,
+    providerProfileId:'00000000-0000-4000-8000-00000000000'+i,
     providerAttested:true,databaseApproved:true,testMode:true,
   })),endpoint:{origin:host,path:'/api/webhooks/stripe-auction-multi-seller-sandbox',status:'enabled',connect:true,
     livemode:false,events:['payment_intent.succeeded','payment_intent.canceled'],protectionBypassScoped:true}},
@@ -55,4 +56,24 @@ test('untrusted input and embedded credential values are never echoed',()=>{
  e.sandboxStripe.sellers=[null,null];
  assert.doesNotMatch(JSON.stringify(check(e,sha)),/private-credential-marker/);
  assert.equal(check({},undefined).state,'BLOCKED');
+});
+
+test('the historical Sandbox account is accepted for only its exact profile with independent marker and DB proof',()=>{
+ const e=structuredClone(exact);
+ const historic={accountId:'acct_1Ujk8ALgC2nAxcaz',profileId:'19ea7346-52ca-45c4-a575-f898fd04ed5d',
+   providerProfileId:'19ea7346-52ca-45c4-a575-f898fd04ed5d',providerAttested:true,databaseApproved:true,testMode:true,
+   historicalAttestation:true,soldkicks_onboarding_scope:'soldkicks_sandbox_direct_onboarding_v1'};
+ e.sandboxStripe.sellers[0]=historic;
+ assert.equal(check(e,sha).state,'READY_TO_REHEARSE');
+ for(const wrong of [
+  {historicalAttestation:false}, {soldkicks_onboarding_scope:'wrong_scope'}, {providerAttested:false},
+  {providerProfileId:'00000000-0000-4000-8000-000000000001'},
+  {profileId:'00000000-0000-4000-8000-000000000001',providerProfileId:'00000000-0000-4000-8000-000000000001'},
+  {accountId:'acct_SyntheticOtherMerchant'}, {databaseApproved:false}, {testMode:false},
+ ]){
+  const bad=structuredClone(e);bad.sandboxStripe.sellers[0]={...historic,...wrong};
+  assert.ok(check(bad,sha).failures.includes('two_sandbox_merchants_unverified'));
+ }
+ e.sandboxStripe.sellers[1]={...e.sandboxStripe.sellers[1],accountId:'acct_1UhZiHLXC9a8QD9m'};
+ assert.ok(check(e,sha).failures.includes('two_sandbox_merchants_unverified'));
 });

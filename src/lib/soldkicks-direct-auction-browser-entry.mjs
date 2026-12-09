@@ -21,7 +21,7 @@ const unavailable=()=>json({state:'unavailable'},404);
 const cents=x=>Number.isSafeInteger(x)&&x>=50&&x<=1000000;
 function strip(input){const body={...input};delete body.action;return body;}
 
-function validShipTo(x){
+export function validShipTo(x){
   if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='address,name')return false;
   const street=x.address;
   if(!street||typeof street!=='object'||Array.isArray(street)||

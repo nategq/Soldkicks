@@ -26,6 +26,7 @@ test('separate Sandbox writer serves exact transport and settles independent sel
  for(const actor of [sellerA,sellerB,buyerA,buyerB])await db.query('insert into '+schema+'.marketplace_profiles(id) values($1)',[actor]);
  const register=(seller,account)=>db.query('insert into '+schema+".soldkicks_live_direct_seller_pilot(profile_id,consent_version,stripe_account_id) values($1,'soldkicks-live-direct-onboarding-v1',$2)",[seller,account]);
  await assert.rejects(register(sellerA,'acct_1Uk6uMQ6vSdwFPCm'),/violates check constraint/);
+ await assert.rejects(register(sellerA,'acct_1UhZiHLXC9a8QD9m'),/violates check constraint/);
  await assert.rejects(register(sellerA,'acct_1Ujk8ALgC2nAxcaz'),/violates check constraint/);
  await register(sellerA,accA);assert.equal(await attest(),null);
  await register(sellerB,accB);
@@ -33,9 +34,10 @@ test('separate Sandbox writer serves exact transport and settles independent sel
  assert.equal(await attest('acct_LivePlatformA'),null);
  assert.equal(await attest(platform,'https://other.vercel.app'),null);
  await db.exec('set role authenticated');await assert.rejects(attest(),/permission denied/);
+ await assert.rejects(rpc('write_verified_bid',id(9),buyerA,id(99),1000),/permission denied/);
  await db.exec('reset role; set role service_role');
  await assert.rejects(db.query('select * from '+schema+'.claims'),/permission denied/);
- await assert.rejects(rpc('write_verified_bid',id(9),buyerA,id(99),1000),/permission denied/);
+ assert.deepEqual(await rpc('write_verified_bid',id(9),buyerA,id(99),1000),{outcome:'unavailable'});
  await db.exec('reset role');
  const saved=[];
  for(const [n,host,account] of [[1,sellerA,accA],[2,sellerB,accB]]){

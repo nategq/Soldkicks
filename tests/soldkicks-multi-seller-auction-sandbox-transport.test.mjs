@@ -27,14 +27,16 @@ const winner={id:intentId,object:'payment_intent',livemode:false,amount:2000,cur
 const paid={...winner,status:'succeeded',amount_received:2000,latest_charge:{object:'charge',id:'ch_TestWinner',
   payment_intent:intentId,livemode:false,currency:'usd',paid:true,captured:true,status:'succeeded',amount_captured:2000,
   refunded:false,disputed:false,amount_refunded:0,payment_method_details:{type:'card'}}};
-function fixture({initial=null,verified=true,actor=buyerId}={}){
- let c=initial?{...claim,state:'charging',intentId}:claim,pi=initial;
+function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=sellerId,
+  connectPlatform=platform,type='standard',providerProfile=host,providerDashboard='full'}={}){
+ const merchant={sellerId:host,sellerAccount:account};
+ let c=initial?{...claim,...merchant,state:'charging',intentId}:{...claim,...merchant},pi=initial;
  const calls=[],events=new Set();
  const rpc=async(name,args)=>{
   assert.ok(name.startsWith('soldkicks_auction_multi_test_'));
   const op=name.slice('soldkicks_auction_multi_test_'.length);calls.push(op);
   if(op==='assert_scope')return verified?{state:'sandbox_verified',databaseRef:'uorfkmptxsgwdkezacyc'}:null;
-  if(op==='read_exact_room_round')return round;
+  if(op==='read_exact_room_round')return {...round,...merchant};
   if(op==='acquire_mapped_round')return {roundId,claimKey,outcome:'claimed'};
   if(op==='read_exact_claim')return c;
   if(op==='reserve_provider_lane')return true;
@@ -48,16 +50,21 @@ function fixture({initial=null,verified=true,actor=buyerId}={}){
   if(op==='release_paid_room')return 'applied';
   throw Error('unknown RPC');
  };
- const stripe={webhooks:sdk.webhooks,accounts:{async retrieve(a){return a===null?{id:platform}:
-  {id:a,type:'standard',charges_enabled:true,payouts_enabled:true,capabilities:{card_payments:'active'}};}},paymentIntents:{
-   async create(p,opts){assert.equal(opts.stripeAccount,seller);calls.push('create');assert.equal(p.confirm,false);return pi=winner;},
-   async retrieve(i,_p,opts){assert.equal(i,intentId);assert.equal(opts.stripeAccount,seller);calls.push('retrieve');return pi;},
-   async confirm(i,p,opts){assert.equal(i,intentId);assert.equal(opts.stripeAccount,seller);calls.push('confirm');
+ const stripe={webhooks:sdk.webhooks,accounts:{async retrieve(a){return a===null?{id:connectPlatform}:
+  {id:a,type,livemode:false,country:'US',details_submitted:true,charges_enabled:true,payouts_enabled:true,
+   capabilities:{card_payments:'active',transfers:'active'},
+   requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]},
+   controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:providerDashboard}},
+   metadata:{profile_id:providerProfile,...(account==='acct_1Ujk8ALgC2nAxcaz'
+     ?{soldkicks_onboarding_scope:'soldkicks_sandbox_direct_onboarding_v1'}:{soldkicks_direct_scope:'soldkicks_live_direct_marketplace_v1'})}};}},paymentIntents:{
+   async create(p,opts){assert.equal(opts.stripeAccount,account);calls.push('create');assert.equal(p.confirm,false);return pi=winner;},
+   async retrieve(i,_p,opts){assert.equal(i,intentId);assert.equal(opts.stripeAccount,account);calls.push('retrieve');return pi;},
+   async confirm(i,p,opts){assert.equal(i,intentId);assert.equal(opts.stripeAccount,account);calls.push('confirm');
      if(p.off_session===false)return pi={...winner,status:'requires_action',next_action:{type:'use_stripe_sdk'},
        client_secret:intentId+'_secret_TestSecret012345'};
      return pi=paid;},
  }};
- return {events,calls,deps:{env,rpc,viewer:async()=>({id:actor,email_confirmed_at:now}),
+ return {events,calls,deps:{env:{...env,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM:connectPlatform},rpc,viewer:async()=>({id:actor,email_confirmed_at:now}),
   makeStripe(k){assert.equal(k,stripeKey);calls.push('stripe');return stripe;}}};
 }
 const request=(path,data=ids,headers={})=>new Request(scope+path,{method:'POST',body:JSON.stringify(data),
@@ -109,4 +116,23 @@ test('winner-only 3DS re-confirms the same bound Sandbox intent after durable re
  assert.equal(r.headers.get('cache-control'),'private, no-store');
  assert.ok(x.calls.indexOf('reserve_winner_auth')<x.calls.indexOf('confirm'));
  assert.ok(!x.calls.includes('create'));
+});
+
+test('only the pinned historical profile/account may use a fully attested controller account in Sandbox',async()=>{
+ const historical={account:'acct_1Ujk8ALgC2nAxcaz',host:'19ea7346-52ca-45c4-a575-f898fd04ed5d',
+   connectPlatform:'acct_1UhOA1LgC2aFSiLC',type:'none'};
+ const ok=fixture(historical);
+ assert.deepEqual(await (await worker(job(),ok.deps)).json(),{state:'await_signed_terminal'});
+ assert.equal(ok.calls.filter(x=>x==='create').length,1);
+ for(const x of [
+  fixture({...historical,host:sellerId}),fixture({...historical,providerProfile:sellerId}),
+  fixture({...historical,type:'express'}),fixture({...historical,providerDashboard:'express'}),
+  fixture({...historical,connectPlatform:platform}),fixture({type:'none'}),
+  fixture({providerProfile:'f15640dd-29a2-41d7-b095-53af68694072'}),
+  fixture({account:'acct_1UhZiHLXC9a8QD9m'}),
+ ]){
+   assert.equal((await worker(job(),x.deps)).status,503);
+   assert.equal(x.calls.includes('create'),false);
+   assert.equal(x.calls.includes('confirm'),false);
+ }
 });

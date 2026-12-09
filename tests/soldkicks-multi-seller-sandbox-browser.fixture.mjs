@@ -59,7 +59,58 @@ test('actual Sandbox browser transport addresses two exact merchants and enrolle
  assert.equal((await post(a,{action:'cancel',roomId:roomA,roundId:opened.roundId})).status,200);
  assert.equal((await (await get(reader,roomA)).json()).state,'idle');
  assert.equal((await get(actor(sellerA,{env:{...env,VERCEL_ENV:'production'}}),roomA)).status,404);
+ const paymentEnv={...env,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER_PAYMENTS:'rehearsal'};
+ const customers=new Map(),sessions=new Map(),holds=new Map();let seq=0;
+ const fixtureAccount={type:'standard',country:'US',charges_enabled:true,payouts_enabled:true,details_submitted:true,
+   capabilities:{card_payments:'active'},controller:{stripe_dashboard:{type:'full'},fees:{payer:'account'},losses:{payments:'stripe'}},
+   requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
+ const stripe={
+   accounts:{retrieve:async x=>x?{...fixtureAccount,id:x}:({id:paymentEnv.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM})},
+   customers:{create:async (p,o)=>{const x={id:'cus_TestCustomer'+(++seq),livemode:false,metadata:p.metadata};
+     customers.set(x.id,{data:x,account:o.stripeAccount});return x;},
+     retrieve:async (x,_p,o)=>{assert.equal(customers.get(x).account,o.stripeAccount);return customers.get(x).data;}},
+   checkout:{sessions:{create:async (p,o)=>{const id='cs_test_AuctionFixture'+(++seq);
+     assert.equal(o.stripeAccount,accountA);assert.match(p.success_url,/direct-auction-sandbox.*auctionCard=complete/);
+     const x={...p,id,url:'https://checkout.stripe.com/c/pay/'+id,livemode:false,status:'open'};sessions.set(id,x);return x;},
+     retrieve:async (x,_p,o)=>{assert.equal(o.stripeAccount,accountA);return sessions.get(x);}}},
+   paymentMethods:{retrieve:async (x,_p,o)=>{assert.equal(o.stripeAccount,accountA);
+     return [...sessions.values()].map(v=>v.setup_intent?.payment_method).find(v=>v?.id===x);}},
+   paymentIntents:{
+     create:async (p,o)=>{assert.equal(o.stripeAccount,accountA);assert.equal(p.amount,1000);assert.equal(p.capture_method,'manual');
+       const id='pi_Verify'+(++seq),x={...p,id,livemode:false,status:'requires_capture',amount_received:0,amount_capturable:1000,
+       latest_charge:{id:'ch_Verify'+seq,object:'charge',livemode:false,payment_intent:id,amount:1000,currency:'usd',
+        captured:false,amount_captured:0,status:'succeeded',payment_method_details:{type:'card'}}};holds.set(id,x);return x;},
+     retrieve:async (id,_p,o)=>{assert.equal(o.stripeAccount,accountA);return holds.get(id);},
+     cancel:async (id,_p,o)=>{assert.equal(o.stripeAccount,accountA);await new Promise(r=>setTimeout(r,3));
+       Object.assign(holds.get(id),{status:'canceled',amount_capturable:0});return holds.get(id);}},
+ };
+ const payActor=uid=>actor(uid,{env:paymentEnv,makeStripe:()=>stripe,rpc:async(n,a)=>(await db.query('select public.'+n+'('+Object.keys(a).map((k,i)=>k+'=>$'+(i+1)).join(',')+') as v',Object.values(a))).rows[0].v});
+ const hostPay=payActor(sellerA);
+ const prepared=await (await post(hostPay,{action:'prepare',roomId:roomA,listingId:lotA,openingCents:1400})).json();
+ assert.equal(prepared.state,'preparing');
+ const ids={roomId:roomA,roundId:prepared.roundId};
+ assert.equal((await (await post(hostPay,{...ids,action:'start'})).json()).state,'awaiting_buyers');
+ assert.equal((await post(payActor(sellerB),{...ids,action:'start'})).status,404);
+ assert.equal((await post(payActor(buyerA),{...ids,roundId:roomB,action:'setup',consentVersion:'soldkicks-direct-auction-card-v1'})).status,404);
+ for(const [idx,id] of [buyerA,buyerB].entries()){
+   const who=payActor(id);
+   const f=await (await post(who,{...ids,action:'setup',consentVersion:'soldkicks-direct-auction-card-v1'})).json();
+   assert.equal(f.state,'setup');assert.match(f.url,/^https:\/\/checkout.stripe.com/);
+   const session=sessions.get(f.url.split('/').at(-1));const pm='pm_TestFixture'+idx;
+   Object.assign(session,{status:'complete',setup_intent:{id:'seti_TestFixture'+idx,livemode:false,usage:'off_session',status:'succeeded',
+     customer:session.customer,metadata:session.metadata,payment_method:{id:pm,livemode:false,type:'card',customer:session.customer}}});
+   assert.equal((await (await post(who,{...ids,action:'verify'})).json()).state,'ready');
+   const address={name:'Synthetic Buyer',address:{country:'US',line1:'123 Test Street',city:'Test City',state:'NY',postal_code:'10001'}};
+   assert.equal((await (await post(who,{...ids,action:'shipping',address})).json()).state,'saved');
+   const read=await (await get(who,roomA)).json();assert.equal(read.readyToBid,true);
+   assert.doesNotMatch(JSON.stringify(read),/acct_|cus_|pm_|Test Street/);
+ }
+ assert.equal((await (await post(hostPay,{...ids,action:'start'})).json()).state,'open');
+ const bid={...ids,action:'bid',bidId:uid(333),amountCents:1400};
+ const first=await post(payActor(buyerA),bid);assert.equal((await first.json()).state,'accepted');
+ assert.equal((await (await post(payActor(buyerA),bid)).json()).state,'accepted');
+ assert.equal(holds.size,1);assert.equal([...holds.values()][0].status,'canceled');
  await db.exec('reset role');
- assert.equal((await db.query('select count(*)::int n from '+s+'.due_rounds')).rows[0].n,0);
+ assert.equal((await db.query('select count(*)::int n from '+s+'.due_rounds')).rows[0].n,1);
  assert.deepEqual((await db.query('select * from public.orders')).rows,[{sentinel:'untouched'}]);
 });
