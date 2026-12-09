@@ -1,3 +1,4 @@
+import {approvedMultiSellerCanHost} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {approvedPilotCanQueue,approvedHostCanQueueForPilot} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
 import {listingVariantsPreview} from '@/lib/listing-variant-rollout';
@@ -20,6 +21,7 @@ export default async function Post({searchParams}:PageProps<'/sell/post'>){
   const pilotDelegated=params.pilot==='1';
   if(pilotDelegated&&!await approvedHostCanQueueForPilot(user))notFound();
   const pilotQueueOnly=pilotDelegated||!seller.seller_verified&&await approvedPilotCanQueue(user);
+  const independentQueueOnly=!pilotQueueOnly&&!seller.seller_verified&&seller.id===user.id&&await approvedMultiSellerCanHost(user);
   const parsed=z.uuid().safeParse(params.catalog);
   const releaseId=z.uuid().safeParse(params.release);
   let initialMatch:SneakerDetails|undefined;
@@ -33,8 +35,8 @@ export default async function Post({searchParams}:PageProps<'/sell/post'>){
     const release=await findPublicDrop(await db(),releaseId.data).catch(()=>null);
     if(release)initialMatch=listingMatchFromRelease(release);
   }
-  return <section className="mx-auto max-w-2xl space-y-5"><div className="flex flex-wrap items-center gap-3">{(!buyerDashboardPreview()||seller.seller_verified)&&<SellerDrawer sellerId={seller.id} active="/sell?view=listings"/>}<h1>Post Sneakers</h1>
+  return <section className="mx-auto max-w-2xl space-y-5"><div className="flex flex-wrap items-center gap-3">{(!buyerDashboardPreview()||seller.seller_verified||independentQueueOnly)&&<SellerDrawer sellerId={seller.id} active="/sell?view=listings"/>}<h1>Post Sneakers</h1>
       {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}</div>
-    {seller.seller_verified||pilotQueueOnly?<ListingForm sellerId={seller.id} initialMatch={initialMatch} variantsEnabled={!pilotQueueOnly&&listingVariantsPreview()} pilotQueueOnly={pilotQueueOnly} pilotDelegated={pilotDelegated}/>:<p className="panel">Complete <Link className="underline" href="/profile?view=seller">seller verification</Link> to list sneakers.</p>}
+    {seller.seller_verified||pilotQueueOnly||independentQueueOnly?<ListingForm sellerId={seller.id} initialMatch={initialMatch} variantsEnabled={!pilotQueueOnly&&!independentQueueOnly&&listingVariantsPreview()} pilotQueueOnly={pilotQueueOnly} independentQueueOnly={independentQueueOnly} pilotDelegated={pilotDelegated}/>:<p className="panel">Complete <Link className="underline" href="/profile?view=seller">seller verification</Link> to list sneakers.</p>}
   </section>;
 }

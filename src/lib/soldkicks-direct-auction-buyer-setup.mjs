@@ -1,3 +1,4 @@
+import {isMultiSellerSandboxBuyerScope} from './soldkicks-multi-seller-auction-sandbox-buyer-scope.mjs';
 import {isAuctionPreviewScope} from './soldkicks-direct-auction-preview-scope.mjs';
 
 // Candidate, not imported by a route. The caller must authenticate the buyer,
@@ -14,18 +15,20 @@ function customerExact(returned,current){return ref(returned)===current;}
 export function buildAuctionBuyerSetup({lifecycle,store,provider}){
   const live=lifecycle?.mode==='live';
   const test=lifecycle?.mode==='isolated-fixture';
-  const preview=isAuctionPreviewScope(lifecycle?.previewScope)&&lifecycle?.mode==='hosted-sandbox';
+  const multi=isMultiSellerSandboxBuyerScope(lifecycle?.previewScope)&&lifecycle?.mode==='multi-seller-hosted-sandbox';
+  const preview=(isAuctionPreviewScope(lifecycle?.previewScope)&&lifecycle?.mode==='hosted-sandbox')||multi;
   const origin=lifecycle?.origin;
   const scope=(live&&origin==='https://soldkicks.com'&&store?.scope==='production-private-live')
     ||(test&&typeof origin==='string'&&/^https:\/\/[a-z0-9-]+\.soldkicks\.invalid$/.test(origin)&&store?.scope==='isolated-fixture-test')
     ||(preview&&origin===lifecycle.previewScope.origin&&store?.scope==='hosted-private-test');
   if(!scope||typeof lifecycle.authorize!=='function')throw new Error('Unavailable auction setup composition');
+  const roomPath=room=>(multi?'/live/direct-auction-sandbox/':'/live/')+room;
   const setupSession=id=>isId(id,live?/^cs_live_[A-Za-z0-9_]{3,140}$/:/^cs_test_[A-Za-z0-9_]{3,140}$/);
   const exact=(r,a)=>r?.roundId===a.roundId&&r.roomId===a.roomId&&r.buyerId===a.buyerId&&
     id(r.accountId,'acct')&&(!preview||r.accountId===lifecycle.previewScope.sellerAccountId)&&id(r.customerId,'cus')&&key(r.consentId);
   const ready=(r,a)=>exact(r,a)&&setupSession(r.sessionId)&&id(r.paymentMethodId,'pm')&&r.state==='ready';
   async function allow(a){
-    return [a?.roomId,a?.roundId,a?.buyerId].every(key)&&(!preview||lifecycle.previewScope.buyerIds.includes(a.buyerId))&&
+    return [a?.roomId,a?.roundId,a?.buyerId].every(key)&&(!preview||lifecycle.previewScope.buyerIds.includes(a.buyerId))&&(!multi||(a.roomId===lifecycle.previewScope.roomId&&a.roundId===lifecycle.previewScope.roundId))&&
       await lifecycle.authorize(a)===true;
   }
   return {
@@ -49,8 +52,8 @@ export function buildAuctionBuyerSetup({lifecycle,store,provider}){
         evidence=await provider.createSetupSession({
           mode:'setup',currency:'usd',allowed_payment_method_types:['card'],customer:r.customerId,metadata:meta,
           setup_intent_data:{metadata:meta},
-          success_url:origin+'/live/'+r.roomId+'?auctionCard=complete',
-          cancel_url:origin+'/live/'+r.roomId+'?auctionCard=canceled',
+          success_url:origin+roomPath(r.roomId)+'?auctionCard=complete',
+          cancel_url:origin+roomPath(r.roomId)+'?auctionCard=canceled',
         },{...context,idempotencyKey:'sk-auction-buyer-setup-'+r.consentId});
       }
       const s=evidence?.session;

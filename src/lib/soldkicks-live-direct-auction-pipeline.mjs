@@ -1,3 +1,4 @@
+import {isMultiSellerSandboxBuyerScope} from './soldkicks-multi-seller-auction-sandbox-buyer-scope.mjs';
 // Dormant server orchestration. No routes, Stripe SDK, live flag or callers.
 // Service RPCs are supplied by the server; authentication and provider proof
 // are themselves mandatory ports, never data read from a buyer request.
@@ -20,8 +21,9 @@ const readRoom='soldkicks_auction_read_exact_room_round';
 export async function placeCanonicalAuctionBid({roomId,roundId,bidId,amountCents},deps){
   const {serviceRpc,loadVerifiedViewer,loadBuyerConsent,holdProvider}=deps;
   const scope=deps.previewScope;
-  const hostedSandbox=isAuctionPreviewScope(scope);
-  if(scope!==undefined&&!hostedSandbox)return status('unavailable');
+  const multi=isMultiSellerSandboxBuyerScope(scope);
+  const hostedSandbox=isAuctionPreviewScope(scope)||multi;
+  if(scope!==undefined&&!hostedSandbox||multi&&(scope.roomId!==roomId||scope.roundId!==roundId))return status('unavailable');
   if(![roomId,roundId,bidId].every(key)||!Number.isInteger(amountCents)||amountCents<50||amountCents>1000000)
     return status('invalid_bid');
   try{

@@ -31,7 +31,7 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false,pilotQueueOnly=false,pilotDelegated=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean;pilotQueueOnly?:boolean;pilotDelegated?:boolean}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false,pilotQueueOnly=false,pilotDelegated=false,independentQueueOnly=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean;pilotQueueOnly?:boolean;pilotDelegated?:boolean;independentQueueOnly?:boolean}){
   const suggestedBrand=initialMatch?.brand
     ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
     :'';
@@ -95,9 +95,9 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [sizeSystem,setSizeSystem]=useState<SizeSystem>('US');
   const {min,max}=sizeRanges[sizeSystem];
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
-  const [destination,setDestination]=useState(pilotQueueOnly?'live':'marketplace');
+  const [destination,setDestination]=useState((pilotQueueOnly||independentQueueOnly)?'live':'marketplace');
   const [marketMode,setMarketMode]=useState<'buy_now'|'timed_auction'>('buy_now');
-  const mode=(studio||pilotQueueOnly||destination==='live')?'live_auction':marketMode;
+  const mode=(studio||pilotQueueOnly||independentQueueOnly||destination==='live')?'live_auction':marketMode;
   const [scheduleSaved,setScheduleSaved]=useState<string|null>(null);
   const [isScheduled,setIsScheduled]=useState(false);
   const [dropship,setDropship]=useState(false);
@@ -233,9 +233,12 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           ...timing?.payload,
         });
         id=created.id as string;
-        if(studio||pilotQueueOnly)setSavedId(id);
+        if(studio||pilotQueueOnly||independentQueueOnly)setSavedId(id);
       }
-      if(pilotQueueOnly){
+      if(independentQueueOnly){
+        setPinned(true);
+        setNote('Sneaker saved to your live queue. Select it in Seller Studio when you’re ready to run an auction.');
+      }else if(pilotQueueOnly){
         setPinned(true);
         setNote(pilotDelegated?'Sneaker queued under the separate pilot merchant. Return to Live Auction Studio to prepare it.':
           'Sneaker queued under the pilot merchant profile. Switch to the authorized host profile to prepare it in Live Auction Studio.');
@@ -266,6 +269,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   </section>;
 
   return <div className="space-y-4">
+    {independentQueueOnly&&<p className="panel">Queue an in-hand sneaker for your paid live auctions.</p>}
     {pilotDelegated&&<p className="panel">Queue this in-hand sneaker for the separate Stripe pilot merchant. It won’t publish on your primary storefront or affect Official Drops.</p>}
     {initialMatch&&<p className="panel text-sm">Product details prefilled. Check the details and add your own listing photos, size, condition, and price.</p>}
     {!studio?<SmartScan onMatch={applyScan} onManual={manualEntry} disabled={busy||Boolean(savedId)}/>:<>
@@ -278,6 +282,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       <button type="button" disabled={busy||Boolean(savedId)} onClick={()=>manualEntry()}>Manual Entry</button>
     </>}
     {pinned&&<div className="panel space-y-2"><p role="status">{note}</p>
+      {independentQueueOnly&&<Link className="button" href="/sell/studio">Return to Seller Studio</Link>}
       {pilotDelegated&&<Link className="button" href="/sell/studio/live-pilot">Return to Live Auction Studio</Link>}
       <button type="button" onClick={()=>{setSavedId(null);setPinned(false);setFiles([]);setPaths([]);setDetected(null);setSelectedPhotos([]);setLibraryOpen(false);
         setBrand('');setMainColor('');setCustomBrand('');setModel('');setSku('');setDescription('');setNote('');setShowForm(false);}}>Scan another sneaker</button>
@@ -326,7 +331,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         <button type="button" aria-pressed={destination==='live'} className={'!rounded-full '+(destination==='live'?'primary':'')} onClick={()=>setDestination('live')}>Live Room</button>
       </div>
     </fieldset>}
-    {!studio&&!pilotQueueOnly&&(destination==='marketplace'?<>
+    {!studio&&!pilotQueueOnly&&!independentQueueOnly&&(destination==='marketplace'?<>
       <fieldset className="space-y-2 sm:col-span-2">
         <legend className="font-bold">Marketplace format</legend>
         <div className="inline-flex max-w-full flex-wrap gap-1 rounded-3xl border border-[#006BB6]/60 bg-zinc-950 p-1">

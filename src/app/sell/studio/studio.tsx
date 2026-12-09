@@ -9,12 +9,13 @@ import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import LiveAuctionPayment from '@/components/LiveAuctionPayment';
 import LiveChat from '@/components/LiveChat';
 import DirectAuctionPanel from '@/components/DirectAuctionPanel';
+import MultiSellerAuctionPanel from '../../live/[streamId]/MultiSellerAuctionPanel';
 import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
 import {canPin,loadInventory,type InventoryItem} from '@/lib/studio-inventory';
 
-function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPanel}:{sellerId:string;directAuctionPanel:boolean;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
+function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPanel,liveMultiSeller}:{sellerId:string;directAuctionPanel:boolean;liveMultiSeller:boolean;room:Room;inventory:InventoryItem[];onStatus:(status:string)=>void;onRefresh:()=>Promise<void>}){
   const {session,connect,markLive,disconnect}=useBroadcast();
   const activeSession=session?.roomId===room.id?session:null;
   const video=useRef<HTMLVideoElement>(null);
@@ -31,7 +32,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
   const now=useClock();
   const candidates=inventory.filter(item=>canPin(item)&&item.id!==room.pinned_listing_id);
   const listing=candidates.find(item=>item.id===selection);
-  const canBroadcast=inventory.some(item=>canPin(item)&&item.photo_urls.length>0);
+  const canBroadcast=liveMultiSeller||inventory.some(item=>canPin(item)&&item.photo_urls.length>0);
 
   const pinned=inventory.find(item=>item.id===room.pinned_listing_id&&item.listing_type==='live_auction');
   const remaining=pinned?.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(pinned.ends_at)-now)/1000)):null;
@@ -54,7 +55,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
     try{
       if(action==='camera'){
         await connect(room.id,room.status==='live');
-      }else if(directAuctionPanel&&action==='end'){
+      }else if(directAuctionPanel&&!liveMultiSeller&&action==='end'){
         const r=await fetch('/api/live/direct-auction',{method:'POST',credentials:'same-origin',redirect:'error',
           headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end_broadcast',roomId:room.id})});
         const result=await r.json();
@@ -103,7 +104,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
       {!activeSession&&<button onClick={()=>act('camera')} disabled={busy}>Enable camera and microphone</button>}
       {room.status!=='live'&&<button disabled={!activeSession||busy||!canBroadcast} className="primary" onClick={()=>act('start')}>Start Broadcast</button>}
     </div>
-    {typeof room.auction_promo==='string'&&<label>Live Auction Promo Message <span className="muted">(optional)</span>
+    {!liveMultiSeller&&typeof room.auction_promo==='string'&&<label>Live Auction Promo Message <span className="muted">(optional)</span>
       <input value={promo} onChange={event=>setPromo(Array.from(event.target.value).slice(0,40).join(''))}
         placeholder="🔥 Live Auction — Bid Now!" aria-describedby="live-promo-help"/>
       <small id="live-promo-help" className="muted">Up to 40 characters. Emojis welcome. Shown when you start the next auction.</small>
@@ -173,7 +174,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
   </div>;
 }
 
-export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false}:{inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean}){
+export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false,liveMultiSeller=false}:{inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean;liveMultiSeller?:boolean}){
   const [inventory,setInventory]=useState(initialInventory);
   const [room,setRoom]=useState(initial);
   const [note,setNote]=useState('');
@@ -247,13 +248,13 @@ export default function Studio({inventory:initialInventory,initial,sellerId,dire
       <ol className="list-decimal space-y-2 pl-5">
         <li><strong>Post a sneaker.</strong> Choose Live Stream Only and add at least one photo.</li>
         <li><strong>Prepare your room.</strong> Enter a title, then enable your camera and microphone and check the preview.</li>
-        <li><strong>Start your broadcast.</strong> Select Start Broadcast, then pin a queued sneaker and start a flash bid.</li>
+        <li><strong>Start your broadcast.</strong> {liveMultiSeller?'Select Start Broadcast. When you’re ready, use the auction panel to choose a queued sneaker and start the countdown.':'Select Start Broadcast, then pin a queued sneaker and start a flash bid.'}</li>
       </ol>
       <Link href="/sell/post" className={!hasInventory?'button primary':'button'}>
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
-    {room&&room.status!=='ended'?<><h2>{room.title}</h2>{directAuctionPanel&&room.status==='live'&&<>
+    {room&&room.status!=='ended'?<><h2>{room.title}</h2>{liveMultiSeller&&room.status==='live'&&<MultiSellerAuctionPanel key={room.id} roomId={room.id} role="seller"/>}{directAuctionPanel&&!liveMultiSeller&&room.status==='live'&&<>
       {queuedDirect.length>0&&<form className="panel grid gap-3" onSubmit={prepareDirectAuction}>
         <h2>Prepare Auction</h2>
         <label>Queued sneaker<select name="listingId" className="block w-full" required defaultValue="">
@@ -266,7 +267,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId,dire
         <p role="status">{note}</p>
       </form>}
       <DirectAuctionPanel key={room.id} roomId={room.id} role="host"/>
-    </>}<Broadcast key={room.id} directAuctionPanel={directAuctionPanel} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
+    </>}<Broadcast key={room.id} directAuctionPanel={directAuctionPanel||liveMultiSeller} liveMultiSeller={liveMultiSeller} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
     }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">

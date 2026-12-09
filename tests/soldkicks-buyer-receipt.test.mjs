@@ -92,11 +92,21 @@ export const admin=()=>({from:table=>{
   return query;
 }});
 `);
+const multiEvidence='data:text/javascript,'+encodeURIComponent(`
+const fake=globalThis.soldKicksBuyerReceiptTests;
+export const readMultiSellerOrderEvidenceKey=()=>fake.multiKey??null;
+export const multiSellerOrderEvidenceRuntime={observe:async input=>{
+  fake.multiInput=input;
+  return fake.multiProof;
+}};
+`);
 const aliases={
   '@/lib/server':server,
   '@/lib/official-checkout-policy':new URL('../src/lib/official-checkout-policy.ts',import.meta.url).href,
   '@/lib/orders':new URL('../src/lib/orders.ts',import.meta.url).href,
   '@/lib/soldkicks-buyer-receipt.mjs':new URL('../src/lib/soldkicks-buyer-receipt.mjs',import.meta.url).href,
+  '@/lib/soldkicks-multi-seller-order-evidence-http.mjs':multiEvidence,
+  '@/lib/soldkicks-multi-seller-order-evidence-runtime':multiEvidence,
 };
 const hooks=registerHooks({resolve(specifier,context,next){
   return aliases[specifier]?{shortCircuit:true,url:aliases[specifier]}:next(specifier,context);
@@ -141,4 +151,25 @@ test('PDF endpoint denies signed-out users, sellers, mismatched ids, and unpaid 
   assert.match(await insufficient.text(),/existing Stripe receipt/);
   assert.equal(fake.stripeCalls,1);
   assert.equal(fake.reads.length,1);
+});
+
+test('existing buyer receipt route uses the dedicated evidence for independent live charges',async()=>{
+ const charge={...row,stripe_session_id:null,stripe_payment_intent_id:'pi_IndependentFixture',payment_livemode:true};
+ const before=fake.stripeCalls;
+ Object.assign(fake,{user:{id:buyerId,email_confirmed_at:'2026-01-01',is_anonymous:false},order:charge,
+   reads:[],multiKey:'fixture-dedicated-read-key',multiProof:{state:'captured',location:'https://pay.stripe.com/receipts/payment/fixture'}});
+ try{
+  const response=await request();
+  assert.equal(response.status,303);
+  assert.equal(response.headers.get('Location'),'https://pay.stripe.com/receipts/payment/fixture');
+  assert.deepEqual(fake.multiInput,{key:'fixture-dedicated-read-key',orderId,
+    viewer:{id:buyerId,emailVerified:true,isAnonymous:false},
+    receiptFor:{intentId:charge.stripe_payment_intent_id,amountCents:charge.amount_cents}});
+  assert.equal(fake.stripeCalls,before);
+  fake.multiProof={state:'manual_review'};
+  assert.equal((await request()).status,404);
+  fake.user={id:'seller',email_confirmed_at:'2026-01-01',is_anonymous:false};
+  assert.equal((await request()).status,404);
+  assert.equal(fake.stripeCalls,before);
+ }finally{delete fake.multiKey;delete fake.multiProof;}
 });
