@@ -113,7 +113,10 @@ function buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
         sk_buyer:buyerId,sk_attempt:attempt}:{sk_auction_verification:'sandbox',sk_round:roundId,sk_consent:consentId};
       if(live&&typeof bindLiveHoldIntent!=='function')throw Error('Live authorization recording is unavailable');
       const created=await stripe.paymentIntents.create({amount:1000,currency:'usd',customer:customerId,
-        payment_method:paymentMethodId,payment_method_types:['card'],capture_method:'manual',
+        payment_method:paymentMethodId,capture_method:'manual',
+        // Endive rejects the legacy writable list. Keep the authorized
+        // card-only upper bound on this isolated multi-seller Sandbox path.
+        ...(multi?{allowed_payment_method_types:['card']}:{payment_method_types:['card']}),
         ...(live?{confirm:false}:{off_session:true,confirm:true}),metadata},
         {...account,idempotencyKey:live?idempotencyKey+'-create':idempotencyKey});
       if(!id(created?.id,'pi')||created.livemode!==live)throw Error('Auction authorization mode did not match');

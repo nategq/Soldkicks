@@ -160,7 +160,10 @@ export async function multiSellerSandboxWorker(request,{env,makeStripe,rpc}){
         const c=await bound(params.metadata,null,opts,true);
         if(params.confirm!==false||params.amount!==c.amountCents||params.application_fee_amount!==c.feeCents||
           params.customer!==c.customerId||params.payment_method!==c.paymentMethodId)throw Error('Sandbox winner scope mismatch');
-        return checkedIntent(await stripe.paymentIntents.create(params,{stripeAccount:account,idempotencyKey:opts.idempotencyKey}),account);
+        const {payment_method_types:methods,...dynamicParams}=params;
+        if(!Array.isArray(methods)||methods.join(',')!=='card')throw Error('Sandbox winner card-only scope mismatch');
+        return checkedIntent(await stripe.paymentIntents.create({...dynamicParams,allowed_payment_method_types:['card']},
+          {stripeAccount:account,idempotencyKey:opts.idempotencyKey}),account);
       },
       retrieveIntent:retrieve,
       async confirmIntent(pi,params,opts){
