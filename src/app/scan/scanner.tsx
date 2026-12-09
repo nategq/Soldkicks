@@ -14,6 +14,7 @@ import {approvedScanReference} from './reference-photo';
 import {recentScanMatches} from './recent-match';
 import {SmartScanVisionConsent,useSmartScanVision} from './vision-consent';
 import SmartScanCameraView from '@/components/SmartScanCameraView';
+import reticle from '@/components/SmartScanCameraReticle.module.css';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import {referencePhotoCredit} from '@/lib/reference-photo-credit';
 
@@ -658,6 +659,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       {note&&<p role="status" className="text-sm font-medium text-[#f7efe6]">{note}</p>}
     </section>
 
+    <div className={reticle.scope} data-locked={Boolean(fromCamera&&selected)}>
     <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={cameraMessage}
       onClose={()=>{closeCamera();if(fromCamera)clear();onCameraClose?.();}}
       onCollapseResult={collapseCameraResult}
@@ -671,6 +673,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       }}>Scan Again</button>
       {mode==='automatic'&&<SmartScanVisionConsent offer={vision.offer}/>}
     </SmartScanCameraView>
+    </div>
     {mode==='photo'&&<SmartScanVisionConsent offer={vision.offer}/>}
     {!camera&&review}
   </div>;
