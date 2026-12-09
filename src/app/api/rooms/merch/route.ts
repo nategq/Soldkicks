@@ -1,15 +1,10 @@
 import {z} from 'zod';
-import {projectLiveRoomMerch} from '@/lib/live-room-buy-now-policy.mjs';
+import {liveRoomQueueWrite,projectLiveRoomMerch} from '@/lib/live-room-buy-now-policy.mjs';
 import {account,admin,endpoint,RequestError,requireMarketplaceAccess,viewer} from '@/lib/server';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
 import {readMultiSellerSandboxGeneratedOrigin} from '@/lib/soldkicks-multi-seller-auction-sandbox-origin.mjs';
 
 export const dynamic='force-dynamic';
-const writeSchema=z.discriminatedUnion('action',[
-  z.object({roomId:z.uuid(),action:z.literal('queue'),ids:z.array(z.uuid()).max(12)}).strict(),
-  z.object({roomId:z.uuid(),action:z.literal('buy_now'),ids:z.array(z.uuid()).max(1)}).strict(),
-]);
-
 function requireFeature(){
   if(process.env.SOLDKICKS_LIVE_ROOM_MERCH!=='enabled')throw new RequestError('Live room items are unavailable.',404);
 }
@@ -33,18 +28,18 @@ export const GET=endpoint(async(request)=>{
   const {data,error}=await admin().rpc('soldkicks_live_room_merch_read',{p_room:roomId,p_host:host?.id??null});
   if(error)throw error;
   if(!data)throw new RequestError('Live room items are unavailable.',404);
-  return projectLiveRoomMerch(data);
+  return projectLiveRoomMerch(data,Boolean(host));
 },true);
 
 export const POST=endpoint(async(request)=>{
   requireFeature();
-  const payload=writeSchema.parse(await request.json());
+  const payload=liveRoomQueueWrite.parse(await request.json());
   await requireRoomScope(request,payload.roomId);
   const seller=await account();
   await requireMarketplaceAccess(seller.id,true);
   await assertMarketplaceCanBroadcast(seller.id);
   const {data,error}=await admin().rpc('soldkicks_live_room_merch_write',{
-    p_room:payload.roomId,p_host:seller.id,p_action:payload.action,p_ids:payload.ids,
+    p_room:payload.roomId,p_host:seller.id,p_action:'queue',p_ids:payload.ids,
   });
   if(error)throw error;
   if(data!==true)throw new RequestError('These selections are no longer available. Refresh and choose from your inventory.',409);

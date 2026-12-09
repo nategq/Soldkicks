@@ -3,25 +3,23 @@
 import Image from 'next/image';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {dollars,formattedFootwearSize,send} from '@/lib/market';
-import {liveRoomBuyNowUnavailable} from '@/lib/live-room-buy-now-policy.mjs';
 
 type Card={id:string;brand:string;model:string;size:number;sizeSystem:string|null;sizing:'mens'|'womens'|null;
-  condition:string;priceCents:number;retailCents:number|null;photo:string|null};
-type Merch={queue:Card[];buyNow:Card|null;queueOptions:Card[]|null;buyNowOptions:Card[]|null};
+  condition:string;retailCents:number|null;photo:string|null};
+type Merch={queue:Card[];queueOptions:Card[]|null};
 const title=(card:Card)=>[card.brand,card.model].filter(Boolean).join(' ');
 const shoeSize=(card:Card)=>formattedFootwearSize(card.size,card.sizeSystem,card.sizing);
 function photoUrl(value:string|null){
   try{const u=new URL(value??'');return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}
 }
 
-function Item({card,showPrice=false}:{card:Card;showPrice?:boolean}){
+function Item({card}:{card:Card}){
   const photo=photoUrl(card.photo);
   return <div className="flex min-w-0 items-center gap-3">
     {photo&&<Image unoptimized width={56} height={56} className="size-14 rounded-lg object-cover" loading="lazy" src={photo} alt=""/>}
     <div className="min-w-0">
       <p className="font-semibold wrap-break-word">{title(card)}</p>
       <p className="text-sm text-zinc-300">{shoeSize(card)} · {card.condition}</p>
-      {showPrice&&<p className="font-bold text-orange-300">{dollars(card.priceCents)}</p>}
       {card.retailCents!=null&&card.retailCents>0&&<p className="text-xs text-zinc-400">Retail {dollars(card.retailCents)}</p>}
     </div>
   </div>;
@@ -55,14 +53,8 @@ function useMerch(roomId:string,host:boolean){
 
 export function LiveRoomMerchViewer({roomId}:{roomId:string}){
   const {data}=useMerch(roomId,false);
-  const featured=data?.buyNow;
-  if(!data||(!data.queue.length&&!featured))return null;
+  if(!data?.queue.length)return null;
   return <section aria-label="Sneakers in this live show" className="panel space-y-3">
-    {featured&&<section className="space-y-2" aria-label="Pinned fixed-price sneaker">
-      <h2 className="text-base font-bold text-orange-300">Pinned fixed-price sneaker</h2>
-      <Item card={featured} showPrice/>
-      <p className="text-sm text-zinc-300">{liveRoomBuyNowUnavailable}</p>
-    </section>}
     {data.queue.length>0&&<details open className="space-y-2">
       <summary className="cursor-pointer font-bold text-sky-300">Up Next · {data.queue.length}</summary>
       <ol className="grid gap-2 sm:grid-cols-2">{data.queue.map(card=><li key={card.id} className="rounded-lg border border-zinc-800 p-2"><Item card={card}/></li>)}</ol>
@@ -73,25 +65,23 @@ export function LiveRoomMerchViewer({roomId}:{roomId:string}){
 export function LiveRoomMerchHost({roomId}:{roomId:string}){
   const {data,failed,refresh}=useMerch(roomId,true);
   const [queueChoice,setQueueChoice]=useState('');
-  const [buyChoice,setBuyChoice]=useState('');
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const queue=data?.queue??[];
-  async function save(action:'queue'|'buy_now',ids:string[],success:string){
+  async function save(ids:string[],success:string){
     if(busy)return;
     setBusy(true);setMessage('');
-    try{await send('rooms/merch',{roomId,action,ids});setMessage(success);await refresh();}
+    try{await send('rooms/merch',{roomId,action:'queue',ids});setMessage(success);await refresh();}
     catch(error){setMessage(error instanceof Error?error.message:'Could not save live room items.');await refresh();}
     finally{setBusy(false);}
   }
   async function add(e:FormEvent){e.preventDefault();if(!queueChoice||queue.length>=12)return;
-    await save('queue',[...queue.map(x=>x.id),queueChoice],'Up Next updated.');setQueueChoice('');}
-  if(!data?.queueOptions||!data.buyNowOptions)return failed?<p role="status" className="muted">Live room items are temporarily unavailable.</p>:null;
+    await save([...queue.map(x=>x.id),queueChoice],'Up Next updated.');setQueueChoice('');}
+  if(!data?.queueOptions)return failed?<p role="status" className="muted">Live room items are temporarily unavailable.</p>:null;
   const queuedIds=queue.map(x=>x.id);
   const options=data.queueOptions.filter(x=>!queuedIds.includes(x.id));
-  const pin=data.buyNow;
   return <details className="panel space-y-4">
-    <summary className="cursor-pointer font-bold text-sky-300">Up Next &amp; Fixed Price</summary>
+    <summary className="cursor-pointer font-bold text-sky-300">Up Next</summary>
     <p className="text-sm text-zinc-300">Choose which sneakers viewers see. The queue does not open bidding or change your live auction pin.</p>
     <form className="space-y-2" onSubmit={add}>
       <label>Up Next sneaker<select value={options.some(x=>x.id===queueChoice)?queueChoice:''} onChange={e=>setQueueChoice(e.target.value)}>
@@ -103,22 +93,12 @@ export function LiveRoomMerchHost({roomId}:{roomId:string}){
       <Item card={card}/>
       <div className="flex flex-wrap gap-1">
         <button type="button" className="button" aria-label={'Move '+title(card)+' earlier'} disabled={busy||i===0} onClick={()=>{
-          const order=[...queuedIds];[order[i-1],order[i]]=[order[i],order[i-1]];void save('queue',order,'Up Next reordered.');
+          const order=[...queuedIds];[order[i-1],order[i]]=[order[i],order[i-1]];void save(order,'Up Next reordered.');
         }}>↑</button>
         <button type="button" className="button" aria-label={'Remove '+title(card)+' from Up Next'} disabled={busy}
-          onClick={()=>void save('queue',queuedIds.filter(id=>id!==card.id),'Removed from Up Next.')}>Remove</button>
+          onClick={()=>void save(queuedIds.filter(id=>id!==card.id),'Removed from Up Next.')}>Remove</button>
       </div>
     </li>)}</ol>
-    <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(buyChoice)void save('buy_now',[buyChoice],'Fixed-price item pinned.');}}>
-      <label>Fixed-price sneaker<select value={data.buyNowOptions.some(x=>x.id===buyChoice)?buyChoice:''} onChange={e=>setBuyChoice(e.target.value)}>
-        <option value="">Choose an active fixed-price listing</option>{data.buyNowOptions.map(x=><option key={x.id} value={x.id}>{title(x)} · {shoeSize(x)} · {dollars(x.priceCents)}</option>)}
-      </select></label>
-      <button className="button" disabled={busy||!buyChoice}>Pin fixed-price item</button>
-    </form>
-    {pin&&<div className="space-y-2"><Item card={pin} showPrice/>
-      <button type="button" className="button" disabled={busy} onClick={()=>void save('buy_now',[],'Fixed-price item unpinned.')}>Unpin fixed-price item</button>
-    </div>}
-    <p className="text-sm text-zinc-300">Viewers can see pinned fixed-price items, but can’t check out from this room yet.</p>
     <p role="status" className="text-sm">{message}</p>
   </details>;
 }

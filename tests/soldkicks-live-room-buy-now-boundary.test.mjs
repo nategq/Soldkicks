@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
-import {projectLiveRoomMerch} from '../src/lib/live-room-buy-now-policy.mjs';
+import {liveRoomQueueWrite,projectLiveRoomMerch} from '../src/lib/live-room-buy-now-policy.mjs';
 import {
   carrierSignature,eligibleCarrierRelease,hasVerifiedManualPayoutSchedule,parseCarrierAttestation,
   previewCarrierConfig,verifiedCarrierSignature,
@@ -19,11 +19,17 @@ const {assertPreviewDestinations,assertPreviewPayment,executePreviewTransferLegs
   await import('../src/lib/marketplace-preview-transfer-protocol.ts');
 extension.deregister();
 
-test('merch API cannot inherit a legacy or forged checkout flag',()=>{
-  const buyNow={id:'synthetic-display'};
-  const out=projectLiveRoomMerch({buyNow,queue:[],checkoutEnabled:true,checkoutStatus:'enabled'});
-  assert.deepEqual(out,{buyNow,queue:[],checkoutEnabled:false,checkoutStatus:'carrier_release_unverified'});
-  assert.equal(projectLiveRoomMerch({presentationOnly:true,checkoutEnabled:true}).checkoutEnabled,false);
+test('Up Next strips fixed-price and checkout data, and only accepts a queue write',()=>{
+  const roomId='10000000-0000-4000-8000-000000000001';
+  const card={id:roomId,brand:'Fixture',model:'Queue pair',size:10,sizeSystem:'US',sizing:null,
+    condition:'New',retailCents:7500,photo:'https://example.test/shoe.jpg'};
+  const stale={queue:[{...card,priceCents:1000,checkoutUrl:'/checkout'}],queueOptions:[card],
+    buyNow:card,buyNowOptions:[card],checkoutEnabled:true,checkoutStatus:'enabled'};
+  assert.deepEqual(projectLiveRoomMerch(stale),{queue:[card],queueOptions:null});
+  assert.deepEqual(projectLiveRoomMerch(stale,true),{queue:[card],queueOptions:[card]});
+  assert.equal(liveRoomQueueWrite.safeParse({roomId,action:'buy_now',ids:[roomId]}).success,false);
+  assert.equal(liveRoomQueueWrite.safeParse({roomId,action:'queue',ids:[roomId],checkoutEnabled:true}).success,false);
+  assert.equal(liveRoomQueueWrite.safeParse({roomId,action:'queue',ids:[roomId]}).success,true);
 });
 
 test('offline fixed-price rehearsal: signed matching carrier acceptance is necessary before one source-bound seller transfer',async()=>{
