@@ -369,7 +369,7 @@ test('a no-match or camera request error opens an actionable result without wait
 test('loose-shoe fallback preserves a preview of the exact crop until consent',()=>{
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
  const consent=readFileSync(new URL('../src/app/scan/vision-consent.tsx',import.meta.url),'utf8');
- assert.match(lookup,/if\(candidate.crop&&!crop\)return result;[\s\S]*?tryVision\(crop\?\?photo,availability,cameraSignal\)/);
+ assert.match(lookup,/if\(\(paid\|\|candidate.crop\)&&!crop\)return result;[\s\S]*?tryVision\(crop\?\?photo,paid\?result.result:availability,cameraSignal\)/);
  assert.match(consent,/if\(!approved\)return;[\s\S]*?fetch\('\/api\/smartscan\/public\/vision'/);
  assert.match(consent,/The exact frame proposed for sharing/);
 });

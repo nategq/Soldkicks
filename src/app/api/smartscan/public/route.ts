@@ -1,9 +1,10 @@
 import {selectVisualCatalogMatch,visualSearchFloor} from '@/lib/smartscan-visual-policy';
 import {applyCommunityVisualRank,issueVisualScanToken,smartScanCommunityEnabled,visualFingerprintBands} from '@/lib/smartscan-community';
+import {paidVisionConfig,paidVisionIpKey,paidVisionSessionKey} from '@/lib/smartscan-paid-vision';
 import {guestVisionEnabled} from '@/lib/smartscan-vision-policy';
 import {scanCatalogFields,showScanEntry,type Entry} from '@/lib/public-smartscan-entry';
 import {z} from 'zod';
-import {endpoint} from '@/lib/server';
+import {endpoint,viewer} from '@/lib/server';
 import {issueScanToken,normalizeScanVector,safeReferencePath,scanMatchQuery} from '@/lib/public-smartscan';
 import {publicScanRequest} from '@/lib/public-smartscan-request';
 import {scanStyleAliases,styleCodePattern} from '@/lib/smartscan';
@@ -148,6 +149,22 @@ export const POST=endpoint(async request=>{
   }
   if(matched)matched=(await canonicalize([matched]))[0]??matched;
   const releaseId=matched?await findDropWatchRelease(client,matched.brand,matched.style_code).catch(()=>undefined):undefined;
-  return {matches:matched?[{...show(matched),...(releaseId?{releaseId}:{})}]:[],alternatives,confidence:matched?(exact?'exact':'possible'):null,verificationToken:evidence.length
+  let paidVisionToken:string|undefined;
+  // Paid consent is offered only after a genuine no-match visual catalog lookup.
+  const paid=!matched&&vector&&!code?paidVisionConfig(request):null;
+  if(paid&&!request.signal.aborted){
+    try{
+      const user=await viewer();
+      const actor=user?.email_confirmed_at&&user.is_anonymous===false?user.id:null;
+      if(actor){
+        const {data:eligible}=await client.rpc('soldkicks_smartscan_paid_eligible',{p_user:actor});
+        if(eligible===true){
+          const key=paidVisionSessionKey(secret,actor,paidVisionIpKey(secret,paid.ip));
+          paidVisionToken=issueScanToken(secret,key,null,false);
+        }
+      }
+    }catch{/* Optional paid access never breaks the free catalog. */}
+  }
+  return {...(paidVisionToken?{paidVisionToken}:{}),matches:matched?[{...show(matched),...(releaseId?{releaseId}:{})}]:[],alternatives,confidence:matched?(exact?'exact':'possible'):null,verificationToken:evidence.length
       ?issueVisualScanToken(secret,key,matched?.id??null,evidence):issueScanToken(secret,key,matched?.id??null,exact)};
 },true);
