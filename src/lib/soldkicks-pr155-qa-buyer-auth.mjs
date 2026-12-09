@@ -33,19 +33,24 @@ async function readCredential(request){
   const entries=[...new URLSearchParams(body+decoder.decode())];
   if(![1,2].includes(entries.length)||entries[0][0]!=='code'||!/^[a-f0-9]{64}$/.test(entries[0][1]))return null;
   const slot=entries.length===1?null:entries[1][1];
-  if(entries.length===2&&(entries[1][0]!=='slot'||!['a','b','logout'].includes(slot)))return null;
+  if(entries.length===2&&(entries[1][0]!=='slot'||!['a','b','logout','bidding','settlement'].includes(slot)))return null;
   return {code:entries[0][1],slot};
 }
-export async function buyerAuthCheck(request,{env,claimOnce,makeAdmin,makeBuyer,makeBrowserBuyer,claimBrowserOnce}){
+export async function buyerAuthCheck(request,{env,claimOnce,makeAdmin,makeBuyer,makeBrowserBuyer,claimBrowserOnce,runStage}){
   const scope=qaBuyerCheckScope(env),u=new URL(request.url);
   if(!scope||u.origin!==scope.origin||u.pathname!==checkPath||u.search)return json(404,'unavailable');
-  if(request.method==='GET')return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Sandbox buyer check</title><h1>Sandbox buyer session check</h1><form method="post"><label>One-time operator code <input type="password" autocomplete="off" name="code" required></label><button>Run session check</button> <button name="slot" value="a">Sign in the test browser as Buyer A</button> <button name="slot" value="b">Sign in the test browser as Buyer B</button> <button name="slot" value="logout">Sign out this test buyer</button></form>',{headers:{...header,'Referrer-Policy':'same-origin','Content-Type':'text/html; charset=utf-8'}});
+  if(request.method==='GET')return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Sandbox buyer check</title><h1>Sandbox buyer session check</h1><form method="post"><label>One-time operator code <input type="password" autocomplete="off" name="code" required></label><button>Run session check</button> <button name="slot" value="a">Sign in the test browser as Buyer A</button> <button name="slot" value="b">Sign in the test browser as Buyer B</button> <button name="slot" value="logout">Sign out this test buyer</button> <button name="slot" value="bidding">Start QA rounds and bids</button> <button name="slot" value="settlement">Process due QA rounds</button></form>',{headers:{...header,'Referrer-Policy':'same-origin','Content-Type':'text/html; charset=utf-8'}});
   if(request.method!=='POST'||request.headers.get('origin')!==scope.origin)return json(404,'unavailable');
   const sessions=[];let checked=0,cleaned=0;
   try{
     const credential=await readCredential(request);
     if(!credential||!timingSafeEqual(sha(credential.code),Buffer.from(scope.opHash,'hex')))return json(404,'unavailable');
     const slot=credential.slot;
+    if(['bidding','settlement'].includes(slot)){
+      if(typeof runStage!=='function')return json(404,'unavailable');
+      const result=await runStage(scope,slot);
+      return json(200,'sandbox_stage_complete',{result,fullRehearsalPassed:false});
+    }
     const browser=slot?await makeBrowserBuyer():null;
     if(browser){
       const existing=(await browser.getUser()).data?.user;
