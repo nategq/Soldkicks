@@ -1,5 +1,38 @@
 export type ScanFingerprint=readonly number[];
-export type LiveScanCandidate={code?:string;signature:ScanFingerprint};
+import type {LocalLabel} from './local-camera';
+
+export type LiveScanCandidate={
+  code?:string;signature:ScanFingerprint;quality?:FrameQuality;
+  label?:Promise<LocalLabel|undefined>;crop?:Promise<File|undefined>;
+};
+export type FrameQuality={brightness:number;sharpness:number;contrast:number};
+export const scanCadenceMs=500;
+export const scanCropFraction=.72;
+export function scanCropRect(width:number,height:number){
+  return {x:width*(1-scanCropFraction)/2,y:height*(1-scanCropFraction)/2,width:width*scanCropFraction,height:height*scanCropFraction};
+}
+
+export function measureScanFrame(luma:Uint8Array,width:number,height:number):FrameQuality{
+  if(width<3||height<3||luma.length!==width*height)return {brightness:0,sharpness:0,contrast:0};
+  let total=0,min=255,max=0,sum=0,squared=0,count=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=y*width+x;
+    const value=luma[i];
+    total+=value;
+    min=Math.min(min,value);
+    max=Math.max(max,value);
+    if(x===0||y===0||x===width-1||y===height-1)continue;
+    const laplace=4*value-luma[i-1]-luma[i+1]-luma[i-width]-luma[i+width];
+    sum+=laplace;
+    squared+=laplace*laplace;
+    count++;
+  }
+  return {brightness:total/luma.length,sharpness:squared/count-(sum/count)**2,contrast:max-min};
+}
+
+export function usableScanFrame({brightness,sharpness,contrast}:FrameQuality){
+  return brightness>=20&&brightness<=238&&contrast>=24&&sharpness>=35;
+}
 const difference=(a:ScanFingerprint,b:ScanFingerprint)=>a.length===b.length&&a.length?
   a.reduce((sum,value,i)=>sum+Math.abs(value-b[i]),0)/a.length:Infinity;
 
@@ -10,7 +43,7 @@ export function liveScanGate(previous?:LiveScanCandidate){
   let nextFrameAt=0;
   let retries:number[]=[];
   const triedCodes=new Map<string,number>();
-  return ({code,signature}:LiveScanCandidate,now:number):boolean=>{
+  return ({code,signature,quality}:LiveScanCandidate,now:number,manual=false):boolean=>{
     const still=Boolean(last&&difference(last,signature)<11);
     last=signature;
     if(blocked){
@@ -19,6 +52,7 @@ export function liveScanGate(previous?:LiveScanCandidate){
       else if(difference(blocked.signature,signature)<16) return false;
       else blocked=undefined;
     }
+    if(!manual&&quality&&(!still||!usableScanFrame(quality)))return false;
     retries=retries.filter(time=>now-time<60_000);
     if(retries.length>=6)return false;
     if(code){
@@ -27,9 +61,9 @@ export function liveScanGate(previous?:LiveScanCandidate){
       for(const [key,expires] of triedCodes)if(expires<=now)triedCodes.delete(key);
       triedCodes.set(code,now+45_000);
     }else{
-      if(!still||now<nextFrameAt||!signature.length)return false;
+      if(now<nextFrameAt||!signature.length||(!manual&&!still))return false;
       const light=signature.reduce((sum,value)=>sum+value,0)/signature.length;
-      if(light<15||light>243||Math.max(...signature)-Math.min(...signature)<18)return false;
+      if(!manual&&(light<15||light>243||Math.max(...signature)-Math.min(...signature)<18))return false;
       if(lastInspected&&difference(lastInspected,signature)<10&&now<nextFrameAt+9_000)return false;
       lastInspected=signature;
     }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {liveScanGate,scanDeadline} from '../src/app/scan/live-scan-gate.ts';
+import {registerHooks} from 'node:module';
+import {liveScanGate,measureScanFrame,scanCadenceMs,scanCropRect,scanDeadline,usableScanFrame} from '../src/app/scan/live-scan-gate.ts';
 const shoe=Array.from({length:64},(_,i)=>i%2?58:138);
 const another=shoe.map(x=>x+40);
 test('detects usable live frames without a barcode or shutter',()=>{
@@ -15,6 +16,99 @@ test('detects usable live frames without a barcode or shutter',()=>{
   assert.equal(gate({signature:another},7400),false);
   assert.equal(gate({signature:another},8100),true);
 });
+test('camera samples every half second and rejects dim, blown-out, flat, and blurred frames',()=>{
+ const sample=fn=>measureScanFrame(Uint8Array.from({length:64},(_,i)=>fn(i%8,Math.floor(i/8))),8,8);
+ assert.equal(scanCadenceMs,500);
+ for(const invalid of [sample(()=>0),sample(()=>255),sample(()=>120),sample(x=>62+x*15)])
+   assert.equal(usableScanFrame(invalid),false);
+ const quality=sample(x=>x<4?58:138);
+ assert.equal(usableScanFrame(quality),true);
+ const gate=liveScanGate();
+ assert.equal(gate({code:'first',signature:shoe,quality},0),false);
+ assert.equal(gate({code:'first',signature:shoe,quality},500),true);
+ assert.equal(gate({code:'second',signature:another,quality},1000),false);
+ assert.equal(gate({code:'second',signature:another,quality},1500),true);
+});
+
+test('one manual quality override does not lift cooldowns or bypass the sample budget',()=>{
+ const gate=liveScanGate();
+ const invalid={brightness:1,sharpness:0,contrast:0};
+ const blank={signature:Array(64).fill(1),quality:invalid};
+ assert.equal(gate(blank,0,false),false);
+ assert.equal(gate(blank,500,true),true);
+ assert.equal(gate(blank,1000,true),false);
+ assert.equal(gate(blank,6000,false),false);
+ for(let i=0;i<5;i++)assert.equal(gate({...blank,code:'test-'+i},7000+i,true),true);
+ assert.equal(gate({...blank,code:'extra'},8000,true),false);
+ const portrait=scanCropRect(100,200);
+ assert.ok(Math.abs(portrait.x-14)<.01&&Math.abs(portrait.y-28)<.01);
+ assert.equal(portrait.width,72);
+ assert.equal(portrait.height,144);
+});
+
+test('camera shares lazy OCR across result-sheet pauses and starts it before snapshot encoding',()=>{
+ const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+ const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
+ assert.match(scanner,/const readLabel=localLabelReader\(session.signal\);[\s\S]*?restartRecognition.current=\([\s\S]*?\},previous,readLabel,status=>/);
+ assert.match(camera,/candidate.label=readLabel\(frame\);[\s\S]*?takeSneakerPhoto\(frame\)/);
+ assert.match(camera,/whileScanning\(photo,scanDeadline\(signal,4000\)\)/);
+ assert.match(scanner,/className=\{reticle.scope\} data-locked=\{Boolean\(fromCamera&&selected\)\}/);
+ assert.match(scanner,/\.filter\(match=>match.id!==scanResult\?\.matches\[0\]\?\.id&&Boolean\(match.verificationToken\)\)\.slice\(0,3\)/);
+});
+
+test('Scan Anyway still requires a ready, active camera and maintains visible stages',()=>{
+ const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+ const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
+ assert.match(scanner,/disabled=\{disabled\|\|cameraWorking\}[\s\S]*?cameraRequest.current.signal.aborted[\s\S]*?>Scan Anyway</);
+ for(const label of ['Checking quality…','Capturing…','Matching catalog…','Checking with Gemini…','Camera access is blocked.'])
+   assert.ok(scanner.includes(label));
+ assert.match(camera,/document.hidden\|\|video.paused\|\|video.readyState<2/);
+ assert.match(camera,/track.readyState==='live'&&track.enabled&&!track.muted/);
+ assert.match(camera,/onStatus\('capture_failed'\)/);
+ assert.match(camera,/gate\(candidate,performance.now\(\),manual\)/);
+});
+
+test('camera OCR is lazy, non-queued, reusable, and terminates on close',async()=>{
+ const hook=registerHooks({
+   resolve(specifier,context,next){
+     if(specifier==='./live-scan-gate')return next(new URL('../src/app/scan/live-scan-gate.ts',import.meta.url).href,context);
+     if(specifier==='@/lib/smartscan' || specifier==='@/lib/smartscan-size')
+       return next(new URL('../src/'+specifier.slice(2)+'.ts',import.meta.url).href,context);
+     return next(specifier,context);
+   }
+ });
+ let localLabelReader;
+ try{({localLabelReader}=await import('../src/app/scan/local-camera.ts'));}
+ finally{hook.deregister();}
+ const controller=new AbortController();
+ let started=0,terminated=0,recognitions=0,resolve;
+ const worker=async()=>{
+   started++;
+   return {
+     recognize:()=>{
+       recognitions++;
+       return new Promise(r=>{resolve=r;});
+     },
+     terminate:async()=>{terminated++;}
+   };
+ };
+ const read=localLabelReader(controller.signal,worker);
+ assert.equal(started,0);
+ const first=read(new File(['frame'],'test.jpeg'));
+ assert.equal(await read(new File(['frame'],'test.jpeg')),undefined);
+ await new Promise(setImmediate);
+ assert.equal(started,1);
+ resolve({data:{text:'STYLE: DZ5485-612 US 10.5'}});
+ assert.deepEqual(await first,{styleCode:'DZ5485-612',sizeTag:'US 10.5'});
+ const second=read(new File(['frame'],'test.jpeg'));
+ await Promise.resolve();
+ assert.equal(recognitions,2);
+ assert.equal(started,1);
+ controller.abort();
+ assert.equal(await second,undefined);
+ assert.equal(terminated,1);
+});
+
 test('treats a new barcode as an immediate hit, without repeatedly submitting one code',()=>{
   const gate=liveScanGate();
   assert.equal(gate({code:'1234',signature:shoe},0),true);
@@ -129,7 +223,7 @@ test('compare only approved catalog storage images, never generated or unrelated
 
 test('the shared review presents identical controls and never posts a listing',()=>{
  const publicSource=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
- for(const label of ['Confirm Sneaker','Not This Sneaker','Edit Sneaker','No approved reference photo available'])
+ for(const label of ['Yes, this is my sneaker','Not right / Choose another match','Keep Scanning','Edit Sneaker','No approved reference photo available'])
    assert.ok(publicSource.includes(label));
  assert.match(publicSource,/if\(onDraftMatch&&!submitContextActions&&!access.current\)/);
  assert.doesNotMatch(publicSource,/\/api\/listings|Camera Shutter|Take Photo/);
@@ -179,7 +273,7 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.match(view,/mode==='photo'&&!getVideoSource/);
  assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
- assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
+ assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
  assert.match(lookup,/if\(result\?\.matches.length\)return/);
 });
 
@@ -222,7 +316,7 @@ test('full-frame fallback keeps original CLIP first, and budgets are scoped to o
  assert.equal(take(120000),false);
  assert.equal(wideFrameBudget()(0),true);
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
- assert.match(lookup,/clipEmbedding\(photo,signal\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(photo,signal,true\)/);
+ assert.match(lookup,/clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(frame,signal,true\)/);
  const library=readFileSync(new URL('../src/components/CatalogReferenceInput.tsx',import.meta.url),'utf8');
  assert.match(library,/clipEmbedding\(photo\)/);
  const global=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');
@@ -257,4 +351,25 @@ test('continuous focus is optional and never changes a borrowed broadcast camera
   assert.equal(applied,1);
   const component=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
   assert.ok(component.includes('media=await openSmartScanStream(session.signal);\n        void preferSmartScanContinuousFocus(media,session.signal);'));
+});
+
+test('a no-match or camera request error opens an actionable result without waiting for a tap',()=>{
+ const source=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+ const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
+ const loop=source.slice(source.indexOf('scanAnyway.current=startLiveScan'),source.indexOf('},previous,readLabel'));
+ assert.match(loop,/showCameraResult\(photo,result\?\?\{matches:\[\]\},candidate,size,code,embedding\);/);
+ assert.match(loop,/showCameraResult\(photo,\{matches:\[\]\},candidate,undefined,candidate.code,undefined,\s+error instanceof Error\?error.message/);
+ assert.match(source,/scanComplete&&!chosen&&<section[^>]*aria-label="Scan outcome"/);
+ assert.match(source,/No catalog match found/);
+ assert.match(source,/Search manually/);
+ assert.match(lookup,/Barcode detected\. Matching catalog/);
+ assert.match(lookup,/Style code detected\. Matching catalog/);
+});
+
+test('loose-shoe fallback preserves a preview of the exact crop until consent',()=>{
+ const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
+ const consent=readFileSync(new URL('../src/app/scan/vision-consent.tsx',import.meta.url),'utf8');
+ assert.match(lookup,/if\(candidate.crop&&!crop\)return result;[\s\S]*?tryVision\(crop\?\?photo,availability,cameraSignal\)/);
+ assert.match(consent,/if\(!approved\)return;[\s\S]*?fetch\('\/api\/smartscan\/public\/vision'/);
+ assert.match(consent,/The exact frame proposed for sharing/);
 });
