@@ -6,6 +6,7 @@ import {fetchScanCatalog} from '../live-lookup';
 const fixtures=[
   {code:'DZ5485-612',expected:true},
   {code:'IH5564',expected:true},
+  {code:'TB010061713',expected:true},
   {code:'SOLDKICKS-FAKE-FIXTURE',expected:false},
 ];
 type Sample={ms:number;pass:boolean};

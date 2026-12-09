@@ -1,29 +1,29 @@
 import {clipEmbedding,primeClip} from '@/lib/smartscan-local';
 import {readLocalLabelDetails,whileScanning} from './local-camera';
 import {scanDeadline,type LiveScanCandidate} from './live-scan-gate';
+import {readScanJson} from './scan-http';
 
 export type ScanMatch={
   id:string;brand:string|null;model:string|null;colorway:string|null;styleCode:string|null;retailPrice:number|null;
   description:string|null;referencePhotoUrl?:string;releaseId?:string;source:string;verificationToken?:string;
 };
 export type ScanLookup={
-  matches:ScanMatch[];alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;
+  matches:ScanMatch[];alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;startupError?:string;
 };
 type LookupRequest=(body:object,signal:AbortSignal)=>Promise<ScanLookup>;
 
 export async function fetchScanCatalog(body:object,signal:AbortSignal):Promise<ScanLookup>{
   const response=await fetch('/api/smartscan/public',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
-  const data=await response.json().catch(()=>null);
-  if(!response.ok||!data)throw new Error(response.status===429?'Too many lookups right now. Please try again in a few minutes.':
-    typeof data?.error==='string'?data.error:'SmartScan could not finish that lookup. Try again.');
-  return data;
+  return readScanJson<ScanLookup>(response,'Matching catalog');
 }
 
 export function loadLiveScanCatalog(signal:AbortSignal){
   return fetchScanCatalog({},scanDeadline(signal,8000)).then(catalog=>{
     if(catalog.visualAvailable&&!signal.aborted)primeClip();
     return catalog;
-  }).catch(()=>undefined);
+  }).catch((error:unknown)=>signal.aborted?undefined:{
+    matches:[],startupError:error instanceof Error?error.message:'Could not reach SmartScan. Check your connection.',
+  });
 }
 
 export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
@@ -65,15 +65,22 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
       }
     }
   }
-  return {result:result??await catalog,code,size,embedding};
+  const initial=result??await catalog;
+  if(initial?.startupError&&!signal.aborted)throw new Error(initial.startupError);
+  return {result:initial,code,size,embedding};
 }
 
 // All roles, including Studio on a borrowed broadcast feed, use this waterfall.
 export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
   localSignal:AbortSignal,cameraSignal:AbortSignal,
-  tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>,takeFullFramePass?:()=>boolean){
+  tryVision:(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal)=>Promise<ScanLookup|undefined>,takeFullFramePass?:()=>boolean,
+  onStage?:(stage:'Matching catalog'|'Waiting for Gemini consent')=>void){
+  onStage?.('Matching catalog');
   const result=await inspectLiveScan(photo,candidate,catalog,localSignal,fetchScanCatalog,takeFullFramePass);
   if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.result?.ambiguousCode||result.size)return result;
-  const vision=await tryVision((await candidate.crop)??photo,await catalog,cameraSignal);
-  return vision?.matches.length?{...result,result:vision}:result;
+  const availability=await catalog;
+  if(!availability?.visionAvailable||!availability.verificationToken)return result;
+  onStage?.('Waiting for Gemini consent');
+  const vision=await tryVision((await candidate.crop)??photo,availability,cameraSignal);
+  return vision?.matches.length?{...result,result:{...vision,alternatives:result.result?.alternatives}}:result;
 }

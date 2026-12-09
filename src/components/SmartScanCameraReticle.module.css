@@ -1,7 +1,10 @@
 .scope :global(.smartscan-camera-view)::after {
   content: "";
   position: absolute;
-  inset: 24% 12% 30%;
+  left: var(--scan-reticle-left, 18%);
+  top: var(--scan-reticle-top, 24%);
+  width: var(--scan-reticle-width, 64%);
+  height: var(--scan-reticle-height, 42%);
   z-index: 1;
   border: 2px solid rgb(225 237 248 / .75);
   border-radius: 1.2rem;

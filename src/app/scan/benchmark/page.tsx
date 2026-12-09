@@ -9,7 +9,7 @@ export default function SmartScanBenchmark(){
     ||process.env.NEXT_PUBLIC_SUPABASE_URL!=='https://uorfkmptxsgwdkezacyc.supabase.co')notFound();
   return <main className="mx-auto max-w-2xl space-y-4 p-5">
     <h1>SmartScan iPhone benchmark</h1>
-    <p>This Sandbox test measures browser-to-catalog time for two approved styles and one known miss. It does not use the camera, collect photos, or record results on a server.</p>
+    <p>This Sandbox test measures browser-to-catalog time for three approved styles and one known miss. It does not use the camera, collect photos, or record results on a server.</p>
     <p>Run once in iPhone Safari, then share the displayed results. The first request is listed separately from the warm samples.</p>
     <ExactBenchmark/>
     <Link href="/scan" className="underline">Open SmartScan for the separate camera accuracy check</Link>

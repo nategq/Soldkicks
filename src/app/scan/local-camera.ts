@@ -1,5 +1,6 @@
 import {sizeTagFromLabel} from '@/lib/smartscan-size';
 import {scanImageTypes} from '@/lib/smartscan';
+import {scanCropRect} from './live-scan-gate';
 
 export const maxLocalPhotoBytes=12*1024*1024;
 
@@ -140,12 +141,13 @@ export function readLocalLabelDetails(photo:File,signal:AbortSignal){
 // retained for the comparison photo and a bounded full-frame fallback.
 export async function focusCrop(frame:HTMLCanvasElement){
   const canvas=document.createElement('canvas');
-  const scale=Math.min(.8,768/Math.max(frame.width,frame.height));
-  canvas.width=Math.max(1,Math.round(frame.width*scale));
-  canvas.height=Math.max(1,Math.round(frame.height*scale));
+  const crop=scanCropRect(frame.width,frame.height);
+  const scale=Math.min(1,768/Math.max(crop.width,crop.height));
+  canvas.width=Math.max(1,Math.round(crop.width*scale));
+  canvas.height=Math.max(1,Math.round(crop.height*scale));
   const context=canvas.getContext('2d');
   if(!context)return;
-  context.drawImage(frame,frame.width*.1,frame.height*.1,frame.width*.8,frame.height*.8,0,0,canvas.width,canvas.height);
+  context.drawImage(frame,crop.x,crop.y,crop.width,crop.height,0,0,canvas.width,canvas.height);
   return takeSneakerPhoto(canvas);
 }
 

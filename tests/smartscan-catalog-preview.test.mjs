@@ -151,3 +151,18 @@ test('catalog enrichment keeps editorial exceptions seed-only and preserves asse
  assert.deepEqual(planCatalog([{...adidas,style_code:'IH5565'}]),[]);
  assert.deepEqual(planCatalog([{...adidas,brand:'Nike'}]),[]);
 });
+
+test('Timberland wheat variants keep original and newer complete style codes separate', () => {
+ const byStyle=new Map(planCatalog(seeds).map(row=>[row.style_code,row]));
+ for(const [legacy,current] of [
+  ['TB010061713','TB110061713'], ['TB010361713','TB110361713'],
+  ['TB012909713','TB112909713'], ['TB012709713','TB112709713'], ['TB012809713','TB112809713'],
+  ['TB010073001','TB110073001'],
+ ]){
+  assert.equal(byStyle.get(legacy).brand,'Timberland');
+  assert.equal(byStyle.get(current).brand,'Timberland');
+  for(const code of [legacy,current])assert.match(byStyle.get(code).description,new RegExp(code+'$'));
+ }
+ assert.equal(byStyle.get('TB010061713').colorway,'Wheat Nubuck');
+ assert.equal(byStyle.has('10061'),false);
+});

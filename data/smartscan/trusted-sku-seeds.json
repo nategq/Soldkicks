@@ -8,7 +8,7 @@
   {"brand":"New Balance","model":"530","style_code":"MR530EMA","colorway":"White / Silver Metallic","source_url":"https://www.newbalance.com/pd/530/MR530EMA-D-13.html"},
   {"brand":"Converse","model":"Chuck 70 High Top","style_code":"162050C","source_url":"https://www.converse.com/shop/p/chuck-70-canvas-unisex-high-top-shoe/162050C_075.html"},
   {"brand":"Vans","model":"Old Skool","style_code":"VN000D3HY28","source_url":"https://www.vans.com/en-gb/p/old-skool-shoes-VN000D3HY28"},
-  {"brand":"Timberland","model":"Premium 6-Inch Waterproof Boot","style_code":"TB010061713","source_url":"https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-premium-6-inch-waterproof-boots-TB010061713"},
+  {"brand":"Timberland","model":"Premium 6-Inch Waterproof Boot","style_code":"TB010061713","colorway":"Wheat Nubuck","source_url":"https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-premium-6-inch-waterproof-boots-TB010061713"},
   {"brand":"Jordan","model":"Air Jordan 4 Retro Black Cat","style_code":"FV5029-010","colorway":"Black / Black","source_url":"https://www.nike.com/sg/launch/t/air-jordan-4-black-cat"},
   {"brand":"adidas","model":"Handball Spezial","style_code":"BD7633","source_url":"https://www.adidas.com/us/handball-spezial-shoes/BD7633.html"},
   {"brand":"adidas","model":"Gazelle","style_code":"BB5476","source_url":"https://www.adidas.com/om/en/gazelle-shoes/BB5476.html"},
@@ -70,5 +70,14 @@
   {"brand":"Nike","model":"Dunk Low Retro","style_code":"DD1391-101","colorway":"Varsity Green / White","retail_price_cents":11500,"source_url":"https://www.nike.com/launch/t/dunk-low-varsity-green2"},
   {"brand":"Jordan","model":"Air Jordan 2 Retro","style_code":"DX2454-106","colorway":"Chicago (2022)","source_url":"https://www.nike.com/sg/launch/t/air-jordan-2-chicago"},
   {"brand":"Jordan","model":"Air Jordan 1 Retro High OG CO.JP","style_code":"DC1788-029","colorway":"Neutral Grey / Metallic Silver","source_url":"https://www.nike.com/vn/launch/t/air-jordan-1-retro-hi-tokyo"},
-  {"brand":"adidas","model":"Adizero Adios Pro Evo 1","style_code":"IH5564","source_url":"https://news.adidas.com/adizero-range/adidas-launches-adizero-adios-pro-evo-1---the-future-of-racing.-at-its-lightest-/s/92fc11e6-105a-4c84-a196-81eca4044ad9"}
+  {"brand":"adidas","model":"Adizero Adios Pro Evo 1","style_code":"IH5564","source_url":"https://news.adidas.com/adizero-range/adidas-launches-adizero-adios-pro-evo-1---the-future-of-racing.-at-its-lightest-/s/92fc11e6-105a-4c84-a196-81eca4044ad9"},
+  {"brand":"Timberland","model":"Women’s Premium 6-Inch Waterproof Boot","style_code":"TB010361713","colorway":"Wheat Nubuck","source_url":"https://www.timberland.com/en-us/p/women/footwear-10096/womens-timberland-premium-6-inch-waterproof-boot-TB010361713"},
+  {"brand":"Timberland","model":"Women’s Premium 6-Inch Waterproof Boot","style_code":"TB110361713","colorway":"Wheat","source_url":"https://www.timberland.com/en-us/p/women/footwear-10096/womens-timberland-premium-6-inch-waterproof-boot-TB110361713"},
+  {"brand":"Timberland","model":"Junior Premium 6-Inch Waterproof Boot","style_code":"TB012909713","colorway":"Wheat Nubuck","source_url":"https://www.timberland.com/en-us/p/shop-all-kids-footwear-10139/junior-timberland-premium-6-inch-waterproof-boot-TB012909713"},
+  {"brand":"Timberland","model":"Junior Premium 6-Inch Waterproof Boot","style_code":"TB112909713","colorway":"Wheat","source_url":"https://www.timberland.com/en-us/p/footwear-0100/junior-timberland-premium-6-inch-waterproof-boot-TB112909713"},
+  {"brand":"Timberland","model":"Youth Premium 6-Inch Waterproof Boot","style_code":"TB012709713","colorway":"Wheat Nubuck","source_url":"https://www.timberland.com/en-us/p/shop-all-kids-footwear-10139/youth-timberland-premium-6-inch-waterproof-boot-TB012709713"},
+  {"brand":"Timberland","model":"Youth Premium 6-Inch Waterproof Boot","style_code":"TB112709713","colorway":"Wheat","source_url":"https://www.timberland.com/en-us/p/footwear-0100/youth-timberland-premium-6-inch-waterproof-boot-TB112709713"},
+  {"brand":"Timberland","model":"Toddler Premium 6-Inch Waterproof Boot","style_code":"TB012809713","colorway":"Wheat Nubuck","source_url":"https://www.timberland.com/en-us/p/shop-all-kids-footwear-10139/toddler-timberland-premium-6-inch-waterproof-boot-TB012809713"},
+  {"brand":"Timberland","model":"Toddler Premium 6-Inch Waterproof Boot","style_code":"TB112809713","colorway":"Wheat","source_url":"https://www.timberland.com/en-us/p/footwear-0100/toddler-timberland-premium-6-inch-waterproof-boot-TB112809713"},
+  {"brand":"Timberland","model":"Men's Premium 6-Inch Waterproof Boot","style_code":"TB110073001","colorway":"Black","source_url":"https://www.timberland.com/en-us/p/men/footwear-10039/mens-timberland-premium-6-inch-waterproof-boot-TB110073001"}
 ]

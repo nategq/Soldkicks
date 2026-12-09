@@ -7,6 +7,10 @@ export type LiveScanCandidate={
 };
 export type FrameQuality={brightness:number;sharpness:number;contrast:number};
 export const scanCadenceMs=500;
+export const scanCropFraction=.72;
+export function scanCropRect(width:number,height:number){
+  return {x:width*(1-scanCropFraction)/2,y:height*(1-scanCropFraction)/2,width:width*scanCropFraction,height:height*scanCropFraction};
+}
 
 export function measureScanFrame(luma:Uint8Array,width:number,height:number):FrameQuality{
   if(width<3||height<3||luma.length!==width*height)return {brightness:0,sharpness:0,contrast:0};
@@ -39,7 +43,7 @@ export function liveScanGate(previous?:LiveScanCandidate){
   let nextFrameAt=0;
   let retries:number[]=[];
   const triedCodes=new Map<string,number>();
-  return ({code,signature,quality}:LiveScanCandidate,now:number):boolean=>{
+  return ({code,signature,quality}:LiveScanCandidate,now:number,manual=false):boolean=>{
     const still=Boolean(last&&difference(last,signature)<11);
     last=signature;
     if(blocked){
@@ -48,7 +52,7 @@ export function liveScanGate(previous?:LiveScanCandidate){
       else if(difference(blocked.signature,signature)<16) return false;
       else blocked=undefined;
     }
-    if(quality&&(!still||!usableScanFrame(quality)))return false;
+    if(!manual&&quality&&(!still||!usableScanFrame(quality)))return false;
     retries=retries.filter(time=>now-time<60_000);
     if(retries.length>=6)return false;
     if(code){
@@ -57,9 +61,9 @@ export function liveScanGate(previous?:LiveScanCandidate){
       for(const [key,expires] of triedCodes)if(expires<=now)triedCodes.delete(key);
       triedCodes.set(code,now+45_000);
     }else{
-      if(!still||now<nextFrameAt||!signature.length)return false;
+      if(now<nextFrameAt||!signature.length||(!manual&&!still))return false;
       const light=signature.reduce((sum,value)=>sum+value,0)/signature.length;
-      if(light<15||light>243||Math.max(...signature)-Math.min(...signature)<18)return false;
+      if(!manual&&(light<15||light>243||Math.max(...signature)-Math.min(...signature)<18))return false;
       if(lastInspected&&difference(lastInspected,signature)<10&&now<nextFrameAt+9_000)return false;
       lastInspected=signature;
     }
