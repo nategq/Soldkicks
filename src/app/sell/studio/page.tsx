@@ -28,8 +28,8 @@ export default async function StudioPage(){
   ]);
   if(room.error)throw room.error;
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div>
+    <div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/shows">Schedule shows</Link><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div>
     <StorefrontLiveLayout initial={storefrontLivePosition(seller.store_live_position)}/>
-    <Studio liveMultiSeller={liveMultiSeller} inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={room.data?await hostedAuctionPreviewPanelAvailable({id:room.data.id,seller_id:seller.id},user):false}/>
+    <Studio liveMerch={process.env.SOLDKICKS_LIVE_ROOM_MERCH==='enabled'} liveMultiSeller={liveMultiSeller} inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={room.data?await hostedAuctionPreviewPanelAvailable({id:room.data.id,seller_id:seller.id},user):false}/>
   </div>;
 }

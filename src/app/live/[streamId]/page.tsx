@@ -51,6 +51,6 @@ export default async function RoomPage({params}:{params:Promise<{streamId:string
   const ownsRoom=livePilot?user?.id===readLiveAuctionIdentityFence()?.hostId&&Boolean(user?.email_confirmed_at)&&!user?.is_anonymous:user?.id===seller_id;
   const verifiedUser=Boolean(user?.id&&user?.email_confirmed_at&&!user?.is_anonymous);
   return <LiveRoom livePilot={livePilot} liveMultiSeller={surface==='multi'} verifiedAuctionUser={verifiedUser}
-    auctionReadAvailable={surface!=='unavailable'} initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
+    liveMerch={process.env.SOLDKICKS_LIVE_ROOM_MERCH==='enabled'} auctionReadAvailable={surface!=='unavailable'} initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
     ownsRoom={ownsRoom} moderator={moderator} directAuctionPanel={surface!=='legacy'}/>;
 }

@@ -1,12 +1,14 @@
+import {processScheduledShowAlerts} from '@/lib/scheduled-live-show-worker';
 import {admin} from '@/lib/server';
 import {notifyMarketplace} from '@/lib/marketplace-notifications';
 
 type Job={id:string;kind:'auction-win'|'auction-outbid'|'listing-live'|'order-buyer-reply'|'order-seller-reply';user_id:string;entity_id:string;room_id:string|null};
 
 export async function processMarketplaceEvents(){
+  const shows=processScheduledShowAlerts().catch(()=>undefined);
   const client=admin();
   const {data,error}=await client.rpc('soldkicks_claim_marketplace_events').abortSignal(AbortSignal.timeout(3500));
-  if(error){console.warn('Could not claim marketplace email events');return;}
+  if(error){console.warn('Could not claim marketplace email events');await shows;return;}
   await Promise.allSettled(((data??[]) as Job[]).map(async job=>{
     let copy:{subject:string;title:string;message:string;href:string;cta:string};
     switch(job.kind){
@@ -32,4 +34,5 @@ export async function processMarketplaceEvents(){
     const finish=await client.rpc('soldkicks_finish_marketplace_event',{p_id:job.id}).abortSignal(AbortSignal.timeout(3000));
     if(finish.error)console.warn('Could not record marketplace email completion');
   }));
+  await shows;
 }
