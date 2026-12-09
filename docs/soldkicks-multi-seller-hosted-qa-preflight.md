@@ -25,16 +25,13 @@ evidence statement must come from its own authoritative surface.
   browserMode, liveFlagsOff, keyModeVerified, publishableModeVerified,
   distinctCredentialLanes` only as verified booleans/labels (never raw secrets).
   Branch-variable names or a Ready build alone do not prove effective mode.
-  The server requires `NEXT_PUBLIC_APP_URL === https://${VERCEL_URL}`.
-  A reusable branch alias or old preview hostname fails. If matching the
-  generated URL through secure platform configuration cannot be done on the
-  intended deployment, keep the rehearsal blocked. A later reviewed change
-  may derive the origin on the server only from Vercel's system VERCEL_URL
-  after strict generated SoldKicks hostname, exact Git branch, exact test
-  Stripe platform and Sandbox DB checks. Gate every browser, worker and
-  callback against that generated origin and the immutable same-origin DB
-  attestation. Never use an incoming host, branch alias, production domain,
-  client-provided redirect or broad *.vercel.app match.
+  The server derives its exact protected origin from the Vercel system
+  environment VERCEL_URL. The evidence must say serverOriginSource=VERCEL_URL
+  and browserPaymentsMode=rehearsal with the separate branch-only browser
+  payments gate configured. NEXT_PUBLIC_APP_URL is not Sandbox authority;
+  never use incoming Host, a branch alias, the production domain, or a
+  client-provided redirect. The immutable database scope, callback destination,
+  and exact protected deployment must still match that one generated origin.
 - **Sandbox Supabase `db`**: `projectRef, namespace, withoutBrowserPrivileges,
   scopeState, scopeOrigin, platformId, serviceOnlyOperations`. Capture only
   the reviewed RPC suffixes, not row dumps. Check actual database location, then

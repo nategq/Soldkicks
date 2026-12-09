@@ -6,12 +6,12 @@ import {multiSellerSandboxWorker as worker,multiSellerSandboxWebhook as webhook,
   multiSellerSandboxWinnerAuth as auth} from '../src/lib/soldkicks-multi-seller-auction-sandbox-transport.mjs';
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [roomId,roundId,claimKey,buyerId,sellerId]=[1,2,3,4,5].map(id);
-const scope='https://soldkicks-multi-fixture.vercel.app',token='SyntheticWorkerBearerNeverLive0123456789';
+const scope='https://soldkicks-qa1234567-extra-a4a9.vercel.app',token='SyntheticWorkerBearerNeverLive0123456789';
 const secret='whsec_'+randomBytes(20).toString('hex'),stripeKey='sk_test_'+randomBytes(20).toString('hex');
-const platform='acct_TestPlatform',seller='acct_TestSeller',foreign='acct_TestForeignSeller',intentId='pi_TestWinner';
+const platform='acct_1UhOA1LgC2aFSiLC',seller='acct_TestSeller',foreign='acct_TestForeignSeller',intentId='pi_TestWinner';
 const env={SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX:'enabled',STRIPE_MODE:'test',VERCEL_ENV:'preview',
   VERCEL_GIT_COMMIT_REF:'soldkicks-open-seller-auctions',NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',
-  NEXT_PUBLIC_APP_URL:scope,VERCEL_URL:new URL(scope).hostname,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY:stripeKey,
+  NEXT_PUBLIC_APP_URL:'https://soldkicks.com',VERCEL_GIT_COMMIT_SHA:'a'.repeat(40),VERCEL_URL:new URL(scope).hostname,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY:stripeKey,
   SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM:platform,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_WORKER_SECRET:token,
   SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_WEBHOOK_SECRET:secret,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PUBLISHABLE_KEY:'pk_test_SyntheticFixtureNeverLive'};
 const customerId='cus_TestBuyer',paymentMethodId='pm_TestCard',metadata={soldkicks_auction_round:roundId,soldkicks_auction_claim:claimKey};
@@ -35,7 +35,7 @@ function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=s
  const rpc=async(name,args)=>{
   assert.ok(name.startsWith('soldkicks_auction_multi_test_'));
   const op=name.slice('soldkicks_auction_multi_test_'.length);calls.push(op);
-  if(op==='assert_scope')return verified?{state:'sandbox_verified',databaseRef:'uorfkmptxsgwdkezacyc'}:null;
+  if(op==='assert_scope'){assert.deepEqual(args,{p_platform:platform,p_origin:scope});return verified?{state:'sandbox_verified',databaseRef:'uorfkmptxsgwdkezacyc'}:null;}
   if(op==='read_exact_room_round')return {...round,...merchant};
   if(op==='acquire_mapped_round')return {roundId,claimKey,outcome:'claimed'};
   if(op==='read_exact_claim')return c;
@@ -121,13 +121,16 @@ test('winner-only 3DS re-confirms the same bound Sandbox intent after durable re
 test('only the pinned historical profile/account may use a fully attested controller account in Sandbox',async()=>{
  const historical={account:'acct_1Ujk8ALgC2nAxcaz',host:'19ea7346-52ca-45c4-a575-f898fd04ed5d',
    connectPlatform:'acct_1UhOA1LgC2aFSiLC',type:'none'};
+ const wrongPlatform=fixture({...historical,connectPlatform:'acct_OtherSandboxPlatform'});
+ assert.equal((await worker(job(),wrongPlatform.deps)).status,404);
+ assert.deepEqual(wrongPlatform.calls,[]);
  const ok=fixture(historical);
  assert.deepEqual(await (await worker(job(),ok.deps)).json(),{state:'await_signed_terminal'});
  assert.equal(ok.calls.filter(x=>x==='create').length,1);
  for(const x of [
   fixture({...historical,host:sellerId}),fixture({...historical,providerProfile:sellerId}),
   fixture({...historical,type:'express'}),fixture({...historical,providerDashboard:'express'}),
-  fixture({...historical,connectPlatform:platform}),fixture({type:'none'}),
+  fixture({type:'none'}),
   fixture({providerProfile:'f15640dd-29a2-41d7-b095-53af68694072'}),
   fixture({account:'acct_1UhZiHLXC9a8QD9m'}),
  ]){

@@ -15,8 +15,9 @@ const liveSeller='acct_1Uk6uMQ6vSdwFPCm';
 const shaPattern=/^[a-f0-9]{40}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const hosted=/^https:\/\/soldkicks-[a-z0-9]{8,12}-extra-a4a9\.vercel\.app$/;
-const names=['NEXT_PUBLIC_APP_URL','NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','STRIPE_MODE',
+const names=['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','STRIPE_MODE',
   'SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX','SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER',
+  'SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER_PAYMENTS',
   'SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM','SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY',
   'SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PUBLISHABLE_KEY','SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_WEBHOOK_SECRET',
   'SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_WORKER_SECRET'];
@@ -64,7 +65,8 @@ export function inspectMultiSellerHostedQA(evidence={},expectedSha){
     need(matches.length===1&&(!secrets.has(name)||matches[0].sensitive===true),'branch_scope_'+name);
   }
   need(c?.effectiveProjectRef===sandboxRef&&c.stripeMode==='test'&&c.effectiveAppOrigin===host&&
-    c.sandboxEnabled===true&&c.browserMode==='rehearsal'&&c.liveFlagsOff===true,'effective_preview_scope_unverified');
+    c.sandboxEnabled===true&&c.browserMode==='rehearsal'&&c.browserPaymentsMode==='rehearsal'&&
+    c.serverOriginSource==='VERCEL_URL'&&c.liveFlagsOff===true,'effective_preview_scope_unverified');
   need(c?.keyModeVerified==='test'&&c.publishableModeVerified==='test'&&c.distinctCredentialLanes===true,
     'effective_test_credentials_unverified');
   need(db?.projectRef===sandboxRef&&db.namespace==='soldkicks_auction_multi_test'&&db.withoutBrowserPrivileges===true&&

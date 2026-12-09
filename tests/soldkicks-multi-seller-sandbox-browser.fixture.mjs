@@ -9,7 +9,7 @@ const [accountA,accountB]=['acct_IsolatedSellerAlpha','acct_IsolatedSellerBeta']
 const host='soldkicks-1234abcde-extra-a4a9.vercel.app',origin='https://'+host,path='/api/live/direct-auction-sandbox/room';
 const s='soldkicks_auction_multi_test';
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks-open-seller-auctions',VERCEL_URL:host,
- VERCEL_GIT_COMMIT_SHA:'a'.repeat(40),NEXT_PUBLIC_APP_URL:origin,STRIPE_MODE:'test',
+ VERCEL_GIT_COMMIT_SHA:'a'.repeat(40),NEXT_PUBLIC_APP_URL:'https://soldkicks.com',STRIPE_MODE:'test',
  NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX:'enabled',
  SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER:'rehearsal',SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM:'acct_1UhOA1LgC2aFSiLC',
  SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY:('rk_test_'+ 'x'.repeat(24))};

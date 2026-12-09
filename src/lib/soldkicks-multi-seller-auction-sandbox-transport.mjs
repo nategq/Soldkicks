@@ -6,11 +6,11 @@ import {buildAuctionSettlementStore} from './soldkicks-live-direct-auction-settl
 import {buildAuctionStripeEventVerifier} from './soldkicks-live-direct-auction-stripe-event.mjs';
 import {isDefinitiveAuctionDecline,reconcileAuctionTerminal} from './soldkicks-live-direct-auction-timer-worker.mjs';
 
-const sandboxRef='uorfkmptxsgwdkezacyc';
-const sandboxDb='https://'+sandboxRef+'.supabase.co';
+import {multiSellerSandboxDatabaseRef as sandboxRef,
+  multiSellerSandboxStripePlatform as historicalPlatform,
+  readMultiSellerSandboxGeneratedOrigin} from './soldkicks-multi-seller-auction-sandbox-origin.mjs';
 const livePlatform='acct_1UhWcfL3kS8Xmdg8';
 const excludedSeller='acct_1UhZiHLXC9a8QD9m';
-const historicalPlatform='acct_1UhOA1LgC2aFSiLC';
 const historicalSeller='acct_1Ujk8ALgC2nAxcaz';
 const historicalProfile='19ea7346-52ca-45c4-a575-f898fd04ed5d';
 const excludedProfiles=['f15640dd-29a2-41d7-b095-53af68694072','9ed2292f-23c8-45e7-befd-1af15b9d43f6'];
@@ -29,15 +29,10 @@ const answer=(status,state,extra={})=>Response.json({state,...extra},{status,hea
 export function readMultiSellerAuctionSandboxScope(env){
   const key=env?.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_STRIPE_KEY;
   const platform=env?.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM;
-  const origin=env?.NEXT_PUBLIC_APP_URL;
-  if(env?.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!=='soldkicks-open-seller-auctions'||
-    env.STRIPE_MODE!=='test'||env.NEXT_PUBLIC_SUPABASE_URL!==sandboxDb||
-    env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX!=='enabled'||env.SOLDKICKS_DIRECT_AUCTION_REAL_MONEY==='approved'||
-    env.SOLDKICKS_DIRECT_AUCTION_WORKER_MODE==='live'||env.SOLDKICKS_DIRECT_AUCTION_WEBHOOK_MODE==='drain'||
-    !/^(sk|rk)_test_[A-Za-z0-9]{16,}$/.test(key??'')||
-    [env.STRIPE_SECRET_KEY,env.STRIPE_LIVE_SECRET_KEY,env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_STRIPE_KEY].includes(key)||
-    !stripeId(platform,'acct')||platform===livePlatform||
-    !/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin??'')||origin!=='https://'+env.VERCEL_URL)return null;
+  const origin=readMultiSellerSandboxGeneratedOrigin(env);
+  if(!origin||!/^(sk|rk)_test_[A-Za-z0-9]{16,}$/.test(key??'')||
+    [env.STRIPE_SECRET_KEY,env.STRIPE_LIVE_SECRET_KEY,env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_STRIPE_KEY].includes(key))
+    return null;
   return {origin,key,platform};
 }
 function inLane(request,scope,path,webhook=false){

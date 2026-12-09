@@ -10,10 +10,7 @@ const validCents=n=>Number.isSafeInteger(n)&&n>=500&&n<=1000000;
 
 export function readMultiSellerSandboxBrowserScope(env){
   const scope=readMultiSellerAuctionSandboxScope(env);
-  if(!scope||env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER!=='rehearsal'||
-     !/^[a-f0-9]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA??'')||
-     !/^soldkicks-[a-z0-9]{8,12}-extra-a4a9\.vercel\.app$/.test(env.VERCEL_URL??'')||
-     scope.platform!=='acct_1UhOA1LgC2aFSiLC')return null;
+  if(!scope||env.SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_BROWSER!=='rehearsal')return null;
   // Do not expose or initialize the existing key in this browser adapter.
   return {origin:scope.origin,platform:scope.platform};
 }
