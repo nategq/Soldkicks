@@ -35,7 +35,8 @@ test('home and onboarding expose the correct signed-in destinations',()=>{
   assert.match(home,/sellerOnboarding&&<a href=\{openSellerSetupPath\}[^>]+>Start Selling/);
   assert.match(home,/liveAuctions&&<>\s*<Link href="\/sell\/studio"[^>]+>Host Live Auctions/);
   assert.match(home,/href="\/live-rooms"[^>]+>Join Live Auctions/);
-  assert.match(home,/!publicAuctions&&' Independent seller payments are not yet open\.'/);
+  assert.match(home,/Independent sellers can sign up, connect Stripe, and host live auctions with a 7% platform fee\./);
+  assert.doesNotMatch(home,/Independent seller payments are not yet open/);
 
   const setup=source('src/app/sell/auction-onboarding/page.tsx');
   assert.match(setup,/hasSoldKicksAdminAccess\(user\)\)redirect\('\/sell\/studio'\)/);

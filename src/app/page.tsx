@@ -68,7 +68,7 @@ export default async function Home(){
           See what you can do on SoldKicks
         </summary>
         <ul className="mb-0 mt-2 list-disc space-y-1.5 pl-5 marker:text-[#F58426]">
-          <li><strong>Sneaker community:</strong> Watch live rooms, browse timed auctions, and find your next pair. Sign in to talk kicks and share pickups in Community Chat. Verified sellers can customize their storefront, host a live room, or create listings where enabled.{!publicAuctions&&' Independent seller payments are not yet open.'}</li>
+          <li><strong>Sneaker community:</strong> Watch live rooms, browse timed auctions, and find your next pair. Sign in to talk kicks and share pickups in Community Chat. Verified sellers can customize their storefront, host a live room, or create listings where enabled. Independent sellers can sign up, connect Stripe, and host live auctions with a 7% platform fee.</li>
           <li><strong>SoldKicks SmartScan™:</strong> Scan. Identify. Discover. Identify sneakers and boots with your camera, no account needed.</li>
           <li><strong>DropWatch™:</strong> Browse upcoming releases and follow drops for email reminders.</li>
           <li><strong>SoldKicks Mail:</strong> After signup, claim an optional @soldkicks.com address. Use your dashboard inbox or forward copies to your personal email.</li>
