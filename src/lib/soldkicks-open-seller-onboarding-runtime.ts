@@ -26,7 +26,11 @@ export function hostedOpenSellerOnboarding(){
       }),
       ...(scope.livemode?{attest:(actor:string,account:string,eligible:boolean)=>rpc('record_multi_seller_eligibility',{
         p_actor:actor,p_account:account,p_eligible:eligible,
-      })}:{}),
+      })}:{async attestHistorical(name:string,args:Record<string,unknown>){
+        if(name!=='soldkicks_auction_multi_test_attest_historical_seller')return false;
+        const {data,error}=await admin().rpc(name,args);
+        return !error&&data===true;
+      }}),
     },
   });
 }

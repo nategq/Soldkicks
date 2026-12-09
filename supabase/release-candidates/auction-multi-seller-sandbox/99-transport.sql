@@ -11,6 +11,13 @@ returns jsonb language sql stable security definer set search_path='' as $attest
  where s.singleton and not s.livemode and s.platform=p_platform and s.origin=p_origin
   and to_regnamespace('soldkicks_auction_direct') is null
   and (select count(*) from soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot)=2
+  and not exists(select 1 from soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot p
+    where p.stripe_account_id='acct_1Ujk8ALgC2nAxcaz' and not exists(
+     select 1 from soldkicks_auction_multi_test.historical_seller_attestation a
+       where a.profile_id=p.profile_id and a.account_id=p.stripe_account_id))
+  and exists(select 1 from pg_trigger
+     where tgrelid='soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot'::regclass
+       and tgname='sandbox_historical_seller' and tgenabled in ('O','A'))
   and exists(select 1 from pg_trigger
      where tgrelid='soldkicks_auction_multi_test.claims'::regclass and tgname='sandbox_claim_freeze' and tgenabled in ('O','A'))
   and exists(select 1 from pg_trigger
@@ -28,7 +35,7 @@ begin
   where p.pronamespace='public'::regnamespace and starts_with(p.proname,'soldkicks_auction_multi_test_') loop
    execute format('revoke all on function %s from public,anon,authenticated,service_role',f.signature);
    if replace(f.proname,'soldkicks_auction_multi_test_','') in (
-    'assert_scope','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round','read_exact_claim','reserve_provider_lane',
+    'assert_scope','attest_historical_seller','browser_actor','browser_draft','read_exact_room_round','acquire_mapped_round','read_exact_claim','reserve_provider_lane',
     'bind_provider_intent','consume_verified_terminal','release_paid_room','read_winner_auth_claim','reserve_winner_auth'
    ) then execute format('grant execute on function %s to service_role',f.signature); end if;
  end loop;

@@ -99,3 +99,36 @@ test('separate Sandbox writer serves exact transport and settles independent sel
  assert.deepEqual(orders,[{seller_id:sellerA,stripe_account_id:accA,payment_livemode:false,amount_cents:1400,fee_cents:98}]);
  assert.deepEqual((await db.query('select * from public.orders')).rows,[{sentinel:'untouched'}]);
 });
+
+test('verified historical Sandbox binding alone can enter isolated settlement without rebind',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ const seller='19ea7346-52ca-45c4-a575-f898fd04ed5d',account='acct_1Ujk8ALgC2nAxcaz';
+ await db.exec(`create role anon;create role authenticated;create role service_role;
+ set soldkicks.multi_seller_sandbox_install_scope='uorfkmptxsgwdkezacyc:stripe-test:multi-seller-auctions-v1';
+ set soldkicks.multi_seller_sandbox_origin='${origin}';
+ set soldkicks.open_seller_preview_install_scope='uorfkmptxsgwdkezacyc:stripe-test:open-seller-enrollment-v1';
+ create schema auth;
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean not null);
+ create table public.marketplace_profiles(id uuid primary key,stripe_account_id text,stripe_preview_account_id text);
+ create table public.sneaker_listings(seller_id uuid,is_official bool);
+ create function public.marketplace_account_is_banned(uuid) returns bool language sql as 'select false';
+ create function public.marketplace_user_trade_restricted(uuid) returns bool language sql as 'select false';`);
+ const {readFile}=await import('node:fs/promises');
+ await db.exec(await readFile(new URL('../supabase/release-candidates/soldkicks-preview-open-seller-enrollment.sql',import.meta.url),'utf8'));
+ await db.exec(compose);
+ await db.query('insert into auth.users values($1,$2,clock_timestamp(),false)',[seller,'nategq+soldkicks-preview-host@gmail.com']);
+ await db.query('insert into public.marketplace_profiles values($1,null,$2)',[seller,account]);
+ const attest=async(a=seller,m='test')=>(await db.query('select public.'+prefix+'attest_historical_seller($1,$2,$3,$4,$5,$6) as v',
+   [seller,account,platform,origin,a,m])).rows[0].v;
+ assert.equal(await attest(),false);
+ await db.query('insert into soldkicks_preview_open_seller.roster(profile_id,enabled) values($1,true)',[seller]);
+ await db.exec('set role authenticated');await assert.rejects(attest(),/permission denied/);
+ await db.exec('reset role; set role service_role');
+ assert.equal(await attest(sellerB),false);assert.equal(await attest(seller,'live'),false);
+ assert.equal(await attest(),true);assert.equal(await attest(),true);
+ await db.exec('reset role');
+ assert.equal((await db.query('select stripe_account_id from '+schema+'.soldkicks_live_direct_seller_pilot')).rows[0].stripe_account_id,account);
+ await assert.rejects(db.query('update '+schema+".soldkicks_live_direct_seller_pilot set stripe_account_id='acct_WrongRebind'"),/immutable/);
+ assert.deepEqual((await db.query('select stripe_account_id,stripe_preview_account_id from public.marketplace_profiles')).rows,
+  [{stripe_account_id:null,stripe_preview_account_id:account}]);
+});

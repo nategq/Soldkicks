@@ -59,15 +59,44 @@ function exactAccount(a,id,actor,live,existingFixture=false){
   return account(a?.id)&&a.id===id&&(a.livemode===undefined||a.livemode===live)&&a.country==='US'&&
     a.metadata?.profile_id===actor&&(existingFixture
       ? !live&&actor===sandboxFixture.sellerId&&id===sandboxFixture.accountId&&
-        a.metadata?.soldkicks_onboarding_scope==='soldkicks_sandbox_direct_onboarding_v1'
+        a.metadata?.soldkicks_onboarding_scope==='soldkicks_sandbox_direct_onboarding_v1'&&
+        a.metadata?.soldkicks_direct_scope===undefined
       : a.metadata?.soldkicks_direct_scope===scopeMarker)&&
     a.controller?.fees?.payer==='account'&&a.controller?.losses?.payments==='stripe'&&
     a.controller?.requirement_collection==='stripe'&&a.controller?.stripe_dashboard?.type==='full';
 }
-function eligible(a){
-  return a.type==='standard'&&a.charges_enabled===true&&a.payouts_enabled===true&&a.details_submitted===true&&
+function eligible(a,previewControllerAccount=false){
+  return (a.type==='standard'||previewControllerAccount&&a.type==='none')&&a.charges_enabled===true&&a.payouts_enabled===true&&a.details_submitted===true&&
     a.capabilities?.card_payments==='active'&&a.capabilities?.transfers==='active'&&a.requirements?.disabled_reason===null&&
     ['currently_due','past_due','pending_verification'].every(k=>Array.isArray(a.requirements[k])&&a.requirements[k].length===0);
+}
+// A controller-created v1 account can report type "none". This is accepted
+// only for the exact preexisting Sandbox fixture, after testing the complete
+// Standard-style responsibilities and original onboarding metadata.
+export function isExistingOpenSellerSandboxFixtureReady({scope,actor,row,platform,connected}={}){
+  return scopes.has(scope)&&scope.livemode===false&&scope.platform===sandboxPlatform&&
+    openSellerOnboardingActor(scope,actor)&&actor===sandboxFixture.sellerId&&
+    row?.sellerId===actor&&row.state==='existing_test_binding'&&row.accountId===sandboxFixture.accountId&&
+    platform?.id===sandboxPlatform&&(platform.livemode===undefined||platform.livemode===false)&&
+    exactAccount(connected,sandboxFixture.accountId,actor,false,true)&&eligible(connected,true);
+}
+// No browser account identifier or generic adapter can authorize the historical
+// mapping. Call with the protected exact Sandbox scope and verified actor.
+export async function attestExistingOpenSellerSandboxFixture({scope,actor,readBinding,stripe,rpc}={}){
+  if(!scopes.has(scope)||scope.livemode||actor!==sandboxFixture.sellerId||
+     !openSellerOnboardingActor(scope,actor)||typeof readBinding!=='function'||typeof rpc!=='function')return false;
+  try{
+    const row=await readBinding(actor);
+    if(row?.sellerId!==actor||row.state!=='existing_test_binding'||row.accountId!==sandboxFixture.accountId)return false;
+    const platform=await stripe.accounts.retrieve(null);
+    if(platform?.id!==sandboxPlatform||(platform.livemode!==undefined&&platform.livemode!==false))return false;
+    const connected=await stripe.accounts.retrieve(sandboxFixture.accountId);
+    if(!isExistingOpenSellerSandboxFixtureReady({scope,actor,row,platform,connected}))return false;
+    return await rpc('soldkicks_auction_multi_test_attest_historical_seller',{
+      p_actor:actor,p_account:sandboxFixture.accountId,p_platform:scope.platform,p_origin:scope.origin,
+      p_provider_profile:connected.metadata.profile_id,p_provider_mode:'test',
+    })===true;
+  }catch{return false;}
 }
 function linkUrl(value){
   try{const u=new URL(value);return u.origin==='https://connect.stripe.com'&&!u.username&&!u.password&&
@@ -82,7 +111,9 @@ async function operation(request,live){
       size+=value.byteLength;if(size>512){await reader.cancel();return false;}raw+=decoder.decode(value,{stream:true});}
     const x=JSON.parse(raw+decoder.decode());
     if(x&&Object.keys(x).sort().join(',')==='consent,country'&&x.consent===openSellerConsent&&x.country==='US')return 'setup';
-    return live&&x&&Object.keys(x).join(',')==='action'&&x.action==='verify'?'verify':null;
+    if(!x||Object.keys(x).join(',')!=='action')return null;
+    if(live)return x.action==='verify'?'verify':null;
+    return x.action==='attest_test_fixture'?'attest_test_fixture':null;
   }catch{return false;}finally{reader.releaseLock();}
 }
 
@@ -105,6 +136,8 @@ export function buildOpenSellerOnboarding({scope,viewer,mayEnroll,db,stripe,now=
       const actor=user.id;
       const op=request.method==='POST'?await operation(request,scope.livemode):'read';
       if(!op)return response('consent_required',400);
+      if(op==='attest_test_fixture')return (await attestExistingOpenSellerSandboxFixture({scope,actor,
+        readBinding:db.get,stripe,rpc:db.attestHistorical}))?response('stripe_ready'):response('unavailable',409);
       const creating=op==='setup';
       let row=await db.get(actor);
       if(row?.state==='not_enrolled'&&row.sellerId===actor&&!creating)return response('not_started');
@@ -117,7 +150,7 @@ export function buildOpenSellerOnboarding({scope,viewer,mayEnroll,db,stripe,now=
           return response('unavailable',404);
         const existing=await stripe.accounts.retrieve(sandboxFixture.accountId);
         // This bridge is read only: never create, rebind, or reopen onboarding on the historical account.
-        return exactAccount(existing,sandboxFixture.accountId,actor,false,true)&&eligible(existing)
+        return isExistingOpenSellerSandboxFixtureReady({scope,actor,row,platform,connected:existing})
           ?response('stripe_ready'):response('existing_connection_review',409);
       }
       if(creating&&['not_enrolled','reserved','bound'].includes(row.state)){

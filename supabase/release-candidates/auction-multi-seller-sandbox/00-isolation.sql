@@ -33,9 +33,70 @@ create table soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot(
  profile_id uuid primary key references soldkicks_auction_multi_test.marketplace_profiles(id),
  consent_version text not null check(consent_version='soldkicks-live-direct-onboarding-v1'),consent_at timestamptz not null default clock_timestamp(),
  stripe_account_id text not null unique check(stripe_account_id~'^acct_[A-Za-z0-9]{4,120}$'
-   and stripe_account_id not in ('acct_1UhWcfL3kS8Xmdg8','acct_1Uk6uMQ6vSdwFPCm','acct_1UhOA1LgC2aFSiLC','acct_1Ujk8ALgC2nAxcaz')),
+   and stripe_account_id not in ('acct_1UhWcfL3kS8Xmdg8','acct_1Uk6uMQ6vSdwFPCm','acct_1UhOA1LgC2aFSiLC')
+   and (stripe_account_id<>'acct_1Ujk8ALgC2nAxcaz' or profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d')),
  unique(profile_id,stripe_account_id)
 );
+-- Private, append-only proof for the one approved pre-existing Sandbox pair.
+-- Service role can call the attestor, but cannot seed or mutate these tables.
+create table soldkicks_auction_multi_test.historical_seller_attestation(
+ profile_id uuid primary key check(profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d'),
+ account_id text not null unique check(account_id='acct_1Ujk8ALgC2nAxcaz'),
+ attested_at timestamptz not null default clock_timestamp()
+);
+create function soldkicks_auction_multi_test.guard_historical_seller() returns trigger
+language plpgsql set search_path='' as $f$
+begin
+ if tg_op<>'INSERT' then
+  if old.stripe_account_id='acct_1Ujk8ALgC2nAxcaz' or old.profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d'
+  then raise exception 'Historical Sandbox seller is immutable'; end if;
+  if tg_op='DELETE' then return old; end if;
+ end if;
+ if new.profile_id='19ea7346-52ca-45c4-a575-f898fd04ed5d' then
+  if not exists(select 1 from soldkicks_auction_multi_test.historical_seller_attestation a
+   where a.profile_id=new.profile_id and a.account_id=new.stripe_account_id)
+  then raise exception 'Historical Sandbox seller requires attestation'; end if;
+ end if;
+ return new;
+end;
+$f$;
+create trigger sandbox_historical_seller before insert or update or delete
+ on soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot
+ for each row execute function soldkicks_auction_multi_test.guard_historical_seller();
+
+create function public.soldkicks_auction_multi_test_attest_historical_seller(
+ p_actor uuid,p_account text,p_platform text,p_origin text,p_provider_profile uuid,p_provider_mode text
+) returns boolean language plpgsql security definer set search_path='' as $f$
+declare evidence jsonb;
+begin
+ if p_actor is distinct from '19ea7346-52ca-45c4-a575-f898fd04ed5d'::uuid
+   or p_provider_profile is distinct from p_actor or p_account is distinct from 'acct_1Ujk8ALgC2nAxcaz'
+   or p_provider_mode is distinct from 'test'
+   or not exists(select 1 from soldkicks_auction_multi_test.scope s where not s.livemode
+     and s.platform=p_platform and s.origin=p_origin and s.database_ref='uorfkmptxsgwdkezacyc')
+ then return false; end if;
+ -- Re-read canonical Sandbox Auth/profile binding and its isolated enrollment
+ -- gate at write time. The runtime must attest Stripe before calling this RPC.
+ evidence:=public.soldkicks_auction_preview_read_multi_seller_enrollment(p_actor);
+ if evidence->>'state' is distinct from 'existing_test_binding'
+   or evidence->>'sellerId' is distinct from p_actor::text
+   or evidence->>'accountId' is distinct from p_account then return false; end if;
+ if exists(select 1 from soldkicks_auction_multi_test.marketplace_profiles p where p.id=p_actor and p.restricted)
+ then return false; end if;
+ insert into soldkicks_auction_multi_test.marketplace_profiles(id) values(p_actor) on conflict(id) do nothing;
+ perform 1 from soldkicks_auction_multi_test.marketplace_profiles where id=p_actor and not restricted for update;
+ if not found then return false; end if;
+ insert into soldkicks_auction_multi_test.historical_seller_attestation(profile_id,account_id)
+  values(p_actor,p_account) on conflict(profile_id) do nothing;
+ insert into soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot(profile_id,consent_version,stripe_account_id)
+  values(p_actor,'soldkicks-live-direct-onboarding-v1',p_account) on conflict(profile_id) do nothing;
+ return exists(select 1 from soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot p
+   where p.profile_id=p_actor and p.stripe_account_id=p_account);
+end;
+$f$;
+revoke all on function public.soldkicks_auction_multi_test_attest_historical_seller(uuid,text,text,text,uuid,text)
+ from public,anon,authenticated,service_role;
+grant execute on function public.soldkicks_auction_multi_test_attest_historical_seller(uuid,text,text,text,uuid,text) to service_role;
 create table soldkicks_auction_multi_test.live_streams(id uuid primary key,seller_id uuid not null references soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot(profile_id),
  status text not null check(status in('preparing','live','ended')),pinned_listing_id uuid,moderation_ended_at timestamptz);
 create table soldkicks_auction_multi_test.sneaker_listings(id uuid primary key,seller_id uuid not null references soldkicks_auction_multi_test.soldkicks_live_direct_seller_pilot(profile_id),

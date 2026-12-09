@@ -177,18 +177,19 @@ test('a historical Sandbox fixture is read-only, exact and cannot route a second
   const sellerId='19ea7346-52ca-45c4-a575-f898fd04ed5d',accountId='acct_1Ujk8ALgC2nAxcaz';
   const isolated=openSellerPreviewScope({...env,SOLDKICKS_OPEN_SELLER_SANDBOX_PROFILES:sellerId+','+sellerB});
   const calls=[];
-  let actor=sellerId,mapped=accountId,platform='acct_1UhOA1LgC2aFSiLC',livemode=false;
+  let actor=sellerId,mapped=accountId,platform='acct_1UhOA1LgC2aFSiLC',livemode=false,type='none',dashboard='full';
+  let oldTag='soldkicks_sandbox_direct_onboarding_v1';
   const deny=()=>{calls.push('unexpected_write');throw Error('unexpected_write');};
   const run=buildOpenSellerOnboarding({scope:isolated,
     viewer:async()=>({id:actor,emailVerified:true,isAnonymous:false}),
     mayEnroll:async()=>true,
-    db:{get:async()=>({sellerId:actor,accountId:mapped,state:'existing_test_binding'}),reserve:deny,bind:deny},
+    db:{get:async()=>({sellerId:actor,accountId:mapped,state:'existing_test_binding'}),reserve:deny,bind:deny,attestHistorical:async (name,args)=>{calls.push([name,args]);return true;}},
     stripe:{accounts:{retrieve:async id=>{
       calls.push(id);
       if(!id)return {id:platform,livemode:false};
-      return {id,livemode,country:'US',type:'standard',charges_enabled:true,payouts_enabled:true,details_submitted:true,
-        controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'}},
-        metadata:{profile_id:sellerId,soldkicks_onboarding_scope:'soldkicks_sandbox_direct_onboarding_v1'},
+      return {id,livemode,country:'US',type,charges_enabled:true,payouts_enabled:true,details_submitted:true,
+        controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:dashboard}},
+        metadata:{profile_id:sellerId,soldkicks_onboarding_scope:oldTag},
         capabilities:{card_payments:'active',transfers:'active'},
         requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
     },create:deny},accountLinks:{create:deny}},
@@ -205,5 +206,22 @@ test('a historical Sandbox fixture is read-only, exact and cannot route a second
   assert.equal((await run(req('GET'))).status,409);
   platform='acct_1UhWcfL3kS8Xmdg8';
   assert.equal((await run(req('GET'))).status,404);
+  platform='acct_1UhOA1LgC2aFSiLC';livemode=false;type='express';
+  assert.equal((await run(req('GET'))).status,409);
+  type='none';dashboard='express';
+  assert.equal((await run(req('GET'))).status,409);
+  type='standard';dashboard='full';
+  assert.deepEqual(await (await run(req('GET'))).json(),{state:'stripe_ready'});
+  const attest=()=>run(req('POST',{action:'attest_test_fixture'}));
+  oldTag=undefined;
+  assert.equal((await attest()).status,409);
+  oldTag='soldkicks_sandbox_direct_onboarding_v1';
+  assert.deepEqual(await (await attest()).json(),{state:'stripe_ready'});
+  assert.deepEqual(calls.at(-1),['soldkicks_auction_multi_test_attest_historical_seller',{
+    p_actor:sellerId,p_account:accountId,p_platform:platform,p_origin:scope.origin,p_provider_profile:sellerId,p_provider_mode:'test',
+  }]);
+  oldTag='conflicting_test_tag';
+  assert.equal((await attest()).status,409);
+  assert.equal(calls.filter(x=>Array.isArray(x)).length,1);
   assert.equal(calls.includes('unexpected_write'),false);
 });

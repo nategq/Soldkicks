@@ -7,4 +7,8 @@ The private page /live/direct-auction-sandbox/[roomId] uses the same signed-acto
 - An authorized seller can choose its isolated queued lot, set the opening amount once, and prepare or cancel the draft. Invited buyer can inspect that exact room only. No public state, media action, timer start, card setup, shipping submission, bids, or payment calls are made through this entry. An already-seeded started round can be observed, with controls disabled.
 - The composer adds two private wrapper RPC grants only. The old owner-only supporting SQL routines remain inaccessible to the service role. Run both Sandbox DB transport fixtures locally before applying; the actual hosted room/Stripe profile setup is still separate and was not performed by this change.
 
-Known hosted blocker: the separately identified existing connected test account from the old rehearsal remains explicitly excluded by the multi-seller schema. Profile/domain or scoped metadata verification alone does not authorize reusing it. This release neither loosens that rule nor provisions the secure replacement. Two eligible provider-attested bindings in the exact namespace are still required; no hosted activation.
+Hosted rehearsal still requires two admitted test sellers on the exact
+protected Preview. Historical Seller A can be admitted only through the
+verified-pair attestation in the isolated schema. Seller B must use an exact,
+independently verified Stripe Sandbox binding. Neither fixture may use a
+personal sign-in or a production credential.

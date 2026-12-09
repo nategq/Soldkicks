@@ -11,16 +11,19 @@ substitutes for verifying the real project and environment.
 The namespace `soldkicks_auction_multi_test` and service-only PostgREST RPC
 prefix `soldkicks_auction_multi_test_` never touch the existing single-seller
 Preview or production schema. The exact Sandbox Stripe platform is pinned.
-The prior `…nAxcaz` Sandbox test merchant is excluded: it belongs to another
-single-seller rehearsal/profile, not the requested first multi-seller profile.
-The known live platform and merchant are likewise excluded. Do not change
-the checks to reuse any of those accounts or enroll a conflicting profile.
+The known live platform and merchant are excluded. The existing `…nAxcaz`
+test merchant may enter only via the exact dedicated host's authenticated
+Sandbox attestation. The adapter rereads its unchanged profile binding and
+checks the actual Sandbox account, the provider profile and admission marker,
+and eligible full-Dashboard card and transfer capabilities. It records the
+exact pair without rebinding it. The second merchant must independently
+match its dedicated Sandbox profile; do not repoint a merchant already tagged
+to any other profile.
 
-Install creates no roster entries. Attestation returns nothing until exactly
-two distinct, independently verified Sandbox merchant bindings are approved
-and privately loaded by an authorized DB operator. Do not enroll an absent
-Auth identity, fabricate a KYC result, or infer the account/profile link from
-an environment value alone. Buyer/host setup and entry proofs likewise require
+Install creates no roster entries. Settlement attestation returns nothing
+until two distinct, independently verified test merchants are approved. Do
+not fabricate provider readiness or infer a binding from an environment value.
+Buyer/host setup and entry proofs likewise require
 their reviewed signed-in Sandbox adapters and genuine provider proof. The
 fixture can invoke kernels as DB owner; that is not a hosted setup path.
 
