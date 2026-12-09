@@ -16,6 +16,7 @@ export default function OpenSellerSetup({email,live,returned}:{email:string|null
   const [state,setState]=useState('');
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [sandboxVerified,setSandboxVerified]=useState(false);
   const sending=useRef(false);
   useEffect(()=>{
     const abort=new AbortController();
@@ -46,12 +47,13 @@ export default function OpenSellerSetup({email,live,returned}:{email:string|null
     finally{sending.current=false;setBusy(false);}
   }
   async function checkStripe(){
-    if(!live||sending.current)return;
+    if(sending.current||(!live&&state!=='stripe_ready'))return;
     sending.current=true;setBusy(true);
     try{
       const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify'})});
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:live?'verify':'attest_test_fixture'})});
       const x=await r.json();
+      if(!live)setSandboxVerified(r.ok&&x.state==='stripe_ready');
       setState(x.state??'unavailable');
     }catch{setState('unavailable');}
     finally{sending.current=false;setBusy(false);}
@@ -66,6 +68,9 @@ export default function OpenSellerSetup({email,live,returned}:{email:string|null
       messages[state]??'Checking your Stripe setup…'}</p>
     {live&&['requirements_pending','stripe_ready','unavailable'].includes(state)&&
       <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void checkStripe()}>Check Stripe status</button>}
+    {!live&&state==='stripe_ready'&&!sandboxVerified&&
+      <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void checkStripe()}>Verify for Sandbox rehearsal</button>}
+    {!live&&sandboxVerified&&<p role="status">Seller verified for this rehearsal. No real payments are enabled.</p>}
     {['not_started','requirements_pending','consent_required'].includes(state)&&<form onSubmit={start} className="space-y-3">
       <label className="flex items-start gap-2"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
         <span>I confirm I’m setting up a US seller. If I’ve already connected another Stripe account to SoldKicks, I’ll recover that account instead.</span></label>
