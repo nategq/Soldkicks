@@ -2,6 +2,26 @@ const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 const states=new Set(['idle','preparing','open','closed','settling','paid','canceled','relisted','no_bid','review','ended']);
 const id=value=>typeof value==='string'&&uuid.test(value);
 const validCents=value=>Number.isSafeInteger(value)&&value>=500&&value<=1000000;
+export const liveAuctionDurations=Object.freeze(/** @type {const} */ ([10,15,30,60]));
+export const liveAuctionIncrements=Object.freeze(/** @type {const} */ ([100,200,300,400,500]));
+export const liveAuctionTimerModes=Object.freeze(/** @type {const} */ (['sudden_death','anti_snipe']));
+
+/** @param {unknown} raw */
+export function parseAuctionDollarAmount(raw){
+ if(typeof raw!=='string'||!/^\d{1,5}(?:\.\d{1,2})?$/.test(raw))return null;
+ const [whole,fraction='']=raw.split('.');
+ const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+ return validCents(cents)?cents:null;
+}
+
+// The countdown estimate cannot move backwards when a poll takes a little
+// longer. Only a new server close time can add time to an existing round.
+/** @param {{serverClock:number,receivedAt:number}|null} previous @param {number} observed @param {number} receivedAt */
+export function auctionClockAtReceipt(previous,observed,receivedAt){
+ if(!previous)return observed;
+ return Math.max(observed,previous.serverClock+Math.max(0,receivedAt-previous.receivedAt));
+}
+
 const label=value=>typeof value==='string'&&value.length>0&&value.length<=200?value:null;
 export const multiSellerLiveRoomEndpoint='/api/live/direct-auction-multi-seller/room';
 export const multiSellerLiveWinnerEndpoint='/api/live/direct-auction-multi-seller/winner-auth';
@@ -26,10 +46,17 @@ export function readMultiSellerLivePanel(input,{roomId,role,verification=false})
  /** @type {{id:string,label:string}[]} */
  const lots=role==='seller'&&state==='idle'&&Array.isArray(input.lots)?input.lots.slice(0,100)
     .flatMap(l=>id(l?.id)&&label(l.label)?[{id:l.id,label:l.label}]:[]):[];
+ const enhancedBidding=!verification&&input.enhancedBidding===true;
+ const timerMode=enhancedBidding?(liveAuctionTimerModes.find(mode=>mode===input.timerMode)??null):null;
+ const durationSeconds=timerMode?(liveAuctionDurations.find(seconds=>seconds===input.durationSeconds)??null):null;
+ const incrementCents=enhancedBidding?(liveAuctionIncrements.find(cents=>cents===input.incrementCents)??null):null;
  const canBid=role==='buyer'&&input.payments===true&&input.canBid===true;
  const canCancel=role==='seller'&&input.payments===true&&Boolean(roundId)&&
   (state==='preparing'||state==='closed'&&input.startsAt===null);
  return {roomId,role,state,roundId,payments:input.payments,clock,end,nextCents,readyCount,lots,canBid,
+  enhancedBidding,timerMode:durationSeconds?timerMode:null,durationSeconds,incrementCents,
+  yourMaxCents:canBid&&enhancedBidding&&validCents(input.yourMaxCents)?input.yourMaxCents:null,
+  leading:canBid&&enhancedBidding&&input.leading===true,
   listingLabel:label(input.listingLabel),canCancel,readyToBid:canBid&&input.readyToBid===true,
   cardReady:canBid&&input.cardReady===true,shippingReady:canBid&&input.shippingReady===true,
   winnerSeat:role==='buyer'&&state==='settling'&&input.winnerSeat===true,
