@@ -174,6 +174,19 @@ test('signed HEAD scheduler accepts only exact origin and purpose; bounded work 
  assert.equal((await scheduler(probe('soldkicks-auction-multi-seller-v1'),ports)).status,404);
  assert.equal((await scheduler(probe(),missing.ports)).status,404);
  assert.equal((await scheduler(probe(),{...ports,cleanupConfigured:()=>false})).status,404);
+ const verifyPorts={
+  ...ports,env:{...env,SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT:'verify',
+   SOLDKICKS_MULTI_SELLER_AUCTION_RUNTIME:undefined,SOLDKICKS_MULTI_SELLER_AUCTION_WORKER_KEY:undefined},
+  cleanupConfigured:()=>assert.fail('verify must not read charge-capable configuration'),
+  defer:()=>assert.fail('verify must not dispatch'),
+ };
+ assert.equal((await scheduler(build(),verifyPorts)).status,404);
+ assert.equal((await scheduler(probe('soldkicks-auction-multi-seller-v1'),verifyPorts)).status,404);
+ const beforeVerify=[...x.calls];
+ const verifyResponse=await scheduler(probe(),verifyPorts);
+ assert.equal(verifyResponse.status,200);
+ assert.equal(verifyResponse.headers.get('x-soldkicks-auction-state'),'verified_read_only');
+ assert.deepEqual(x.calls,[...beforeVerify,'soldkicks_auction_multi_live_assert_scope']);
  assert.equal(recoveries,1); // Probe and bad authentication never invoke cleanup.
  const noDue={...ports,rpc:(name,args)=>name.endsWith('_list_due_rounds')?[]:x.ports.rpc(name,args)};
  assert.equal((await scheduler(build(),noDue)).status,202);

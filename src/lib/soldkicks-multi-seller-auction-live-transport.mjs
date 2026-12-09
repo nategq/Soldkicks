@@ -240,13 +240,15 @@ const schedulerContext='soldkicks-auction-multi-seller-v1:HEAD:'+schedulerPath+'
 const schedulerProbeContext='soldkicks-auction-multi-seller-probe-v1:HEAD:'+schedulerPath+':';
 const noBrowserHeaders=request=>!['origin','cookie','sec-fetch-site'].some(h=>request.headers.has(h));
 export async function multiSellerLiveScheduler(request,ports){
-  const {env,rpc,defer,reportReview,cleanupEntryHolds,cleanupConfigured,listUnpaidStockReleases,releaseUnpaidStock}=ports, cfg=scope(env,'worker');
+  const {env,rpc,defer,reportReview,cleanupEntryHolds,cleanupConfigured,listUnpaidStockReleases,releaseUnpaidStock}=ports;
   const secret=env?.SOLDKICKS_MULTI_SELLER_AUCTION_SCHEDULER_SECRET;
   const url=new URL(request.url);
   const stamp=request.headers.get('x-soldkicks-auction-time')??'';
   const sig=request.headers.get('x-soldkicks-auction-signature')??'';
   const purpose=request.headers.get('x-soldkicks-auction-purpose');
   const probe=purpose==='probe';
+  const verifyOnly=probe&&env?.SOLDKICKS_MULTI_SELLER_AUCTION_SETTLEMENT==='verify';
+  const cfg=scope(env,verifyOnly?'webhook_proof':'worker');
   const now=Math.floor(Date.now()/1000);
   if(!cfg||request.method!=='HEAD'||url.origin!==origin||url.pathname!==schedulerPath||url.search||!noBrowserHeaders(request)||
     (purpose!==null&&!probe)||(!probe&&typeof defer!=='function')||!/^[A-Za-z0-9_-]{32,160}$/.test(secret??'')||
@@ -257,7 +259,8 @@ export async function multiSellerLiveScheduler(request,ports){
     return schedReply(404,'unavailable');
   try{
     if(!await attest(rpc,'scheduler'))return schedReply(404,'unavailable');
-    if(probe)return cleanupConfigured?.()===true?schedReply(200,'verified_read_only'):schedReply(404,'unavailable');
+    if(probe)return verifyOnly||cleanupConfigured?.()===true
+      ?schedReply(200,'verified_read_only'):schedReply(404,'unavailable');
     defer(async()=>{
       // Recovery does not depend on round discovery or intake being open;
       // isolate failures so a bad auction cannot leave unrelated holds pending.
