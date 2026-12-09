@@ -1,5 +1,7 @@
 'use client';
 
+import UpcomingShowsFeed from './UpcomingShowsFeed';
+
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -253,6 +255,6 @@ export default function LiveFeed({initial,enabled,spotlight=false,presentation='
         {more()}
       </div>
     </>}
-    {spotlight&&<><p id="upcoming-shows" className="muted scroll-mt-28 text-xs">Scheduled live shows aren’t listed yet. <Link href="/auctions" className="underline">See timed auctions.</Link></p><span id="after-live-feed"/></>}
+    {spotlight&&<><span id="after-live-feed"/><UpcomingShowsFeed/></>}
   </section>;
 }

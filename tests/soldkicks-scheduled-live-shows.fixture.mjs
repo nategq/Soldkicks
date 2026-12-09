@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+
+const host='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
+const buyer='33333333-3333-4333-8333-333333333333',appOnly='44444444-4444-4444-8444-444444444444',inactive='55555555-5555-4555-8555-555555555555';
+const withdraw='88888888-8888-4888-8888-888888888888';
+const room='66666666-6666-4666-8666-666666666666';
+const secondRoom='77777777-7777-4777-8777-777777777777';
+const path=new URL('../supabase/migrations/20261209192000_scheduled_live_show_alerts.sql',import.meta.url);
+
+test('scheduled show requires owned opt-in, committed start, and generates one scoped alert', async t=>{
+  const db=new PGlite();
+  t.after(()=>db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth;
+    create table auth.users(id uuid primary key);
+    create table public.marketplace_profiles(id uuid primary key references auth.users, username text not null, banned boolean default false);
+    create table public.live_streams(id uuid primary key, seller_id uuid not null references public.marketplace_profiles, status text not null, moderation_ended_at timestamptz);
+    create function public.marketplace_account_is_banned(p_user uuid) returns boolean language sql stable
+      as $$select coalesce((select banned from public.marketplace_profiles where id=p_user),false)$$;
+    insert into auth.users values('${host}'),('${other}'),('${buyer}'),('${appOnly}'),('${inactive}'),('${withdraw}');
+    insert into marketplace_profiles(id,username) select id,left(id::text,8) from auth.users;
+    insert into live_streams values('${room}','${host}','preparing',null),('${secondRoom}','${other}','preparing',null);
+  `);
+  await db.exec(await readFile(path,'utf8'));
+  const run=async(sql,args=[])=> (await db.query(sql,args)).rows;
+  const yn=async(sql,args=[])=> (await run(sql,args))[0].ok;
+  assert.equal(await yn("select soldkicks_manage_scheduled_show($1,'create',null,'Friday Kicks',now()-interval '1 minute') ok",[host]),false);
+  assert.equal(await yn("select soldkicks_manage_scheduled_show($1,'create',null,'Friday Kicks',now()+interval '25 minutes') ok",[host]),true);
+  assert.equal(await yn("select soldkicks_manage_scheduled_show($1,'create',null,'Later Kicks',now()+interval '1 day') ok",[host]),true);
+  const first=(await run('select * from soldkicks_upcoming_shows(null)'))[0];
+  assert.equal(first.title,'Friday Kicks');
+  assert.equal(first.bookmarked,false);
+  assert.deepEqual(Object.keys(first).sort(),['bookmarked','email','id','scheduled_at','seller_name','title']);
+  const scope=await run(`select has_function_privilege('anon','public.soldkicks_set_show_bookmark(uuid,uuid,text)','execute') anon,
+      has_function_privilege('authenticated','public.soldkicks_upcoming_shows(uuid)','execute') logged,
+      has_function_privilege('service_role','public.soldkicks_upcoming_shows(uuid)','execute') app`);
+  assert.deepEqual(scope,[{anon:false,logged:false,app:true}]);
+  const manage=(actor,action,id)=>yn('select soldkicks_manage_scheduled_show($1,$2,$3,null,null) ok',[actor,action,id]);
+  assert.equal(await manage(other,'arm',first.id),false);
+  assert.equal(await manage(other,'cancel',first.id),false);
+  assert.equal(await manage(host,'arm',(await run('select id from soldkicks_upcoming_shows(null)'))[1].id),false);
+  assert.equal(await manage(host,'arm',first.id),true);
+  const bookmark=(actor,intent)=>yn('select soldkicks_set_show_bookmark($1,$2,$3) ok',[actor,first.id,intent]);
+  assert.equal(await bookmark(host,'email'),false);
+  assert.equal(await bookmark(buyer,'follow'),true);
+  assert.equal((await run('select * from soldkicks_upcoming_shows($1)',[buyer]))[0].email,false);
+  assert.equal(await bookmark(buyer,'email'),true);
+  assert.equal(await bookmark(appOnly,'follow'),true);
+  assert.equal(await bookmark(inactive,'email'),true);
+  assert.equal(await bookmark(inactive,'remove'),true);
+  assert.equal(await bookmark(withdraw,'email'),true);
+  assert.deepEqual(await run('select * from soldkicks_claim_show_emails(null)'),[]);
+  await run("update live_streams set status='live' where id=$1",[secondRoom]);
+  assert.deepEqual(await run('select * from soldkicks_claim_show_emails(null)'),[]);
+  await run("update live_streams set status='live' where id=$1",[room]);
+  await run("update live_streams set status='live' where id=$1",[room]);
+  assert.equal((await run('select * from soldkicks_upcoming_shows(null)')).length,1);
+  assert.deepEqual(await run('select * from soldkicks_my_show_notices($1)',[inactive]),[]);
+  assert.equal((await run('select * from soldkicks_my_show_notices($1)',[buyer]))[0].room_id,room);
+  assert.equal((await run('select * from soldkicks_my_show_notices($1)',[appOnly]))[0].email,false);
+  const claims=await run('select * from soldkicks_claim_show_emails($1)',[room]);
+  const lease={show_id:first.id,buyer_id:buyer,room_id:room,title:'Friday Kicks'};
+  assert.deepEqual(claims.sort((a,b)=>a.buyer_id.localeCompare(b.buyer_id)),[lease,{...lease,buyer_id:withdraw}]);
+  const maySend=id=>yn('select soldkicks_should_send_show_email($1,$2,$3) ok',[first.id,id,room]);
+  assert.equal(await maySend(buyer),true);
+  assert.equal(await maySend(withdraw),true);
+  assert.equal(await bookmark(withdraw,'remove'),true);
+  assert.equal(await maySend(withdraw),false);
+  assert.deepEqual(await run('select * from soldkicks_claim_show_emails(null)'),[]);
+  await db.exec("update soldkicks_shows_private.alerts set available_at=now()");
+  assert.deepEqual(await run('select * from soldkicks_claim_show_emails(null)'),[lease]);
+  await run('select soldkicks_finish_show_email($1,$2)',[first.id,buyer]);
+  await db.exec("update soldkicks_shows_private.alerts set available_at=now()");
+  assert.deepEqual(await run('select * from soldkicks_claim_show_emails(null)'),[]);
+  assert.equal(await bookmark(buyer,'app'),true);
+  assert.equal((await run('select * from soldkicks_my_show_notices($1)',[buyer]))[0].email,false);
+  await run("update live_streams set status='ended' where id=$1",[room]);
+  assert.equal((await run('select * from soldkicks_my_show_notices($1)',[buyer]))[0].room_id,null);
+});

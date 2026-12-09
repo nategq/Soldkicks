@@ -1,3 +1,5 @@
+import {after} from 'next/server';
+import {processScheduledShowAlerts} from '@/lib/scheduled-live-show-worker';
 import {legacyLiveRoomMutationAllowed} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
 import {approvedMultiSellerCanHost,isCanonicalMultiSellerPaidAuctionRoom} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {z} from 'zod';
@@ -104,5 +106,6 @@ export const POST=endpoint(async request=>{
     if(started.error)throw started.error;
     throw new RequestError('This Live Room is closed',409);
   }
+  after(()=>processScheduledShowAlerts(room.id).catch(()=>undefined));
   return {id:room.id};
 });

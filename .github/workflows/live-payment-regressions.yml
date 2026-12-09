@@ -117,8 +117,12 @@ jobs:
             tests/soldkicks-multi-seller-sandbox-proxy-timers.fixture.mjs \
             tests/soldkicks-phase2-sandbox-browser-transport.test.mjs \
             tests/soldkicks-multi-seller-live-auction-writers.fixture.mjs \
+            tests/soldkicks-phase2-live-room-merch.fixture.mjs \
             tests/soldkicks-multi-seller-live-proxy-timers.fixture.mjs \
             tests/soldkicks-phase2-auction-panel.test.mjs \
+            tests/soldkicks-scheduled-live-shows.fixture.mjs \
+            tests/soldkicks-scheduled-live-show-copy.test.mjs \
+            tests/soldkicks-scheduled-live-show-worker.test.mjs \
             tests/soldkicks-multi-seller-live-terminal.fixture.mjs \
             tests/soldkicks-multi-seller-live-scheduler.fixture.mjs \
             tests/soldkicks-multi-seller-live-webhook-proof.test.mjs \

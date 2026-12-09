@@ -31,7 +31,7 @@ const groups={
     {label:'Buy Now',href:'/marketplace?tab=sneakers&type=buy_now'},{label:'My Purchases & Bids',href:'/profile?view=purchases'},
     {label:'Saved Items',href:'/profile?view=saved'}]},
   notifications:{label:'Notifications',items:[
-    {label:'Account Notices',href:'/profile?view=notices'},{label:'My Drop Alerts',href:'/releases/alerts'}]},
+    {label:'Account Notices',href:'/profile?view=notices'},{label:'My Drop Alerts',href:'/releases/alerts'},{label:'Live Show Alerts',href:'/live-shows/alerts'}]},
   profile:{label:'Profile',items:[]},
 } satisfies Record<Group,{label:string;items:Destination[]}>;
 

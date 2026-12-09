@@ -1,3 +1,5 @@
+import UpcomingShows from '@/components/UpcomingShows';
+import {loadUpcomingShows} from '@/lib/scheduled-live-shows';
 import Link from 'next/link';
 import LiveFeed from '@/components/LiveFeed';
 import {communityEnabled} from '@/lib/community-environment';
@@ -18,5 +20,6 @@ export default async function LiveRooms(){
       </div>
     </header>
     <LiveFeed initial={rooms??{rooms:[],next:null}} enabled={enabled} initialFailed={enabled&&rooms===null} presentation="hosts-directory"/>
+    <UpcomingShows {...await loadUpcomingShows().catch(()=>({shows:[],signedIn:false}))}/>
   </div>;
 }

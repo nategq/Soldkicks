@@ -8,6 +8,7 @@ import {useClock} from '@/components/ListingCard';
 import LivePaymentRecovery from '@/components/LivePaymentRecovery';
 import LiveAuctionPayment from '@/components/LiveAuctionPayment';
 import LiveChat from '@/components/LiveChat';
+import {LiveRoomMerchHost} from '@/components/LiveRoomMerch';
 import DirectAuctionPanel from '@/components/DirectAuctionPanel';
 import MultiSellerAuctionPanel from '../../live/[streamId]/MultiSellerAuctionPanel';
 import ListingForm from '../post/form';
@@ -174,7 +175,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
   </div>;
 }
 
-export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false,liveMultiSeller=false}:{inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean;liveMultiSeller?:boolean}){
+export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false,liveMultiSeller=false,liveMerch=false}:{inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean;liveMultiSeller?:boolean;liveMerch?:boolean}){
   const [inventory,setInventory]=useState(initialInventory);
   const [room,setRoom]=useState(initial);
   const [note,setNote]=useState('');
@@ -273,6 +274,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId,dire
     }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">
       <label>Room title<input name="title" maxLength={100} required/></label><button className="primary" disabled={busy}>Prepare room</button><p role="status">{note}</p>
     </form>}
+    {liveMerch&&room&&room.status!=='ended'&&<LiveRoomMerchHost key={room.id} roomId={room.id}/>}
     <section className="space-y-3">
       <h2>Live sneaker inventory</h2>
       {inventory.length===0&&<p className="panel muted">You haven’t queued any live-only sneakers yet.</p>}
