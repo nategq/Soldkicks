@@ -9,6 +9,8 @@ const prefix='soldkicks_auction_multi_live_';
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
 const id=(x,p)=>typeof x==='string'&&new RegExp('^'+p+'_[A-Za-z0-9_]{4,140}$').test(x);
 const cents=n=>Number.isSafeInteger(n)&&n>=500&&n<=1_000_000;
+const validTimer=(mode,seconds,increment)=>['sudden_death','anti_snipe'].includes(mode)&&
+ [10,15,30,60].includes(seconds)&&[100,200,300,400,500].includes(increment);
 const consentVersion='soldkicks-direct-auction-card-v1';
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','Vary':'Origin, Cookie, Sec-Fetch-Site'};
 const answer=(state,extra={},status=200)=>Response.json({...extra,state},{status,headers});
@@ -48,7 +50,10 @@ async function readBody(req){
    const fields=Object.keys(x??{}).sort().join(',');
    if(!x||!uuid(x.roomId))return null;
    if(x.action==='prepare'&&fields==='action,listingId,openingCents,roomId'&&uuid(x.listingId)&&cents(x.openingCents))return x;
+   if(x.action==='prepare'&&fields==='action,durationSeconds,incrementCents,listingId,openingCents,roomId,timerMode'&&
+     uuid(x.listingId)&&cents(x.openingCents)&&validTimer(x.timerMode,x.durationSeconds,x.incrementCents))return x;
    if(!uuid(x.roundId))return null;
+   if(x.action==='max_bid'&&fields==='action,bidId,maxCents,roomId,roundId'&&uuid(x.bidId)&&cents(x.maxCents))return x;
    if(['cancel','start','verify'].includes(x.action)&&fields==='action,roomId,roundId')return x;
    if(x.action==='setup'&&fields==='action,consentVersion,roomId,roundId'&&x.consentVersion===consentVersion)return x;
    if(x.action==='shipping'&&fields==='action,address,roomId,roundId'&&validShipTo(x.address))return x;
@@ -56,19 +61,25 @@ async function readBody(req){
    return null;
  }catch{return null;}finally{reader.releaseLock();}
 }
-function publicView(x,roomId){
+function publicView(x,roomId,enhancedBidding){
+ const timed=validTimer(x.timerMode,x.durationSeconds,x.incrementCents);
  const base={roomId,role:x.role,testMode:false,payments:true,
+   ...(enhancedBidding?{enhancedBidding:true}:{}),
    lots:x.role==='seller'&&Array.isArray(x.lots)?x.lots.slice(0,20).filter(y=>uuid(y?.id)&&typeof y.label==='string'&&
      y.label.length>0&&y.label.length<=140).map(y=>({id:y.id,label:y.label})):[]};
  if(x.state==='idle'&&x.roundId===null)return {...base,state:'idle',canBid:false,readyToBid:false};
  const v=readDirectAuctionView(x,roomId);
  if(!v||!uuid(x.listingId))return null;
  return {...base,roundId:v.roundId,state:v.state,nextCents:v.nextCents,listingId:x.listingId,
+   ...(timed?{timerMode:x.timerMode,durationSeconds:x.durationSeconds,incrementCents:x.incrementCents,
+     ...(cents(x.currentCents)?{currentCents:x.currentCents}:{})}:{}),
    ...(typeof x.listingLabel==='string'&&x.listingLabel.length<=140?{listingLabel:x.listingLabel}:{}),
    ...(x.role==='seller'?{readyCount:v.readyCount??0,requiredCount:1}:{
      ...(x.winnerSeat===true&&v.state==='settling'?{winnerSeat:true}:{}),
      ...(v.state==='paid'&&uuid(x.orderId)?{orderId:x.orderId}:{}),
-     cardReady:v.cardReady===true,shippingReady:v.shippingReady===true}),
+     cardReady:v.cardReady===true,shippingReady:v.shippingReady===true,
+     ...(timed&&cents(x.yourMaxCents)?{yourMaxCents:x.yourMaxCents}:{}),
+     ...(timed&&x.leading===true?{leading:true}:{})}),
    startsAt:Number.isFinite(v.start)?new Date(v.start).toISOString():null,serverNow:new Date(v.clock).toISOString(),
    endsAt:Number.isFinite(v.end)?new Date(v.end).toISOString():null,
    canBid:x.role==='buyer'&&v.canBid&&['preparing','open'].includes(v.state),readyToBid:x.role==='buyer'&&v.readyToBid};
@@ -147,7 +158,7 @@ export function buildMultiSellerLiveBrowser({env=process.env,viewer,rpc,makeStri
    const row=await rpc(prefix+'browser_actor',{p_room:roomId,p_actor:who.id});
    if(row?.roomId!==roomId||!uuid(row.sellerId)||!id(row.accountId,'acct')||row.accountId===platform||
      row.role!==(row.sellerId===who.id?'seller':'buyer'))return null;
-   const view=publicView(row,roomId);
+   const view=publicView(row,roomId,env.SOLDKICKS_MULTI_SELLER_AUCTION_PHASE2==='enabled'&&row.enhancedBidding===true);
    return view?{id:who.id,row,view}:null;
  }
  return {async view(roomId){try{return (await actor(roomId))?.view??null;}catch{return null;}},async handle(req){
@@ -170,12 +181,16 @@ export function buildMultiSellerLiveBrowser({env=process.env,viewer,rpc,makeStri
          await rpc(prefix+'browser_cancel',{...where,p_round:x.roundId})===true)
          return answer('canceled',{roomId:x.roomId,roundId:x.roundId});
        if(!['prepare','start'].includes(x.action))return unavailable();
+       if(x.action==='prepare'&&x.timerMode&&!a.view.enhancedBidding)return unavailable();
        const stripe=makeStripe(key);
        if(!await eligible(stripe,a.row.accountId,a.row.sellerId)||
          await rpc('soldkicks_auction_record_multi_seller_eligibility',{p_actor:a.id,p_account:a.row.accountId,p_eligible:true})!==true)
          return unavailable();
        if(x.action==='prepare'){
-         const prepare=await rpc(prefix+'browser_prepare',{...where,p_listing:x.listingId,p_opening:x.openingCents});
+         const args={...where,p_listing:x.listingId,p_opening:x.openingCents};
+         const prepare=x.timerMode
+           ?await rpc(prefix+'browser_prepare_v2',{...args,p_timer_mode:x.timerMode,p_duration_seconds:x.durationSeconds,p_increment_cents:x.incrementCents})
+           :await rpc(prefix+'browser_prepare',args);
          return prepare?.roomId===x.roomId&&uuid(prepare.roundId)&&prepare.state==='preparing'
            ?answer('preparing',{roomId:x.roomId,roundId:prepare.roundId}):unavailable();
        }
@@ -185,9 +200,12 @@ export function buildMultiSellerLiveBrowser({env=process.env,viewer,rpc,makeStri
        return await rpc(prefix+'publish',{...where,p_round:x.roundId})===true
          ?answer('open',{roomId:x.roomId,roundId:x.roundId}):unavailable();
      }
-     if(x.action==='bid'){
+     if(x.action==='bid'||x.action==='max_bid'){
+       if(x.action==='max_bid'&&(!a.view.enhancedBidding||!a.view.timerMode))return unavailable();
        if(!a.view.readyToBid||a.view.state!=='open'||!a.view.canBid)return answer('verification_pending');
-       return await rpc(prefix+'write_bid',{p_round:x.roundId,p_buyer:a.id,p_bid:x.bidId,p_cents:x.amountCents})===true
+       const args={p_round:x.roundId,p_buyer:a.id,p_bid:x.bidId,p_cents:x.action==='max_bid'?x.maxCents:x.amountCents};
+       const accepted=x.action==='max_bid'?await rpc(prefix+'write_bid_v2',{...args,p_max:true}):await rpc(prefix+'write_bid',args);
+       return accepted===true
          ?answer('accepted'):answer('conflict',{},409);
      }
      if(a.view.state!=='preparing'||!a.view.canBid||!['setup','verify','shipping'].includes(x.action))return unavailable();

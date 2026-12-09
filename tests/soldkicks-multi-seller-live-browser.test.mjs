@@ -75,3 +75,52 @@ test('verified card and shipping allow an exact idempotent bid without calling S
  for(let i=0;i<2;i++)assert.equal((await (await safe.port.handle(req({action:'bid',roundId:round,bidId:bid,amountCents:500}))).json()).state,'accepted');
  assert.deepEqual(safe.calls.at(-1),['soldkicks_auction_multi_live_write_bid',{p_round:round,p_buyer:buyer,p_bid:bid,p_cents:500}]);
 });
+
+const enhancedMode={...env,SOLDKICKS_MULTI_SELLER_AUCTION_PHASE2:'enabled'};
+const enhancedSettings={timerMode:'anti_snipe',durationSeconds:15,incrementCents:200};
+const capRow={...snapshot,...enhancedSettings,enhancedBidding:true,role:'buyer',state:'open',
+ startsAt:'2026-12-09T00:00:00Z',endsAt:'2026-12-09T00:00:20Z',nextCents:700,currentCents:500,
+ yourMaxCents:1100,leading:true,otherMaxCents:900,capRows:[{amountCents:900}]};
+
+test('Batch 1 timer options require a migrated room and explicit opt-in, with strict allowed values',async()=>{
+ const action={action:'prepare',listingId:listing,openingCents:500,...enhancedSettings};
+ const supported={...snapshot,enhancedBidding:true};
+ const f=fixture({mode:enhancedMode,row:supported,extraRpc:name=>name.endsWith('browser_prepare_v2')?
+  {roomId:room,roundId:round,state:'preparing'}:true});
+ assert.equal((await f.port.view(room)).enhancedBidding,true);
+ assert.equal((await (await f.port.handle(req(action))).json()).state,'preparing');
+ assert.deepEqual(f.calls.at(-1),['soldkicks_auction_multi_live_browser_prepare_v2',{
+  p_room:room,p_actor:seller,p_listing:listing,p_opening:500,p_timer_mode:'anti_snipe',p_duration_seconds:15,p_increment_cents:200}]);
+ for(const invalid of [{durationSeconds:14},{timerMode:'unknown'},{incrementCents:99},{closesAt:'2099-01-01'}]){
+  assert.equal((await f.port.handle(req({...action,...invalid}))).status,404);
+ }
+ for(const opts of [{mode:env,row:supported},{mode:enhancedMode,row:snapshot}]){
+  const off=fixture(opts);
+  assert.equal((await off.port.handle(req(action))).status,404);
+  assert.equal(off.calls.some(([n])=>n.endsWith('browser_prepare_v2')),false);
+ }
+});
+
+test('max bid uses only the authenticated buyer, exposes no other cap, and makes no Stripe call',async()=>{
+ const action={action:'max_bid',roundId:round,bidId:bid,maxCents:1700};
+ const f=fixture({actor:buyer,mode:enhancedMode,row:capRow,overrides:{accounts:{retrieve(){throw Error('max buy must not access Stripe');}}}});
+ const view=await f.port.view(room);
+ assert.equal(view.yourMaxCents,1100);
+ assert.equal(view.currentCents,500);
+ assert.equal(view.timerMode,'anti_snipe');
+ assert.equal(view.endsAt,'2026-12-09T00:00:20.000Z');
+ assert.equal(view.otherMaxCents,undefined);
+ assert.equal(view.capRows,undefined);
+ assert.equal((await (await f.port.handle(req(action))).json()).state,'accepted');
+ assert.deepEqual(f.calls.at(-1),['soldkicks_auction_multi_live_write_bid_v2',{p_round:round,p_buyer:buyer,p_bid:bid,p_cents:1700,p_max:true}]);
+ assert.equal((await f.port.handle(req({...action,buyerId:seller}))).status,404);
+ assert.equal((await f.port.handle(req({...action,maxCents:1700.5}))).status,404);
+ assert.equal((await f.port.handle(req({...action,roundId:U(38)}))).status,404);
+ const notReady=fixture({actor:buyer,mode:enhancedMode,row:{...capRow,readyToBid:false}});
+ assert.equal((await (await notReady.port.handle(req(action))).json()).state,'verification_pending');
+ assert.equal(notReady.calls.some(([n])=>n.endsWith('write_bid_v2')),false);
+ const oldDeployment=fixture({actor:buyer,mode:env,row:capRow});
+ assert.equal((await oldDeployment.port.handle(req(action))).status,404);
+ const sellerView=await fixture({mode:enhancedMode,row:{...capRow,role:'seller'}}).port.view(room);
+ assert.equal(sellerView.yourMaxCents,undefined);
+});

@@ -7,6 +7,8 @@ const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','Vary':'Origin, Cookie, Sec-Fetch-Site'};
 const absent=()=>Response.json({state:'unavailable'},{status:404,headers});
 const validCents=n=>Number.isSafeInteger(n)&&n>=500&&n<=1000000;
+const validTimer=(mode,seconds,increment)=>['sudden_death','anti_snipe'].includes(mode)&&
+ [10,15,30,60].includes(seconds)&&[100,200,300,400,500].includes(increment);
 
 export function readMultiSellerSandboxBrowserScope(env){
   const scope=readMultiSellerAuctionSandboxScope(env);
@@ -27,6 +29,9 @@ async function body(request){
    const fields=Object.keys(x??{}).sort().join(',');
    if(!x||!uuid(x.roomId))return null;
    if(x.action==='prepare'&&fields==='action,listingId,openingCents,roomId'&&uuid(x.listingId)&&validCents(x.openingCents))return x;
+   if(x.action==='prepare'&&fields==='action,durationSeconds,incrementCents,listingId,openingCents,roomId,timerMode'&&
+     uuid(x.listingId)&&validCents(x.openingCents)&&validTimer(x.timerMode,x.durationSeconds,x.incrementCents))return x;
+   if(x.action==='max_bid'&&fields==='action,bidId,maxCents,roomId,roundId'&&[x.roundId,x.bidId].every(uuid)&&validCents(x.maxCents))return x;
    if(['cancel','start','verify','close_empty','settle_due'].includes(x.action)&&fields==='action,roomId,roundId'&&uuid(x.roundId))return x;
    if(x.action==='setup'&&fields==='action,consentVersion,roomId,roundId'&&uuid(x.roundId)&&x.consentVersion==='soldkicks-direct-auction-card-v1')return x;
    if(x.action==='shipping'&&fields==='action,address,roomId,roundId'&&uuid(x.roundId))return x;
@@ -39,12 +44,18 @@ function snapshot(x,roomId,payments){
  if(x?.roomId!==roomId||!['seller','buyer'].includes(x.role))return null;
  const lots=x.role==='seller'&&Array.isArray(x.lots)?x.lots.slice(0,20).filter(y=>uuid(y?.id)&&typeof y.label==='string'&&
    y.label.length>0&&y.label.length<=140).map(y=>({id:y.id,label:y.label})):[];
- if(x.state==='idle'&&!x.roundId)return {role:x.role,roomId,state:'idle',lots,testMode:true,canBid:false,readyToBid:false,payments};
+ const cap=x.enhancedBidding===true?{enhancedBidding:true}:{};
+ const timer=cap.enhancedBidding&&validTimer(x.timerMode,x.durationSeconds,x.incrementCents)
+   ?{timerMode:x.timerMode,durationSeconds:x.durationSeconds,incrementCents:x.incrementCents,
+     ...(validCents(x.currentCents)?{currentCents:x.currentCents}:{})}:{};
+ if(x.state==='idle'&&!x.roundId)return {role:x.role,roomId,state:'idle',lots,testMode:true,canBid:false,readyToBid:false,payments,...cap};
  const v=readDirectAuctionView(x,roomId);
  if(!v)return null;
- return {role:x.role,roomId,roundId:v.roundId,state:v.state,nextCents:v.nextCents,
+ return {role:x.role,roomId,roundId:v.roundId,state:v.state,nextCents:v.nextCents,...cap,...timer,
    ...(x.role==='seller'&&Number.isInteger(v.readyCount)&&v.readyCount>=0&&v.readyCount<=2?{readyCount:v.readyCount}:{}),
-   ...(x.role==='buyer'?{cardReady:v.cardReady===true,shippingReady:v.shippingReady===true}:{}),
+   ...(x.role==='buyer'?{cardReady:v.cardReady===true,shippingReady:v.shippingReady===true,
+     ...(timer.timerMode&&validCents(x.yourMaxCents)?{yourMaxCents:x.yourMaxCents}:{}),
+     ...(timer.timerMode&&x.leading===true?{leading:true}:{})}:{}),
    startsAt:Number.isFinite(v.start)?new Date(v.start).toISOString():null,serverNow:new Date(v.clock).toISOString(),
    endsAt:Number.isFinite(v.end)?new Date(v.end).toISOString():null,lots,testMode:true,payments,
    canBid:payments&&x.role==='buyer'&&v.canBid,readyToBid:payments&&x.role==='buyer'&&v.readyToBid};
@@ -80,7 +91,8 @@ export function buildMultiSellerSandboxBrowser({env=process.env,viewer,rpc,makeS
    const who=await actor(x.roomId);
    if(!who)return absent();
    try{
-     if(['setup','verify','shipping','bid'].includes(x.action)){
+     if(['setup','verify','shipping','bid','max_bid'].includes(x.action)){
+       if(x.action==='max_bid'&&(!who.read.enhancedBidding||!who.read.timerMode))return absent();
        if(!payments||who.read.role!=='buyer'||who.read.roundId!==x.roundId||who.read.canBid!==true)return absent();
        const r=await runMultiSellerSandboxBuyerAction({env,rpc,makeStripe,actor:who.args.p_actor,args:who.args,body:x});
        if(r?.state==='setup'&&x.action==='setup'&&typeof r.url==='string')return Response.json(r,{headers});
@@ -101,8 +113,13 @@ export function buildMultiSellerSandboxBrowser({env=process.env,viewer,rpc,makeS
        return ['closed','closed_entry_review'].includes(state)?Response.json({state},{headers}):absent();
      }
      if(who.read.role!=='seller'||x.action==='start'&&(!payments||who.read.state!=='preparing'||who.read.roundId!==x.roundId))return absent();
-     const draft=await rpc('soldkicks_auction_multi_test_browser_draft',{...who.args,
-       p_action:x.action,p_round:x.roundId??null,p_listing:x.listingId??null,p_opening:x.openingCents??null});
+     const args={...who.args,p_action:x.action,p_round:x.roundId??null,p_listing:x.listingId??null,p_opening:x.openingCents??null};
+     if(x.action==='prepare'&&x.timerMode&&!who.read.enhancedBidding)return absent();
+     const enhanced=x.action==='prepare'?Boolean(x.timerMode):Boolean(who.read.timerMode);
+     const draft=enhanced
+       ?await rpc('soldkicks_auction_multi_test_browser_draft_enhanced',{...args,p_timer_mode:x.timerMode??null,
+          p_duration_seconds:x.durationSeconds??null,p_increment_cents:x.incrementCents??null})
+       :await rpc('soldkicks_auction_multi_test_browser_draft',args);
      if(draft?.roomId!==x.roomId||!uuid(draft.roundId)||
         (x.action==='start'&&(!['open','awaiting_buyers','preparation_expired'].includes(draft.state)||draft.roundId!==x.roundId))||
         (x.action==='prepare'&&!['preparing','existing_preparation'].includes(draft.state))||
