@@ -1,0 +1,57 @@
+# SoldKicks open seller auction rollout
+
+Base: production release 6c4b6ea. This branch makes no production configuration,
+schema, webhook, or admission changes. Official Drops and legacy checkout stay
+unchanged. No public paid bidding before the hosted Sandbox checks pass.
+
+## 1. Self-service seller enrollment
+
+Use the authenticated, verified marketplace profile, never an email allowlist.
+Use Stripe-hosted onboarding for US sellers under the existing full-Dashboard
+direct-charge arrangement; verify expansion to other countries separately.
+Keep the existing consent and duplicate-account protections. Persist a private,
+unique profile-to-connected-account binding with enrollment state and provider
+provenance. Resume eligible existing connections rather than creating duplicates.
+An account ID submitted by a browser is not proof of ownership. Reconcile
+account.updated and re-fetch from Stripe before opening paid admission. Require an
+active card capability, charges and payouts enabled, compatible account
+configuration, and no blocking requirements. Listing and ordinary broadcasting
+need not be tied to paid-auction eligibility.
+
+## 2. Freeze the seller when an auction is prepared
+
+In one database transaction, verify the listing, room and current signed-in
+seller match the eligible binding, and persist the seller profile, connected
+account and approved 700 basis-point commission on the round. Disallow changing
+that binding; never fall back to the platform or another seller. The staged
+routing policy evaluates eligibility only; it authorizes no payment writes.
+
+Create buyer setup, holds and winner PaymentIntents in the frozen connected
+account context. Move the 7% application fee to the SoldKicks platform via Stripe.
+Payouts follow the connected account's Stripe payout schedule; do not add
+platform-initiated transfers. Lock shipping and the price before claiming a
+winner; preserve stable, account-scoped idempotency keys and unique order and
+receipt constraints.
+
+## 3. Multi-seller settlement and review
+
+Resolve each job from private due-round data, not a global account. Scope every
+provider call, winner authentication, reconciliation and exception review to the
+frozen round and account. Seller ineligibility stops new bids and new charges;
+it must not strand existing holds or prevent settlement of an already-captured
+payment. Reconcile those using the immutable account and known intent only.
+Verify Stripe signatures before using any event data; then match connected
+account, mode, intent, round and amount. Handle retries, authentication required,
+and ambiguous timeouts without another charge. Relist only after definitive
+no-capture evidence. Resolve refunds from provider evidence without broadening
+operator privileges or reading another seller's records.
+
+## 4. Release gates
+
+Build a protected Sandbox path that uses the same business logic without
+production credentials. Test two sellers with different accounts and two buyers:
+seller onboarding/resume and link uniqueness; timer, holds, 3DS recovery, signed
+webhook, exact 7% fee, single charge/order/receipt, refund review, and replay.
+Reject mismatches, inactive Stripe accounts, and cross-seller access. Verify
+regular checkout and Official Drops are unchanged. Confirm the production
+configuration with paid bidding still closed before opening public admission.
