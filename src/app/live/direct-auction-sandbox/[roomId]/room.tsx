@@ -26,11 +26,10 @@ export default function BrowserRoom({initial}:{initial:State}){
    emptyClose.current=x.roundId;
    // The server closes only an expired round with zero accepted bids.
    void fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({action:'close_empty',roomId:initial.roomId,roundId:x.roundId})})
+     body:JSON.stringify({action:'close_empty',roomId:x.roomId,roundId:x.roundId})})
      .then(async r=>{
        if(!r.ok)return;
        if((await r.json()).state==='closed_entry_review')setNote('Round closed. A test entry authorization still needs operator review.');
-       await refresh();
      }).catch(()=>undefined);
  },[x]);
  async function refresh(){
