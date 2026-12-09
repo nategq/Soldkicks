@@ -1,4 +1,4 @@
-import {dedicatedSellerFixture,conflictsWithDedicatedSeller} from './soldkicks-sandbox-dedicated-sellers.mjs';
+import {dedicatedSellerFixture,dedicatedSellerFixtures,conflictsWithDedicatedSeller} from './soldkicks-sandbox-dedicated-sellers.mjs';
 // Isolated hosted Sandbox composition. Never shares an RPC, key or route with
 // production or the original one-seller rehearsal.
 import {createHash,timingSafeEqual} from 'node:crypto';
@@ -52,6 +52,7 @@ async function payload(request,fields){
     for(;;){const {done,value}=await reader.read();if(done)break;
       n+=value.length;if(n>1024){await reader.cancel();return null;}raw+=decoder.decode(value,{stream:true});}
     const p=JSON.parse(raw+decoder.decode());
+    if(fields==='roomId,roundId'&&p&&Object.keys(p).join(',')==='action'&&p.action==='verify_dedicated_sellers')return p;
     return p&&Object.keys(p).sort().join(',')===fields&&[p.roomId,p.roundId].every(uuid)?p:null;
   }catch{return null;}finally{reader.releaseLock();}
 }
@@ -107,6 +108,21 @@ export async function multiSellerSandboxWorker(request,{env,makeStripe,rpc}){
   try{
     const ids=await payload(request,'roomId,roundId');
     if(!ids)return answer(400,'invalid_request');
+    if(ids.action==='verify_dedicated_sellers'){
+      const stripe=makeStripe(scope.key);
+      // Check the exact two providers before writing either attestation. The RPC
+      // independently re-reads each profile's roster and exact Sandbox origin.
+      for(const fixture of dedicatedSellerFixtures)
+        await assertMultiSellerSandboxSeller(stripe,scope,fixture.accountId,fixture.sellerId);
+      for(const fixture of dedicatedSellerFixtures){
+        const saved=await rpc('soldkicks_auction_multi_test_attest_historical_seller',{
+          p_actor:fixture.sellerId,p_account:fixture.accountId,p_platform:scope.platform,p_origin:scope.origin,
+          p_provider_profile:fixture.sellerId,p_provider_mode:'test',
+        });
+        if(saved!==true)return answer(409,'sandbox_verification_not_recorded');
+      }
+      return await prove(rpc,scope)?answer(200,'sandbox_sellers_verified'):answer(409,'sandbox_scope_not_ready');
+    }
     if(!await prove(rpc,scope))return answer(404,'unavailable');
     const db=dbPort(rpc);
     const base=buildAuctionSettlementStore(db);

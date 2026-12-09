@@ -153,3 +153,36 @@ test('the second dashboard test seller can settle but cannot use live enrollment
    assert.equal(wrong.calls.includes('create'),false);
  }
 });
+
+test('operator verifies only the two fixed Sandbox merchants and cannot record ineligible Stripe accounts',async()=>{
+ const {dedicatedSellerFixtures}=await import('../src/lib/soldkicks-sandbox-dedicated-sellers.mjs');
+ const writes=[];
+ const deps={
+  env,
+  makeStripe:()=>({accounts:{async retrieve(a){
+   if(a===null)return {id:platform,livemode:false};
+   const f=dedicatedSellerFixtures.find(x=>x.accountId===a);
+   assert.ok(f);
+   return {id:a,type:'standard',livemode:false,country:'US',details_submitted:true,charges_enabled:true,
+    payouts_enabled:!deny||f===dedicatedSellerFixtures[0],
+    capabilities:{card_payments:'active',transfers:'active'},requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]},
+    controller:{fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe',stripe_dashboard:{type:'full'}},
+    metadata:{profile_id:f.sellerId,soldkicks_onboarding_scope:f.marker}};
+  }}}),
+  async rpc(name,args){
+   if(name==='soldkicks_auction_multi_test_assert_scope')return writes.length===2?{state:'sandbox_verified',databaseRef:'uorfkmptxsgwdkezacyc'}:null;
+   assert.equal(name,'soldkicks_auction_multi_test_attest_historical_seller');writes.push(args);return true;
+  }
+ };
+ const run=(authorization,p={action:'verify_dedicated_sellers'},d=deps)=>worker(request('/api/internal/auction-multi-seller-sandbox-worker',p,{authorization}),d);
+ let deny=true;
+ assert.equal((await run('wrong')).status,404);
+ assert.equal((await run('Bearer '+token,{action:'verify_dedicated_sellers',sellerId})).status,400);
+ assert.equal((await run('Bearer '+token,undefined,{...deps,env:{...env,VERCEL_ENV:'production'}})).status,404);
+ assert.ok((await run('Bearer '+token)).status>=400);
+ assert.deepEqual(writes,[]);
+ deny=false;
+ assert.deepEqual(await (await run('Bearer '+token)).json(),{state:'sandbox_sellers_verified'});
+ assert.deepEqual(writes.map(x=>x.p_account),dedicatedSellerFixtures.map(x=>x.accountId));
+ assert.ok(writes.every(x=>x.p_platform===platform&&x.p_origin===scope&&x.p_provider_mode==='test'&&x.p_actor===x.p_provider_profile));
+});
