@@ -88,3 +88,20 @@ checks. Then connect the private due-round scheduler, Checkout, 3DS,
 verified Stripe events and order/refund handling to that same lane. The shared
 Sandbox is verified to lack the canonical auction settlement tables; do not
 point the Preview to the production database to bypass this gap.
+
+## Staging status
+
+The existing SoldKicks Sandbox now has only the closed test enrollment schema
+(two RLS tables, three service-only RPCs, no roster and no enrollment rows).
+No payment writer, secret, account bind, or paid admission was installed.
+Do not infer that an enabled Stripe test account is owned by a particular app
+profile from its display name or email. Verify the existing connection from
+provider and application records before using it; never substitute another
+account or edit the existing legacy Stripe link.
+
+The production onboarding handler is separately opt-in, with a dedicated live
+Stripe key, verified session, and a closed database flag by default. It must not
+be opened based on Preview smoke tests. The new Sandbox worker, webhook and
+winner authentication HTTP handlers only run against the exact protected
+Preview, test-mode Stripe, and the separate settlement RPCs. Until those RPCs
+and their auth proofs are installed in Sandbox, every payment remains blocked.

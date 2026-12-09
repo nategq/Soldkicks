@@ -21,6 +21,7 @@ try{
  for(const file of ['claims-bootstrap','due-round','writer','pipeline','durable-settlement','order-handoff','stock-gate','legacy-fence','pilot-host'])
   await db.exec(sql('../supabase/release-candidates/soldkicks-live-direct-auction-'+file+'.sql'));
  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-auction-enrollment.sql'));
+ await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-admission-v1.sql'));
  const rpc=async(n,...args)=>(await db.query('select public.soldkicks_auction_'+n+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') v',args)).rows[0].v;
  const reserve=seller=>rpc('reserve_multi_seller',seller,scope);
  const enrollment=seller=>rpc('read_multi_seller_enrollment',seller);
@@ -72,10 +73,41 @@ try{
  assert.deepEqual(await route(room,round),{roomId:room,roundId:round,sellerId:one,accountId:a1,kind:'independent',immutable:true});
  assert.equal(await route(otherRoom,round),null);
  assert.equal(await rpc('read_multi_seller_claim',round,wrongRound),null);
+ const stage=(seller=one,hostRoom=room,roundId=round,listing=lot,opening=1900)=>
+  rpc('stage_multi_seller_admission_v1',seller,hostRoom,roundId,listing,opening);
+ const observe=(p=one,r=room,n=round)=>rpc('read_multi_seller_admission_v1',r,n,p);
+ const retire=(p=one,r=room,n=round)=>rpc('retire_multi_seller_admission_v1',p,r,n);
+ assert.equal(await stage(),null); // Separate preparation gate starts closed.
+ await db.exec('reset role; update soldkicks_auction_direct.multi_seller_admission_control_v1 set preparation_open=true; set role service_role;');
+ assert.equal(await stage(two),null);
+ assert.equal(await stage(one,room,round,otherLot),null);
+ assert.equal(await stage(one,room,round,lot,499),null);
+ const prepared=await stage();
+ assert.deepEqual({...prepared,serverNow:null},{roomId:room,roundId:round,state:'preparing',
+   serverNow:null,startsAt:null,endsAt:null,openingCents:1900,canBid:false,readyToBid:false});
+ assert.ok(Number.isFinite(Date.parse(prepared.serverNow)));
+ assert.equal((await stage()).roundId,round); // Exact retry only.
+ assert.equal(await stage(one,room,round,lot,2000),null);
+ assert.equal(await observe(two),null);
+ assert.equal(await observe(one,otherRoom),null);
+ assert.equal((await observe(one,room,null)).roundId,round);
+ assert.equal(await freeze(one,room,wrongRound,lot),true);
+ assert.equal(await stage(one,room,wrongRound,lot),null); // Pending room/lot cannot be reused.
+ assert.equal(await retire(two),false);
+ await db.exec('reset role');
+ await assert.rejects(db.query('update soldkicks_auction_direct.multi_seller_round_admissions_v1 set opening_cents=2300'),/immutable/);
+ await db.exec('update soldkicks_auction_direct.multi_seller_admission_control_v1 set preparation_open=false; set role service_role;');
+ assert.equal(await retire(),true);
+ assert.equal(await retire(),true);
+ assert.equal((await observe()).state,'retired');
+ assert.equal(await stage(one,room,wrongRound,lot),null);
+ await db.exec('reset role; set role authenticated');
+ await assert.rejects(observe(),/permission denied/);
+ await db.exec('reset role; set role service_role');
  assert.equal(await approve(one,a1,false),true);
  assert.equal((await binding(one)).approved,false);
  assert.equal((await route(room,round)).accountId,a1); // historic settlement route survives revocation
- assert.equal(await freeze(one,room,wrongRound,lot),false);
+ assert.equal(await freeze(one,room,id(99),lot),false);
  await db.exec('reset role');
  await assert.rejects(db.query("update soldkicks_auction_direct.multi_seller_bindings set account_id=$2 where seller_id=$1",[one,'acct_AttemptRedirect']),/cannot be redirected/);
  await assert.rejects(db.query('update soldkicks_auction_direct.multi_seller_round_map set account_id=$2 where round_id=$1',[round,a2]),/must be retained/);
@@ -84,6 +116,6 @@ try{
  await assert.rejects(route(room,round),/permission denied/);
  await db.exec('reset role');
  const counts=(await db.query("select (select count(*) from public.orders)::int orders,(select count(*) from soldkicks_auction_direct.claims)::int claims,(select count(*) from soldkicks_auction_direct.due_rounds)::int rounds,(select count(*) from soldkicks_auction_direct.multi_seller_round_map)::int maps")).rows[0];
- assert.deepEqual(counts,{orders:0,claims:0,rounds:0,maps:1});
- console.log('Multi-seller SQL: closed defaults, immutable seller/round mapping and provider scope guards passed');
+ assert.deepEqual(counts,{orders:0,claims:0,rounds:0,maps:2});
+ console.log('Multi-seller SQL: closed defaults, immutable mapping, staged admission, retirement and scope guards passed');
 }finally{await db.close();}

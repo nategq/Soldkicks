@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildOpenSellerOnboarding,openSellerConsent,openSellerPreviewScope} from '../src/lib/soldkicks-open-seller-onboarding.mjs';
+import {buildOpenSellerOnboarding,openSellerConsent,openSellerLiveScope,openSellerPreviewScope} from '../src/lib/soldkicks-open-seller-onboarding.mjs';
 
 const [sellerA,sellerB,attemptA,attemptB]=[1,2,3,4].map(n=>`${n}0000000-0000-4000-8000-000000000000`);
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks-open-seller-auctions',VERCEL_GIT_COMMIT_SHA:'a'.repeat(40),
@@ -100,4 +100,75 @@ test('unknown existing accounts, old reservations, mismatched metadata and off-s
   unexpected.accounts.get('acct_TestSellerA').metadata.profile_id=sellerB;
   assert.equal((await unexpected.run(req())).status,409);
   assert.equal(unexpected.calls.filter(a=>a[0]==='link').length,1);
+});
+
+const liveEnv={VERCEL_ENV:'production',STRIPE_MODE:'test',NEXT_PUBLIC_APP_URL:'https://soldkicks.com',
+  NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgxogdhyflipppr.supabase.co',SOLDKICKS_OPEN_SELLER_LIVE_ONBOARDING:'enabled',
+  SOLDKICKS_OPEN_SELLER_LIVE_KEY:'rk_live_'+'S'.repeat(24)};
+const livePlatform='acct_1UhWcfL3kS8Xmdg8';
+const liveConnected='acct_TestFixtureLiveA';
+const liveScope=openSellerLiveScope(liveEnv);
+const liveReq=(method='POST',body={consent:openSellerConsent,country:'US'})=>new Request(liveScope.origin+'/api/stripe/open-seller-auctions',{
+  method,headers:{origin:liveScope.origin,'content-type':'application/json'},...(method==='POST'?{body:JSON.stringify(body)}:{})});
+
+function live(overrides={}){
+  const calls=[];
+  let row={sellerId:sellerA,state:'not_enrolled'};
+  const original={type:'standard',id:liveConnected,country:'US',livemode:true,charges_enabled:true,payouts_enabled:true,details_submitted:true,
+    capabilities:{card_payments:'active',transfers:'active'},metadata:{profile_id:sellerA,soldkicks_direct_scope:openSellerConsent},
+    controller:{stripe_dashboard:{type:'full'},fees:{payer:'account'},losses:{payments:'stripe'},requirement_collection:'stripe'},
+    requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}};
+  const a={...original,...overrides.account};
+  const db={get:async()=>row,
+    reserve:async id=>{calls.push(['reserve',id]);
+      if(row.state==='not_enrolled')row={sellerId:id,requestKey:attemptA,reservedAt:'2026-12-09T12:00:00Z',state:'reserved',accountId:null};
+      return row;},
+    bind:async(id,key,accountId)=>{calls.push(['bind',id,key,accountId]);row={...row,state:'bound',accountId};return true;},
+    attest:async(id,accountId,eligible)=>{calls.push(['attest',id,accountId,eligible]);return true;},
+  };
+  const run=buildOpenSellerOnboarding({scope:liveScope,viewer:async()=>({id:overrides.actor??sellerA,emailVerified:true,isAnonymous:false}),
+    mayEnroll:async()=>true,now:()=>Date.parse('2026-12-09T12:05:00Z'),db,
+    stripe:{accounts:{
+      retrieve:async id=>id?a:{id:overrides.platform??livePlatform,charges_enabled:true,payouts_enabled:true},
+      create:async(p,o)=>{calls.push(['create',p.metadata.profile_id,o.idempotencyKey]);return a;}},
+    accountLinks:{create:async p=>{calls.push(['link',p]);return {url:'https://connect.stripe.com/setup/example'};}}},
+  });
+  return {calls,run,set:x=>{row=x;}};
+}
+test('live Seller Setup requires independent restricted key and exact production environment; Sandbox gate remains independent',()=>{
+  assert.ok(liveScope?.livemode);
+  for(const bad of [{SOLDKICKS_OPEN_SELLER_LIVE_ONBOARDING:undefined},{STRIPE_MODE:'live'},{VERCEL_ENV:'preview'},
+    {NEXT_PUBLIC_APP_URL:'https://www.soldkicks.com'},{NEXT_PUBLIC_SUPABASE_URL:env.NEXT_PUBLIC_SUPABASE_URL},
+    {SOLDKICKS_OPEN_SELLER_LIVE_KEY:env.SOLDKICKS_OPEN_SELLER_SANDBOX_KEY},
+    {SOLDKICKS_DIRECT_AUCTION_WORKER_STRIPE_KEY:liveEnv.SOLDKICKS_OPEN_SELLER_LIVE_KEY}])
+    assert.equal(openSellerLiveScope({...liveEnv,...bad}),null);
+});
+test('live setup reserves once, binds only the returned account, and status action never creates or relinks',async()=>{
+  const f=live();
+  assert.deepEqual(await (await f.run(liveReq('GET'))).json(),{state:'not_started'});
+  assert.deepEqual(f.calls,[]);
+  assert.deepEqual(await (await f.run(liveReq('POST',{action:'verify'}))).json(),{state:'not_started'});
+  assert.deepEqual(f.calls,[]);
+  assert.equal((await f.run(liveReq())).status,200);
+  assert.equal((await f.run(liveReq())).status,200);
+  assert.equal(f.calls.filter(x=>x[0]==='create').length,1);
+  assert.equal(f.calls.find(x=>x[0]==='create')[2],'sk-open-seller-onboarding-live-v1-'+sellerA+'-'+attemptA);
+  assert.deepEqual(await (await f.run(liveReq('POST',{action:'verify'}))).json(),{state:'stripe_ready'});
+  assert.deepEqual(f.calls.at(-1),['attest',sellerA,liveConnected,true]);
+  assert.equal(f.calls.some(x=>x[0]==='link'),false);
+});
+test('live pilot identities, existing connections, and wrong provider metadata never create an alternate binding',async()=>{
+  for(const x of ['f15640dd-29a2-41d7-b095-53af68694072','9ed2292f-23c8-45e7-befd-1af15b9d43f6']){
+    const f=live({actor:x});
+    assert.equal((await f.run(liveReq())).status,404);assert.deepEqual(f.calls,[]);
+  }
+  const existing=live();
+  existing.set({sellerId:sellerA,state:'existing_connection_review'});
+  assert.equal((await existing.run(liveReq())).status,409);assert.deepEqual(existing.calls,[]);
+  const wrong=live({platform:'acct_Unexpected'});
+  assert.equal((await wrong.run(liveReq())).status,404);assert.equal(wrong.calls.some(x=>x[0]==='create'),false);
+  const wrongMode=live({account:{livemode:false}});
+  wrongMode.set({sellerId:sellerA,state:'bound',accountId:liveConnected,requestKey:attemptA});
+  assert.equal((await wrongMode.run(liveReq('POST',{action:'verify'}))).status,409);
+  assert.deepEqual(wrongMode.calls,[]);
 });

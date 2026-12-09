@@ -1,12 +1,13 @@
 import Stripe from 'stripe';
 import {admin,requireMarketplaceAccess,viewer} from '@/lib/server';
-import {buildOpenSellerOnboarding,openSellerPreviewScope} from './soldkicks-open-seller-onboarding.mjs';
+import {buildOpenSellerOnboarding,openSellerOnboardingScope} from './soldkicks-open-seller-onboarding.mjs';
 
 export function hostedOpenSellerOnboarding(){
-  const scope=openSellerPreviewScope();
+  const scope=openSellerOnboardingScope();
   if(!scope||typeof scope.key!=='string')return buildOpenSellerOnboarding();
+  const prefix=scope.livemode?'soldkicks_auction_':'soldkicks_auction_preview_';
   async function rpc(name:string,args:Record<string,unknown>){
-    const {data,error}=await admin().rpc('soldkicks_auction_preview_'+name,args);
+    const {data,error}=await admin().rpc(prefix+name,args);
     if(error)throw Error('Seller enrollment is unavailable');
     return data;
   }
@@ -23,6 +24,9 @@ export function hostedOpenSellerOnboarding(){
       bind:(actor:string,attempt:string,account:string)=>rpc('bind_multi_seller',{
         p_actor:actor,p_request_key:attempt,p_account:account,
       }),
+      ...(scope.livemode?{attest:(actor:string,account:string,eligible:boolean)=>rpc('record_multi_seller_eligibility',{
+        p_actor:actor,p_account:account,p_eligible:eligible,
+      })}:{}),
     },
   });
 }

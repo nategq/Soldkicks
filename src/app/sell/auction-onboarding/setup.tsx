@@ -12,7 +12,7 @@ const messages:Record<string,string>={
   unavailable:'Seller setup is unavailable for this account or environment.',
 };
 
-export default function OpenSellerSetup({email}:{email:string|null}){
+export default function OpenSellerSetup({email,live}:{email:string|null;live:boolean}){
   const [state,setState]=useState('');
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -42,14 +42,29 @@ export default function OpenSellerSetup({email}:{email:string|null}){
     }catch{setState('unavailable');}
     finally{sending.current=false;setBusy(false);}
   }
+  async function checkStripe(){
+    if(!live||sending.current)return;
+    sending.current=true;setBusy(true);
+    try{
+      const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify'})});
+      const x=await r.json();
+      setState(x.state??'unavailable');
+    }catch{setState('unavailable');}
+    finally{sending.current=false;setBusy(false);}
+  }
   return <section className="panel mx-auto max-w-xl space-y-4">
     <h1>Set up auction selling</h1>
-    <p>Protected Sandbox only. Use Stripe test details, not legal documents or banking information. No real payments.</p>
+        {live?<p>Use Stripe’s secure site for identity and banking details. Setup alone does not enable paid bidding, checkout, or payouts through SoldKicks.</p>:
+      <p>Protected Sandbox only. Use Stripe test details, not legal documents or banking information. No real payments.</p>}
     {email&&<p className="wrap-break-word">Signed in and verified as <strong>{email}</strong></p>}
-    <p role="status">{messages[state]??'Checking your Stripe setup…'}</p>
+    <p role="status">{state==='stripe_ready'&&live?'Stripe verified this seller account. Auction admission is a separate approval.':
+      messages[state]??'Checking your Stripe setup…'}</p>
+    {live&&['requirements_pending','stripe_ready'].includes(state)&&
+      <button type="button" className="button min-h-11" disabled={busy} onClick={()=>void checkStripe()}>Check Stripe status</button>}
     {['not_started','requirements_pending','consent_required'].includes(state)&&<form onSubmit={start} className="space-y-3">
       <label className="flex items-start gap-2"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-        <span>I confirm I’m setting up a US seller. Continue to Stripe for secure seller verification.</span></label>
+        <span>I confirm I’m setting up a US seller. If I’ve already connected another Stripe account to SoldKicks, I’ll recover that account instead.</span></label>
       <button type="submit" className="primary min-h-11" disabled={!consent||busy}>
         {busy?'Opening Stripe…':state==='requirements_pending'?'Resume setup on Stripe':'Start seller setup'}
       </button>
