@@ -23,9 +23,11 @@ export async function runMultiSellerSandboxBuyerAction({env,rpc,makeStripe,actor
    return outcome(await db('save_actor_shipping',{p_room:scope.roomId,p_round:scope.roundId,p_actor:actor,
      p_host:scope.hostId,p_account:seller,p_address:body.address})===true?'saved':'unavailable');
  }
- if(body.action==='bid'){
+ if(body.action==='bid'||body.action==='max_bid'){
    if(frame.roundState!=='open'||frame.readyToBid!==true)return outcome('unavailable');
-   const result=await db('write_verified_bid',{p_round:scope.roundId,p_buyer:actor,p_bid:body.bidId,p_amount:body.amountCents});
+   const max=body.action==='max_bid';
+   const result=await db(max?'write_verified_max_bid':'write_verified_bid',
+     {p_round:scope.roundId,p_buyer:actor,p_bid:body.bidId,p_amount:max?body.maxCents:body.amountCents});
    return outcome(result?.outcome??'review');
  }
  if(typeof makeStripe!=='function')return outcome('unavailable');
