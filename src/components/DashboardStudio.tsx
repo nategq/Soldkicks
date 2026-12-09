@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import {useState,type FormEvent,type ReactNode} from 'react';
+import {useId,useState,type FormEvent,type ReactNode} from 'react';
 import {saveDashboardStudio} from '@/app/profile/dashboard-studio-actions';
 import {dashboardThemes,moveDashboardModule,normalizeDashboardPreferences,visibleDashboardModules,type DashboardKind,type DashboardPreferences,type DashboardStudioModule} from '@/lib/dashboard-studio';
 
@@ -20,6 +20,9 @@ function Workspace({initial,heading,children}:{initial:StudioState;heading:React
   const [image,setImage]=useState(initial.image);
   const [removeImage,setRemoveImage]=useState(false);
   const [editing,setEditing]=useState(false);
+  const [workspaceOpen,setWorkspaceOpen]=useState(false);
+  const workspacePanelId=useId();
+  const workspaceExpanded=kind==='seller'||workspaceOpen;
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const settings=editing?draft:saved;
@@ -86,7 +89,9 @@ function Workspace({initial,heading,children}:{initial:StudioState;heading:React
     </div>
     <section aria-label="Dashboard workspace" className="panel min-w-0 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="text-lg">My Workspace</h2><p className="muted text-sm">Your private dashboard shortcuts. Making changes here won’t change your public profile or storefront.</p></div>
+        <div><h2 className="text-lg">My Workspace</h2>{(kind==='seller'||workspaceOpen||editing)&&<p className="muted text-sm">Your private dashboard shortcuts. Making changes here won’t change your public profile or storefront.</p>}</div>
+        {kind==='buyer'&&<button type="button" className="button min-h-11" aria-expanded={workspaceOpen} aria-controls={workspacePanelId}
+          onClick={()=>setWorkspaceOpen(open=>!open)}>{workspaceOpen?'Hide shortcuts':'Show shortcuts'} <span aria-hidden="true">{workspaceOpen?'▴':'▾'}</span></button>}
         {!editing&&<button type="button" className="button min-h-11" aria-expanded={false} onClick={()=>{setDraft(saved);setEditing(true);setMessage('');}}>Edit Dashboard</button>}
       </header>
       {!editing&&message&&<p role="status" className="text-sm">{message}</p>}
@@ -128,6 +133,9 @@ function Workspace({initial,heading,children}:{initial:StudioState;heading:React
         </div>
         {message&&<p role="status" className="text-sm">{message}</p>}
       </form>}
+      <div id={workspacePanelId} inert={!workspaceExpanded} aria-hidden={!workspaceExpanded}
+        className={kind==='buyer'?'grid transition-[grid-template-rows,opacity] duration-200 motion-reduce:transition-none '+(workspaceExpanded?'grid-rows-[1fr] opacity-100':'grid-rows-[0fr] opacity-0'):undefined}>
+      <div className={kind==='buyer'?'min-h-0 overflow-hidden':undefined}>
       {visible.length>0?<ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map(module=><li key={module.id} className="min-w-0">
           <Link prefetch={false} href={module.href} className="block h-full min-w-0 rounded-xl border border-[#006BB6]/65 bg-[#0c111b] px-3 py-2 hover:border-[#F58426]">
@@ -136,6 +144,7 @@ function Workspace({initial,heading,children}:{initial:StudioState;heading:React
           </Link>
         </li>)}
       </ul>:<p className="muted text-sm">All workspace shortcuts are hidden. Use Edit Dashboard to show them again.</p>}
+      </div></div>
     </section>
     {children}
   </div>;
