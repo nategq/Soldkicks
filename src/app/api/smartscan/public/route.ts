@@ -64,6 +64,7 @@ export const POST=endpoint(async request=>{
       ?await client.from('smartscan_verified_angles').select('id,sneaker_catalog!inner(review_status)')
         .eq('approved',true).eq('sneaker_catalog.review_status','approved').limit(1)
       :null;
+    if(!legacyReady&&!angles?.data?.length&&(error||angles?.error))throw error??angles?.error;
     return {matches:[],confidence:null,visualAvailable:legacyReady||Boolean(angles?.data?.length),visionAvailable:guestVisionEnabled(request),
       verificationToken:issueScanToken(secret,key,null,false)};
   }

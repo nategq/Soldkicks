@@ -1,7 +1,7 @@
-import {catalogBarcode,focusCrop,localLabelReader,snapshotCanvas,takeSneakerPhoto} from './local-camera';
-import {liveScanGate,measureScanFrame,scanCadenceMs,scanCropRect,usableScanFrame,type LiveScanCandidate} from './live-scan-gate';
+import {catalogBarcode,focusCrop,localLabelReader,snapshotCanvas,takeSneakerPhoto,whileScanning} from './local-camera';
+import {liveScanGate,measureScanFrame,scanCadenceMs,scanCropRect,scanDeadline,usableScanFrame,type LiveScanCandidate} from './live-scan-gate';
 
-export type LiveScanStatus='quality'|'capturing'|'capture_failed'|'preview_unavailable'|'wait';
+export type LiveScanStatus='quality'|'low_light'|'glare'|'capturing'|'capture_failed'|'preview_unavailable'|'wait';
 
 export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   onFrame:(photo:File,candidate:LiveScanCandidate)=>Promise<void>,previous?:LiveScanCandidate,
@@ -74,7 +74,7 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
       const quality=measureScanFrame(luma,side,side);
       if(!manual&&!usableScanFrame(quality)){
         gate({signature,quality},performance.now());
-        onStatus('quality');
+        onStatus(quality.brightness<20?'low_light':quality.brightness>238?'glare':'quality');
         return;
       }
       frame=snapshotCanvas(video);
@@ -88,8 +88,11 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
     onStatus('capturing');
     candidate.label=readLabel(frame);
     candidate.crop=focusCrop(frame).catch(()=>undefined);
-    void takeSneakerPhoto(frame).then(file=>{
-      if(!signal.aborted)return onFrame(file,candidate);
+    const photo=takeSneakerPhoto(frame);
+    void whileScanning(photo,scanDeadline(signal,4000)).then(file=>{
+      if(signal.aborted)return;
+      if(!file){onStatus('capture_failed');return;}
+      return onFrame(file,candidate);
     }).catch(()=>{if(!signal.aborted)onStatus('capture_failed');}).finally(()=>{checking=false;});
   };
   const timer=window.setInterval(()=>sample(),scanCadenceMs);

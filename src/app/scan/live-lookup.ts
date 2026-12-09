@@ -38,7 +38,9 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   const visual=(async()=>{
     if((await catalog)?.visualAvailable!==true||signal.aborted)return undefined;
     const crop=await candidate.crop;
-    return whileScanning(crop?clipEmbedding(crop,signal):clipEmbedding(photo,signal),signal);
+    // A failed camera crop should not substitute the whole retail shelf.
+    if(candidate.crop&&!crop)return undefined;
+    return whileScanning(clipEmbedding(crop??photo,signal),signal);
   })().catch(()=>undefined);
   const labelSignal=scanDeadline(signal,8000);
   const label=candidate.label?await whileScanning(candidate.label,labelSignal)
@@ -52,10 +54,12 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
     embedding=await visual;
     if(embedding&&!signal.aborted)result=await lookup({embedding},signal);
     // Keep existing reference compatibility: try the original transform first.
-    // A failed visual match can retry with all pixels, but never weaken the
+    // A failed visual match can retry with all pixels inside the viewfinder, but never weaken the
     // server's confidence threshold or add an unbounded loop.
     if(embedding&&!result?.matches.length&&!signal.aborted&&takeFullFramePass?.()){
-      const whole=await whileScanning(clipEmbedding(photo,signal,true),signal);
+      // Preserve the whole viewfinder area, including the ends of a wide shoe.
+      const frame=(await candidate.crop)??photo;
+      const whole=await whileScanning(clipEmbedding(frame,signal,true),signal);
       if(whole&&!signal.aborted){
         const wider=await lookup({embedding:whole},signal);
         if(wider.matches.length||(!result?.alternatives?.length&&wider.alternatives?.length)){
@@ -80,7 +84,9 @@ export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidat
   if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.result?.ambiguousCode||result.size)return result;
   const availability=await catalog;
   if(!availability?.visionAvailable||!availability.verificationToken)return result;
+  const crop=await candidate.crop;
+  if(candidate.crop&&!crop)return result;
   onStage?.('Waiting for Gemini consent');
-  const vision=await tryVision((await candidate.crop)??photo,availability,cameraSignal);
+  const vision=await tryVision(crop??photo,availability,cameraSignal);
   return vision?.matches.length?{...result,result:{...vision,alternatives:result.result?.alternatives}}:result;
 }

@@ -5,6 +5,7 @@ import {useRef,useState} from 'react';
 import type {ScanLookup} from './live-lookup';
 import {scanDeadline} from './live-scan-gate';
 import {readScanJson} from './scan-http';
+import {prepareVisionPhoto} from './local-camera';
 
 type Offer={url:string;answer:(allow:boolean)=>void};
 
@@ -15,8 +16,11 @@ export function useSmartScanVision(){
   async function tryVision(photo:File,catalog:ScanLookup|undefined,signal:AbortSignal){
     if(!catalog?.visionAvailable||!catalog.verificationToken||used.current||signal.aborted)return;
     // The captured JPEG is generated from canvas, without file metadata.
-    if(photo.type!=='image/jpeg'||photo.size>240*1024)return;
-    const url=URL.createObjectURL(photo);
+    const frame=photo.type==='image/jpeg'&&photo.size>0&&photo.size<=240*1024
+      ?photo:await prepareVisionPhoto(photo,scanDeadline(signal,4000));
+    if(signal.aborted)return;
+    if(!frame)throw new Error('Could not prepare the photo for Gemini. Try a new photo or search by style code.');
+    const url=URL.createObjectURL(frame);
     try{
       const approved=await new Promise<boolean>(resolve=>{
         const finish=(value:boolean)=>{signal.removeEventListener('abort',cancel);resolve(value);};
@@ -29,7 +33,7 @@ export function useSmartScanVision(){
       if(!approved)return;
       setChecking(true);
       setOffer(null);
-      const bytes=new Uint8Array(await photo.arrayBuffer());
+      const bytes=new Uint8Array(await frame.arrayBuffer());
       const parts:string[]=[];
       for(let i=0;i<bytes.length;i+=8192)parts.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
       if(signal.aborted)return;

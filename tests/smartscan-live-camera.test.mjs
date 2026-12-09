@@ -50,7 +50,8 @@ test('camera shares lazy OCR across result-sheet pauses and starts it before sna
  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
  assert.match(scanner,/const readLabel=localLabelReader\(session.signal\);[\s\S]*?restartRecognition.current=\([\s\S]*?\},previous,readLabel,status=>/);
- assert.match(camera,/candidate.label=readLabel\(frame\);[\s\S]*?void takeSneakerPhoto\(frame\)/);
+ assert.match(camera,/candidate.label=readLabel\(frame\);[\s\S]*?takeSneakerPhoto\(frame\)/);
+ assert.match(camera,/whileScanning\(photo,scanDeadline\(signal,4000\)\)/);
  assert.match(scanner,/className=\{reticle.scope\} data-locked=\{Boolean\(fromCamera&&selected\)\}/);
  assert.match(scanner,/\.filter\(match=>match.id!==scanResult\?\.matches\[0\]\?\.id&&Boolean\(match.verificationToken\)\)\.slice\(0,3\)/);
 });
@@ -272,7 +273,7 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.match(view,/mode==='photo'&&!getVideoSource/);
  assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
- assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
+ assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
  assert.match(lookup,/if\(result\?\.matches.length\)return/);
 });
 
@@ -315,7 +316,7 @@ test('full-frame fallback keeps original CLIP first, and budgets are scoped to o
  assert.equal(take(120000),false);
  assert.equal(wideFrameBudget()(0),true);
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
- assert.match(lookup,/clipEmbedding\(photo,signal\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(photo,signal,true\)/);
+ assert.match(lookup,/clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(frame,signal,true\)/);
  const library=readFileSync(new URL('../src/components/CatalogReferenceInput.tsx',import.meta.url),'utf8');
  assert.match(library,/clipEmbedding\(photo\)/);
  const global=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');

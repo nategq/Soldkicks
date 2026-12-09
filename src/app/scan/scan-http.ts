@@ -13,6 +13,11 @@ export function scanHttpError(stage:string,status:number,body:unknown){
 }
 
 export async function readScanJson<T>(response:Response,stage:string):Promise<T>{
+  if(response.ok&&response.redirected&&response.url){
+    const destination=new URL(response.url);
+    if(destination.hostname==='vercel.com'||/^\/(?:auth\/)?(?:login|signin|sign-in)\/?$/.test(destination.pathname))
+      throw new Error(`${stage}: Sign-in required. Sign in, then reopen SmartScan.`);
+  }
   const data:unknown=await response.json().catch(()=>null);
   if(!response.ok)throw scanHttpError(stage,response.status,data);
   if(data===null||typeof data!=='object')throw new Error(`${stage} (HTTP ${response.status}): The scan service returned an unreadable response.`);

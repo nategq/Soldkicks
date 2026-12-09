@@ -12,3 +12,10 @@ test('scan errors retain the actual HTTP status and actionable server message',a
   assert.equal(scanHttpError('SmartScan',429,null).message,'SmartScan (HTTP 429): Too many lookups. Wait a minute and try again.');
   assert.deepEqual(await readScanJson(Response.json({matches:[]}),'SmartScan'),{matches:[]});
 });
+
+test('a followed deployment sign-in redirect tells the scanner how to recover',async()=>{
+  const response=new Response('<html>Log in</html>');
+  Object.defineProperties(response,{redirected:{value:true},url:{value:'https://vercel.com/sso-api'}});
+  await assert.rejects(readScanJson(response,'Matching catalog'),
+    {message:'Matching catalog: Sign-in required. Sign in, then reopen SmartScan.'});
+});

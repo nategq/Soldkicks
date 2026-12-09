@@ -230,10 +230,13 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       if(!current())return;
       setNote(barcode?'Checking the catalog code…':'Checking the label and comparing the photo on this device…');
       const {result:lookup,code,size,embedding}=await inspectAutomaticScan(photo,{code:barcode,signature:[]},
-        probe,scanDeadline(request.signal,30_000),request.signal,async(file,catalog,signal)=>{
+        probe,scanDeadline(request.signal,30_000),request.signal,
+        async(file,catalog,signal)=>{
           if(!catalog?.visionAvailable||!catalog.verificationToken)return;
           const sanitized=await prepareVisionPhoto(file,scanDeadline(signal,4000));
-          if(sanitized&&!signal.aborted)return vision.tryVision(sanitized,catalog,signal);
+          if(signal.aborted)return;
+          if(!sanitized)throw new Error('Could not prepare the photo for Gemini. Try a new photo or search by style code.');
+          return vision.tryVision(sanitized,catalog,signal);
         },wideFrameBudget(),stage=>{if(current())setNote(stage+'…');});
       if(!current())return;
       const result=lookup??{matches:[],confidence:null};
@@ -347,7 +350,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       video.srcObject=media;
       await waitForSmartScanPlayback(video,session.signal);
       if(!current())return;
-      setCameraMessage('Checking quality… Hold the sneaker or label inside the frame.');
+      setCameraMessage('Checking quality… Fit one shoe or boot inside the box and keep other shoes outside it.');
       const catalog=loadLiveScanCatalog(session.signal);
       const takeFullFramePass=wideFrameBudget();
       const readLabel=localLabelReader(session.signal);
@@ -407,8 +410,12 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
             setCameraMessage('No live camera frame yet. Check camera access or return to the camera.');
           }else if(status==='wait'){
             setCameraMessage('Scanner is busy or recently checked this view. Wait a moment or change the angle.');
+          }else if(status==='low_light'){
+            setCameraMessage('Checking quality… The shoe is too dark. Add light or tap Scan Anyway.');
+          }else if(status==='glare'){
+            setCameraMessage('Checking quality… Too much glare. Change the angle or tap Scan Anyway.');
           }else{
-            setCameraMessage('Checking quality… Hold steady and aim for a bright, sharp view.');
+            setCameraMessage('Checking quality… Hold one shoe steady in the box, or tap Scan Anyway.');
           }
         },()=>current()&&!access.current&&Date.now()>=pauseUntil);
         const runOnce=scanAnyway.current;
