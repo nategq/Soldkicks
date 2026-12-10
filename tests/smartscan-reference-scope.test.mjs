@@ -22,3 +22,17 @@ test('the public visual route uses approved views but still gates learning separ
  assert.match(route,/if\(smartScanCommunityEnabled\(\)\)\{\s*evidence=/);
  assert.match(route,/PGRST202/);
 });
+
+test('alternate reference staging is an explicit admin action with no catalog replacement',()=>{
+ const source=readFileSync(new URL('../src/app/admin/catalog/page.tsx',import.meta.url),'utf8');
+ const upload=source.slice(source.indexOf('async function saveApprovedAngle'),source.indexOf('function ApprovedAngleForm'));
+ assert.match(upload,/await authorize\(\)/);
+ assert.match(upload,/if\(!smartScanApprovedReferencesEnabled\(\)\)/);
+ assert.match(upload,/photo_rights/);
+ assert.match(upload,/normalizeScanVector/);
+ assert.match(upload,/eq\('review_status','approved'\)/);
+ assert.match(upload,/upsert:false/);
+ assert.match(upload,/bucket\.download\(path\)/);
+ assert.match(upload,/from\('smartscan_verified_angles'\)\.insert/);
+ assert.doesNotMatch(upload,/\.update\(|\.upsert\(|\.delete\(|Gemini/);
+});
