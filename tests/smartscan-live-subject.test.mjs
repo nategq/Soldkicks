@@ -30,6 +30,8 @@ const hook=registerHooks({resolve(spec,ctx,next){
  if(['./live-scan-gate','./live-review','./subject-lock'].includes(spec))return next(spec+'.ts',ctx);
  return next(spec,ctx);
 }});
+// Preload the fake decoder; real startup is asynchronous and not part of the virtual clock.
+await import('@zxing/browser');
 const {startLiveScan}=await import('../src/app/scan/live-camera.ts');
 test.after(()=>hook.deregister());
 
@@ -79,7 +81,7 @@ test('a catalog-verified box barcode bypasses shoe classification without openin
  startLiveScan(video,lifecycle.signal,async(_,candidate)=>{captured=candidate;},undefined,undefined,()=>{},()=>true,()=>{missed=true;},subject);
  await new Promise(setImmediate);
  video.code='198328687260';
- await advance();
+ for(let i=0;i<5&&!captured;i++)await advance();
  assert.equal(captured?.exactLookup?.matches[0]?.styleCode,'KJ3051');
  for(let i=0;i<5;i++)await advance();
  assert.equal(missed,false);
