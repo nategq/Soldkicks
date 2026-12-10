@@ -34,5 +34,5 @@ test('alternate reference staging is an explicit admin action with no catalog re
  assert.match(upload,/upsert:false/);
  assert.match(upload,/bucket\.download\(path\)/);
  assert.match(upload,/from\('smartscan_verified_angles'\)\.insert/);
- assert.doesNotMatch(upload,/\.update\(|\.upsert\(|\.delete\(|Gemini/);
+ assert.doesNotMatch(upload,/\.from\('sneaker_catalog'\)[^;]*\.(?:update|upsert|delete)\(|Gemini/);
 });
