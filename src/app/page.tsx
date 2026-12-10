@@ -3,6 +3,7 @@ import Community from '@/components/Community';
 import {communityEnabled} from '@/lib/community-environment';
 /* Community-only import: end */
 import type {Metadata} from 'next';
+import Image from 'next/image';
 import {appShareTitle,appShareDescription,appShareImage,marketplaceHomeUrl} from '@/lib/app-sharing';
 import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
@@ -53,7 +54,11 @@ export default async function Home(){
   const publicAuctions=sellerOnboarding||liveAuctions;
   return <div className="space-y-9">
     <section className="market-hero">
-      <h1>Find your <em>next pair.</em></h1>
+      <div className="mb-4 flex items-center gap-[clamp(0.5rem,2vw,1rem)] sm:mb-5">
+        <Image src="/sold-kicks-mark.webp" alt="" width={540} height={272} className="h-auto w-[clamp(3rem,14vw,7.5rem)] shrink-0" />
+        <span className="text-[length:clamp(1.75rem,6vw,4rem)] font-black leading-none tracking-tight text-[#F58426]">SOLDKICKS</span>
+      </div>
+      <h1 className="text-white">Find your <em className="!text-white">next pair.</em></h1>
       <p>Shop Official Drops, discover new sneakers, and watch live. Sign in to talk kicks and share pickups with the SoldKicks community.</p>
       <div className="flex flex-wrap justify-center gap-2">
         <Link href="/marketplace?shop=official" className="button primary">Shop Drops <span aria-hidden="true" className="ml-3">↗</span></Link>
