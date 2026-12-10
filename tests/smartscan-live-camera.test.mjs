@@ -60,7 +60,7 @@ test('Scan Anyway still requires a ready, active camera and maintains visible st
  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
  assert.match(scanner,/disabled=\{disabled\|\|cameraWorking\}[\s\S]*?cameraRequest.current.signal.aborted[\s\S]*?>Scan Anyway</);
- for(const label of ['Checking quality…','Capturing…','Matching catalog…','Checking with Gemini…','Camera access is blocked.'])
+ for(const label of ['Checking quality…','Capturing…','Scanning shoe…','Matching catalog…','Checking with Gemini…','Camera access is blocked.'])
    assert.ok(scanner.includes(label));
  assert.match(camera,/document.hidden\|\|video.paused\|\|video.readyState<2/);
  assert.match(camera,/track.readyState==='live'&&track.enabled&&!track.muted/);
@@ -273,7 +273,7 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.match(view,/mode==='photo'&&!getVideoSource/);
  assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
- assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?await whileScanning\(readLocalLabelDetails/);
+ assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?whileScanning\(readLocalLabelDetails/);
  assert.match(lookup,/if\(result\?\.matches.length\)return/);
 });
 

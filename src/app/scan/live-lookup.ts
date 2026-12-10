@@ -49,8 +49,37 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   // Live OCR starts at capture. Bound the time it can hold up a loose-shoe
   // match while keeping the longer budget for a deliberate label photo.
   const labelSignal=scanDeadline(signal,candidate.label?4000:8000);
-  const label=candidate.label?await whileScanning(candidate.label,labelSignal)
-    :await whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal);
+  let resolvedLabel:Awaited<LiveScanCandidate['label']>;
+  let visualGraceTimer:ReturnType<typeof setTimeout>|undefined;
+  const pendingLabel=(candidate.label?whileScanning(candidate.label,labelSignal)
+    :whileScanning(readLocalLabelDetails(photo,labelSignal),labelSignal)).then(value=>{
+      resolvedLabel=value;
+      return value;
+    });
+  type EarlyVisual={embedding:number[];lookup:ScanLookup}|{error:unknown};
+  // A live frame without a decoded barcode is usually a loose shoe. Start its
+  // lookup as soon as CLIP is ready, not after the OCR timeout. Deliberate
+  // label photos and frames with a barcode retain the exact-first waterfall.
+  const earlyVisual=candidate.label&&!code?(async():Promise<EarlyVisual|undefined>=>{
+    const vector=await visual;
+    if(!vector||signal.aborted||resolvedLabel?.styleCode)return undefined;
+    return {embedding:vector,lookup:await lookup({embedding:vector},signal)};
+  })().catch((error:unknown):EarlyVisual=>({error})):undefined;
+  if(earlyVisual){
+    const first=await Promise.race([pendingLabel.then(()=>undefined),earlyVisual]);
+    if(first&&'lookup' in first&&first.lookup.confidence==='possible'&&first.lookup.matches[0]?.source==='catalog'){
+      // Honor a label that is already readable or becomes available just as
+      // the visual match lands. An unreadable label must not delay the card.
+      try{
+        await whileScanning(Promise.race([pendingLabel,new Promise<void>(resolve=>{
+          visualGraceTimer=setTimeout(resolve,180);
+        })]),signal);
+      }finally{clearTimeout(visualGraceTimer);}
+      if(!signal.aborted&&!resolvedLabel?.styleCode)
+        return {result:first.lookup,code,size:resolvedLabel?.sizeTag,embedding:first.embedding};
+    }
+  }
+  const label=await pendingLabel;
   const style=label?.styleCode;
   const size=label?.sizeTag;
   if(!signal.aborted&&style&&style!==code&&!result?.ambiguousCode){
@@ -61,7 +90,11 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   if(result?.ambiguousCode)return {result,code,size,embedding};
   if(!result?.matches.length&&!signal.aborted){
     embedding=await visual;
-    if(embedding&&!signal.aborted)result=await lookup({embedding},signal);
+    if(embedding&&!signal.aborted){
+      const completed=await earlyVisual;
+      if(completed&&'error' in completed)throw completed.error;
+      result=completed?.lookup??await lookup({embedding},signal);
+    }
     // Keep existing reference compatibility: try the original transform first.
     // A failed visual match can retry with all pixels inside the viewfinder, but never weaken the
     // server's confidence threshold or add an unbounded loop.

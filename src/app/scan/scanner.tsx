@@ -367,10 +367,10 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           if(!current()||access.current||control.signal.aborted)return;
           if(Date.now()<pauseUntil){setCameraWorking(false);return;}
           const signal=scanDeadline(control.signal,25_000);
-          setCameraMessage('Matching catalog…');
+          setCameraMessage(candidate.code?'Barcode detected. Matching catalog…':'Scanning shoe… Matching on this device.');
           try{
             const {result,size,code,embedding}=await inspectAutomaticScan(photo,candidate,catalog,signal,control.signal,vision.tryVision,takeFullFramePass,stage=>{
-              if(current()&&!control.signal.aborted)setCameraMessage(stage+'…');
+              if(current()&&!control.signal.aborted&&stage!=='Matching catalog')setCameraMessage(stage+'…');
             });
             if(!current()||control.signal.aborted)return;
             if(signal.aborted&&!result?.matches.length){
@@ -400,7 +400,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           if(!current()||access.current||control.signal.aborted||Date.now()<pauseUntil)return;
           if(status==='capturing'||status==='capturing_barcode'){
             setCameraWorking(true);
-            setCameraMessage(status==='capturing_barcode'?'Barcode detected. Capturing…':'Capturing…');
+            setCameraMessage(status==='capturing_barcode'?'Barcode detected. Capturing…':'Scanning shoe… Hold steady.');
           }else if(status==='capture_failed'){
             pauseUntil=Date.now()+4000;
             setCameraWorking(false);

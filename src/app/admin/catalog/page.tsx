@@ -6,6 +6,8 @@ import {revalidatePath} from 'next/cache';
 import {redirect} from 'next/navigation';
 import Link from 'next/link';
 import {Fragment} from 'react';
+import {createHash} from 'node:crypto';
+import {smartScanApprovedReferencesEnabled} from '@/lib/smartscan-reference-scope';
 import Image from 'next/image';
 import {footwearLibraryReferenceUrl} from '@/lib/footwear-library-filters';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
@@ -59,6 +61,69 @@ function ReviewedUpcForm({id,style}:{id:string;style:string}){
   </form>
  </details>;
 }
+const angleChoices=['lateral','medial','front','heel','top','other'] as const;
+const angleMessages:Record<string,string>={
+ saved:'Approved alternate view added. The main catalog photo is unchanged.',
+ duplicate:'This reference photo is already indexed.',
+ stale:'The exact approved style changed. No alternate view was added.',
+ invalid:'Choose a distinct rights-cleared shoe photo, wait for on-device indexing, and confirm the rights check.',
+ unavailable:'The alternate view could not be saved. The main reference is unchanged.',
+};
+async function saveApprovedAngle(form:FormData){
+ 'use server';
+ await authorize();
+ if(!smartScanApprovedReferencesEnabled())redirect('/admin/catalog');
+ const row=z.object({id:z.uuid(),style:z.string().min(1).max(64),view:z.enum(angleChoices)})
+   .safeParse(Object.fromEntries(['id','style','view'].map(key=>[key,form.get(key)])));
+ if(!row.success)redirect('/admin/catalog?angle=invalid#angle-result');
+ const {id,style,view}=row.data;
+ const done=(result:string):never=>redirect('/admin/catalog?'+new URLSearchParams({q:style,angle:result})+'#angle-result');
+ const photo=form.get('reference_photo'),raw=form.get('reference_vector');
+ if(form.get('photo_rights')!=='on'||!(photo instanceof File)||photo.type!=='image/jpeg'||photo.size<8||photo.size>750000
+   ||typeof raw!=='string'||!raw||raw.length>16000)return done('invalid');
+ let vector:number[]|null=null;
+ try{vector=normalizeScanVector(z.array(z.number().finite()).length(512).parse(JSON.parse(raw)));}catch{/* no write */}
+ const bytes=new Uint8Array(await photo.arrayBuffer());
+ if(!vector||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return done('invalid');
+ const client=admin();
+ const match=()=>client.from('sneaker_catalog').select('id,reference_photo_path').eq('id',id).eq('style_code',style).eq('review_status','approved').maybeSingle();
+ const before=await match();
+ if(before.error)return done('unavailable');
+ if(!before.data)return done('stale');
+ const hash=createHash('sha256').update(bytes).digest('hex');
+ const path='catalog/angle-'+hash+'.jpg';
+ const seen=await client.from('smartscan_verified_angles').select('id').eq('reference_photo_path',path).maybeSingle();
+ if(seen.error)return done('unavailable');
+ if(seen.data||path===before.data.reference_photo_path)return done('duplicate');
+ const bucket=client.storage.from('sneaker-photos');
+ const put=await bucket.upload(path,bytes,{contentType:'image/jpeg',upsert:false});
+ if(put.error&&!/duplicate|already exists/i.test(put.error.message))return done('unavailable');
+ const stored=await bucket.download(path);
+ if(stored.error||createHash('sha256').update(new Uint8Array(await stored.data.arrayBuffer())).digest('hex')!==hash)return done('unavailable');
+ const after=await match();
+ if(after.error)return done('unavailable');
+ if(!after.data||after.data.reference_photo_path!==before.data.reference_photo_path)return done('stale');
+ const save=await client.from('smartscan_verified_angles').insert({
+   catalog_id:id,viewpoint:view,reference_photo_path:path,image_embedding:JSON.stringify(vector),
+   embedding_model:'openai/clip-vit-base-patch32',approved:true,approved_at:new Date().toISOString(),
+   provenance:'SoldKicks admin approved this distinct exact-style photo for public catalog display and local visual indexing.',
+ });
+ if(save.error)return done(save.error.code==='23505'?'duplicate':'unavailable');
+ revalidatePath('/admin/catalog');
+ return done('saved');
+}
+function ApprovedAngleForm({id,style}:{id:string;style:string}){
+ return <details className="panel space-y-2">
+  <summary>Add approved alternate photo for {style}</summary>
+  <form action={saveApprovedAngle} className="grid gap-2">
+   <input type="hidden" name="id" value={id}/><input type="hidden" name="style" value={style}/>
+   <label>Photo angle<select name="view" defaultValue="other"><option value="other">Other verified view</option><option value="lateral">Outer side</option><option value="medial">Inner side</option><option value="front">Front</option><option value="heel">Heel</option><option value="top">Top</option></select></label>
+   <CatalogReferenceInput/>
+   <label><input type="checkbox" required name="photo_rights"/> This is a separate photo of this exact style and is cleared for public display and visual indexing.</label>
+   <button className="primary justify-self-start" type="submit">Save approved alternate photo</button>
+  </form>
+ </details>;
+}
 async function mutate(form:FormData){
  'use server';
  await authorize();
@@ -77,7 +142,7 @@ async function mutate(form:FormData){
   const changed=previous.brand!==fields.brand||previous.model!==fields.model||previous.colorway!==fields.colorway||previous.style_code!==fields.style_code;
   // Check before any asset upload or catalog write. A concurrent transactional
   // reidentity workflow would also need to lock this row and its angle approval.
-  await assertIdentityEditPreservesAngles(learningSandbox(),changed,()=>client.from('smartscan_verified_angles')
+  await assertIdentityEditPreservesAngles(smartScanApprovedReferencesEnabled(),changed,()=>client.from('smartscan_verified_angles')
     .select('id').eq('catalog_id',id).eq('approved',true).limit(1));
   const hasExistingVisual=Boolean(previous.reference_photo_path||previous.embedding_model);
   if(learningSandbox()&&changed&&hasExistingVisual&&(!(photo instanceof File)||!photo.size))
@@ -346,13 +411,13 @@ async function FootwearLibraryAdmin({query}:{query:string}){
    {footwearLibrarySuggestionsEnabled()&&<LibrarySuggestions/>}
  </section>;
 }
-export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string;q?:string;upc?:string}>}){
+export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string;q?:string;upc?:string;angle?:string}>}){
  await authorize();
  const params=await searchParams;
  const page=Math.max(1,Math.min(Math.floor(Number.MAX_SAFE_INTEGER/25),Number.parseInt(params.page??'1',10)||1));
  const {data:capacity}=await admin().rpc(learningSandbox()?'smartscan_sandbox_capacity':'smartscan_capacity');
  const library=footwearLibraryEnabled();
- const q=(library||learningSandbox())?(params.q??'').slice(0,64).replace(/[^\p{L}\p{N} -]/gu,' ').trim():'';
+ const q=(library||smartScanApprovedReferencesEnabled())?(params.q??'').slice(0,64).replace(/[^\p{L}\p{N} -]/gu,' ').trim():'';
  const pageHref=(target:number)=>'?'+new URLSearchParams({page:String(target),...(q?{q}:{})});
  let records=admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,embedding_model,retail_price_cents,reference_photo_path');
  if(q)records=records.or(['brand','model','colorway','style_code'].map(field=>field+'.ilike.*'+q+'*').join(','));
@@ -364,8 +429,8 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{page
  const vector=catalogVector(inspectedRow?.data?.image_embedding);
  const usage=capacity as {database_bytes:number;storage_bytes:number;total:number;approved:number;pending:number}|null;
  const meters=usage?[{label:'Database',used:Number(usage.database_bytes),limit:500000000},{label:'File storage',used:Number(usage.storage_bytes),limit:1000000000}]:[];
- return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{library&&<FootwearLibraryAdmin query={q}/>}<section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={pageHref(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={pageHref(page+1)}>Next</Link>}</nav>{learningSandbox()&&<CommunityLearning/>}<PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{learningSandbox()&&params.upc&&Object.hasOwn(upcMessages,params.upc)&&<p id="upc-result" role="status">{upcMessages[params.upc]}</p>}{data.map(row=><Fragment key={row.id}><form action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label><label><input type="checkbox" name="dropwatch_photo_rights"/> I own this exact-style photo or have permission to publish it on SoldKicks DropWatch™, including any required attribution.</label><p className="muted text-xs">The option applies only to this upload. Use a photo cleared for display without a separate credit, or use the dedicated DropWatch release review for a source that needs credit. Approve the catalog identity to use the photo publicly.</p>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={footwearLibraryReferenceUrl(row.reference_photo_path,process.env.NEXT_PUBLIC_SUPABASE_URL)??admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption><p className="text-xs"><ReferencePhotoCredit path={row.reference_photo_path}/></p></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
+ return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{library&&<FootwearLibraryAdmin query={q}/>}<section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={pageHref(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={pageHref(page+1)}>Next</Link>}</nav>{learningSandbox()&&<CommunityLearning/>}<PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{smartScanApprovedReferencesEnabled()&&params.angle&&Object.hasOwn(angleMessages,params.angle)&&<p id="angle-result" role="status">{angleMessages[params.angle]}</p>}{learningSandbox()&&params.upc&&Object.hasOwn(upcMessages,params.upc)&&<p id="upc-result" role="status">{upcMessages[params.upc]}</p>}{data.map(row=><Fragment key={row.id}><form action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label><label><input type="checkbox" name="dropwatch_photo_rights"/> I own this exact-style photo or have permission to publish it on SoldKicks DropWatch™, including any required attribution.</label><p className="muted text-xs">The option applies only to this upload. Use a photo cleared for display without a separate credit, or use the dedicated DropWatch release review for a source that needs credit. Approve the catalog identity to use the photo publicly.</p>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={footwearLibraryReferenceUrl(row.reference_photo_path,process.env.NEXT_PUBLIC_SUPABASE_URL)??admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption><p className="text-xs"><ReferencePhotoCredit path={row.reference_photo_path}/></p></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
    <p>Visual embedding model: <code>{row.embedding_model}</code></p>
    {params.inspect===row.id?(vector?<details><summary>Stored reference vector ({vector.length} dimensions)</summary><code className="break-all text-xs">{JSON.stringify(vector)}</code></details>:<p>No readable reference vector.</p>):<Link href={pageHref(page)+'&inspect='+row.id}>Inspect reference vector</Link>}
-  </div>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button>{!learningSandbox()&&<button name="action" value="delete">Delete permanently</button>}</div></form>{learningSandbox()&&row.review_status==='approved'&&<ReviewedUpcForm id={row.id} style={row.style_code}/>}</Fragment>)}</main>;
+  </div>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button>{!learningSandbox()&&<button name="action" value="delete">Delete permanently</button>}</div></form>{smartScanApprovedReferencesEnabled()&&row.review_status==='approved'&&<ApprovedAngleForm id={row.id} style={row.style_code}/>}{learningSandbox()&&row.review_status==='approved'&&<ReviewedUpcForm id={row.id} style={row.style_code}/>}</Fragment>)}</main>;
 }
