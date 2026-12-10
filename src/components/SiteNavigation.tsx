@@ -16,7 +16,7 @@ const groups={
   shop:{label:'Shop',items:[
     {label:'All Sneakers',href:'/marketplace?tab=sneakers'},{label:'Official Drops',href:'/marketplace?shop=official'},
     {label:'Buy Now',href:'/marketplace?tab=sneakers&type=buy_now'},{label:'Live Auctions',href:'/auctions'},
-    {label:'Shopping Bag',href:'/cart'},{label:'Browse by Brand',href:'/footwear-library'}]},
+    {label:'Shopping Bag',href:'/cart'},{label:'Footwear Library™',href:'/library'}]},
   live:{label:'Live',items:[
     {label:'Live Selling Streams',href:'/live-rooms'},{label:'Upcoming Shows',href:'/#upcoming-shows'},{label:'Active Bidding Rooms',href:'/marketplace?tab=live'},
     {label:'All Auctions',href:'/auctions'}]},
@@ -90,7 +90,7 @@ export default function SiteNavigation({signedIn,community,modelLibrary}:{signed
     const group=groups[key];
     const id=prefix+key;
     const items:readonly Destination[]=key==='profile'?profile:key==='shop'&&!modelLibrary
-        ?group.items.map(item=>item.label==='Browse by Brand'?{...item,href:'/#browse-by-brand'}:item)
+        ?group.items.map(item=>item.href==='/library'?{label:'Browse by Brand',href:'/#browse-by-brand'}:item)
         :key==='live'&&signedIn&&community?[...group.items,{label:'Community Chat',href:'/community'}]:group.items;
     return <div className={styles.menuCell} data-utility={utility||undefined}>
       <button type="button" id={id+'-button'} className={utility?styles.utilityButton:styles.navButton}

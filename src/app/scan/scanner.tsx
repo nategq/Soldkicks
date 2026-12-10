@@ -18,7 +18,7 @@ import SmartScanCameraView from '@/components/SmartScanCameraView';
 import {readScanJson} from './scan-http';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import {referencePhotoCredit} from '@/lib/reference-photo-credit';
-import {CrowdCatalogForm} from './crowd-catalog-form';
+import {CrowdCatalogForm,crowdReviewLabel,submitCrowdFrame} from './crowd-catalog-form';
 
 type Confidence='exact'|'possible'|null;
 type Selected={match:Match;confidence:Confidence;token?:string};
@@ -112,6 +112,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   const activeRequest=useRef<AbortController|null>(null);
   const [consumedProof,setConsumedProof]=useState<string|null>(null);
   const photoObjectUrl=useRef<string|null>(null);
+  const pickerVote=useRef<AbortController|null>(null);
   const processing=useRef(false);
   const mounted=useRef(true);
 
@@ -123,6 +124,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       scanVersion.current=-1;
       activeRequest.current?.abort();
       cameraRequest.current?.abort();
+      pickerVote.current?.abort();
       ownedStream.current?.getTracks().forEach(track=>track.stop());
       if(photoObjectUrl.current)URL.revokeObjectURL(photoObjectUrl.current);
       photoObjectUrl.current=null;
@@ -165,9 +167,9 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           setSearchState('error');
         }
       });
-    },400);
+    },reviewUnmatched?220:400);
     return ()=>{window.clearTimeout(timeout);control.abort();};
-  },[query]);
+  },[query,reviewUnmatched]);
 
   const closeCamera=useCallback(()=>{
     cameraVersion.current++;
@@ -462,6 +464,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   const clear=useCallback(()=>{
     cameraMatch.current=undefined;
     capture.current=undefined;
+    pickerVote.current?.abort();
     setSheetCapture(undefined);
     setFromCamera(false);
     activeRequest.current?.abort();
@@ -608,6 +611,46 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     }finally{if(mounted.current)setFeedbackPending(false);}
   }
 
+  async function pickReference(match:Match,result:Lookup){
+    if(disabled||feedbackPending||pickerVote.current)return;
+    const frame=capture.current;
+    select(match,result);
+    setCorrection(false);
+    changeQuery('');
+    if(!reviewUnmatched||!frame?.photo)return;
+    requestAnimationFrame(()=>comparison.current?.scrollIntoView({block:'nearest'}));
+    if(!match.brand||!match.model||!match.colorway){
+      setFeedbackNote('Reference linked. Add the exact colorway in Edit Sneaker before submitting your approval.');
+      return;
+    }
+    const control=new AbortController();
+    pickerVote.current=control;
+    const version=selectionVersion.current;
+    setFeedbackPending(true);
+    setFeedbackNote('Reference linked. Checking your photo for approval…');
+    const form=new FormData();
+    form.set('brand',match.brand);form.set('model',match.model);form.set('colorway',match.colorway);
+    if(match.styleCode)form.set('sku',match.styleCode);
+    try{
+      const saved=await submitCrowdFrame(frame.photo,form,'vote',control.signal,
+        ()=>{if(mounted.current&&version===selectionVersion.current)setFeedbackNote('Reference linked. Saving your approval…');},frame.embedding);
+      if(mounted.current&&version===selectionVersion.current&&!control.signal.aborted){
+        setFeedbackNote(crowdReviewLabel(saved.state)+(saved.guest?' Sign in and verify your email to count toward approval.':''));
+      }
+    }catch(error){
+      if(mounted.current&&version===selectionVersion.current&&!control.signal.aborted)
+        setFeedbackNote(error instanceof Error?'Reference linked, but the approval didn’t count. '+error.message:'Reference linked, but the approval didn’t count.');
+    }finally{
+      control.abort();
+      if(pickerVote.current===control)pickerVote.current=null;
+      if(mounted.current)setFeedbackPending(false);
+    }
+  }
+  function openReferencePicker(){
+    setCorrection(true);
+    requestAnimationFrame(()=>searchInput.current?.focus({preventScroll:true}));
+  }
+
   const chosen=selected?.match;
   const editingUnmatched=correction&&Boolean(chosen)
     &&(editModel!==(chosen?.model??'')||editStyleCode!==(chosen?.styleCode??''));
@@ -617,6 +660,28 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     .some(value=>value&&value!==consumedProof);
   const reviewedReference=referenceUrl(current);
   const closest=(scanResult?.alternatives??[]).filter(match=>match.id!==scanResult?.matches[0]?.id&&Boolean(match.verificationToken)).slice(0,3);
+  const picker=reviewUnmatched&&(!fromCamera||!current||correction);
+  const referencePicker=picker&&<section aria-label="Sneaker reference picker" className="grid min-w-0 gap-2 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-3">
+    <h2 className="!text-base">Find a matching reference</h2>
+    <label htmlFor={searchId}>Search brand, model, colorway or SKU</label>
+    <input ref={searchInput} id={searchId} value={query} type="search" autoComplete="off" maxLength={64}
+      placeholder="e.g. Dunk Low or DD1391-101" onChange={event=>changeQuery(event.currentTarget.value)}/>
+    {Boolean(sheetCapture)&&<p className="text-xs">Tap a matching card to link your scan and submit an approval. Your photo is checked, not retained.</p>}
+    {searchState==='searching'&&<p role="status">Searching references…</p>}
+    {searchState==='error'&&<p role="status">{searchError}</p>}
+    {searchState==='done'&&searchResult&&(searchResult.matches.length?<ul aria-label="Matching catalog references" className="grid gap-2 sm:grid-cols-2">
+      {searchResult.matches.map(match=><li key={match.id} className="min-w-0">
+        <button type="button" className="grid w-full min-w-0 gap-1 rounded-lg border border-[#006BB6]/60 bg-zinc-900 p-2 text-left"
+          disabled={disabled||feedbackPending} onClick={()=>void pickReference(match,searchResult)}>
+          <Snapshot src={referenceUrl(match)} alt={displayName(match)+' reference'} fallback="Reference photo unavailable"/>
+          <strong className="wrap-break-word">{displayName(match)}</strong>
+          <span className="wrap-break-word text-xs">{match.colorway??'Colorway unverified'} · SKU: {match.styleCode??'Unverified'}</span>
+          <span className="text-xs font-bold text-[#F58426]">{typeof match.retailPrice==='number'&&match.retailPrice>0
+            ?'Original U.S. retail: '+dollars.format(match.retailPrice):'Retail price unverified'}</span>
+        </button>
+      </li>)}
+    </ul>:<p role="status">No matching reference. Try another name or SKU, or identify a new sneaker below.</p>)}
+  </section>;
   const review=(<>
     {(fromCamera||scanComplete)&&<h2 className="!text-base">Is this the sneaker or boot?</h2>}
     <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
@@ -640,18 +705,19 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           <div className="rounded-md bg-zinc-900 p-2">
             <p className="text-xs text-[#e1edf8]">Original U.S. retail (MSRP)</p>
             <p className="font-bold tabular-nums text-[#F58426]">{current.source==='catalog'&&typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)&&current.retailPrice>0
-              ?dollars.format(current.retailPrice):'Not verified'}</p>
+              ?dollars.format(current.retailPrice):'Retail price unverified'}</p>
           </div>
           {libraryLinks&&current.source==='catalog'&&/^[a-f0-9-]{36}$/i.test(current.id)&&
-            <Link prefetch={false} href={'/footwear-library/'+encodeURIComponent(current.id)} className="inline-flex min-h-11 items-center text-xs font-semibold underline sm:text-sm">Find this sneaker</Link>}
+            <Link prefetch={false} href={'/footwear-library/'+encodeURIComponent(current.id)+'#library-sellers'} className="inline-flex min-h-11 items-center text-xs font-semibold underline sm:text-sm">Find on SoldKicks</Link>}
         </>}
       </div>
     </section>
 
+    {referencePicker}
     {reviewUnmatched&&fromCamera&&sheetCapture&&!scanIssue&&
       <CrowdCatalogForm key={current?.id??scanResult?.pending?.id??'new'} photo={sheetCapture.photo}
         match={current?.source==='catalog'?current:undefined} pending={scanResult?.pending}
-        canLock={canSaveCatalog} onIndexed={()=>{cameraMatch.current=undefined;}}/>}
+        canLock={canSaveCatalog} onEdit={openReferencePicker} onIndexed={()=>{cameraMatch.current=undefined;}}/>}
     {current&&!(reviewUnmatched&&fromCamera&&sheetCapture)&&<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {selected?.token&&confirmState!=='confirmed'&&confirmState!=='queued'&&
         <button type="button" className="primary min-h-11" onClick={()=>void sendFeedback('approve')}
@@ -664,7 +730,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     {scanComplete&&!chosen&&<section aria-label="Scan outcome" className="space-y-2 rounded-xl border border-[#006BB6]/60 bg-zinc-950 p-3">
       <h2 className="!text-base">{scanIssue?'Could not finish this scan':scanResult?.pending?'Pending catalog suggestion':'No catalog match found'}</h2>
       <p role="status" className="text-sm text-[#e1edf8]">{scanIssue||'Try a box label, search by model or SKU, or suggest a missing pair.'}</p>
-      <button type="button" className="min-h-11" onClick={()=>{setCorrection(true);requestAnimationFrame(()=>searchInput.current?.focus());}}>
+      <button type="button" className="min-h-11" onClick={openReferencePicker}>
         Search manually
       </button>
     </section>}
@@ -680,7 +746,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     </details>}
 
     <section aria-label="Search or correct the match" className="space-y-3 rounded-xl border border-[#006BB6]/45 bg-zinc-950/85 p-3 sm:p-4">
-      {(!fromCamera||correction)&&<>
+      {!picker&&(!fromCamera||correction)&&<>
       <label htmlFor={searchId}>Search the catalog by model or style code</label>
       <input ref={searchInput} id={searchId} value={query} type="search" autoComplete="off" maxLength={64} placeholder="e.g. Dunk Low or DD1391-100"
         onChange={event=>changeQuery(event.currentTarget.value)}/>
@@ -721,6 +787,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   </>);
   return <div className="min-w-0 space-y-4">
     <section className="space-y-3" aria-label="Scanner controls">
+      {libraryLinks&&<Link prefetch={false} href="/library" className="inline-flex min-h-11 items-center font-semibold underline">Browse the Reference Library</Link>}
       <div className="flex flex-wrap gap-2">
         {mode==='automatic'&&<button type="button" className="primary min-h-11" aria-haspopup="dialog" disabled={disabled||busy||camera||feedbackPending} onClick={()=>{vision.reset();void openCamera();}}>Open Camera</button>}
         {mode==='photo'&&!getVideoSource&&<>

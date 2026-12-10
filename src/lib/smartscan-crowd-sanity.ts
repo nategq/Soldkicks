@@ -1,5 +1,6 @@
 // Server-only validation for catalog writes. It never changes the scanner/capture path.
 import sharp from 'sharp';
+import {resolve} from 'node:path';
 
 export type CrowdIdentity={brand:string;model:string;colorway:string;sku:string|null;key:string;signature:string};
 type Invalid={ok:false;error:string};
@@ -70,8 +71,7 @@ export function parseCrowdIdentity(input:{brand:unknown;model:unknown;colorway:u
   return {ok:true,identity:{brand,model,colorway,sku,key:sku?'sku:'+sku.replace(/[-_]/g,''):'shoe:'+signature,signature}};
 }
 
-const modelName='onnx-community/mobilenet_v2_1.0_224';
-const modelVersion='c5903ea5f5bb219f02c85a778af0fedf14f502d8';
+const modelPath=resolve('node_modules/.cache/soldkicks-shoe-presence/v1');
 const footwear=/\b(?:running shoe|athletic shoe|sneaker|loafer|clog|sandal|cowboy boot|hip boot)\b/i;
 type Prediction={label:string;score:number};
 type ShoeDetector=(bytes:Buffer)=>Promise<Prediction[]>;
@@ -82,9 +82,9 @@ async function detectShoes(bytes:Buffer){
   if(!detector&&Date.now()>=retryAfter){
     detector=(async()=>{
       const {pipeline,RawImage}=await import('@huggingface/transformers');
-      // This downloads only pinned Apache-2.0-derived weights/config. The image is
-      // classified locally inside this SoldKicks function, never sent to the model host.
-      const classify=await pipeline('image-classification',modelName,{revision:modelVersion,dtype:'fp32',device:'cpu',cache_dir:'/tmp/soldkicks-crowd-model',
+      // SHA256-verified assets ship only with this route. Missing assets fail closed;
+      // runtime must not contact a model host or send the photo to any provider.
+      const classify=await pipeline('image-classification',modelPath,{local_files_only:true,dtype:'fp32',device:'cpu',
         session_options:{intraOpNumThreads:1,interOpNumThreads:1}});
       return async(data:Buffer)=>classify(await RawImage.fromBlob(new Blob([new Uint8Array(data)],{type:'image/jpeg'})),{top_k:3}) as Promise<Prediction[]>;
     })().catch(error=>{retryAfter=Date.now()+60_000;detector=undefined;throw error;});

@@ -91,3 +91,29 @@ export async function POST(request:Request){
   });
   return response;
 }
+
+// Protected Preview smoke check. Fixed, already-public product fixtures only;
+// no caller-provided URL, no auth capture, no rows inserted and no credit usage.
+export async function GET(){
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='soldkicks-smartscan-crowd')
+    return new Response(null,{status:404});
+  const {default:sharp}=await import('sharp');
+  const files=[
+    ['shoe','https://aloahvgxogdhyflipppr.supabase.co/storage/v1/object/public/sneaker-photos/catalog/sk-20261205-e167c596b3d2-ref-DD1391-101.jpg'],
+    ['nonShoe','https://soldkicks.com/sold-kicks-mark.webp'],
+  ] as const;
+  try{
+    const results=await Promise.all(files.map(async ([name,url])=>{
+      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if(!response.ok)throw new Error('Catalog fixture unavailable');
+      const source=Buffer.from(await response.arrayBuffer());
+      const bytes=await sharp(source,{limitInputPixels:5_000_000}).resize(800,800,{fit:'inside',withoutEnlargement:true}).jpeg().toBuffer();
+      const fixture=new File([new Uint8Array(bytes)],name+'.jpg',{type:'image/jpeg'});
+      const vector=Array.from({length:512},(_,i)=>i%2?.063:0);
+      const verdict=await validateCrowdPhoto(fixture,vector);
+      return {fixture:name,accepted:verdict.ok,...(!verdict.ok?{warning:verdict.error}:{})};
+    }));
+    const passed=results[0].accepted&&!results[1].accepted;
+    return NextResponse.json({passed,checks:results},{status:passed?200:503,headers:{'cache-control':'no-store'}});
+  }catch{return failure('Protected detector check is unavailable.',503);}
+}

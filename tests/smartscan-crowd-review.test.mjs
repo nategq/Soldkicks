@@ -93,6 +93,17 @@ test('SmartScan keeps catalog MSRP next to the reference and links the exact ver
   const compare=source.split('<h2 className="!text-sm sm:!text-xl">Catalog result</h2>')[1].split('<CrowdCatalogForm')[0];
   assert.match(compare,/Original U\.S\. retail \(MSRP\)/);
   assert.match(compare,/current.source==='catalog'&&typeof current.retailPrice==='number'/);
-  assert.match(compare,/dollars.format\(current.retailPrice\):'Not verified'/);
+  assert.match(compare,/dollars.format\(current.retailPrice\):'Retail price unverified'/);
   assert.match(compare,/\/footwear-library\/\x27\+encodeURIComponent\(current.id\)/);
+});
+
+
+test('reference picker exposes preserved photos, USD retail and an explicit single-click approval',()=>{
+  const source=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+  assert.match(source,/aria-label="Sneaker reference picker"/);
+  assert.match(source,/src=\{referenceUrl\(match\)\}/);
+  assert.match(source,/onClick=\{\(\)=>void pickReference\(match,searchResult\)\}/);
+  assert.match(source,/select\(match,result\);[\s\S]*?submitCrowdFrame\(frame.photo,form,'vote'/);
+  assert.match(source,/'#library-sellers'/);
+  assert.match(source,/href="\/library"/);
 });
