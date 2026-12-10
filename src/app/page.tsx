@@ -11,6 +11,7 @@ import DropWatch from '@/components/DropWatch';
 import Link from 'next/link';
 import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
 import HomeFootwearLibrary,{HomeLibraryShortcut} from '@/components/HomeFootwearLibrary';
+import InstallExperience from './get-app/InstallExperience';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
@@ -68,6 +69,9 @@ export default async function Home(){
         <a href="#dropwatch" className="inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">New Releases · DropWatch™</a>
         {footwearLibraryEnabled()&&<HomeLibraryShortcut/>}
       </nav>
+      <div aria-label="SoldKicks app" role="group" className="mt-3">
+        <InstallExperience homepage/>
+      </div>
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
           See what you can do on SoldKicks
