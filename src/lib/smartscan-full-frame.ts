@@ -3,10 +3,6 @@
 const clipNeutral=[123,117,104] as const;
 export const clipInputSide=224;
 
-export function isWideFrame(width:number,height:number){
-  return width>0&&height>0&&Math.max(width,height)/Math.min(width,height)>=1.2;
-}
-
 export function padClipFrame(pixels:Uint8Array|Uint8ClampedArray,width:number,height:number,size=clipInputSide){
   if(width<1||height<1||width>size||height>size||pixels.length!==width*height*3)
     throw new Error('Invalid CLIP frame dimensions');

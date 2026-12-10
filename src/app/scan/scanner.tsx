@@ -14,7 +14,6 @@ import {approvedScanReference} from './reference-photo';
 import {recentScanMatches} from './recent-match';
 import {SmartScanVisionConsent,useSmartScanVision} from './vision-consent';
 import SmartScanCameraView from '@/components/SmartScanCameraView';
-import reticle from '@/components/SmartScanCameraReticle.module.css';
 import {readScanJson} from './scan-http';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import {referencePhotoCredit} from '@/lib/reference-photo-credit';
@@ -350,7 +349,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       video.srcObject=media;
       await waitForSmartScanPlayback(video,session.signal);
       if(!current())return;
-      setCameraMessage('Checking quality… Fit one shoe or boot inside the box and keep other shoes outside it.');
+      setCameraMessage('Scanning shoe or barcode…');
       const catalog=loadLiveScanCatalog(session.signal);
       const takeFullFramePass=wideFrameBudget();
       const readLabel=localLabelReader(session.signal);
@@ -387,7 +386,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
               showCameraResult(photo,result,candidate,size,code,embedding);
               return;
             }
-            showCameraResult(photo,result??{matches:[]},candidate,size,code,embedding);
+            setCameraMessage('No catalog match yet. Try a different angle, or choose Search or Edit Sneaker.');
           }catch(error){
             if(!current()||control.signal.aborted)return;
             pauseUntil=Date.now()+15_000;
@@ -411,11 +410,12 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           }else if(status==='wait'){
             setCameraMessage('Scanner is busy or recently checked this view. Wait a moment or change the angle.');
           }else if(status==='low_light'){
-            setCameraMessage('Checking quality… The shoe is too dark. Add light or tap Scan Anyway.');
+            setCameraMessage('Scanning… Add light for a clearer view.');
           }else if(status==='glare'){
-            setCameraMessage('Checking quality… Too much glare. Change the angle or tap Scan Anyway.');
+            setCameraMessage('Scanning… Try tilting away from the glare.');
           }else{
-            setCameraMessage('Checking quality… Hold one shoe steady in the box, or tap Scan Anyway.');
+            setCameraMessage(message=>message.startsWith('No catalog match yet.')||message.startsWith('Already reviewed.')
+              ?message:'Scanning shoe or barcode…');
           }
         },()=>current()&&!access.current&&Date.now()>=pauseUntil);
         const runOnce=scanAnyway.current;
@@ -718,7 +718,6 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       {(note||vision.checking)&&<p role="status" className="text-sm font-medium text-[#f7efe6]">{vision.checking?'Checking with Gemini…':note}</p>}
     </section>
 
-    <div className={reticle.scope} data-locked={Boolean(fromCamera&&selected)}>
     <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={vision.checking?'Checking with Gemini…':cameraMessage}
       onClose={()=>{closeCamera();if(fromCamera)clear();onCameraClose?.();}}
       onCollapseResult={collapseCameraResult}
@@ -737,7 +736,6 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       }}>Scan Again</button>
       {mode==='automatic'&&<SmartScanVisionConsent offer={vision.offer}/>}
     </SmartScanCameraView>
-    </div>
     {mode==='photo'&&<SmartScanVisionConsent offer={vision.offer}/>}
     {!camera&&review}
   </div>;

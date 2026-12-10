@@ -41,10 +41,9 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   // must not exhaust the entire appearance budget on a mobile device.
   const visual=(async()=>{
     if((await catalog)?.visualAvailable!==true||signal.aborted)return undefined;
-    const crop=await candidate.crop;
-    // A failed camera crop should not substitute the whole retail shelf.
-    if(candidate.crop&&!crop)return undefined;
-    return whileScanning(clipEmbedding(crop??photo,signal),signal);
+    // Preserve all visible pixels for live detection. The consent-only crop
+    // is deliberately separate and must not delay on-device matching.
+    return whileScanning(clipEmbedding(photo,signal,Boolean(candidate.label)),signal);
   })().catch(()=>undefined);
   // Live OCR starts at capture. Bound the time it can hold up a loose-shoe
   // match while keeping the longer budget for a deliberate label photo.
@@ -95,13 +94,10 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
       if(completed&&'error' in completed)throw completed.error;
       result=completed?.lookup??await lookup({embedding},signal);
     }
-    // Keep existing reference compatibility: try the original transform first.
-    // A failed visual match can retry with all pixels inside the viewfinder, but never weaken the
-    // server's confidence threshold or add an unbounded loop.
+    // Try the alternate transform only on a miss: standard for live frames
+    // to match older catalog vectors, aspect-preserving for manual photos.
     if(embedding&&!result?.matches.length&&!signal.aborted&&takeFullFramePass?.()){
-      // Preserve the whole viewfinder area, including the ends of a wide shoe.
-      const frame=(await candidate.crop)??photo;
-      const whole=await whileScanning(clipEmbedding(frame,signal,true),signal);
+      const whole=await whileScanning(clipEmbedding(photo,signal,!candidate.label),signal);
       if(whole&&!signal.aborted){
         const wider=await lookup({embedding:whole},signal);
         if(wider.matches.length||(!result?.alternatives?.length&&wider.alternatives?.length)){

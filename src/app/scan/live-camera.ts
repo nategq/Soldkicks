@@ -1,7 +1,7 @@
 import {catalogBarcode,focusCrop,localLabelReader,snapshotCanvas,takeSneakerPhoto,whileScanning} from './local-camera';
-import {liveScanGate,measureScanFrame,scanCadenceMs,scanCropRect,scanDeadline,usableScanFrame,type LiveScanCandidate} from './live-scan-gate';
+import {liveScanGate,measureScanFrame,scanCadenceMs,scanDeadline,type LiveScanCandidate} from './live-scan-gate';
 
-export type LiveScanStatus='quality'|'low_light'|'glare'|'capturing'|'capturing_barcode'|'capture_failed'|'preview_unavailable'|'wait';
+export type LiveScanStatus='scanning'|'low_light'|'glare'|'capturing'|'capturing_barcode'|'capture_failed'|'preview_unavailable'|'wait';
 
 export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   onFrame:(photo:File,candidate:LiveScanCandidate)=>Promise<void>,previous?:LiveScanCandidate,
@@ -16,25 +16,6 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   grid.width=grid.height=side;
   const context=grid.getContext('2d',{willReadFrequently:true});
   const luma=new Uint8Array(side*side);
-  const dialog=video.closest('dialog');
-  const align=()=>{
-    if(!dialog||!video.videoWidth||!video.videoHeight)return;
-    const view=video.getBoundingClientRect();
-    if(!view.width||!view.height)return;
-    const box=dialog.getBoundingClientRect();
-    const scale=Math.min(view.width/video.videoWidth,view.height/video.videoHeight);
-    const width=video.videoWidth*scale;
-    const height=video.videoHeight*scale;
-    const crop=scanCropRect(width,height);
-    dialog.style.setProperty('--scan-reticle-left',view.left-box.left+(view.width-width)/2+crop.x+'px');
-    dialog.style.setProperty('--scan-reticle-top',view.top-box.top+(view.height-height)/2+crop.y+'px');
-    dialog.style.setProperty('--scan-reticle-width',crop.width+'px');
-    dialog.style.setProperty('--scan-reticle-height',crop.height+'px');
-  };
-  const resize=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(align);
-  resize?.observe(video);
-  video.addEventListener('resize',align);
-  align();
   // Printed labels and visual checks still run when the barcode decoder cannot load.
   void import('@zxing/browser').then(({BrowserMultiFormatReader})=>{
     if(signal.aborted)return;
@@ -61,8 +42,8 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
     let frame:HTMLCanvasElement;
     let candidate:LiveScanCandidate;
     try{
-      const focus=scanCropRect(video.videoWidth,video.videoHeight);
-      context.drawImage(video,focus.x,focus.y,focus.width,focus.height,0,0,side,side);
+      // The signature covers the same entire frame the customer can see.
+      context.drawImage(video,0,0,side,side);
       const pixels=context.getImageData(0,0,side,side).data;
       const signature=Array<number>(64).fill(0);
       for(let y=0;y<side;y++)for(let x=0;x<side;x++){
@@ -72,16 +53,14 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
         signature[Math.floor(y/cell)*8+Math.floor(x/cell)]+=grey/(cell*cell);
       }
       const quality=measureScanFrame(luma,side,side);
-      if(!manual&&!usableScanFrame(quality)){
-        gate({signature,quality},performance.now());
-        onStatus(quality.brightness<20?'low_light':quality.brightness>238?'glare':'quality');
-        return;
-      }
       frame=snapshotCanvas(video);
       candidate={code:readCode?.(frame),signature,quality};
     }catch{onStatus('capture_failed');return;}
     if(!gate(candidate,performance.now(),manual)){
       if(manual)onStatus('wait');
+      else if((candidate.quality?.brightness??128)<15)onStatus('low_light');
+      else if((candidate.quality?.brightness??128)>245)onStatus('glare');
+      else onStatus('scanning');
       return;
     }
     checking=true;
@@ -98,10 +77,9 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   const timer=window.setInterval(()=>sample(),scanCadenceMs);
   const stop=()=>{
     window.clearInterval(timer);
-    resize?.disconnect();
-    video.removeEventListener('resize',align);
   };
   signal.addEventListener('abort',stop,{once:true});
   if(signal.aborted)stop();
+  else sample();
   return ()=>sample(true);
 }

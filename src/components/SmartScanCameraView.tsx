@@ -22,7 +22,7 @@ export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,
       </div>
     </header>
     <div className="smartscan-camera-controls" inert={Boolean(result)} aria-hidden={Boolean(result)}>
-      <p>Center the whole sneaker or boot. Try a well-lit side view, or move closer to the tag.</p>
+      <p>Point at a shoe, boot, or box label.</p>
       {message&&<p role="status">{message}</p>}
       <div className="flex flex-wrap justify-center gap-2">{children}</div>
     </div>
