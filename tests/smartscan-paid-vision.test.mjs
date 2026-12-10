@@ -64,7 +64,7 @@ test('catalog match, exact SKU/UPC and input abort paths precede paid offer, opt
   const catalog=read('src/app/api/smartscan/public/route.ts');
   assert.match(catalog,/if\(code\)[\s\S]*confidence:'exact'[\s\S]*!matched&&vector&&!code\?paidVisionConfig/);
   const client=read('src/app/scan/live-lookup.ts');
-  assert.match(client,/if\(result.result\?\.matches.length\|\|localSignal.aborted[\s\S]*if\(\(paid\|\|candidate.crop\)&&!crop\)return result/);
+  assert.match(client,/if\(result.result\?\.matches.length\|\|cameraSignal.aborted[\s\S]*const paid=signal.aborted\?undefined:result.result\?\.paidVisionToken;[\s\S]*if\(\(paid\|\|candidate.crop\)&&!crop\)return result/);
   assert.match(read('src/app/scan/vision-consent.tsx'),/if\(!approved\)return;[\s\S]*fetch\('\/api\/smartscan\/public\/vision'/);
   const route=read('src/app/api/smartscan/public/vision/route.ts');
   assert.match(route,/!==consent[\s\S]*readScanToken\(secret,token,sessionKey\)[\s\S]*sanitizePaidVisionFrame\(frame\)[\s\S]*soldkicks_smartscan_reserve_paid_vision[\s\S]*if\(reserve.data!==true\)[\s\S]*await recognize/);

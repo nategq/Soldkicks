@@ -13,8 +13,8 @@ const hook=registerHooks({resolve(specifier,context,next){
     return next(new URL('../src/'+specifier.slice(2)+'.ts',import.meta.url).href,context);
   return next(specifier,context);
 }});
-let inspectLiveScan;
-try{({inspectLiveScan}=await import('../src/app/scan/live-lookup.ts'));}
+let inspectLiveScan,inspectAutomaticScan;
+try{({inspectLiveScan,inspectAutomaticScan}=await import('../src/app/scan/live-lookup.ts'));}
 finally{hook.deregister();}
 const frame=new File(['fixture'],'shoe.jpg',{type:'image/jpeg'});
 const ready=Promise.resolve({matches:[],visualAvailable:true});
@@ -84,4 +84,34 @@ test('a decoded barcode stays on the exact-code path without a parallel image lo
     });
   assert.deepEqual(requests,[['code']]);
   assert.equal(result.result?.matches[0]?.styleCode,'KI6822');
+});
+
+
+test('a local timeout still offers the free Gemini crop for a live loose shoe',async t=>{
+  const camera=testSignal(t);
+  const local=new AbortController();
+  const available={matches:[],visualAvailable:false,visionAvailable:true,verificationToken:'test-proof'};
+  const original=new File(['wide frame'],'full.jpg',{type:'image/jpeg'});
+  const candidate={signature:[22],crop:Promise.resolve(frame),label:Promise.resolve(undefined)};
+  local.abort(new DOMException('Scan took too long','TimeoutError'));
+  let offered=0;
+  const result=await inspectAutomaticScan(original,candidate,Promise.resolve(available),local.signal,camera,async(photo,proof,signal)=>{
+    offered++;
+    assert.equal(photo,frame);
+    assert.equal(proof,available);
+    assert.equal(signal.aborted,false);
+    return {matches:[{model:'Uncataloged shoe',source:'gemini'}]};
+  });
+  assert.equal(offered,1);
+  assert.equal(result.result.matches[0].source,'gemini');
+});
+
+test('a timed-out barcode scan and a closed camera do not offer the fallback',async t=>{
+  const local=new AbortController();
+  local.abort();
+  const available=Promise.resolve({matches:[],visionAvailable:true,verificationToken:'test-proof'});
+  const candidate={signature:[22],crop:Promise.resolve(frame),label:Promise.resolve(undefined)};
+  const forbidden=async()=>assert.fail('Unexpected Gemini offer');
+  await inspectAutomaticScan(frame,{...candidate,code:'123456789012'},available,local.signal,testSignal(t),forbidden);
+  await inspectAutomaticScan(frame,candidate,available,local.signal,local.signal,forbidden);
 });
