@@ -277,7 +277,7 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
  assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal,candidate.label\?'center':false\)[\s\S]*?whileScanning\(readLocalLabelDetails/);
- assert.match(lookup,/if\(result\?\.matches.length\)return/);
+ assert.match(lookup,/if\(result\?\.matches.length\|\|result\?\.pending\)return/);
 });
 
 test('camera Search or Edit sheet has a fixed Back to Scan action that does not reject the shoe',()=>{

@@ -1,0 +1,9 @@
+# SmartScan catalog review rollout
+
+The capture loop, camera dialog, framing and cadence are unchanged from the current production scanner. This adds a review step around a capture, not another camera.
+
+- The customer photo is checked in the SoldKicks function and is not retained or published. Only approved catalog studio references are shown to customers. The first-party function runs the free pinned detector locally; model downloads contain weights, never customer images. A shoe check is not authentication or an assertion of a specific brand.
+- Guests can suggest an identity once per signed browser session. Only distinct verified accounts count toward the threshold, to prevent cookie resets from publishing entries. A new identity can verify at 50 matches, but its visual index also requires a consistent group of 50 vectors. Customer-supplied vectors are not cryptographically bound to photos. Existing approved references are never replaced by crowd votes.
+- An admin can bypass the count after verification, not the sanity checks. Pending review refers to evidence already checked at submission. A pending owner lock without enough consistent vectors publishes identity only; a new owner scan can add the visual reference after the full checks.
+- Original U.S. MSRP is catalog metadata, not an asking price. Nike's [CT8529-108 product page](https://www.nike.com/t/air-jordan-6-retro-black-and-white-mens-shoes-mVJLdEz6/CT8529-108) verifies $215 for the men's Jordan 6. This does not change the Official Drops listing or its price.
+- Before exposing approvals publicly, run the fixture against Sandbox and verify the hosted node runtime can run the real detector on an authorized sneaker and reject a non-shoe. Run the standard zero-charge scheduler/auction cutover checks on the exact release.

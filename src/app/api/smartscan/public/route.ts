@@ -71,6 +71,16 @@ export const POST=endpoint(async request=>{
     return {matches:[],confidence:null,visualAvailable:legacyReady||Boolean(angles?.data?.length),visionAvailable:guestVisionEnabled(request),
       verificationToken:issueScanToken(secret,key,null,false)};
   }
+  const pendingMatch=async(sku:string|null,vector:number[]|null)=>{
+    if(!smartScanApprovedReferencesEnabled()||(!sku&&!vector))return undefined;
+    const {data,error}=await client.rpc('smartscan_match_pending_crowd',{
+      p_sku:sku,p_embedding:vector?JSON.stringify(vector):null,
+    });
+    if(error||!Array.isArray(data)||data.length!==1)return undefined;
+    const row=data[0];
+    return {brand:row.brand as string,model:row.model as string,colorway:row.colorway as string|null,
+      sku:row.sku as string|null,approvals:row.approvals as number,id:row.submission_id as string};
+  };
   let matched:Entry|null=null;
   let alternatives:ReturnType<typeof showScanEntryWithToken>[]=[];
   function showScanEntryWithToken(row:Entry,bands:string[]){
@@ -89,7 +99,7 @@ export const POST=endpoint(async request=>{
         return {matches:[{...show(canonical),...(releaseId?{releaseId}:{})}],
         confidence:'exact',verificationToken:issueScanToken(secret,key,canonical.id,true)};
       }
-      if(!embedding)return {matches:[],confidence:null,verificationToken:issueScanToken(secret,key,null,false)};
+      if(!embedding)return {matches:[],confidence:null,pending:await pendingMatch(styleCodePattern.test(code)?code:null,null),verificationToken:issueScanToken(secret,key,null,false)};
     }else if(fast.error.code!=='PGRST202')throw fast.error;
     // Compatibility for a deployment before the additive SQL is installed.
     if(fast.error){
@@ -167,6 +177,7 @@ export const POST=endpoint(async request=>{
       }
     }catch{/* Optional paid access never breaks the free catalog. */}
   }
-  return {...(paidVisionToken?{paidVisionToken}:{}),matches:matched?[{...show(matched),...(releaseId?{releaseId}:{})}]:[],alternatives,confidence:matched?(exact?'exact':'possible'):null,verificationToken:evidence.length
+  const pending=!matched?await pendingMatch(code&&styleCodePattern.test(code)?code:null,vector):undefined;
+  return {...(paidVisionToken?{paidVisionToken}:{}),pending,matches:matched?[{...show(matched),...(releaseId?{releaseId}:{})}]:[],alternatives,confidence:matched?(exact?'exact':'possible'):null,verificationToken:evidence.length
       ?issueVisualScanToken(secret,key,matched?.id??null,evidence):issueScanToken(secret,key,matched?.id??null,exact)};
 },true);

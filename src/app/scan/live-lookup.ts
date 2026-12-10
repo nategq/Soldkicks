@@ -7,8 +7,9 @@ export type ScanMatch={
   id:string;brand:string|null;model:string|null;colorway:string|null;styleCode:string|null;retailPrice:number|null;
   description:string|null;referencePhotoUrl?:string;releaseId?:string;source:string;verificationToken?:string;
 };
+export type PendingScanMatch={id:string;brand:string;model:string;colorway:string|null;sku:string|null;approvals:number};
 export type ScanLookup={
-  matches:ScanMatch[];alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;paidVisionToken?:string;startupError?:string;
+  matches:ScanMatch[];pending?:PendingScanMatch;alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;paidVisionToken?:string;startupError?:string;
 };
 type ScanStage='Matching catalog'|'Barcode detected. Matching catalog'|'Style code detected. Matching catalog'|'Waiting for Gemini consent';
 type LookupRequest=(body:object,signal:AbortSignal)=>Promise<ScanLookup>;
@@ -36,7 +37,7 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
     onStage?.('Barcode detected. Matching catalog');
     result=await lookup({code},signal);
   }
-  if(result?.matches.length)return {result,code,size:undefined,embedding};
+  if(result?.matches.length||result?.pending)return {result,code,size:undefined,embedding};
   // Start the on-device visual pass alongside OCR. A slow/illegible label
   // must not exhaust the entire appearance budget on a mobile device.
   const visual=(async()=>{
@@ -66,7 +67,7 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   })().catch((error:unknown):EarlyVisual=>({error})):undefined;
   if(earlyVisual){
     const first=await Promise.race([pendingLabel.then(()=>undefined),earlyVisual]);
-    if(first&&'lookup' in first&&first.lookup.confidence==='possible'&&first.lookup.matches[0]?.source==='catalog'){
+    if(first&&'lookup' in first&&(first.lookup.pending||(first.lookup.confidence==='possible'&&first.lookup.matches[0]?.source==='catalog'))){
       // Honor a label that is already readable or becomes available just as
       // the visual match lands. An unreadable label must not delay the card.
       try{
@@ -86,7 +87,7 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
     result=await lookup({code:style},signal);
   }
   code=style??code;
-  if(result?.ambiguousCode)return {result,code,size,embedding};
+  if(result?.ambiguousCode||result?.pending)return {result,code,size,embedding};
   if(!result?.matches.length&&!signal.aborted){
     embedding=await visual;
     if(embedding&&!signal.aborted){
@@ -118,7 +119,7 @@ export async function inspectAutomaticScan(photo:File,candidate:LiveScanCandidat
   onStage?:(stage:ScanStage)=>void){
   onStage?.('Matching catalog');
   const result=await inspectLiveScan(photo,candidate,catalog,localSignal,fetchScanCatalog,takeFullFramePass,onStage);
-  if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.result?.ambiguousCode||result.size)return result;
+  if(result.result?.matches.length||localSignal.aborted||cameraSignal.aborted||result.result?.ambiguousCode||result.result?.pending||result.size)return result;
   const availability=await catalog;
   const paid=result.result?.paidVisionToken;
   if(!paid&&(!availability?.visionAvailable||!availability.verificationToken))return result;

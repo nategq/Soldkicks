@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import {useCallback,useEffect,useEffectEvent,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {normalizeScanSizeTag,scanSizeTagPattern} from '@/lib/smartscan-size';
 import {scanImageTypes,type SmartScanResult} from '@/lib/smartscan';
@@ -17,7 +18,7 @@ import SmartScanCameraView from '@/components/SmartScanCameraView';
 import {readScanJson} from './scan-http';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import {referencePhotoCredit} from '@/lib/reference-photo-credit';
-import {SaveScanToCatalog} from './save-catalog';
+import {CrowdCatalogForm} from './crowd-catalog-form';
 
 type Confidence='exact'|'possible'|null;
 type Selected={match:Match;confidence:Confidence;token?:string};
@@ -53,8 +54,8 @@ function MatchList({matches,onSelect,label}:{matches:Match[];onSelect:(match:Mat
   </ul>;
 }
 
-export default function SharedScanner({disabled=false,onDraftMatch,getVideoSource,submitContextActions,onCameraClose,mode='automatic',autoStart=false,reviewUnmatched=false,canSaveCatalog=false}:{
-  mode?:'automatic'|'photo';autoStart?:boolean;reviewUnmatched?:boolean;canSaveCatalog?:boolean;onCameraClose?:()=>void;
+export default function SharedScanner({disabled=false,onDraftMatch,getVideoSource,submitContextActions,onCameraClose,mode='automatic',autoStart=false,reviewUnmatched=false,canSaveCatalog=false,libraryLinks=false}:{
+  mode?:'automatic'|'photo';autoStart?:boolean;reviewUnmatched?:boolean;canSaveCatalog?:boolean;libraryLinks?:boolean;onCameraClose?:()=>void;
   disabled?:boolean;onDraftMatch?:(result:SmartScanResult,photo?:File)=>void;
   getVideoSource?:()=>HTMLVideoElement|undefined|null;
   submitContextActions?:(result:SmartScanResult,photo:File|undefined,close:()=>void)=>ReactNode;
@@ -290,6 +291,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     if(result.matches[0])select(result.matches[0],result);
     setNote(issue||(result.matches[0]?.source==='gemini'?'Uncataloged AI suggestion. Compare the details before confirming.':
       result.matches.length?'Match found. Compare the sneaker before confirming.':
+      result.pending?'This is a pending catalog suggestion. Check the identity before approving.':
       result.alternatives?.length?'Compare up to three possible matches. Only confirm the right pair.':
       code?'Read '+code+'. No verified match yet. Search or submit a correction.':
         'No catalog match. Search by model or SKU, or submit a correction.'));
@@ -379,7 +381,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
                 'Matching timed out. Try a well-lit side view or search by style code.');
               return;
             }
-            if(result&&(result.matches.length||(!reviewUnmatched&&result.alternatives?.length))){
+            if(result&&(result.matches.length||(reviewUnmatched&&result.pending)||(!reviewUnmatched&&result.alternatives?.length))){
               if(result.matches[0]&&recent.current.has(result.matches[0])){
                 setCameraMessage('Already reviewed. Point at the next sneaker, or choose Scan Again.');
                 return;
@@ -635,14 +637,22 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">Colorway: {current.colorway??'Not available'}</p>
           <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">SKU: {current.styleCode??'Not available'}</p>
           {reviewUnmatched&&<p className="text-xs text-[#e1edf8]">Identifies the model. Does not verify authenticity.</p>}
-          <p className="wrap-break-word text-xs font-semibold sm:text-sm">
-            {typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)?'US MSRP: '+dollars.format(current.retailPrice):'US MSRP not available'}
-          </p>
+          <div className="rounded-md bg-zinc-900 p-2">
+            <p className="text-xs text-[#e1edf8]">Original U.S. retail (MSRP)</p>
+            <p className="font-bold tabular-nums text-[#F58426]">{current.source==='catalog'&&typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)&&current.retailPrice>0
+              ?dollars.format(current.retailPrice):'Not verified'}</p>
+          </div>
+          {libraryLinks&&current.source==='catalog'&&/^[a-f0-9-]{36}$/i.test(current.id)&&
+            <Link prefetch={false} href={'/footwear-library/'+encodeURIComponent(current.id)} className="inline-flex min-h-11 items-center text-xs font-semibold underline sm:text-sm">Find this sneaker</Link>}
         </>}
       </div>
     </section>
 
-    {current&&<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+    {reviewUnmatched&&fromCamera&&sheetCapture&&!scanIssue&&
+      <CrowdCatalogForm key={current?.id??scanResult?.pending?.id??'new'} photo={sheetCapture.photo}
+        match={current?.source==='catalog'?current:undefined} pending={scanResult?.pending}
+        canLock={canSaveCatalog} onIndexed={()=>{cameraMatch.current=undefined;}}/>}
+    {current&&!(reviewUnmatched&&fromCamera&&sheetCapture)&&<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {selected?.token&&confirmState!=='confirmed'&&confirmState!=='queued'&&
         <button type="button" className="primary min-h-11" onClick={()=>void sendFeedback('approve')}
           disabled={disabled||feedbackPending}>{current.source==='gemini'?'Yes, suggest this sneaker':'Yes, this is my sneaker'}</button>}
@@ -652,13 +662,11 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
       </button>
     </div>}
     {scanComplete&&!chosen&&<section aria-label="Scan outcome" className="space-y-2 rounded-xl border border-[#006BB6]/60 bg-zinc-950 p-3">
-      <h2 className="!text-base">{scanIssue?'Could not finish this scan':'No catalog match found'}</h2>
+      <h2 className="!text-base">{scanIssue?'Could not finish this scan':scanResult?.pending?'Pending catalog suggestion':'No catalog match found'}</h2>
       <p role="status" className="text-sm text-[#e1edf8]">{scanIssue||'Try a box label, search by model or SKU, or suggest a missing pair.'}</p>
       <button type="button" className="min-h-11" onClick={()=>{setCorrection(true);requestAnimationFrame(()=>searchInput.current?.focus());}}>
         Search manually
       </button>
-      {canSaveCatalog&&fromCamera&&sheetCapture&&!scanIssue&&<SaveScanToCatalog photo={sheetCapture.photo} onIndexed={()=>{cameraMatch.current=undefined;}}
-        style={sheetCapture.code&&!/^\d{8,14}$/.test(sheetCapture.code)?sheetCapture.code:undefined}/>}
     </section>}
     {current?.description&&<p className="wrap-break-word text-sm text-[#e1edf8]">{current.description}</p>}
     {scanResult&&scanResult.matches.length>1&&<section aria-label="Other scan matches" className="space-y-2">
@@ -687,11 +695,11 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           Keep Scanning
         </button>}
         {mode==='photo'&&scanComplete&&chosen&&<button type="button" className="min-h-11" disabled={disabled||feedbackPending} onClick={rejectPhotoMatch}>Not This Sneaker</button>}
-        {!current&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
+        {!current&&(canCorrect||fromCamera)&&!(reviewUnmatched&&fromCamera&&sheetCapture&&!scanIssue)&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
           {correction?'Close Edit':reviewUnmatched&&!scanResult?.matches.length?'Suggest a catalog entry':'Edit Sneaker'}
         </button>}
       </div>
-      {correction&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<form aria-label="Edit Sneaker" className="grid gap-2 rounded-lg border border-[#006BB6]/60 p-3 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
+      {correction&&(canCorrect||fromCamera)&&!(reviewUnmatched&&fromCamera&&sheetCapture&&!scanIssue)&&confirmState!=='queued'&&<form aria-label="Edit Sneaker" className="grid gap-2 rounded-lg border border-[#006BB6]/60 p-3 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
         <label>Correct model<input value={editModel} maxLength={100} onChange={event=>{setEditModel(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
         <label>Correct style code<input value={editStyleCode} maxLength={64} onChange={event=>{setEditStyleCode(event.currentTarget.value);changeQuery(event.currentTarget.value.slice(0,64));}}/></label>
         <label>Sneaker size (optional)<input value={editSize} maxLength={20} autoComplete="off" placeholder="e.g. US 10.5 or EU 42"

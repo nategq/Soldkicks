@@ -3,6 +3,7 @@ import InnerBrandSurface from '@/components/InnerBrandSurface';
 import PublicScanner from './scanner';
 import {viewer} from '@/lib/server';
 import {hasSoldKicksAdminAccess} from '@/lib/soldkicks-admin-access.mjs';
+import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
 import {smartScanApprovedReferencesEnabled} from '@/lib/smartscan-reference-scope';
 
 export const metadata:Metadata={
@@ -20,6 +21,6 @@ export default async function ScanSneakers(){
       <p className="font-semibold">Scan. Identify. Discover.</p>
       <p>Allow camera access and point at a shoe or boot. No label or barcode needed to try a visual match. SmartScan looks for a match automatically. Free catalog identification, no sign-in needed. A match does not prove a pair is authentic.</p>
     </header>
-    <PublicScanner autoStart reviewUnmatched canSaveCatalog={canSaveCatalog}/>
+    <PublicScanner autoStart reviewUnmatched canSaveCatalog={canSaveCatalog} libraryLinks={footwearLibraryEnabled()}/>
   </InnerBrandSurface>;
 }
