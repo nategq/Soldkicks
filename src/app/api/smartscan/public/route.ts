@@ -1,3 +1,4 @@
+import {smartScanApprovedReferencesEnabled} from '@/lib/smartscan-reference-scope';
 import {selectVisualCatalogMatch,visualSearchFloor} from '@/lib/smartscan-visual-policy';
 import {applyCommunityVisualRank,issueVisualScanToken,smartScanCommunityEnabled,visualFingerprintBands} from '@/lib/smartscan-community';
 import {paidVisionConfig,paidVisionIpKey,paidVisionSessionKey} from '@/lib/smartscan-paid-vision';
@@ -59,9 +60,10 @@ export const POST=endpoint(async request=>{
       verificationToken:issueScanToken(secret,key,null,false)};
   }
   if(!code&&!embedding){
-    const {data,error}=await catalog().not('image_embedding','is',null).limit(1);
+    const {data,error}=await catalog().not('image_embedding','is',null)
+      .eq('embedding_model','openai/clip-vit-base-patch32').limit(1);
     const legacyReady=!error&&Boolean(data?.length);
-    const angles=(!legacyReady&&smartScanCommunityEnabled())
+    const angles=(!legacyReady&&smartScanApprovedReferencesEnabled())
       ?await client.from('smartscan_verified_angles').select('id,sneaker_catalog!inner(review_status)')
         .eq('approved',true).eq('sneaker_catalog.review_status','approved').limit(1)
       :null;
@@ -112,7 +114,7 @@ export const POST=endpoint(async request=>{
   const vector=embedding?normalizeScanVector(embedding):null;
   if(!matched&&vector){
     const queryArguments={query_embedding:JSON.stringify(vector),min_similarity:visualSearchFloor};
-    const references=smartScanCommunityEnabled()
+    const references=smartScanApprovedReferencesEnabled()
       ?await client.rpc('smartscan_visual_reference_matches',queryArguments):null;
     const firstStage=references&&(!references.error||references.error.code!=='PGRST202')
       ?references:await client.rpc('smartscan_visual_matches',queryArguments);
