@@ -105,3 +105,14 @@ test('a duplicate discovered at insert cleans up only the new upload',async()=>{
  assert.equal(response.status,409);
  assert.deepEqual(ops.find(x=>x[0]==='remove')[1],[ops.find(x=>x[0]==='upload')[1]]);
 });
+
+test('guests can compare and send a catalog suggestion without uploading a frame',()=>{
+  const page=readFileSync(new URL('../src/app/scan/page.tsx',import.meta.url),'utf8');
+  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
+  assert.match(page,/no sign-in needed/);
+  assert.match(scanner,/Identifies the model\. Does not verify authenticity\./);
+  assert.match(scanner,/capture.current\?\.photo===photo&&ready\?\.verificationToken/);
+  const feedback=scanner.slice(scanner.indexOf("post<{status:'confirmed'|'queued'}>('/feedback'"));
+  assert.doesNotMatch(feedback.slice(0,500),/photo:|formData|embedding:/);
+  assert.match(scanner,/canSaveCatalog&&fromCamera&&sheetCapture&&!scanIssue/);
+});

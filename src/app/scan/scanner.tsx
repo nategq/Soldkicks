@@ -422,6 +422,11 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           if(!current()||control.signal.aborted)return;
           setCameraWorking(false);
           showCameraResult(photo,{matches:[]},candidate,undefined,candidate.code);
+          // Reuse the bounded public feedback token, never send this photo for a suggestion.
+          void catalog.then(ready=>{
+            if(current()&&capture.current?.photo===photo&&ready?.verificationToken)
+              setScanResult(result=>result?{...result,verificationToken:result.verificationToken??ready.verificationToken}:result);
+          });
         }:undefined);
         const runOnce=scanAnyway.current;
         scanAnyway.current=()=>{
@@ -629,6 +634,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           <h3 className="wrap-break-word font-bold">{displayName(current)}</h3>
           <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">Colorway: {current.colorway??'Not available'}</p>
           <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">SKU: {current.styleCode??'Not available'}</p>
+          {reviewUnmatched&&<p className="text-xs text-[#e1edf8]">Identifies the model. Does not verify authenticity.</p>}
           <p className="wrap-break-word text-xs font-semibold sm:text-sm">
             {typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)?'US MSRP: '+dollars.format(current.retailPrice):'US MSRP not available'}
           </p>
@@ -647,7 +653,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     </div>}
     {scanComplete&&!chosen&&<section aria-label="Scan outcome" className="space-y-2 rounded-xl border border-[#006BB6]/60 bg-zinc-950 p-3">
       <h2 className="!text-base">{scanIssue?'Could not finish this scan':'No catalog match found'}</h2>
-      <p role="status" className="text-sm text-[#e1edf8]">{scanIssue||'Try a box label, or search by model or SKU.'}</p>
+      <p role="status" className="text-sm text-[#e1edf8]">{scanIssue||'Try a box label, search by model or SKU, or suggest a missing pair.'}</p>
       <button type="button" className="min-h-11" onClick={()=>{setCorrection(true);requestAnimationFrame(()=>searchInput.current?.focus());}}>
         Search manually
       </button>
@@ -682,7 +688,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
         </button>}
         {mode==='photo'&&scanComplete&&chosen&&<button type="button" className="min-h-11" disabled={disabled||feedbackPending} onClick={rejectPhotoMatch}>Not This Sneaker</button>}
         {!current&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
-          {correction?'Close Edit':'Edit Sneaker'}
+          {correction?'Close Edit':reviewUnmatched&&!scanResult?.matches.length?'Suggest a catalog entry':'Edit Sneaker'}
         </button>}
       </div>
       {correction&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<form aria-label="Edit Sneaker" className="grid gap-2 rounded-lg border border-[#006BB6]/60 p-3 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
