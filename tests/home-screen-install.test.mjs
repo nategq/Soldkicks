@@ -56,3 +56,19 @@ test('only explicit Get App uses the browser prompt; dismissals are not repeated
     Object.assign(globalThis,globals);
   }
 });
+
+test('the homepage exposes separate install and share affordances without replacing hero links',()=>{
+  const homepage=readFileSync(new URL('../src/app/page.tsx',import.meta.url),'utf8');
+  const experience=readFileSync(new URL('../src/app/get-app/InstallExperience.tsx',import.meta.url),'utf8');
+  const hero=homepage.slice(homepage.indexOf('<section className="market-hero">'),homepage.indexOf('</section>'));
+  assert.match(hero,/<InstallExperience homepage\/>/);
+  assert.match(hero,/href="\/marketplace\?shop=official"/);
+  assert.match(hero,/href="\/scan"/);
+  assert.match(experience,/const showInstall=homepage\|\|!dismissed\|\|manual/);
+  assert.match(experience,/!installed&&showInstall&&<button/);
+  assert.match(experience,/homepage\?'Install App':'Install SoldKicks App'/);
+  assert.match(experience,/homepage\?<AppShare\/>:/);
+  assert.match(experience,/!prompt\)\{setManual\(!manual\);return/);
+  assert.match(experience,/browser’s <strong>Share/);
+  assert.match(experience,/Add to Home Screen/);
+});
