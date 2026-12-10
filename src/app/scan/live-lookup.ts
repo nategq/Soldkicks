@@ -18,7 +18,7 @@ export async function fetchScanCatalog(body:object,signal:AbortSignal):Promise<S
   return readScanJson<ScanLookup>(response,'Matching catalog');
 }
 
-export function loadLiveScanCatalog(signal:AbortSignal){
+export function loadLiveScanCatalog(signal:AbortSignal):Promise<ScanLookup|undefined>{
   return fetchScanCatalog({},scanDeadline(signal,8000)).then(catalog=>{
     if(catalog.visualAvailable&&!signal.aborted)primeClip();
     return catalog;
@@ -41,9 +41,9 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
   // must not exhaust the entire appearance budget on a mobile device.
   const visual=(async()=>{
     if((await catalog)?.visualAvailable!==true||signal.aborted)return undefined;
-    // Preserve all visible pixels for live detection. The consent-only crop
+    // Prioritize the shoe with a gentle center crop. The consent-only crop
     // is deliberately separate and must not delay on-device matching.
-    return whileScanning(clipEmbedding(photo,signal,Boolean(candidate.label)),signal);
+    return whileScanning(clipEmbedding(photo,signal,candidate.label?'center':false),signal);
   })().catch(()=>undefined);
   // Live OCR starts at capture. Bound the time it can hold up a loose-shoe
   // match while keeping the longer budget for a deliberate label photo.
@@ -94,10 +94,9 @@ export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,cat
       if(completed&&'error' in completed)throw completed.error;
       result=completed?.lookup??await lookup({embedding},signal);
     }
-    // Try the alternate transform only on a miss: standard for live frames
-    // to match older catalog vectors, aspect-preserving for manual photos.
+    // Retry a miss with every edge intact, for off-center and larger shoes.
     if(embedding&&!result?.matches.length&&!signal.aborted&&takeFullFramePass?.()){
-      const whole=await whileScanning(clipEmbedding(photo,signal,!candidate.label),signal);
+      const whole=await whileScanning(clipEmbedding(photo,signal,true),signal);
       if(whole&&!signal.aborted){
         const wider=await lookup({embedding:whole},signal);
         if(wider.matches.length||(!result?.alternatives?.length&&wider.alternatives?.length)){

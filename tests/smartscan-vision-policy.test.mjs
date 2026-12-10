@@ -94,7 +94,10 @@ test('Preview appearance accepts clear held-out side views but rejects close or 
   assert.equal(selectVisualCatalogMatch(rows(.9083,.8565),true),'candidate');
   assert.equal(selectVisualCatalogMatch(rows(.9083,.878),true),null);
   assert.equal(selectVisualCatalogMatch(rows(.845,.835),true),null);
-  assert.equal(selectVisualCatalogMatch(rows(.8925,.729),false),null);
+  assert.equal(selectVisualCatalogMatch(rows(.8925,.829),false),'candidate');
+  assert.equal(selectVisualCatalogMatch(rows(.8925,.85),false),null,'new lower band requires a clearer lead');
+  assert.equal(selectVisualCatalogMatch(rows(.889,.80),false),null);
+  assert.equal(selectVisualCatalogMatch(rows(.909,.867),false),'candidate','original .90 and .04 path holds');
 });
 
 test('the retry cache holds only bounded per-session catalog IDs, not footage',()=>{

@@ -16,9 +16,9 @@ test('detects usable live frames without a barcode or shutter',()=>{
   assert.equal(gate({signature:another},7400),false);
   assert.equal(gate({signature:another},8100),true);
 });
-test('camera samples every half second and rejects dim, blown-out, flat, and blurred frames',()=>{
+test('camera samples every 400 milliseconds and rejects dim, blown-out, flat, and blurred frames',()=>{
  const sample=fn=>measureScanFrame(Uint8Array.from({length:64},(_,i)=>fn(i%8,Math.floor(i/8))),8,8);
- assert.equal(scanCadenceMs,500);
+ assert.equal(scanCadenceMs,400);
  for(const invalid of [sample(()=>0),sample(()=>255),sample(()=>120),sample(x=>62+x*15)])
    assert.equal(usableScanFrame(invalid),false);
  const quality=sample(x=>x<4?58:138);
@@ -276,7 +276,7 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.match(view,/mode==='photo'&&!getVideoSource/);
  assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
- assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal,Boolean\(candidate.label\)\)[\s\S]*?whileScanning\(readLocalLabelDetails/);
+ assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal,candidate.label\?'center':false\)[\s\S]*?whileScanning\(readLocalLabelDetails/);
  assert.match(lookup,/if\(result\?\.matches.length\)return/);
 });
 
@@ -307,7 +307,7 @@ test('full-frame fallback preserves the top and bottom of a portrait boot and th
  assert.throws(()=>padClipFrame(new Uint8Array(2),4,2,4),/Invalid CLIP frame/);
 });
 
-test('full frame is first for live scans and compatibility retries are budgeted',async()=>{
+test('a gentle center crop is first for live visual scans and full-frame retries are budgeted',async()=>{
  const {wideFrameBudget}=await import('../src/lib/smartscan-full-frame.ts');
  const take=wideFrameBudget();
  assert.equal(take(0),true);
@@ -316,7 +316,7 @@ test('full frame is first for live scans and compatibility retries are budgeted'
  assert.equal(take(120000),false);
  assert.equal(wideFrameBudget()(0),true);
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
- assert.match(lookup,/clipEmbedding\(photo,signal,Boolean\(candidate.label\)\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(photo,signal,!candidate.label\)/);
+ assert.match(lookup,/clipEmbedding\(photo,signal,candidate.label\?'center':false\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(photo,signal,true\)/);
  const library=readFileSync(new URL('../src/components/CatalogReferenceInput.tsx',import.meta.url),'utf8');
  assert.match(library,/clipEmbedding\(photo\)/);
  const global=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');

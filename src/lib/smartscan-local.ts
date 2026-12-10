@@ -1,7 +1,8 @@
-import {clipInputSide,padClipFrame} from './smartscan-full-frame';
+import {clipInputSide,padClipFrame,smartScanCenterSize} from './smartscan-full-frame';
 
 // Load the quantized vision-only model lazily, with one inference at a time.
-let clipLoader:Promise<{run:(file:File,fullFrame:boolean)=>Promise<number[]|undefined>}>|undefined;
+type VisualFrameMode=boolean|'center';
+let clipLoader:Promise<{run:(file:File,fullFrame:VisualFrameMode)=>Promise<number[]|undefined>}>|undefined;
 let busy=false;
 function loadClip(){
   if(!clipLoader)clipLoader=(async()=>{
@@ -10,10 +11,11 @@ function loadClip(){
       env.backends.onnx.wasm!.numThreads=1;
       const model=await CLIPVisionModelWithProjection.from_pretrained('Xenova/clip-vit-base-patch32',{dtype:'q8',device:'wasm'});
       const processor=await AutoProcessor.from_pretrained('Xenova/clip-vit-base-patch32');
-      return {run:async(file:File,fullFrame:boolean)=>{
+      return {run:async(file:File,fullFrame:VisualFrameMode)=>{
         const url=URL.createObjectURL(file);
         try{
           let image=await RawImage.fromURL(url);
+          if(fullFrame==='center')image=await image.center_crop(...smartScanCenterSize(image.width,image.height));
           if(fullFrame){
             const scale=clipInputSide/Math.max(image.width,image.height);
             const width=Math.max(1,Math.round(image.width*scale));
@@ -36,7 +38,7 @@ export function primeClip(){
   void loadClip().catch(()=>{});
 }
 
-export async function clipEmbedding(file:File,signal?:AbortSignal,fullFrame=false):Promise<number[]|undefined>{
+export async function clipEmbedding(file:File,signal?:AbortSignal,fullFrame:VisualFrameMode=false):Promise<number[]|undefined>{
   if(busy||signal?.aborted)return undefined;
   busy=true;
   try{

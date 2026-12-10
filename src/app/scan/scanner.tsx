@@ -17,6 +17,7 @@ import SmartScanCameraView from '@/components/SmartScanCameraView';
 import {readScanJson} from './scan-http';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import {referencePhotoCredit} from '@/lib/reference-photo-credit';
+import {SaveScanToCatalog} from './save-catalog';
 
 type Confidence='exact'|'possible'|null;
 type Selected={match:Match;confidence:Confidence;token?:string};
@@ -52,8 +53,8 @@ function MatchList({matches,onSelect,label}:{matches:Match[];onSelect:(match:Mat
   </ul>;
 }
 
-export default function SharedScanner({disabled=false,onDraftMatch,getVideoSource,submitContextActions,onCameraClose,mode='automatic',autoStart=false}:{
-  mode?:'automatic'|'photo';autoStart?:boolean;onCameraClose?:()=>void;
+export default function SharedScanner({disabled=false,onDraftMatch,getVideoSource,submitContextActions,onCameraClose,mode='automatic',autoStart=false,reviewUnmatched=false,canSaveCatalog=false}:{
+  mode?:'automatic'|'photo';autoStart?:boolean;reviewUnmatched?:boolean;canSaveCatalog?:boolean;onCameraClose?:()=>void;
   disabled?:boolean;onDraftMatch?:(result:SmartScanResult,photo?:File)=>void;
   getVideoSource?:()=>HTMLVideoElement|undefined|null;
   submitContextActions?:(result:SmartScanResult,photo:File|undefined,close:()=>void)=>ReactNode;
@@ -378,7 +379,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
                 'Matching timed out. Try a well-lit side view or search by style code.');
               return;
             }
-            if(result&&(result.matches.length||result.alternatives?.length)){
+            if(result&&(result.matches.length||(!reviewUnmatched&&result.alternatives?.length))){
               if(result.matches[0]&&recent.current.has(result.matches[0])){
                 setCameraMessage('Already reviewed. Point at the next sneaker, or choose Scan Again.');
                 return;
@@ -417,7 +418,16 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
             setCameraMessage(message=>message.startsWith('No catalog match yet.')||message.startsWith('Already reviewed.')
               ?message:'Scanning shoe or barcode…');
           }
-        },()=>current()&&!access.current&&Date.now()>=pauseUntil);
+        },()=>current()&&!access.current&&Date.now()>=pauseUntil,reviewUnmatched?(photo,candidate)=>{
+          if(!current()||control.signal.aborted)return;
+          setCameraWorking(false);
+          showCameraResult(photo,{matches:[]},candidate,undefined,candidate.code);
+          // Reuse the bounded public feedback token, never send this photo for a suggestion.
+          void catalog.then(ready=>{
+            if(current()&&capture.current?.photo===photo&&ready?.verificationToken)
+              setScanResult(result=>result?{...result,verificationToken:result.verificationToken??ready.verificationToken}:result);
+          });
+        }:undefined);
         const runOnce=scanAnyway.current;
         scanAnyway.current=()=>{
           if(Date.now()<pauseUntil)setCameraMessage(message=>message.endsWith(' Please wait.')?message:message+' Please wait.');
@@ -624,6 +634,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
           <h3 className="wrap-break-word font-bold">{displayName(current)}</h3>
           <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">Colorway: {current.colorway??'Not available'}</p>
           <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">SKU: {current.styleCode??'Not available'}</p>
+          {reviewUnmatched&&<p className="text-xs text-[#e1edf8]">Identifies the model. Does not verify authenticity.</p>}
           <p className="wrap-break-word text-xs font-semibold sm:text-sm">
             {typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)?'US MSRP: '+dollars.format(current.retailPrice):'US MSRP not available'}
           </p>
@@ -642,10 +653,12 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     </div>}
     {scanComplete&&!chosen&&<section aria-label="Scan outcome" className="space-y-2 rounded-xl border border-[#006BB6]/60 bg-zinc-950 p-3">
       <h2 className="!text-base">{scanIssue?'Could not finish this scan':'No catalog match found'}</h2>
-      <p role="status" className="text-sm text-[#e1edf8]">{scanIssue||'Try a box label, or search by model or SKU.'}</p>
+      <p role="status" className="text-sm text-[#e1edf8]">{scanIssue||'Try a box label, search by model or SKU, or suggest a missing pair.'}</p>
       <button type="button" className="min-h-11" onClick={()=>{setCorrection(true);requestAnimationFrame(()=>searchInput.current?.focus());}}>
         Search manually
       </button>
+      {canSaveCatalog&&fromCamera&&sheetCapture&&!scanIssue&&<SaveScanToCatalog photo={sheetCapture.photo} onIndexed={()=>{cameraMatch.current=undefined;}}
+        style={sheetCapture.code&&!/^\d{8,14}$/.test(sheetCapture.code)?sheetCapture.code:undefined}/>}
     </section>}
     {current?.description&&<p className="wrap-break-word text-sm text-[#e1edf8]">{current.description}</p>}
     {scanResult&&scanResult.matches.length>1&&<section aria-label="Other scan matches" className="space-y-2">
@@ -675,7 +688,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
         </button>}
         {mode==='photo'&&scanComplete&&chosen&&<button type="button" className="min-h-11" disabled={disabled||feedbackPending} onClick={rejectPhotoMatch}>Not This Sneaker</button>}
         {!current&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<button type="button" className="min-h-11" aria-expanded={correction} onClick={()=>setCorrection(value=>!value)}>
-          {correction?'Close Edit':'Edit Sneaker'}
+          {correction?'Close Edit':reviewUnmatched&&!scanResult?.matches.length?'Suggest a catalog entry':'Edit Sneaker'}
         </button>}
       </div>
       {correction&&(canCorrect||fromCamera)&&confirmState!=='queued'&&<form aria-label="Edit Sneaker" className="grid gap-2 rounded-lg border border-[#006BB6]/60 p-3 sm:grid-cols-2" onSubmit={(event:FormEvent)=>{event.preventDefault();void sendFeedback('edit');}}>
@@ -721,7 +734,8 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
     <SmartScanCameraView dialogRef={cameraView} videoRef={preview} message={vision.checking?'Checking with Gemini…':cameraMessage}
       onClose={()=>{closeCamera();if(fromCamera)clear();onCameraClose?.();}}
       onCollapseResult={collapseCameraResult}
-      result={fromCamera?review:undefined}>
+      result={fromCamera?review:undefined}
+      frozenFrame={reviewUnmatched&&fromCamera&&!scanResult?.matches.length&&!scanIssue?photoUrl:undefined}>
       <button type="button" className="min-h-11" disabled={disabled||cameraWorking} onClick={()=>{
         if(access.current||!cameraRequest.current||cameraRequest.current.signal.aborted)return;
         if(scanAnyway.current)scanAnyway.current();
