@@ -4,8 +4,8 @@ import Image from 'next/image';
 import type {ReactNode,Ref} from 'react';
 import styles from './SmartScanCameraView.module.css';
 
-export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,onCollapseResult,result,frozenFrame,children}:{
-  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;onCollapseResult:()=>void;result?:ReactNode;frozenFrame?:string;children?:ReactNode;
+export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,onCollapseResult,result,frozenFrame,tracking,children}:{
+  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;onCollapseResult:()=>void;result?:ReactNode;frozenFrame?:string;tracking?:'searching'|'steady'|'locked';children?:ReactNode;
 }){
   return <dialog ref={dialogRef} aria-label="SoldKicks SmartScan™ camera" className={`smartscan-camera-view ${styles.camera}`} onCancel={event=>{
     event.preventDefault();
@@ -13,6 +13,9 @@ export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,
   }}>
     <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview" aria-hidden={Boolean(frozenFrame)}/>
     {frozenFrame&&<Image unoptimized width={1024} height={1024} src={frozenFrame} alt="Clearest frame from this scan" className={styles.frozenFrame}/>}
+    {tracking&&!result&&<div className={styles.signal} data-phase={tracking} aria-hidden="true">
+      <i/><i/><i/><i/><i/><i/>
+    </div>}
     <header className={styles.header}>
       <div className={styles.brand}>
         <strong>SoldKicks SmartScan™</strong>

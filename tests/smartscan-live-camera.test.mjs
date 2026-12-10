@@ -50,7 +50,7 @@ test('camera shares lazy OCR across result-sheet pauses and starts it before sna
  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
  assert.match(scanner,/const readLabel=localLabelReader\(session.signal\);[\s\S]*?restartRecognition.current=\([\s\S]*?\},previous,readLabel,status=>/);
- assert.match(camera,/candidate.label=readLabel\(frame\);[\s\S]*?takeSneakerPhoto\(frame\)/);
+ assert.match(camera,/candidate.label=candidate.exactLookup\?undefined:readLabel\(frame\);[\s\S]*?takeSneakerPhoto\(frame\)/);
  assert.match(camera,/whileScanning\(photo,scanDeadline\(signal,4000\)\)/);
  assert.doesNotMatch(scanner,/SmartScanCameraReticle|inside the box/);
  assert.doesNotMatch(camera,/scanCropRect|scan-reticle/);
@@ -62,7 +62,7 @@ test('camera shares lazy OCR across result-sheet pauses and starts it before sna
 test('Scan Anyway still requires a ready, active camera and maintains visible stages',()=>{
  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
- assert.match(scanner,/disabled=\{disabled\|\|cameraWorking\}[\s\S]*?cameraRequest.current.signal.aborted[\s\S]*?>Scan Anyway</);
+ assert.match(scanner,/disabled=\{disabled\|\|cameraWorking\}[\s\S]*?cameraRequest.current.signal.aborted[\s\S]*?\?\x27Check Shoe Now\x27:\x27Scan Anyway\x27/);
  for(const label of ['Scanning shoe or barcode…','Capturing…','Scanning shoe…','Matching catalog…','Checking with Gemini…','Camera access is blocked.'])
    assert.ok(scanner.includes(label));
  assert.match(camera,/document.hidden\|\|video.paused\|\|video.readyState<2/);
@@ -277,7 +277,7 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
  assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal,candidate.label\?'center':false\)[\s\S]*?whileScanning\(readLocalLabelDetails/);
- assert.match(lookup,/if\(result\?\.matches.length\)return/);
+ assert.match(lookup,/if\(result\?\.matches.length\|\|result\?\.pending\)return/);
 });
 
 test('camera Search or Edit sheet has a fixed Back to Scan action that does not reject the shoe',()=>{

@@ -1,8 +1,9 @@
 export type ScanFingerprint=readonly number[];
 import type {LocalLabel} from './local-camera';
+import type {ScanLookup} from './live-lookup';
 
 export type LiveScanCandidate={
-  code?:string;signature:ScanFingerprint;quality?:FrameQuality;
+  code?:string;signature:ScanFingerprint;quality?:FrameQuality;exactLookup?:ScanLookup;
   label?:Promise<LocalLabel|undefined>;crop?:Promise<File|undefined>;
 };
 export type FrameQuality={brightness:number;sharpness:number;contrast:number};
