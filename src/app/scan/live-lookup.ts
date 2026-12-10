@@ -18,7 +18,7 @@ export async function fetchScanCatalog(body:object,signal:AbortSignal):Promise<S
   return readScanJson<ScanLookup>(response,'Matching catalog');
 }
 
-export function loadLiveScanCatalog(signal:AbortSignal){
+export function loadLiveScanCatalog(signal:AbortSignal):Promise<ScanLookup|undefined>{
   return fetchScanCatalog({},scanDeadline(signal,8000)).then(catalog=>{
     if(catalog.visualAvailable&&!signal.aborted)primeClip();
     return catalog;
