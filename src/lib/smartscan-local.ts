@@ -1,4 +1,4 @@
-import {clipInputSide,isWideFrame,padClipFrame} from './smartscan-full-frame';
+import {clipInputSide,padClipFrame} from './smartscan-full-frame';
 
 // Load the quantized vision-only model lazily, with one inference at a time.
 let clipLoader:Promise<{run:(file:File,fullFrame:boolean)=>Promise<number[]|undefined>}>|undefined;
@@ -15,7 +15,6 @@ function loadClip(){
         try{
           let image=await RawImage.fromURL(url);
           if(fullFrame){
-            if(!isWideFrame(image.width,image.height))return undefined;
             const scale=clipInputSide/Math.max(image.width,image.height);
             const width=Math.max(1,Math.round(image.width*scale));
             const height=Math.max(1,Math.round(image.height*scale));

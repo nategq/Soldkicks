@@ -52,7 +52,10 @@ export function liveScanGate(previous?:LiveScanCandidate){
       else if(difference(blocked.signature,signature)<16) return false;
       else blocked=undefined;
     }
-    if(!manual&&quality&&(!still||!usableScanFrame(quality)))return false;
+    // A decoded barcode and a usable full frame need no second sample. For
+    // marginal frames wait only for steadiness, and skip effectively blank frames.
+    const usable=quality&&usableScanFrame(quality);
+    const marginal=quality&&quality.brightness>=15&&quality.brightness<=245&&quality.contrast>=12&&quality.sharpness>=8;
     retries=retries.filter(time=>now-time<60_000);
     if(retries.length>=6)return false;
     if(code){
@@ -61,9 +64,9 @@ export function liveScanGate(previous?:LiveScanCandidate){
       for(const [key,expires] of triedCodes)if(expires<=now)triedCodes.delete(key);
       triedCodes.set(code,now+45_000);
     }else{
-      if(now<nextFrameAt||!signature.length||(!manual&&!still))return false;
+      if(now<nextFrameAt||!signature.length||(!manual&&!usable&&(!still||(quality&&!marginal))))return false;
       const light=signature.reduce((sum,value)=>sum+value,0)/signature.length;
-      if(!manual&&(light<15||light>243||Math.max(...signature)-Math.min(...signature)<18))return false;
+      if(!manual&&!quality&&(light<15||light>243||Math.max(...signature)-Math.min(...signature)<18))return false;
       if(lastInspected&&difference(lastInspected,signature)<10&&now<nextFrameAt+9_000)return false;
       lastInspected=signature;
     }

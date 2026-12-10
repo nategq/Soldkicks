@@ -24,10 +24,10 @@ test('camera samples every half second and rejects dim, blown-out, flat, and blu
  const quality=sample(x=>x<4?58:138);
  assert.equal(usableScanFrame(quality),true);
  const gate=liveScanGate();
- assert.equal(gate({code:'first',signature:shoe,quality},0),false);
- assert.equal(gate({code:'first',signature:shoe,quality},500),true);
- assert.equal(gate({code:'second',signature:another,quality},1000),false);
- assert.equal(gate({code:'second',signature:another,quality},1500),true);
+ assert.equal(gate({signature:shoe,quality},0),true,'usable full frame is matched immediately');
+ assert.equal(gate({code:'first',signature:shoe,quality:{brightness:10,contrast:0,sharpness:0}},500),true,'decoded code is not quality gated');
+ assert.equal(gate({code:'second',signature:another,quality},1000),true);
+ assert.equal(gate({code:'second',signature:another,quality},1500),false);
 });
 
 test('one manual quality override does not lift cooldowns or bypass the sample budget',()=>{
@@ -52,7 +52,10 @@ test('camera shares lazy OCR across result-sheet pauses and starts it before sna
  assert.match(scanner,/const readLabel=localLabelReader\(session.signal\);[\s\S]*?restartRecognition.current=\([\s\S]*?\},previous,readLabel,status=>/);
  assert.match(camera,/candidate.label=readLabel\(frame\);[\s\S]*?takeSneakerPhoto\(frame\)/);
  assert.match(camera,/whileScanning\(photo,scanDeadline\(signal,4000\)\)/);
- assert.match(scanner,/className=\{reticle.scope\} data-locked=\{Boolean\(fromCamera&&selected\)\}/);
+ assert.doesNotMatch(scanner,/SmartScanCameraReticle|inside the box/);
+ assert.doesNotMatch(camera,/scanCropRect|scan-reticle/);
+ assert.match(camera,/context.drawImage\(video,0,0,side,side\)/);
+ assert.match(camera,/if\(signal.aborted\)stop\(\);\s+else sample\(\)/);
  assert.match(scanner,/\.filter\(match=>match.id!==scanResult\?\.matches\[0\]\?\.id&&Boolean\(match.verificationToken\)\)\.slice\(0,3\)/);
 });
 
@@ -60,7 +63,7 @@ test('Scan Anyway still requires a ready, active camera and maintains visible st
  const scanner=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const camera=readFileSync(new URL('../src/app/scan/live-camera.ts',import.meta.url),'utf8');
  assert.match(scanner,/disabled=\{disabled\|\|cameraWorking\}[\s\S]*?cameraRequest.current.signal.aborted[\s\S]*?>Scan Anyway</);
- for(const label of ['Checking quality…','Capturing…','Scanning shoe…','Matching catalog…','Checking with Gemini…','Camera access is blocked.'])
+ for(const label of ['Scanning shoe or barcode…','Capturing…','Scanning shoe…','Matching catalog…','Checking with Gemini…','Camera access is blocked.'])
    assert.ok(scanner.includes(label));
  assert.match(camera,/document.hidden\|\|video.paused\|\|video.readyState<2/);
  assert.match(camera,/track.readyState==='live'&&track.enabled&&!track.muted/);
@@ -273,7 +276,7 @@ test('public autostart, separate photo controls, and independent local visual an
  assert.match(view,/mode==='photo'&&!getVideoSource/);
  assert.equal((view.match(/await inspectAutomaticScan\(photo/g)||[]).length,2);
  assert.match(view,/capture:'environment'/);
- assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?whileScanning\(readLocalLabelDetails/);
+ assert.match(lookup,/const visual=\(async\(\)=>\{[\s\S]*?clipEmbedding\(photo,signal,Boolean\(candidate.label\)\)[\s\S]*?whileScanning\(readLocalLabelDetails/);
  assert.match(lookup,/if\(result\?\.matches.length\)return/);
 });
 
@@ -291,11 +294,8 @@ test('camera Search or Edit sheet has a fixed Back to Scan action that does not 
 });
 
 test('full-frame fallback preserves the top and bottom of a portrait boot and the ends of a landscape shoe',async()=>{
- const {isWideFrame,padClipFrame}=await import('../src/lib/smartscan-full-frame.ts');
- assert.equal(isWideFrame(3024,4032),true);
- assert.equal(isWideFrame(4032,3024),true);
- assert.equal(isWideFrame(400,400),false);
- assert.equal(isWideFrame(0,400),false);
+ const {padClipFrame}=await import('../src/lib/smartscan-full-frame.ts');
+ assert.deepEqual([...padClipFrame(new Uint8Array(12).fill(2),2,2,2)],Array(12).fill(2));
  const portrait=Uint8Array.from([...Array(6).fill(7),...Array(6).fill(8),...Array(6).fill(9),...Array(6).fill(10)]);
  const padded=padClipFrame(portrait,2,4,4);
  assert.deepEqual([...padded.slice(0,3)],[123,117,104]);
@@ -307,7 +307,7 @@ test('full-frame fallback preserves the top and bottom of a portrait boot and th
  assert.throws(()=>padClipFrame(new Uint8Array(2),4,2,4),/Invalid CLIP frame/);
 });
 
-test('full-frame fallback keeps original CLIP first, and budgets are scoped to one camera session',async()=>{
+test('full frame is first for live scans and compatibility retries are budgeted',async()=>{
  const {wideFrameBudget}=await import('../src/lib/smartscan-full-frame.ts');
  const take=wideFrameBudget();
  assert.equal(take(0),true);
@@ -316,7 +316,7 @@ test('full-frame fallback keeps original CLIP first, and budgets are scoped to o
  assert.equal(take(120000),false);
  assert.equal(wideFrameBudget()(0),true);
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
- assert.match(lookup,/clipEmbedding\(crop\?\?photo,signal\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(frame,signal,true\)/);
+ assert.match(lookup,/clipEmbedding\(photo,signal,Boolean\(candidate.label\)\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(photo,signal,!candidate.label\)/);
  const library=readFileSync(new URL('../src/components/CatalogReferenceInput.tsx',import.meta.url),'utf8');
  assert.match(library,/clipEmbedding\(photo\)/);
  const global=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');
@@ -353,11 +353,11 @@ test('continuous focus is optional and never changes a borrowed broadcast camera
   assert.ok(component.includes('media=await openSmartScanStream(session.signal);\n        void preferSmartScanContinuousFocus(media,session.signal);'));
 });
 
-test('a no-match or camera request error opens an actionable result without waiting for a tap',()=>{
+test('a no-match keeps auto-scanning with visible guidance and errors open an actionable result',()=>{
  const source=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
  const loop=source.slice(source.indexOf('scanAnyway.current=startLiveScan'),source.indexOf('},previous,readLabel'));
- assert.match(loop,/showCameraResult\(photo,result\?\?\{matches:\[\]\},candidate,size,code,embedding\);/);
+ assert.match(loop,/setCameraMessage\('No catalog match yet\..*Search or Edit Sneaker/);
  assert.match(loop,/showCameraResult\(photo,\{matches:\[\]\},candidate,undefined,candidate.code,undefined,\s+error instanceof Error\?error.message/);
  assert.match(source,/scanComplete&&!chosen&&<section[^>]*aria-label="Scan outcome"/);
  assert.match(source,/No catalog match found/);

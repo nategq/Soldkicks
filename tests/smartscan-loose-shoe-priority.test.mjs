@@ -6,7 +6,7 @@ import {registerHooks} from 'node:module';
 // stub. Never send an image, make a provider call, or use a real camera.
 const hook=registerHooks({resolve(specifier,context,next){
   if(specifier==='@/lib/smartscan-local')
-    return next('data:text/javascript,export function primeClip(){};export async function clipEmbedding(){return Array(512).fill(1)}',context);
+    return next('data:text/javascript,export function primeClip(){};export async function clipEmbedding(file,signal,whole){return Array(512).fill(whole ? file.size : 0)}',context);
   if(specifier.startsWith('./')&&context.parentURL?.includes('/src/app/scan/')&&!specifier.includes('.ts'))
     return next(new URL(specifier+'.ts',context.parentURL).href,context);
   if(specifier.startsWith('@/lib/'))
@@ -29,7 +29,7 @@ const testSignal=(t)=>{
 test('a loose-shoe visual card does not wait for the OCR timeout on a steady capture',async t=>{
   const requests=[];
   const start=performance.now();
-  const result=await inspectLiveScan(frame,{signature:[22],crop:Promise.resolve(frame),label:new Promise(()=>{})},
+  const result=await inspectLiveScan(frame,{signature:[22],crop:new Promise(()=>{}),label:new Promise(()=>{})},
     ready,testSignal(t),async req=>{
       requests.push(Object.keys(req));
       return catalog('KJ3051','possible');
@@ -37,7 +37,7 @@ test('a loose-shoe visual card does not wait for the OCR timeout on a steady cap
   assert.ok(performance.now()-start<1500,'visual match should not wait for the 4-second OCR deadline');
   assert.equal(result.result?.matches[0]?.styleCode,'KJ3051');
   assert.equal(result.result?.confidence,'possible');
-  assert.equal(result.embedding?.length,512);
+  assert.deepEqual(result.embedding,Array(512).fill(frame.size),'the full live snapshot is embedded without waiting for the consent crop');
   assert.deepEqual(requests,[['embedding']]);
 });
 
