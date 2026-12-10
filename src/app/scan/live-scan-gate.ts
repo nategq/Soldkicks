@@ -6,7 +6,7 @@ export type LiveScanCandidate={
   label?:Promise<LocalLabel|undefined>;crop?:Promise<File|undefined>;
 };
 export type FrameQuality={brightness:number;sharpness:number;contrast:number};
-export const scanCadenceMs=500;
+export const scanCadenceMs=400;
 export const scanCropFraction=.72;
 export function scanCropRect(width:number,height:number){
   return {x:width*(1-scanCropFraction)/2,y:height*(1-scanCropFraction)/2,width:width*scanCropFraction,height:height*scanCropFraction};

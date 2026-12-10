@@ -37,7 +37,7 @@ test('a loose-shoe visual card does not wait for the OCR timeout on a steady cap
   assert.ok(performance.now()-start<1500,'visual match should not wait for the 4-second OCR deadline');
   assert.equal(result.result?.matches[0]?.styleCode,'KJ3051');
   assert.equal(result.result?.confidence,'possible');
-  assert.deepEqual(result.embedding,Array(512).fill(frame.size),'the full live snapshot is embedded without waiting for the consent crop');
+  assert.deepEqual(result.embedding,Array(512).fill(frame.size),'the live frame uses the center transform without waiting for the consent crop');
   assert.deepEqual(requests,[['embedding']]);
 });
 

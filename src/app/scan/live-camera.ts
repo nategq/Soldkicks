@@ -1,15 +1,42 @@
 import {catalogBarcode,focusCrop,localLabelReader,snapshotCanvas,takeSneakerPhoto,whileScanning} from './local-camera';
 import {liveScanGate,measureScanFrame,scanCadenceMs,scanDeadline,type LiveScanCandidate} from './live-scan-gate';
 
+import {liveReviewMs,liveReviewScore} from './live-review';
+
 export type LiveScanStatus='scanning'|'low_light'|'glare'|'capturing'|'capturing_barcode'|'capture_failed'|'preview_unavailable'|'wait';
 
 export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   onFrame:(photo:File,candidate:LiveScanCandidate)=>Promise<void>,previous?:LiveScanCandidate,
-  readLabel=localLabelReader(signal),onStatus:(status:LiveScanStatus)=>void=()=>{},canSample=()=>true){
+  readLabel=localLabelReader(signal),onStatus:(status:LiveScanStatus)=>void=()=>{},canSample=()=>true,
+  onUnresolved?:(photo:File,candidate:LiveScanCandidate)=>void){
   const gate=liveScanGate(previous);
   let readCode:((frame:HTMLCanvasElement)=>string|undefined)|undefined;
   let checking=false;
   let lastVideoTime=-1;
+  let reviewTimer:ReturnType<typeof setTimeout>|undefined;
+  let best:{frame:HTMLCanvasElement;candidate:LiveScanCandidate;score:number}|undefined;
+  let reviewing=false;
+  const resetReview=()=>{
+    clearTimeout(reviewTimer);
+    reviewTimer=undefined;
+    best=undefined;
+  };
+  const hasLiveFrame=()=>!document.hidden&&!video.paused&&video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0&&
+    video.srcObject instanceof MediaStream&&video.srcObject.getVideoTracks().some(track=>track.readyState==='live'&&track.enabled&&!track.muted);
+  const startReview=()=>{
+    if(!onUnresolved||reviewTimer)return;
+    reviewTimer=setTimeout(()=>{
+      const saved=best;
+      resetReview();
+      if(!saved||signal.aborted||!hasLiveFrame()||!canSample())return;
+      reviewing=true;
+      void whileScanning(takeSneakerPhoto(saved.frame),scanDeadline(signal,2000)).then(photo=>{
+        if(signal.aborted)return;
+        if(photo)onUnresolved(photo,saved.candidate);
+        else onStatus('capture_failed');
+      }).catch(()=>{if(!signal.aborted)onStatus('capture_failed');}).finally(()=>{reviewing=false;});
+    },liveReviewMs);
+  };
   const grid=document.createElement('canvas');
   const side=96;
   const cell=side/8;
@@ -26,9 +53,11 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
     };
   }).catch(()=>{});
   const sample=(manual=false)=>{
-    if(signal.aborted||!canSample())return;
-    if(checking){if(manual)onStatus('wait');return;}
+    if(signal.aborted||!canSample()||reviewing)return;
+    if(checking&&manual){onStatus('wait');return;}
+    if(checking&&!onUnresolved)return;
     if(!context||document.hidden||video.paused||video.readyState<2||!video.videoWidth||!video.videoHeight){
+      if(document.hidden)resetReview();
       if(manual)onStatus('preview_unavailable');
       return;
     }
@@ -41,6 +70,7 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
     lastVideoTime=video.currentTime;
     let frame:HTMLCanvasElement;
     let candidate:LiveScanCandidate;
+    let score:number;
     try{
       // The signature covers the same entire frame the customer can see.
       context.drawImage(video,0,0,side,side);
@@ -53,8 +83,12 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
         signature[Math.floor(y/cell)*8+Math.floor(x/cell)]+=grey/(cell*cell);
       }
       const quality=measureScanFrame(luma,side,side);
+      score=liveReviewScore(quality);
+      if(checking&&(!reviewTimer||score<0||score<=(best?.score??-1)))return;
       frame=snapshotCanvas(video);
-      candidate={code:readCode?.(frame),signature,quality};
+      candidate={code:checking?undefined:readCode?.(frame),signature,quality};
+      if(reviewTimer&&score>=0&&score>(best?.score??-1))best={frame,candidate:{...candidate},score};
+      if(checking)return;
     }catch{onStatus('capture_failed');return;}
     if(!gate(candidate,performance.now(),manual)){
       if(manual)onStatus('wait');
@@ -64,6 +98,10 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
       return;
     }
     checking=true;
+    if(onUnresolved&&score>=0){
+      if(!best)best={frame,candidate:{...candidate},score};
+      startReview();
+    }
     onStatus(candidate.code?'capturing_barcode':'capturing');
     candidate.label=readLabel(frame);
     candidate.crop=focusCrop(frame).catch(()=>undefined);
@@ -77,6 +115,7 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   const timer=window.setInterval(()=>sample(),scanCadenceMs);
   const stop=()=>{
     window.clearInterval(timer);
+    resetReview();
   };
   signal.addEventListener('abort',stop,{once:true});
   if(signal.aborted)stop();

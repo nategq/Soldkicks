@@ -1,5 +1,5 @@
 import {smartScanApprovedReferencesEnabled} from '@/lib/smartscan-reference-scope';
-import {selectVisualCatalogMatch,visualSearchFloor} from '@/lib/smartscan-visual-policy';
+import {selectVisualCatalogMatch,visualSearchFloor,visualComparisonFloor} from '@/lib/smartscan-visual-policy';
 import {applyCommunityVisualRank,issueVisualScanToken,smartScanCommunityEnabled,visualFingerprintBands} from '@/lib/smartscan-community';
 import {paidVisionConfig,paidVisionIpKey,paidVisionSessionKey} from '@/lib/smartscan-paid-vision';
 import {guestVisionEnabled} from '@/lib/smartscan-vision-policy';
@@ -113,7 +113,7 @@ export const POST=endpoint(async request=>{
   let evidence:string[]=[];
   const vector=embedding?normalizeScanVector(embedding):null;
   if(!matched&&vector){
-    const queryArguments={query_embedding:JSON.stringify(vector),min_similarity:visualSearchFloor};
+    const queryArguments={query_embedding:JSON.stringify(vector),min_similarity:visualComparisonFloor};
     const references=smartScanApprovedReferencesEnabled()
       ?await client.rpc('smartscan_visual_reference_matches',queryArguments):null;
     const firstStage=references&&(!references.error||references.error.code!=='PGRST202')

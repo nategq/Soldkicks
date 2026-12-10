@@ -3,6 +3,12 @@
 const clipNeutral=[123,117,104] as const;
 export const clipInputSide=224;
 
+// Trim less of the long axis so a wide sneaker or upright boot keeps its ends.
+export function smartScanCenterSize(width:number,height:number){
+  const side=Math.min(width,height);
+  return [Math.max(1,width-2*Math.round(side*.08)),Math.max(1,height-2*Math.round(side*.08))] as const;
+}
+
 export function padClipFrame(pixels:Uint8Array|Uint8ClampedArray,width:number,height:number,size=clipInputSide){
   if(width<1||height<1||width>size||height>size||pixels.length!==width*height*3)
     throw new Error('Invalid CLIP frame dimensions');
