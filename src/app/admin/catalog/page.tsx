@@ -5,6 +5,7 @@ import {admin,viewer} from '@/lib/server';
 import {revalidatePath} from 'next/cache';
 import {redirect} from 'next/navigation';
 import Link from 'next/link';
+import {Fragment} from 'react';
 import Image from 'next/image';
 import {footwearLibraryReferenceUrl} from '@/lib/footwear-library-filters';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
@@ -18,7 +19,45 @@ export const dynamic='force-dynamic';
 const learningSandbox=()=>process.env.VERCEL_ENV==='preview'&&process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'')==='https://uorfkmptxsgwdkezacyc.supabase.co';
 async function authorize(){
  const user=await viewer();
- if(!hasSoldKicksAdminAccess(user))redirect('/admin');
+ if(!user||!hasSoldKicksAdminAccess(user))redirect('/admin');
+ return user;
+}
+const upcMessages:Record<string,string>={
+ mapped:'UPC mapped without changing the catalog entry.',
+ already_mapped:'That UPC is already mapped to this entry.',
+ conflict:'That UPC or its equivalent has a conflicting mapping. No changes were made.',
+ invalid:'Enter the printed UPC-A or EAN-13 and size as shown on the verified box label.',
+ stale:'That catalog entry changed or is no longer approved. Review it before trying again.',
+ unavailable:'UPC review is not available in this isolated Preview.',
+};
+async function mapReviewedUpc(form:FormData){
+ 'use server';
+ const reviewer=await authorize();
+ if(!learningSandbox())redirect('/admin/catalog');
+ const draft=z.object({
+   id:z.uuid(),style:z.string().min(1).max(64),barcode:z.string().trim().regex(/^(?:[0-9]{12}|[0-9]{13})$/),
+   size:z.string().trim().regex(/^(?:US (?:Men|Women|Kids|Unisex)|EU|UK) [0-9]{1,2}(?:[.][0-9])?$/),
+ }).safeParse(Object.fromEntries(['id','style','barcode','size'].map(key=>[key,form.get(key)])));
+ if(!draft.success||form.get('reviewed_label')!=='on')redirect('/admin/catalog?upc=invalid#upc-result');
+ const {id,style,barcode,size}=draft.data;
+ const {data,error}=await admin().rpc('smartscan_map_reviewed_upc',{
+   p_catalog:id,p_style:style,p_barcode:barcode,p_size:size,p_reviewer:reviewer.id,
+ });
+ const result=!error&&typeof data==='string'&&Object.hasOwn(upcMessages,data)?data:'unavailable';
+ revalidatePath('/admin/catalog');
+ redirect('/admin/catalog?'+new URLSearchParams({q:style,upc:result})+'#upc-result');
+}
+function ReviewedUpcForm({id,style}:{id:string;style:string}){
+ return <details className="panel space-y-2">
+  <summary>Map verified box UPC for {style}</summary>
+  <form action={mapReviewedUpc} className="grid gap-2">
+   <input type="hidden" name="id" value={id}/><input type="hidden" name="style" value={style}/>
+   <label>Printed UPC-A or EAN-13<input required name="barcode" inputMode="numeric" pattern="[0-9]{12,13}" maxLength={13}/></label>
+   <label>Size on label (e.g. US Men 10.5)<input required name="size" maxLength={20}/></label>
+   <label><input type="checkbox" required name="reviewed_label"/> I verified the barcode, exact style code, and size together on the box label or an authorized variant feed.</label>
+   <button className="primary justify-self-start" type="submit">Map verified UPC</button>
+  </form>
+ </details>;
 }
 async function mutate(form:FormData){
  'use server';
@@ -307,13 +346,13 @@ async function FootwearLibraryAdmin({query}:{query:string}){
    {footwearLibrarySuggestionsEnabled()&&<LibrarySuggestions/>}
  </section>;
 }
-export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string;q?:string}>}){
+export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string;q?:string;upc?:string}>}){
  await authorize();
  const params=await searchParams;
  const page=Math.max(1,Math.min(Math.floor(Number.MAX_SAFE_INTEGER/25),Number.parseInt(params.page??'1',10)||1));
  const {data:capacity}=await admin().rpc(learningSandbox()?'smartscan_sandbox_capacity':'smartscan_capacity');
  const library=footwearLibraryEnabled();
- const q=library?(params.q??'').slice(0,64).replace(/[^\p{L}\p{N} -]/gu,' ').trim():'';
+ const q=(library||learningSandbox())?(params.q??'').slice(0,64).replace(/[^\p{L}\p{N} -]/gu,' ').trim():'';
  const pageHref=(target:number)=>'?'+new URLSearchParams({page:String(target),...(q?{q}:{})});
  let records=admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,embedding_model,retail_price_cents,reference_photo_path');
  if(q)records=records.or(['brand','model','colorway','style_code'].map(field=>field+'.ilike.*'+q+'*').join(','));
@@ -325,8 +364,8 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{page
  const vector=catalogVector(inspectedRow?.data?.image_embedding);
  const usage=capacity as {database_bytes:number;storage_bytes:number;total:number;approved:number;pending:number}|null;
  const meters=usage?[{label:'Database',used:Number(usage.database_bytes),limit:500000000},{label:'File storage',used:Number(usage.storage_bytes),limit:1000000000}]:[];
- return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{library&&<FootwearLibraryAdmin query={q}/>}<section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={pageHref(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={pageHref(page+1)}>Next</Link>}</nav>{learningSandbox()&&<CommunityLearning/>}<PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{data.map(row=><form key={row.id} action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label><label><input type="checkbox" name="dropwatch_photo_rights"/> I own this exact-style photo or have permission to publish it on SoldKicks DropWatch™, including any required attribution.</label><p className="muted text-xs">The option applies only to this upload. Use a photo cleared for display without a separate credit, or use the dedicated DropWatch release review for a source that needs credit. Approve the catalog identity to use the photo publicly.</p>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={footwearLibraryReferenceUrl(row.reference_photo_path,process.env.NEXT_PUBLIC_SUPABASE_URL)??admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption><p className="text-xs"><ReferencePhotoCredit path={row.reference_photo_path}/></p></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
+ return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{library&&<FootwearLibraryAdmin query={q}/>}<section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={pageHref(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={pageHref(page+1)}>Next</Link>}</nav>{learningSandbox()&&<CommunityLearning/>}<PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{learningSandbox()&&params.upc&&Object.hasOwn(upcMessages,params.upc)&&<p id="upc-result" role="status">{upcMessages[params.upc]}</p>}{data.map(row=><Fragment key={row.id}><form action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label><label><input type="checkbox" name="dropwatch_photo_rights"/> I own this exact-style photo or have permission to publish it on SoldKicks DropWatch™, including any required attribution.</label><p className="muted text-xs">The option applies only to this upload. Use a photo cleared for display without a separate credit, or use the dedicated DropWatch release review for a source that needs credit. Approve the catalog identity to use the photo publicly.</p>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={footwearLibraryReferenceUrl(row.reference_photo_path,process.env.NEXT_PUBLIC_SUPABASE_URL)??admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption><p className="text-xs"><ReferencePhotoCredit path={row.reference_photo_path}/></p></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
    <p>Visual embedding model: <code>{row.embedding_model}</code></p>
    {params.inspect===row.id?(vector?<details><summary>Stored reference vector ({vector.length} dimensions)</summary><code className="break-all text-xs">{JSON.stringify(vector)}</code></details>:<p>No readable reference vector.</p>):<Link href={pageHref(page)+'&inspect='+row.id}>Inspect reference vector</Link>}
-  </div>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button>{!learningSandbox()&&<button name="action" value="delete">Delete permanently</button>}</div></form>)}</main>;
+  </div>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button>{!learningSandbox()&&<button name="action" value="delete">Delete permanently</button>}</div></form>{learningSandbox()&&row.review_status==='approved'&&<ReviewedUpcForm id={row.id} style={row.style_code}/>}</Fragment>)}</main>;
 }
