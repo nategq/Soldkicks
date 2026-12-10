@@ -2,16 +2,30 @@ import {catalogBarcode,focusCrop,localLabelReader,snapshotCanvas,takeSneakerPhot
 import {liveScanGate,measureScanFrame,scanCadenceMs,scanDeadline,type LiveScanCandidate} from './live-scan-gate';
 
 import {liveReviewMs,liveReviewScore} from './live-review';
+import {createSubjectLock,subjectCheckCadenceMs} from './subject-lock';
+import type {ScanLookup} from './live-lookup';
 
-export type LiveScanStatus='scanning'|'low_light'|'glare'|'capturing'|'capturing_barcode'|'capture_failed'|'preview_unavailable'|'wait';
+type ShoePresence='shoe'|'other'|'loading'|'unavailable';
+export type CameraSubjectCheck={
+  presence:(frame:HTMLCanvasElement,signal:AbortSignal)=>Promise<ShoePresence>;
+  verifyCode:(code:string,signal:AbortSignal)=>Promise<ScanLookup|undefined>;
+};
+
+export type LiveScanStatus='scanning'|'low_light'|'glare'|'capturing'|'capturing_barcode'|'capture_failed'|'preview_unavailable'|'wait'|'subject_loading'|'subject_searching'|'subject_steady'|'subject_unavailable';
 
 export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
   onFrame:(photo:File,candidate:LiveScanCandidate)=>Promise<void>,previous?:LiveScanCandidate,
   readLabel=localLabelReader(signal),onStatus:(status:LiveScanStatus)=>void=()=>{},canSample=()=>true,
-  onUnresolved?:(photo:File,candidate:LiveScanCandidate)=>void){
+  onUnresolved?:(photo:File,candidate:LiveScanCandidate)=>void,subject?:CameraSubjectCheck){
   const gate=liveScanGate(previous);
   let readCode:((frame:HTMLCanvasElement)=>string|undefined)|undefined;
   let checking=false;
+  let detecting=false;
+  let checkingBarcode=false;
+  let lastSubjectCheck=-Infinity;
+  let lastBarcodeCheck=-Infinity;
+  const subjectLock=createSubjectLock();
+  const codeChecks=new Map<string,number>();
   let lastVideoTime=-1;
   let reviewTimer:ReturnType<typeof setTimeout>|undefined;
   let best:{frame:HTMLCanvasElement;candidate:LiveScanCandidate;score:number}|undefined;
@@ -25,7 +39,12 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
     video.srcObject instanceof MediaStream&&video.srcObject.getVideoTracks().some(track=>track.readyState==='live'&&track.enabled&&!track.muted);
   const startReview=()=>{
     if(!onUnresolved||reviewTimer)return;
-    reviewTimer=setTimeout(()=>{
+    const finish=()=>{
+      if(subject&&checking&&!signal.aborted&&!document.hidden){
+        // On a cold phone, don't label a good capture a miss while lookup is still running.
+        reviewTimer=setTimeout(finish,400);
+        return;
+      }
       const saved=best;
       resetReview();
       if(!saved||signal.aborted||!hasLiveFrame()||!canSample())return;
@@ -35,7 +54,8 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
         if(photo)onUnresolved(photo,saved.candidate);
         else onStatus('capture_failed');
       }).catch(()=>{if(!signal.aborted)onStatus('capture_failed');}).finally(()=>{reviewing=false;});
-    },liveReviewMs);
+    };
+    reviewTimer=setTimeout(finish,liveReviewMs);
   };
   const grid=document.createElement('canvas');
   const side=96;
@@ -52,12 +72,36 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
       catch{return undefined;}
     };
   }).catch(()=>{});
+  const capture=(frame:HTMLCanvasElement,candidate:LiveScanCandidate,score:number,manual:boolean)=>{
+    if(signal.aborted||checking||reviewing||!hasLiveFrame()||!canSample())return;
+    if(!gate(candidate,performance.now(),manual)){
+      if(manual)onStatus('wait');
+      else if((candidate.quality?.brightness??128)<15)onStatus('low_light');
+      else if((candidate.quality?.brightness??128)>245)onStatus('glare');
+      else if(!subject)onStatus('scanning');
+      return;
+    }
+    checking=true;
+    if(onUnresolved&&score>=0&&!candidate.exactLookup){
+      if(!best)best={frame,candidate:{...candidate},score};
+      startReview();
+    }
+    onStatus(candidate.code?'capturing_barcode':'capturing');
+    candidate.label=candidate.exactLookup?undefined:readLabel(frame);
+    if(!candidate.exactLookup)candidate.crop=focusCrop(frame).catch(()=>undefined);
+    const photo=takeSneakerPhoto(frame);
+    void whileScanning(photo,scanDeadline(signal,4000)).then(file=>{
+      if(signal.aborted)return;
+      if(!file){onStatus('capture_failed');return;}
+      return onFrame(file,candidate);
+    }).catch(()=>{if(!signal.aborted)onStatus('capture_failed');}).finally(()=>{checking=false;});
+  };
   const sample=(manual=false)=>{
     if(signal.aborted||!canSample()||reviewing)return;
     if(checking&&manual){onStatus('wait');return;}
-    if(checking&&!onUnresolved)return;
+    if(checking&&(subject||!onUnresolved))return;
     if(!context||document.hidden||video.paused||video.readyState<2||!video.videoWidth||!video.videoHeight){
-      if(document.hidden)resetReview();
+      if(document.hidden){resetReview();subjectLock.clear();}
       if(manual)onStatus('preview_unavailable');
       return;
     }
@@ -85,37 +129,54 @@ export function startLiveScan(video:HTMLVideoElement,signal:AbortSignal,
       const quality=measureScanFrame(luma,side,side);
       score=liveReviewScore(quality);
       if(checking&&(!reviewTimer||score<0||score<=(best?.score??-1)))return;
+      if(subject&&score<0)subjectLock.clear();
+      // Skip full-frame copies while both inexpensive lookup paths are busy.
+      if(subject&&!manual&&(detecting||performance.now()-lastSubjectCheck<subjectCheckCadenceMs)&&
+        (!readCode||checkingBarcode||performance.now()-lastBarcodeCheck<700))return;
       frame=snapshotCanvas(video);
       candidate={code:checking?undefined:readCode?.(frame),signature,quality};
-      if(reviewTimer&&score>=0&&score>(best?.score??-1))best={frame,candidate:{...candidate},score};
+      if(!subject&&reviewTimer&&score>=0&&score>(best?.score??-1))best={frame,candidate:{...candidate},score};
       if(checking)return;
     }catch{onStatus('capture_failed');return;}
-    if(!gate(candidate,performance.now(),manual)){
-      if(manual)onStatus('wait');
-      else if((candidate.quality?.brightness??128)<15)onStatus('low_light');
-      else if((candidate.quality?.brightness??128)>245)onStatus('glare');
-      else onStatus('scanning');
+    if(!subject){capture(frame,candidate,score,manual);return;}
+    const at=performance.now();
+    const code=candidate.code;
+    if(code&&!checkingBarcode&&at-lastBarcodeCheck>=700&&(codeChecks.get(code)??0)<=at){
+      checkingBarcode=true;
+      lastBarcodeCheck=at;
+      for(const [prior,expires] of codeChecks)if(expires<=at)codeChecks.delete(prior);
+      codeChecks.set(code,at+30_000);
+      void subject.verifyCode(code,scanDeadline(signal,3000)).then(lookup=>{
+        // A random UPC or QR code must never freeze an unmatched camera frame.
+        if(lookup&&(lookup.confidence==='exact'&&lookup.matches.length||lookup.pending)&&!signal.aborted)
+          capture(frame,{...candidate,exactLookup:lookup},score,manual);
+      }).catch(()=>{}).finally(()=>{checkingBarcode=false;});
       return;
     }
-    checking=true;
-    if(onUnresolved&&score>=0){
-      if(!best)best={frame,candidate:{...candidate},score};
-      startReview();
+    if(score<0){
+      onStatus((candidate.quality?.brightness??128)<20?'low_light':
+        (candidate.quality?.brightness??128)>238?'glare':'subject_searching');
+      return;
     }
-    onStatus(candidate.code?'capturing_barcode':'capturing');
-    candidate.label=readLabel(frame);
-    candidate.crop=focusCrop(frame).catch(()=>undefined);
-    const photo=takeSneakerPhoto(frame);
-    void whileScanning(photo,scanDeadline(signal,4000)).then(file=>{
-      if(signal.aborted)return;
-      if(!file){onStatus('capture_failed');return;}
-      return onFrame(file,candidate);
-    }).catch(()=>{if(!signal.aborted)onStatus('capture_failed');}).finally(()=>{checking=false;});
+    if(detecting||(!manual&&at-lastSubjectCheck<subjectCheckCadenceMs))return;
+    detecting=true;
+    lastSubjectCheck=at;
+    void subject.presence(frame,signal).then(result=>{
+      if(signal.aborted||checking||reviewing||!hasLiveFrame()||!canSample())return;
+      if(result!=='shoe'){
+        subjectLock.clear();
+        onStatus(result==='unavailable'?'subject_unavailable':result==='loading'?'subject_loading':'subject_searching');
+        return;
+      }
+      if(!subjectLock.observe(candidate.signature,true,at,manual)){onStatus('subject_steady');return;}
+      capture(frame,{...candidate,code:undefined},score,manual);
+    }).catch(()=>{if(!signal.aborted){subjectLock.clear();onStatus('subject_unavailable');}}).finally(()=>{detecting=false;});
   };
   const timer=window.setInterval(()=>sample(),scanCadenceMs);
   const stop=()=>{
     window.clearInterval(timer);
     resetReview();
+    subjectLock.clear();
   };
   signal.addEventListener('abort',stop,{once:true});
   if(signal.aborted)stop();

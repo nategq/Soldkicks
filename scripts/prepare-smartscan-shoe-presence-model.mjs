@@ -42,4 +42,23 @@ async function prepare([name,expected,maxBytes]){
 }
 
 await Promise.all(assets.map(prepare));
-console.log('SmartScan local shoe-presence model: all three pinned assets verified.');
+
+// The browser worker is built from the same FP32 model as the server check.
+// Keep generated public copies out of Git and version the immutable URL.
+const browserRoot=resolve('public/smartscan-models/shoe-presence-v1');
+const wasmRoot=resolve('node_modules/onnxruntime-web/dist');
+const browser=[
+  [resolve(modelRoot,'onnx/model.onnx'),'model.onnx',assets[2][1]],
+  [resolve(wasmRoot,'ort.wasm.min.mjs'),'ort.wasm.min.mjs','0cb5ac5be2c414d5b9e361f857108630c6d6e24a5ab9be3cf5f761de55289e94'],
+  [resolve(wasmRoot,'ort-wasm-simd-threaded.mjs'),'ort-wasm-simd-threaded.mjs','43c25054b6b9ac000f786c65545ff83a45f871e0e310e8c2f4d48a363bb66db4'],
+  [resolve(wasmRoot,'ort-wasm-simd-threaded.wasm'),'ort-wasm-simd-threaded.wasm','f061472c6e77d6d50d079aacdc0ff9b63fee287ddd2cbf46cf62438d3891de2b'],
+  [resolve('scripts/smartscan-shoe-presence.worker.mjs'),'shoe-presence.worker.mjs'],
+  [resolve('scripts/smartscan-shoe-presence-licenses.txt'),'LICENSES.txt'],
+];
+await mkdir(browserRoot,{recursive:true});
+await Promise.all(browser.map(async ([source,name,expected])=>{
+  const bytes=await readFile(source);
+  if(expected&&sha(bytes)!==expected)throw new Error('Pinned SmartScan browser asset checksum mismatch: '+name);
+  await writeFile(resolve(browserRoot,name),bytes);
+}));
+console.log('SmartScan shoe-presence model: pinned server and same-origin browser assets verified.');

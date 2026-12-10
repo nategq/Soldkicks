@@ -1,6 +1,6 @@
 # SmartScan catalog review rollout
 
-The capture loop, camera dialog, framing and cadence are unchanged from the current production scanner. This adds a review step around a capture, not another camera.
+The camera stays edge-to-edge and keeps its existing sample cadence. Automatic public capture now waits for two steady on-device shoe detections or a catalog-recognized label. Blue dots indicate search / steady / lock state; they are not a box or a product outline. The verified frame stays local unless the customer explicitly submits it for a catalog review.
 
 - The customer photo is checked in the SoldKicks function and is not retained or published. Only approved catalog studio references are shown to customers. The first-party function runs the free pinned detector locally; model downloads contain weights, never customer images. A shoe check is not authentication or an assertion of a specific brand.
 - Guests can suggest an identity once per signed browser session. Only distinct verified accounts count toward the threshold, to prevent cookie resets from publishing entries. A new identity can verify at 50 matches, but its visual index also requires a consistent group of 50 vectors. Customer-supplied vectors are not cryptographically bound to photos. Existing approved references are never replaced by crowd votes.

@@ -87,3 +87,25 @@
     line-height: 1.2;
   }
 }
+
+/* Status lights, not a reticle or a claim to show detected boundaries. */
+.signal { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.signal i {
+  position: absolute;
+  width: .32rem; height: .32rem;
+  border-radius: 50%;
+  background: #6ec7ff;
+  box-shadow: 0 0 .38rem #169bf0;
+  opacity: .55;
+  animation: scan-signal 1.8s ease-in-out infinite alternate;
+}
+.signal i:nth-child(1) { left: 13%; top: 31%; }
+.signal i:nth-child(2) { left: 38%; top: 22%; animation-delay: .4s; }
+.signal i:nth-child(3) { right: 24%; top: 27%; animation-delay: .8s; }
+.signal i:nth-child(4) { right: 13%; top: 51%; animation-delay: .25s; }
+.signal i:nth-child(5) { right: 33%; top: 60%; animation-delay: .68s; }
+.signal i:nth-child(6) { left: 21%; top: 59%; animation-delay: .58s; }
+.signal[data-phase='steady'] i { opacity: .82; animation-duration: .85s; }
+.signal[data-phase='locked'] i { opacity: 1; animation: none; box-shadow: 0 0 .5rem #0287ff; }
+@keyframes scan-signal { from { transform: scale(.8); } to { transform: scale(1.22); } }
+@media (prefers-reduced-motion: reduce) { .signal i { animation: none; } }

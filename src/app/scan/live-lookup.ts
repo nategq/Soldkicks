@@ -19,9 +19,9 @@ export async function fetchScanCatalog(body:object,signal:AbortSignal):Promise<S
   return readScanJson<ScanLookup>(response,'Matching catalog');
 }
 
-export function loadLiveScanCatalog(signal:AbortSignal):Promise<ScanLookup|undefined>{
+export function loadLiveScanCatalog(signal:AbortSignal,warm=true):Promise<ScanLookup|undefined>{
   return fetchScanCatalog({},scanDeadline(signal,8000)).then(catalog=>{
-    if(catalog.visualAvailable&&!signal.aborted)primeClip();
+    if(warm&&catalog.visualAvailable&&!signal.aborted)primeClip();
     return catalog;
   }).catch((error:unknown)=>signal.aborted?undefined:{
     matches:[],startupError:error instanceof Error?error.message:'Could not reach SmartScan. Check your connection.',
@@ -31,9 +31,9 @@ export function loadLiveScanCatalog(signal:AbortSignal):Promise<ScanLookup|undef
 export async function inspectLiveScan(photo:File,candidate:LiveScanCandidate,catalog:Promise<ScanLookup|undefined>,
   signal:AbortSignal,lookup:LookupRequest=fetchScanCatalog,takeFullFramePass?:()=>boolean,onStage?:(stage:ScanStage)=>void){
   let code=candidate.code;
-  let result:ScanLookup|undefined;
+  let result=candidate.exactLookup;
   let embedding:number[]|undefined;
-  if(!signal.aborted&&code){
+  if(!signal.aborted&&code&&!result){
     onStage?.('Barcode detected. Matching catalog');
     result=await lookup({code},signal);
   }
