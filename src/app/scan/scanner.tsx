@@ -708,33 +708,41 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
   </section>;
   const review=(<>
     {(fromCamera||scanComplete)&&<h2 className="!text-base">Is this the sneaker or boot?</h2>}
-    <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-start gap-2 sm:gap-4">
+    <section ref={comparison} tabIndex={-1} aria-label="Side-by-side sneaker comparison" className="grid min-w-0 grid-cols-2 items-stretch gap-2 sm:gap-4">
       <div className="min-w-0 space-y-2 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-2 sm:p-3">
         <h2 className="!text-sm sm:!text-xl">Your scan</h2>
         <Snapshot src={photoUrl} alt={fromCamera?'Current live scan of the sneaker or tag':'Your selected sneaker or box photo'} fallback={fromCamera?'Live camera is visible behind this panel.':mode==='photo'?'Take or choose a photo':'Open the camera to scan'}/>
       </div>
       <div className="min-w-0 space-y-2 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-2 sm:p-3">
-        <h2 className="!text-sm sm:!text-xl">Catalog result</h2>
+        <h2 className="!text-sm sm:!text-xl">Catalog reference</h2>
         <Snapshot src={reviewedReference} alt={current?displayName(current)+' reference':'Catalog reference'}
           fallback={editingUnmatched?'Select an approved catalog result to preview its reference photo.':current?'No approved reference photo available':scanComplete?scanIssue?'Catalog check unavailable':'No catalog match':'A match will appear here'}/>
-          {referencePhotoCredit(reviewedReference)&&<p className="text-xs"><ReferencePhotoCredit path={reviewedReference}/></p>}
-        {current&&<>
-          <p className="inline-block rounded-full border border-[#F58426]/50 px-2 py-1 text-xs font-bold text-[#F58426]">
-            {confirmState==='confirmed'?'Match confirmed':selected?.confidence==='exact'?'Exact catalog match':current.source==='gemini'?'Uncataloged AI suggestion · not verified':'Possible match'}
-          </p>
-          <h3 className="wrap-break-word font-bold">{displayName(current)}</h3>
-          <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">Colorway: {current.colorway??'Not available'}</p>
-          <p className="wrap-break-word text-xs text-[#e1edf8] sm:text-sm">SKU: {current.styleCode??'Not available'}</p>
-          {reviewUnmatched&&<p className="text-xs text-[#e1edf8]">Identifies the model. Does not verify authenticity.</p>}
-          <div className="rounded-md bg-zinc-900 p-2">
-            <p className="text-xs text-[#e1edf8]">Original U.S. retail (MSRP)</p>
-            <p className="font-bold tabular-nums text-[#F58426]">{current.source==='catalog'&&typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)&&current.retailPrice>0
-              ?dollars.format(current.retailPrice):'Retail price unverified'}</p>
-          </div>
-          {libraryLinks&&current.source==='catalog'&&/^[a-f0-9-]{36}$/i.test(current.id)&&
-            <Link prefetch={false} href={'/footwear-library/'+encodeURIComponent(current.id)+'#library-sellers'} className="inline-flex min-h-11 items-center text-xs font-semibold underline sm:text-sm">Find on SoldKicks</Link>}
-        </>}
+        {referencePhotoCredit(reviewedReference)&&<p className="text-xs"><ReferencePhotoCredit path={reviewedReference}/></p>}
       </div>
+      {current&&<div className="col-span-2 min-w-0 space-y-3 rounded-xl border border-[#006BB6]/55 bg-zinc-950 p-3 sm:p-4">
+        <p className="inline-block rounded-full border border-[#F58426]/50 px-2 py-1 text-xs font-bold text-[#F58426]">
+          {confirmState==='confirmed'?'Match confirmed':selected?.confidence==='exact'?'Exact catalog match':current.source==='gemini'?'Uncataloged AI suggestion · not verified':'Possible match'}
+        </p>
+        <h3 className="wrap-break-word font-bold">{displayName(current)}</h3>
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <div className="min-w-0"><dt className="text-xs text-[#e1edf8]">Style code (SKU)</dt>
+            <dd className="wrap-break-word font-semibold">{current.styleCode??'Not available'}</dd></div>
+          <div className="min-w-0"><dt className="text-xs text-[#e1edf8]">Colorway</dt>
+            <dd className="wrap-break-word font-semibold">{current.colorway??'Not available'}</dd></div>
+          <div className="col-span-2 rounded-md bg-zinc-900 p-2">
+            <dt className="text-xs text-[#e1edf8]">Original U.S. retail (MSRP)</dt>
+            <dd className="font-bold tabular-nums text-[#F58426]">{current.source==='catalog'&&typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)&&current.retailPrice>0
+              ?dollars.format(current.retailPrice):'Retail price unverified'}</dd>
+          </div>
+        </dl>
+        {reviewUnmatched&&<p className="text-xs text-[#e1edf8]">Identifies the model. Does not verify authenticity.</p>}
+        {libraryLinks&&current.source==='catalog'&&/^[a-f0-9-]{36}$/i.test(current.id)&&
+          <nav aria-label="Matched sneaker actions" className="flex flex-wrap gap-2">
+            <Link prefetch={false} href={'/footwear-library/'+encodeURIComponent(current.id)+'#library-sellers'} className="button min-h-11">Find on SoldKicks</Link>
+            <Link prefetch={false} href={'/footwear-library/'+encodeURIComponent(current.id)} className="button min-h-11">Footwear Library</Link>
+            <Link prefetch={false} href="/sell/post" className="button min-h-11">List a Pair</Link>
+          </nav>}
+      </div>}
     </section>
 
     {referencePicker}
