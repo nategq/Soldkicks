@@ -88,9 +88,9 @@ test('approval UI changes do not modify the camera shell or its capture entry po
   assert.match(s,/reviewUnmatched&&fromCamera&&sheetCapture&&!scanIssue&&\s+<CrowdCatalogForm/);
 });
 
-test('SmartScan keeps catalog MSRP next to the reference and links the exact verified style',()=>{
+test('SmartScan keeps catalog MSRP in the comparison and links the exact verified style',()=>{
   const source=readFileSync(new URL('../src/app/scan/scanner.tsx',import.meta.url),'utf8');
-  const compare=source.split('<h2 className="!text-sm sm:!text-xl">Catalog result</h2>')[1].split('<CrowdCatalogForm')[0];
+  const compare=source.split('aria-label="Side-by-side sneaker comparison"')[1].split('{referencePicker}')[0];
   assert.match(compare,/Original U\.S\. retail \(MSRP\)/);
   assert.match(compare,/current.source==='catalog'&&typeof current.retailPrice==='number'/);
   assert.match(compare,/dollars.format\(current.retailPrice\):'Retail price unverified'/);
