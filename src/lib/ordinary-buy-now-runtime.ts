@@ -1,3 +1,4 @@
+import {ordinaryBuyNowCapRehearsal} from './ordinary-buy-now-cap-rehearsal';
 import 'server-only';
 import Stripe from 'stripe';
 import {admin,RequestError,viewer,requireMarketplaceAccess} from './server';
@@ -12,7 +13,7 @@ function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
   const role=ordinaryLiveRole(env);
   const verifyOnly=webhook&&role==='verify';
   const live=role==='seller'||verifyOnly;
-  const rehearsalBranch=env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review'||
+  const rehearsalBranch=ordinaryBuyNowCapRehearsal(env)||env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review'||
     (env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-seller-tracking'&&
       env.ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL==='1');
   const sandbox=env.VERCEL_ENV==='preview'&&env.ORDINARY_BUY_NOW_ENABLED==='sandbox'&&rehearsalBranch;

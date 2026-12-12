@@ -81,4 +81,49 @@ end;
 $fn$;
 revoke all on function soldkicks_ordinary_beta_review.guard_new_hold()
   from public, anon, authenticated, service_role;
+-- Replays bypass the INSERT guard by design. Before Stripe creation or
+-- returning a URL, read back the exact authenticated Sandbox reservation.
+-- Without a mounted trigger this returns false, never unmetered Checkout.
+create function public.ordinary_buy_now_cap_rehearsal_authorized(p_order uuid,p_buyer uuid)
+returns boolean language sql security invoker set search_path='' as $fn$
+  select exists (
+    select 1 from public.ordinary_buy_now_orders o
+    join soldkicks_ordinary_beta_review.controls c on c.livemode=o.livemode and c.intake_open
+    join soldkicks_ordinary_beta_review.invites i on i.livemode=o.livemode
+      and i.seller_id=o.seller_id and i.destination=o.destination and i.enabled
+    where o.id=p_order and o.buyer_id=p_buyer and not o.livemode and o.state='reserved'
+      and o.hold_reason is null and o.expires_at>clock_timestamp()
+      and o.total_cents between 500 and c.max_order_cents
+      and exists (select 1 from pg_catalog.pg_trigger t
+        where t.tgrelid='public.ordinary_buy_now_orders'::regclass
+          and t.tgname='ordinary_buy_now_beta_rehearsal_guard' and t.tgenabled='O'
+          and t.tgfoid='soldkicks_ordinary_beta_review.guard_new_hold()'::regprocedure)
+      and (select count(*) from soldkicks_ordinary_beta_review.invites active
+        where not active.livemode and active.enabled) between 1 and c.max_sellers
+      and (select count(*) from public.ordinary_buy_now_orders active where not active.livemode
+        and active.seller_id=o.seller_id and active.state<>'void') <= c.max_seller_open
+      and (select coalesce(sum(active.total_cents),0) from public.ordinary_buy_now_orders active
+        where not active.livemode and active.state<>'void') <= c.max_platform_open_cents
+  )
+$fn$;
+revoke all on function public.ordinary_buy_now_cap_rehearsal_authorized(uuid,uuid)
+  from public, anon, authenticated, service_role;
+-- A denial rolls back the canonical reserve call, even if the trigger was
+-- not installed. This wrapper cannot target live orders.
+create function public.reserve_ordinary_buy_now_cap_rehearsal(p_listing uuid,p_buyer uuid)
+returns public.ordinary_buy_now_orders language plpgsql security invoker set search_path='' as $fn$
+declare
+  purchase public.ordinary_buy_now_orders;
+begin
+  purchase := public.reserve_ordinary_buy_now(p_listing,p_buyer,false);
+  if not public.ordinary_buy_now_cap_rehearsal_authorized(purchase.id,p_buyer) then
+    raise exception 'Ordinary beta checkout is unavailable';
+  end if;
+  return purchase;
+end
+$fn$;
+revoke all on function public.reserve_ordinary_buy_now_cap_rehearsal(uuid,uuid)
+  from public, anon, authenticated, service_role;
+-- Only a reviewed explicit Sandbox mount may attach the trigger and grant
+-- its dedicated trusted role the minimum execution/serialization privileges.
 commit;

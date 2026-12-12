@@ -58,8 +58,13 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     const historical = await reserve(17);
 
     await db.exec(await sql('release-candidates/soldkicks-ordinary-buy-now-beta-caps.sql'));
+    const cappedReserve=async(n,who=buyer)=>(await db.query(
+      'select * from public.reserve_ordinary_buy_now_cap_rehearsal($1,$2)',[id(n),who])).rows[0];
+    await assert.rejects(cappedReserve(11), /beta checkout is unavailable/);
+    const absent=await db.query('select count(*)::int as n from public.ordinary_buy_now_orders where listing_id=$1',[id(11)]);
+    assert.equal(absent.rows[0].n,0);
     // In-memory attachment only. The candidate contains no CREATE TRIGGER.
-    await db.exec('create trigger rehearsal_beta_guard before insert on public.ordinary_buy_now_orders ' +
+    await db.exec('create trigger ordinary_buy_now_beta_rehearsal_guard before insert on public.ordinary_buy_now_orders ' +
       'for each row execute function ' + schema + '.guard_new_hold()');
     await assert.rejects(reserve(11), /beta checkout is unavailable/);
     await db.exec('update ' + schema + '.controls set intake_open = true');
@@ -90,17 +95,27 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     await assert.rejects(reserve(11), /beta checkout is unavailable/);
     await db.exec('update ' + schema + '.controls set max_order_cents = 25000');
 
-    const [first, competing] = await Promise.allSettled([reserve(11), reserve(12, otherBuyer)]);
+    const [first, competing] = await Promise.allSettled([cappedReserve(11), cappedReserve(12, otherBuyer)]);
     assert.equal(first.status, 'fulfilled');
     assert.equal(competing.status, 'rejected');
     assert.match(competing.reason.message, /beta checkout is unavailable/);
     assert.equal((await reserve(11)).id, first.value.id);
+    const canUse = async (who = buyer) => (await db.query(
+      'select public.ordinary_buy_now_cap_rehearsal_authorized($1,$2) as ready',[first.value.id,who])).rows[0].ready;
+    assert.equal(await canUse(),true);
+    assert.equal(await canUse(otherBuyer),false);
+    await db.exec('alter table public.ordinary_buy_now_orders disable trigger ordinary_buy_now_beta_rehearsal_guard');
+    assert.equal(await canUse(),false);
+    await db.exec('alter table public.ordinary_buy_now_orders enable trigger ordinary_buy_now_beta_rehearsal_guard');
+    assert.equal(await canUse(),true);
     assert.equal((await reserve(13)).total_cents, 25000);
     assert.equal((await reserve(14)).total_cents, 25000);
     const total = await db.query("select sum(total_cents)::int as cents from public.ordinary_buy_now_orders where not livemode and state <> 'void'");
     assert.equal(total.rows[0].cents, 75000);
 
     await db.exec('update ' + schema + '.controls set intake_open = false');
+    assert.equal(await canUse(),false);
+    await assert.rejects(cappedReserve(11),/beta checkout is unavailable/);
     // An existing RPC replay deliberately does not INSERT. A future route must
     // check intake before giving back a Checkout URL, even for this same buyer.
     assert.equal((await reserve(11)).id, first.value.id);
@@ -109,6 +124,7 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     for (const role of ['anon','authenticated','service_role']) {
       await db.exec('set role ' + role);
       await assert.rejects(db.query('select * from ' + schema + '.invites'), {code: '42501'});
+      await assert.rejects(db.query('select public.ordinary_buy_now_cap_rehearsal_authorized($1,$2)',[first.value.id,buyer]),{code:'42501'});
       await db.exec('reset role');
     }
   } finally {
