@@ -6,10 +6,10 @@ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 test('the ordinary entry uses the exact core eligibility check and is not publicly discoverable',()=>{
   const page=read('src/app/sell/ordinary-sandbox/page.tsx');
   const gate=read('src/lib/ordinary-seller-sandbox-entry.ts');
-  assert.match(page,/if\(!canShowOrdinarySandboxSetup\(await viewer\(\)\)\)notFound\(\)/);
+  assert.match(page,/if\(!ordinarySandboxHostedAvailable\(\)\|\|!canShowOrdinarySandboxSetup\(await viewer\(\)\)\)notFound\(\)/);
   assert.match(page,/robots:\{index:false,follow:false\}/);
   assert.match(gate,/import 'server-only'/);
-  assert.match(gate,/ordinarySandboxEntryAvailable\(user\?/);
+  assert.match(gate,/ordinarySandboxHostedAvailable\(\)&&ordinarySandboxEntryAvailable\(user\?/);
   const profile=read('src/app/profile/page.tsx');
   assert.match(profile,/const ordinarySetup=canShowOrdinarySandboxSetup\(user\);/);
   assert.match(profile,/const onboardingOpen=!ordinarySetup&&independentSellerOnboardingEnabled/);
