@@ -15,7 +15,7 @@ function dispatch(request:Request){
    const stripe=new Stripe(key,{maxNetworkRetries:0,timeout:8000});
    return {
     accounts:{
-     retrieve:(id:string|null)=>id===null?stripe.accounts.retrieve():stripe.accounts.retrieve(id),
+     retrieve:(id:string|null)=>id===null?stripe.accounts.retrieveCurrent():stripe.accounts.retrieve(id),
      create:(params:Stripe.AccountCreateParams,options:Stripe.RequestOptions)=>stripe.accounts.create(params,options),
     },
     accountLinks:{create:(params:Stripe.AccountLinkCreateParams)=>stripe.accountLinks.create(params)},
