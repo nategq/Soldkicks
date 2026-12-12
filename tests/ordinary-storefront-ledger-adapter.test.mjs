@@ -62,12 +62,18 @@ test('storefront adapter records exact locked bid consent and reserves only its 
     await db.exec('create role anon; create role authenticated; create role service_role;');
     await db.exec(await candidate('soldkicks-ordinary-auction-consent-and-claims.sql'));
     await db.exec(await candidate('soldkicks-ordinary-auction-winner-attempts.sql'));
+    await db.exec('create table public.sneaker_listings(id uuid primary key)');
+    await db.exec(await candidate('soldkicks-ordinary-storefront-lane-fence.sql'));
+    await db.query('insert into public.sneaker_listings values($1)',[listing]);
     await db.query('insert into ' + schema +
       '.scopes(lane,scope_id,listing_id,seller_id,seller_account,opens_at,closes_at) values($1,$2,$2,$3,$4,$5,$6)',
       [lane, listing, seller, account, new Date(opensAtMs).toISOString(),new Date(closesAtMs).toISOString()]);
 
     const record = (facts, runtime = env) => db.transaction(tx => recordLockedOrdinaryStorefrontBid(tx, runtime, facts, now));
     const reserve = (facts, runtime = env) => db.transaction(tx => reserveLockedOrdinaryStorefrontWinner(tx, runtime, facts, now));
+    assert.equal(await record(consentFacts), false); // JS fence claims are not a durable owner.
+    await db.query('insert into ' + schema + ".storefront_lane_owners (listing_id,seller_id,lane) values($1,$2,'ordinary_storefront_sandbox')",
+      [listing,seller]); // The separate lane-fence fixture exercises canonical binding.
     assert.equal(await reserve(awardFacts), null); // No private consent to match yet.
     assert.equal(await record({...consentFacts, legacySettlement:'unknown'}), false);
     assert.equal(await record({...consentFacts, bidWindow:{...bidWindow,closesAtMs:closesAtMs-100}}), false);

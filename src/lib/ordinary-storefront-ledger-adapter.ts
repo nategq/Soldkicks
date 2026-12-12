@@ -49,9 +49,12 @@ async function sameLockedScope(
   tx: LockedQuery, listingId: string, sellerId: string, accountId: string,
   opensAtMs: number, closesAtMs: number,
 ) {
-  const result = await tx.query(`select true as value from soldkicks_ordinary_auction_review.scopes
-    where lane = $1 and scope_id = $2 and listing_id = $2 and room_id is null and seller_id = $3
-      and seller_account = $4 and opens_at = $5 and closes_at = $6 and not livemode for update`, [
+  const result = await tx.query(`select true as value from soldkicks_ordinary_auction_review.scopes s
+    where s.lane = $1 and s.scope_id = $2 and s.listing_id = $2 and s.room_id is null and s.seller_id = $3
+      and s.seller_account = $4 and s.opens_at = $5 and s.closes_at = $6 and not s.livemode
+      and exists (select 1 from soldkicks_ordinary_auction_review.storefront_lane_owners o
+        where o.listing_id = s.listing_id and o.seller_id = s.seller_id and o.lane = 'ordinary_storefront_sandbox')
+    for update of s`, [
     lane, listingId, sellerId, accountId,
     new Date(opensAtMs).toISOString(), new Date(closesAtMs).toISOString(),
   ]);
