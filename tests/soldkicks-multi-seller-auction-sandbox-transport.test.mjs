@@ -31,7 +31,7 @@ function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=s
   connectPlatform=platform,type='standard',providerProfile=host,providerDashboard='full',providerMarker='soldkicks_sandbox_dashboard_fixture_v1'}={}){
  const merchant={sellerId:host,sellerAccount:account};
  let c=initial?{...claim,...merchant,state:'charging',intentId}:{...claim,...merchant},pi=initial;
- const calls=[],events=new Set();
+ const calls=[],terminal=[],events=new Set();
  const rpc=async(name,args)=>{
   assert.ok(name.startsWith('soldkicks_auction_multi_test_'));
   const op=name.slice('soldkicks_auction_multi_test_'.length);calls.push(op);
@@ -46,7 +46,7 @@ function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=s
   if(op==='reserve_winner_auth')return args.p_intent===intentId;
   if(op==='consume_verified_terminal'){
     assert.equal(args.p_intent,intentId);
-    if(events.has(args.p_event))return 'duplicate';events.add(args.p_event);return 'applied';
+    if(events.has(args.p_event))return 'duplicate';events.add(args.p_event);terminal.push(args.p_action);return 'applied';
   }
   if(op==='release_paid_room')return 'applied';
   throw Error('unknown RPC');
@@ -66,15 +66,15 @@ function fixture({initial=null,verified=true,actor=buyerId,account=seller,host=s
        client_secret:intentId+'_secret_TestSecret012345'};
      return pi=paid;},
  }};
- return {events,calls,deps:{env:{...env,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM:connectPlatform},rpc,viewer:async()=>({id:actor,email_confirmed_at:now}),
+ return {events,calls,terminal,observe(v){pi=v;},deps:{env:{...env,SOLDKICKS_MULTI_SELLER_AUCTION_SANDBOX_PLATFORM:connectPlatform},rpc,viewer:async()=>({id:actor,email_confirmed_at:now}),
   makeStripe(k){assert.equal(k,stripeKey);calls.push('stripe');return stripe;}}};
 }
 const request=(path,data=ids,headers={})=>new Request(scope+path,{method:'POST',body:JSON.stringify(data),
   headers:{'content-type':'application/json',...headers}});
 const job=()=>request('/api/internal/auction-multi-seller-sandbox-worker',ids,{authorization:'Bearer '+token});
 const threeDS=()=>request('/api/live/direct-auction-sandbox/winner-auth',{...ids,action:'start'},{origin:scope});
-function event(account=seller,mode=false,tamper=false){
- const payload=JSON.stringify({id:'evt_TestWinner',account,livemode:mode,type:'payment_intent.succeeded',
+function event(account=seller,mode=false,tamper=false,type='payment_intent.succeeded'){
+ const payload=JSON.stringify({id:'evt_TestWinner',account,livemode:mode,type,
   data:{object:{id:intentId,object:'payment_intent',livemode:mode,metadata}}});
  return new Request(scope+'/api/webhooks/stripe-auction-multi-seller-sandbox',{method:'POST',body:payload+(tamper?' ':''),
   headers:{'stripe-signature':sdk.webhooks.generateTestHeaderString({payload,secret})}});
@@ -186,4 +186,45 @@ test('operator verifies only the two fixed Sandbox merchants and cannot record i
  assert.deepEqual(await (await run('Bearer '+token)).json(),{state:'sandbox_sellers_verified'});
  assert.deepEqual(writes.map(x=>x.p_account),dedicatedSellerFixtures.map(x=>x.accountId));
  assert.ok(writes.every(x=>x.p_platform===platform&&x.p_origin===scope&&x.p_provider_mode==='test'&&x.p_actor===x.p_provider_profile));
+});
+
+test('composed 3DS abandonment and issuer decline do not open order or stock until a signed zero-capture event',async()=>{
+ const initial={...winner,status:'requires_payment_method',payment_method:null,
+   last_payment_error:{code:'authentication_required',payment_method:{id:paymentMethodId}}};
+ const x=fixture({initial});
+ const r=await auth(threeDS(),x.deps);
+ assert.equal((await r.json()).state,'authentication_required');
+ assert.equal((await (await worker(job(),x.deps)).json()).state,'buyer_authentication_pending');
+ assert.equal((await (await worker(job(),x.deps)).json()).state,'buyer_authentication_pending');
+ x.observe({...winner,status:'requires_payment_method',last_payment_error:{code:'card_declined',
+   decline_code:'insufficient_funds',payment_method:{id:paymentMethodId}}});
+ assert.equal((await webhook(event(seller,false,false,'payment_intent.payment_failed'),x.deps)).status,200);
+ assert.equal((await webhook(event(),x.deps)).status,503,'signed success without provider success is not fulfillment evidence');
+ assert.deepEqual(x.terminal,[]);
+ assert.equal(x.calls.includes('release_paid_room'),false);
+ x.observe({...winner,status:'canceled',latest_charge:null});
+ assert.equal((await webhook(event(seller,false,true,'payment_intent.canceled'),x.deps)).status,400);
+ assert.deepEqual(x.terminal,[]);
+ const canceled=()=>event(seller,false,false,'payment_intent.canceled');
+ assert.deepEqual(await (await webhook(canceled(),x.deps)).json(),{state:'applied'});
+ assert.deepEqual(await (await webhook(canceled(),x.deps)).json(),{state:'duplicate'});
+ assert.deepEqual(x.terminal,['zero_capture_relist']);
+ assert.equal(x.calls.filter(c=>c==='confirm').length,1);
+ assert.equal(x.calls.includes('create'),false);
+ assert.equal(x.calls.includes('release_paid_room'),false);
+});
+
+test('composed 3DS success still needs the signed original intent webhook and survives replay',async()=>{
+ const initial={...winner,status:'requires_payment_method',payment_method:null,
+  last_payment_error:{code:'authentication_required',payment_method:{id:paymentMethodId}}};
+ const x=fixture({initial});
+ await auth(threeDS(),x.deps);
+ x.observe(paid);
+ assert.equal((await (await worker(job(),x.deps)).json()).state,'await_signed_terminal');
+ assert.deepEqual(x.terminal,[]);
+ assert.deepEqual(await (await webhook(event(),x.deps)).json(),{state:'applied'});
+ assert.deepEqual(await (await webhook(event(),x.deps)).json(),{state:'duplicate'});
+ assert.deepEqual(x.terminal,['paid_order']);
+ assert.equal(x.calls.filter(c=>c==='confirm').length,1);
+ assert.equal(x.calls.includes('create'),false);
 });
