@@ -35,6 +35,13 @@ function config(env){
     env.SOLDKICKS_OPEN_SELLER_LIVE_ONBOARDING==='enabled')return null;
  return {origin,actor,key,secret};
 }
+export function ordinarySandboxScopeAvailable(env=process.env){
+ return config(env)!==null;
+}
+export function ordinarySandboxEntryAvailable(user,env=process.env){
+ const cfg=config(env);
+ return Boolean(cfg&&user?.id===cfg.actor&&user.emailVerified===true&&user.isAnonymous===false);
+}
 function exactAccount(a,id,actor){
  return accountId.test(a?.id??'')&&!forbiddenAccounts.has(a.id)&&a.id===id&&
    (a.livemode===false||a.livemode===undefined)&&a.country==='US'&&
@@ -81,13 +88,21 @@ export function ordinarySandboxOnboarding({env=process.env,viewer,mayEnroll,ledg
  return async request=>{
   if(!cfg||!adapterReady)return response('disabled',404);
   const u=new URL(request.url), start=u.pathname===base+'/start'&&request.method==='POST',
-    returned=u.pathname===base+'/return'&&request.method==='GET', requestOrigin=request.headers.get('origin');
-  if(u.origin!==cfg.origin||u.search||!start&&!returned||
-     (start&&requestOrigin!==cfg.origin)||(returned&&requestOrigin&&requestOrigin!==cfg.origin))return response('unavailable',404);
+    returned=u.pathname===base+'/return'&&request.method==='GET',
+    status=u.pathname===base+'/status'&&request.method==='GET', requestOrigin=request.headers.get('origin');
+  if(u.origin!==cfg.origin||u.search||!start&&!returned&&!status||
+     (start&&requestOrigin!==cfg.origin)||(!start&&requestOrigin&&requestOrigin!==cfg.origin)||
+     (status&&!['same-origin','none',null].includes(request.headers.get('sec-fetch-site'))))return response('unavailable',404);
   try{
    const user=await viewer();
    if(user?.id!==cfg.actor||user.emailVerified!==true||user.isAnonymous!==false||
       await mayEnroll(cfg.actor)!==true)return response('unavailable',404);
+   if(status){
+    if(typeof ledger.status!=='function')return response('unavailable',503);
+    const current=await ledger.status(cfg.actor,now());
+    return ['not_started','requirements_pending','sandbox_verified'].includes(current)
+      ?response(current):response('unavailable',503);
+   }
    let stateToken;
    if(start){
     if(request.headers.get('content-type')!=='application/json')return response('invalid',400);
