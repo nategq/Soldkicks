@@ -3,12 +3,16 @@ import {registerHooks} from 'node:module';
 import test from 'node:test';
 
 const hook=registerHooks({resolve(specifier,context,next){
-  const modules=['./ordinary-beta-shipping','./ordinary-buy-now-payments','./ordinary-buy-now-onboarding'];
-  return next(context.parentURL?.endsWith('/ordinary-auction-preflight.ts')&&modules.includes(specifier)
+  if(specifier==='server-only'&&context.parentURL?.endsWith('/ordinary-storefront-winner-contract.ts'))
+    return {url:'data:text/javascript,export {}',shortCircuit:true};
+  const modules=['./ordinary-auction-preflight','./ordinary-beta-shipping','./ordinary-buy-now-payments','./ordinary-buy-now-onboarding'];
+  return next((/\/(?:ordinary-auction-preflight|ordinary-storefront-winner-contract)\.ts$/.test(context.parentURL??''))&&modules.includes(specifier)
     ?specifier+'.ts':specifier,context);
 }});
 const {ordinaryAuctionReviewBranch,ordinaryAuctionPreflightEnabled,ordinaryAuctionPreflight,ordinaryAuctionReadbackMatches}
   =await import('../src/lib/ordinary-auction-preflight.ts');
+const {buildOrdinaryStorefrontConsent,buildOrdinaryStorefrontWinnerRequest}
+  =await import('../src/lib/ordinary-storefront-winner-contract.ts');
 hook.deregister();
 const {ordinaryTermsVersion}=await import('../src/lib/ordinary-buy-now-onboarding.ts');
 const {expressEnrollmentParams}=await import('../src/lib/ordinary-buy-now-payments.ts');
@@ -73,4 +77,38 @@ test('settlement economics only match the pinned address, account, currency, mod
   for(const change of [{accountId:'acct_other'},{livemode:true},{amountCents:12344},{applicationFeeCents:0},
     {currency:'cad'},{shipping:{...shipTo,address:{...shipTo.address,line1:'2 Fixture Lane'}}}])
     assert.equal(ordinaryAuctionReadbackMatches(pinned,{...readback,...change}),false);
+});
+
+const now=2_000_000;
+const window={opensAtMs:now-2500,closesAtMs:now-1000};
+const bid={id:'10000000-0000-4000-8000-000000000005',listingId,sellerId,buyerId,amountCents:12345,placedAtMs:now-1500};
+const award={...window,lane:'ordinary_storefront',listingType:'timed_auction',listingId,
+  winnerBidId:bid.id,sellerId,buyerId,amountCents:12345,state:'finalized',holdReason:null,finalizedAtMs:now-500};
+
+test('ordinary storefront winner evidence binds an accepted bid and uses a stable listing key',()=>{
+  const consent=buildOrdinaryStorefrontConsent(env,storefront,input,bid,window,now);
+  const first=buildOrdinaryStorefrontWinnerRequest(env,award,consent,storefront,shipTo,now);
+  const retry=buildOrdinaryStorefrontWinnerRequest(env,award,consent,storefront,shipTo,now);
+  assert.deepEqual(first,retry);
+  assert.equal(first.state,'candidate_only');
+  assert.equal(first.applicationFeeCents,864);
+  const other='10000000-0000-4000-8000-000000000006';
+  const otherConsent=buildOrdinaryStorefrontConsent(env,storefront,input,{...bid,id:other},window,now);
+  const conflict=buildOrdinaryStorefrontWinnerRequest(env,{...award,winnerBidId:other},otherConsent,storefront,shipTo,now);
+  assert.equal(conflict.requestKey,first.requestKey);
+  assert.notEqual(conflict.winnerBidId,first.winnerBidId);
+});
+
+test('ordinary storefront rejects losers, holds, future awards, stale terms and changed destinations',()=>{
+  const consent=buildOrdinaryStorefrontConsent(env,storefront,input,bid,window,now);
+  for(const patch of [{winnerBidId:'10000000-0000-4000-8000-000000000006'},{holdReason:'refund-review'},
+    {finalizedAtMs:now+1},{state:'open'},{closesAtMs:now-900},{lane:'official'}]){
+    assert.equal(buildOrdinaryStorefrontWinnerRequest(env,{...award,...patch},consent,storefront,shipTo,now),null);
+  }
+  assert.equal(buildOrdinaryStorefrontWinnerRequest(env,award,{...consent,termsVersion:'old'},storefront,shipTo,now),null);
+  assert.equal(buildOrdinaryStorefrontWinnerRequest(env,award,consent,storefront,
+    {...shipTo,address:{...shipTo.address,postal_code:'10001'}},now),null);
+  assert.equal(buildOrdinaryStorefrontConsent(env,storefront,input,{...bid,placedAtMs:now},window,now),null);
+  assert.equal(buildOrdinaryStorefrontConsent(env,storefront,{...input,consent:false},bid,window,now),null);
+  assert.equal(buildOrdinaryStorefrontWinnerRequest({...env,VERCEL_ENV:'production'},award,consent,storefront,shipTo,now),null);
 });
