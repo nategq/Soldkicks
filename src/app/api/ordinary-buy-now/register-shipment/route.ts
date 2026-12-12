@@ -3,6 +3,31 @@ import {z} from 'zod';
 import {admin,RequestError} from '@/lib/server';
 import {ordinaryConfig} from '@/lib/ordinary-buy-now-runtime';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
+import {sellerTrackingEnabled} from '@/lib/ordinary-shipment-submission';
+
+function hasRegistrarAccess(request:Request){
+  const key=process.env.ORDINARY_BUY_NOW_SHIPMENT_REGISTRAR_TOKEN;
+  const input=request.headers.get('authorization');
+  const digest=(value:string)=>createHash('sha256').update(value).digest();
+  return !!key&&key.length>=32&&!!input&&timingSafeEqual(digest(input),digest('Bearer '+key));
+}
+
+// Only authenticated operations may inspect the review queue. No buyer PII
+// or payment-provider identifiers are returned by this endpoint.
+export async function GET(request:Request){
+  try{
+    const config=ordinaryConfig();
+    if(!sellerTrackingEnabled()||new URL(request.url).origin!==config.origin)return new Response(null,{status:404});
+    if(!hasRegistrarAccess(request))return new Response(null,{status:401});
+    const {data,error}=await admin().from('ordinary_buy_now_orders')
+      .select('id,seller_tracking_number,seller_tracking_carrier,seller_tracking_submitted_at')
+      .eq('livemode',config.livemode).eq('state','paid').is('hold_reason',null)
+      .not('shipping','is',null).is('registered_at',null).not('seller_tracking_submitted_at','is',null)
+      .order('seller_tracking_submitted_at',{ascending:true}).order('id',{ascending:true}).limit(50);
+    if(error)return new Response(null,{status:503});
+    return Response.json({pending:data},{headers:{'Cache-Control':'private, no-store'}});
+  }catch(error){return new Response(null,{status:error instanceof RequestError?error.status:503});}
+}
 
 // Trusted shipping operations only. This endpoint does not buy labels or call
 // 17TRACK. The registrar must first verify a platform-issued label matches the
@@ -10,11 +35,7 @@ import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
 export async function POST(request:Request) {
   try{
     const config=ordinaryConfig();
-    const key=process.env.ORDINARY_BUY_NOW_SHIPMENT_REGISTRAR_TOKEN;
-    const input=request.headers.get('authorization');
-    const digest=(value:string)=>createHash('sha256').update(value).digest();
-    if(!key||key.length<32||!input||!timingSafeEqual(digest(input),digest('Bearer '+key)))
-      return new Response(null,{status:401});
+    if(!hasRegistrarAccess(request))return new Response(null,{status:401});
     const raw=await readLimitedCarrierBody(request,4096);
     if(!raw)return new Response(null,{status:400});
     const {orderId,trackingNumber,carrierCode}=z.object({

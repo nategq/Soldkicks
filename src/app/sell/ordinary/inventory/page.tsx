@@ -4,6 +4,8 @@ import {notFound,redirect} from 'next/navigation';
 import {admin,viewer} from '@/lib/server';
 import {ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
 import InventoryEditor from './editor';
+import ShipmentForm from './shipment-form';
+import {sellerTrackingEnabled} from '@/lib/ordinary-shipment-submission';
 
 const shipTo=z.object({
   name:z.string().min(1).max(256),
@@ -19,10 +21,14 @@ export default async function OrdinaryInventory(){
   const user=await viewer();
   if(!user?.email_confirmed_at||user.is_anonymous)redirect('/login');
   const store=admin();
+  const canSubmitTracking=sellerTrackingEnabled();
+  const columns=canSubmitTracking
+    ? 'id,title,state,tracking_number,pickup_at,hold_reason,paid_at,shipping,seller_tracking_submitted_at'
+    : 'id,title,state,tracking_number,pickup_at,hold_reason,paid_at,shipping';
   const [items,orders]=await Promise.all([
     store.from('sneaker_listings').select('id,status,brand,model_name,size_system,footwear_sizing,us_size,main_color,condition,box_status,price_cents')
       .eq('seller_id',user.id).eq('ordinary_buy_now',true).order('created_at',{ascending:false}).limit(50),
-    store.from('ordinary_buy_now_orders').select('id,title,state,tracking_number,pickup_at,hold_reason,paid_at,shipping')
+    store.from('ordinary_buy_now_orders').select(columns)
       .eq('seller_id',user.id).eq('livemode',config.livemode).not('paid_at','is',null).order('paid_at',{ascending:false}).limit(50)
   ]);
   if(items.error||orders.error)throw new Error('Ordinary inventory is unavailable');
@@ -40,6 +46,8 @@ export default async function OrdinaryInventory(){
       return <article key={order.id} className="panel space-y-2"><h3>{order.title}</h3>
       <p>{order.hold_reason?'On hold for support review':order.pickup_at?'Paid · carrier pickup verified':'Paid · carrier pickup not yet verified'}</p>
       {order.tracking_number&&<p>Tracking: {order.tracking_number}</p>}
+      {canSubmitTracking&&shipping&&!order.tracking_number&&('seller_tracking_submitted_at' in order&&order.seller_tracking_submitted_at?
+        <p>Tracking submitted for review. Carrier pickup is not yet confirmed.</p>:<ShipmentForm orderId={order.id}/>)}
       {shipping&&<details><summary>Shipping address</summary><address className="not-italic">
         {shipping.name}<br/>{shipping.address.line1}<br/>
         {shipping.address.line2&&<>{shipping.address.line2}<br/></>}

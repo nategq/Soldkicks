@@ -130,3 +130,24 @@ test('restricted or moderated orders reconcile as paid holds while clients canno
     assert.equal((await claim(db,payment)).id,null);
   }finally{await db.close();}
 });
+
+test('seller tracking stays unverified on the private paid order record',async()=>{
+  const db=await fixture();
+  try{
+    await db.exec('reset role');
+    await db.exec(await readFile(new URL('../supabase/migrations/20261212172931_ordinary_buy_now_seller_tracking.sql',import.meta.url),'utf8'));
+    await db.exec('set role service_role');
+    const order=await reserve(db);
+    const submit=`update public.ordinary_buy_now_orders set seller_tracking_number='1Z487ABC',
+      seller_tracking_carrier='UPS',seller_tracking_submitted_at=clock_timestamp() where id=$1`;
+    await assert.rejects(db.query(submit,[order.id]),/ordinary_seller_tracking_shape/);
+    await bind(db,order);
+    await settle(db,order);
+    await db.query(submit,[order.id]);
+    const recorded=await row(db,`select seller_tracking_number,tracking_number,tracking_tag,pickup_at
+      from public.ordinary_buy_now_orders where id=$1`,[order.id]);
+    assert.deepEqual(recorded,{seller_tracking_number:'1Z487ABC',tracking_number:null,tracking_tag:null,pickup_at:null});
+    await db.exec('set role authenticated');
+    await assert.rejects(db.query('select seller_tracking_number from public.ordinary_buy_now_orders'),/permission denied/);
+  }finally{await db.close();}
+});
