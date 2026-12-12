@@ -85,3 +85,28 @@ test('settlement requires the exact direct fee and rejects indirect or misbound 
     assert.throws(()=>assertOrdinaryDirectIntent(order,{...intent,...patch},intent.id));
   }
 });
+
+test('a delayed signed carrier pickup remains evidence, but old registrations and future scans do not',()=>{
+  const sixDays=6*86400_000;
+  const actualPickup=now-sixDays;
+  const registered={...shipment,paidAt:actualPickup-120_000,registeredAt:actualPickup-60_000};
+  const delayed=scan({},'InTransit_PickedUp',new Date(actualPickup).toISOString());
+  const evidence=signedOrdinaryPickup(delayed.raw,delayed.sign,key,registered,now);
+  assert.equal(evidence?.occurredAt,actualPickup);
+  assert.equal(evidence?.token,registered.token);
+  assert.equal(signedOrdinaryPickup(delayed.raw,delayed.sign,key,registered,now+2*86400_000),null);
+  assert.equal(signedOrdinaryPickup(delayed.raw,delayed.sign,key,{...registered,registeredAt:actualPickup+1},now),null);
+  const future=scan({},'InTransit_PickedUp',new Date(now+1).toISOString());
+  assert.equal(signedOrdinaryPickup(future.raw,future.sign,key,shipment,now),null);
+});
+
+test('an out-of-order provider snapshot cannot make its historical scan authoritative',()=>{
+  const body=JSON.parse(valid.raw);
+  body.data.track_info.latest_status={status:'Delivered',sub_status:'Delivered_Other'};
+  body.data.track_info.tracking={providers:[{events:[body.data.track_info.latest_event]}]};
+  body.data.track_info.latest_event={stage:'Delivered',sub_status:'Delivered_Other',time_utc:new Date(now-1).toISOString()};
+  const snapshot=Buffer.from(JSON.stringify(body));
+  const sign=createHash('sha256').update(snapshot).update('/').update(key).digest('hex');
+  assert.equal(signedOrdinaryPickup(snapshot,sign,key,shipment,now),null);
+  assert.equal(signedOrdinaryPickup(valid.raw,valid.sign,key,shipment,now)?.occurredAt,Date.parse(pickupAt));
+});

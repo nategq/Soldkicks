@@ -178,3 +178,22 @@ test('live beta destination must be allowed and immutable before beginning check
     await assert.rejects(db.query('select beta_ship_to from public.ordinary_buy_now_orders'),/permission denied/);
   }finally{await db.close();}
 });
+
+test('carrier replay cannot override the pinned pickup; a later refund hold prevents a new transfer claim',async()=>{
+  const db=await fixture();
+  try{
+    const order=await reserve(db);
+    await bind(db,order);
+    await settle(db,order);
+    await db.query(`update public.ordinary_buy_now_orders
+      set tracking_number='Track123',carrier_code=1,tracking_tag='skord_0123456789abcdefghijklmnopqrstuvwxyz',
+          registered_at=paid_at where id=$1`,[order.id]);
+    assert.equal((await claim(db,order)).id,null);
+    await db.query('update public.ordinary_buy_now_orders set pickup_at=clock_timestamp() where id=$1',[order.id]);
+    await assert.rejects(db.query("update public.ordinary_buy_now_orders set pickup_at=pickup_at+interval '1 second' where id=$1",
+      [order.id]),/binding cannot be changed/);
+    await db.query("update public.ordinary_buy_now_orders set hold_reason='refund-review' where id=$1",[order.id]);
+    assert.equal((await claim(db,order)).id,null);
+    assert.equal((await row(db,'select transfer_started_at from public.ordinary_buy_now_orders where id=$1',[order.id])).transfer_started_at,null);
+  }finally{await db.close();}
+});
