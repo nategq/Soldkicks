@@ -89,10 +89,10 @@ export default async function Home(){
     
     {!enabled&&<p className="panel muted">The marketplace is awaiting its Supabase connection.</p>}
     {error&&<p role="alert">Some marketplace data is temporarily unavailable.</p>}
+    <HomeIndependentSneakers initial={listings} enabled={enabled}/>
     {/* Community-only section: start */}
     {communityEnabled()&&await viewer()&&<Community/>}
     {/* Community-only section: end */}
-    <HomeIndependentSneakers initial={listings} enabled={enabled}/>
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
     <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>

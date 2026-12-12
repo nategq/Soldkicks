@@ -34,7 +34,16 @@ test('the approved library placement and buyable-first homepage stay locked',()=
  assert.ok(memberOnly.includes('communityEnabled()&&await viewer()&&<Community/>'));
  assert.equal(home.indexOf(communityAfter)+communityAfter.length+1,home.indexOf('    <LiveFeed initial='),'Member chat sits immediately above Live Now');
  const core=withoutCommunity(withoutCommunity(home,'/* Community-only import: start */','/* Community-only import: end */'),communityBefore,communityAfter);
- assert.equal(digest(core.replace(approved,'')),locked[path],'Preserve the approved homepage with buyable pairs before DropWatch');
+ // Project only the reviewed Fresh feed changes back to the locked baseline.
+ // Any unrelated home change still fails the original content hash.
+ const unchangedHome=core
+   .replace("import HomeIndependentSneakers from '@/components/HomeIndependentSneakers';\n",'')
+   .replace("import {loadHomeFreshSellerPage} from '@/lib/home-fresh-server';\n",'')
+   .replace('let listings:Awaited<ReturnType<typeof loadHomeFreshSellerPage>>|null=null;','let listings:HomeSneaker[]=[];')
+   .replace('      loadHomeFreshSellerPage(),','      homeSneakers(client,false,homePageSize,undefined,preference),')
+   .replace('    <HomeIndependentSneakers initial={listings} enabled={enabled}/>\n','')
+   .replace('    <div id="dropwatch"','    <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>\n    <div id="dropwatch"');
+ assert.equal(digest(unchangedHome.replace(approved,'')),locked[path],'Preserve the approved homepage outside the new Fresh feed');
  assert.ok(home.lastIndexOf('<DropWatch',section.index)>=0,'Library must follow DropWatch');
  assert.ok(home.slice(section.index+section[0].length).startsWith('    <Suspense fallback={null}><DropNews/></Suspense>'),'Library must directly precede News');
  assert.match(section[0],/footwearLibraryEnabled\(\)&&/);

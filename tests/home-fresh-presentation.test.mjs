@@ -11,7 +11,7 @@ test('homepage loads dedicated guest Fresh feed without changing Official Drops 
   const hero=home.indexOf('className="market-hero"');
   const chat=home.indexOf('<Community/>');
   const fresh=home.indexOf('<HomeIndependentSneakers initial=');
-  assert.ok(hero>=0&&hero<chat&&chat<fresh&&fresh<home.indexOf('<LiveFeed initial='));
+  assert.ok(hero>=0&&hero<fresh&&fresh<chat&&chat<home.indexOf('<LiveFeed initial='));
 });
 
 test('public Fresh cards are independently navigable and progressively reveal one seller each',()=>{
