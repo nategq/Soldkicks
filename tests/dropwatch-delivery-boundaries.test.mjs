@@ -34,7 +34,7 @@ try{
 
 function fixture(t,mode='production'){
   const env={VERCEL_ENV:mode,SUPABASE_SERVICE_ROLE_KEY:'fixture-no-service-access',DROPWATCH_EMAIL_SECRET:secret,
-    RESEND_API_KEY:'fixture-no-resend-access',RESEND_FROM_EMAIL:'Fixture <sender@example.invalid>'};
+    RESEND_API_KEY:'fixture-no-resend-access',RESEND_FROM_EMAIL:'SoldKicks <support@soldkicks.com>'};
   const old=Object.fromEntries(Object.keys(env).map(name=>[name,process.env[name]]));
   Object.assign(process.env,env);
   Object.assign(state,{requests:[],claims:[],updates:[],http:202,active:true,destination:endpoint,hidden:false,

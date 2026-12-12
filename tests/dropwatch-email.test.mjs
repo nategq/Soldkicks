@@ -23,7 +23,7 @@ test('links are expiring, action-bound and do not reveal the email or ZIP',t=>{
 });
 
 test('Preview cannot transmit release email or accept confirmation even with fixture credentials',async t=>{
-  stubEnv(t,{VERCEL_ENV:'preview',DROPWATCH_EMAIL_SECRET:secret,RESEND_API_KEY:'test',RESEND_FROM_EMAIL:'Sender <from@example.invalid>'});
+  stubEnv(t,{VERCEL_ENV:'preview',DROPWATCH_EMAIL_SECRET:secret,RESEND_API_KEY:'test',RESEND_FROM_EMAIL:'SoldKicks <support@soldkicks.com>'});
   const fetchMock=t.mock.method(globalThis,'fetch',async()=>{throw Error('Unexpected outbound request');});
   assert.equal(emailAlertsConfigured(),false);
   assert.equal(emailCronAuthorized('Bearer x'),false);
@@ -35,7 +35,7 @@ test('Preview cannot transmit release email or accept confirmation even with fix
 });
 
 test('controlled transport exercise passes the one recipient, retry key and unsubscribe header',async t=>{
-  stubEnv(t,{VERCEL_ENV:'production',DROPWATCH_EMAIL_SECRET:secret,RESEND_API_KEY:'test',RESEND_FROM_EMAIL:'Sender <from@example.invalid>'});
+  stubEnv(t,{VERCEL_ENV:'production',DROPWATCH_EMAIL_SECRET:secret,RESEND_API_KEY:'test',RESEND_FROM_EMAIL:'SoldKicks <support@soldkicks.com>'});
   const fetchMock=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:202}));
   const unsubscribe=emailLink('unsubscribe','d3ac0acc-336a-45f8-b050-6d5e43db5f4b');
   assert.equal(await sendDropWatchEmail({to:'qa@example.invalid',subject:'Fixture',text:'Transport intercepted',idempotency:'dropwatch-alert-fixture',unsubscribe}),true);
