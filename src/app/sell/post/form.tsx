@@ -1,7 +1,7 @@
 'use client';
 import ListingVariantRows from '@/components/ListingVariantRows';
 import {readAdditionalListingVariants} from '@/lib/listing-variant-input';
-import {useRef,useState,useEffect,type FormEvent,type ReactNode} from 'react';
+import {useId,useRef,useState,useEffect,type FormEvent,type ReactNode} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -105,6 +105,10 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const [supplierCost,setSupplierCost]=useState('');
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState('');
+  const marketplacePhotoId=useId();
+  // Keep the Live Room, auction pilot, and timed-bid form markup unchanged.
+  const fixedPricePhotoControls=!studio&&!pilotQueueOnly&&!pilotDelegated&&!independentQueueOnly&&mode==='buy_now';
+  const verificationNeeded=fixedPricePhotoControls&&note==='Complete seller verification in your profile';
   const [paths,setPaths]=useState<string[]>([]);
   const [libraryOpen,setLibraryOpen]=useState(false);
   const [selectedPhotos,setSelectedPhotos]=useState<LibraryPhoto[]>([]);
@@ -412,12 +416,19 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         </ul>
       </div>
     </details>}
-    <label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
+    {fixedPricePhotoControls?<div className="min-w-0 rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2"
+      onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&e.dataTransfer.files.length)choose(e.dataTransfer.files);}}>
+      <label htmlFor={marketplacePhotoId} className="mb-2 block font-semibold">Choose sneaker photos</label>
+      <p id={marketplacePhotoId+'-help'} className="muted mb-3 text-sm">Choose {listingPhotoCount.min}–{listingPhotoCount.max} JPG, PNG, or WebP photos, up to 8 MB each. Show the actual pair.</p>
+      <input id={marketplacePhotoId} aria-describedby={marketplacePhotoId+'-help'} className="block min-h-11 w-full min-w-0 max-w-full text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#F58426] file:px-4 file:py-2 file:font-semibold file:text-zinc-950"
+        type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{if(e.currentTarget.files?.length)choose(e.currentTarget.files);e.currentTarget.value='';}}/>
+      <p className="muted mt-2 text-sm">{files.length?files.length+' photo'+(files.length===1?'':'s')+' selected for upload.':'Nothing selected from this device yet.'}</p>
+    </div>:<label className="rounded-xl border border-dashed border-zinc-600 p-4 sm:col-span-2" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)choose(e.dataTransfer.files);}}>
       Drop {listingPhotoCount.min}–{listingPhotoCount.max} sneaker photos here, or select files
       <span className="muted text-sm">Show the actual pair. Add side, heel, sole, size-tag and box-label photos where available.</span>
       <input className="min-w-0" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{choose(e.target.files);e.target.value='';}}/>
       <span className="muted">{files.length} uploads selected</span>
-    </label>
+    </label>}
     <div className="space-y-2 sm:col-span-2">
       <button type="button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(value=>!value)}>My Photo Library</button>
       <p role="status">{photoCount} of {listingPhotoCount.max} photos selected</p>
@@ -449,8 +460,13 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       {savedId&&<p className="sm:col-span-2">The sneaker is in your live queue. You can retry pinning it here.</p>}
     </>}
     {studio&&!savedId&&<button type="submit" value="save-live-queue" className="sm:col-span-2" disabled={busy}>Save to Live Queue</button>}
+    {fixedPricePhotoControls&&<div className="sm:col-span-2">
+      <p role="status" className="wrap-break-word">{note}</p>
+      {verificationNeeded&&<Link href="/profile?view=seller" target="_blank" rel="noopener noreferrer"
+        className="mt-1 inline-flex min-h-11 items-center font-semibold text-sky-300 underline">Check seller verification (opens in a new tab)</Link>}
+    </div>}
     <button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
-    <p role="status" className="wrap-break-word sm:col-span-2">{note}</p>
+    {!fixedPricePhotoControls&&<p role="status" className="wrap-break-word sm:col-span-2">{note}</p>}
   </fieldset></form>}
   </div>;
 }
