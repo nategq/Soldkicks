@@ -2,6 +2,20 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
+import {registerHooks} from 'node:module';
+
+const hooks = registerHooks({resolve(specifier, context, next) {
+  const path = context.parentURL ?? '';
+  if (specifier === 'server-only' && path.endsWith('/ordinary-storefront-schedule-adapter.ts'))
+    return {url:'data:text/javascript,export {}',shortCircuit:true};
+  const modules = ['./listing-input','./listing-photos','./market','./ordinary-auction-preflight',
+    './ordinary-buy-now-onboarding','./ordinary-buy-now-payments','./ordinary-beta-shipping','./storefront-bid-window'];
+  return next(/\/(?:ordinary-storefront-schedule-adapter|listing-input|ordinary-auction-preflight)\.ts$/.test(path)
+    && modules.includes(specifier) ? specifier+'.ts' : specifier,context);
+}});
+const {stageOrdinaryScheduledStorefrontListing} = await import('../src/lib/ordinary-storefront-schedule-adapter.ts');
+hooks.deregister();
+
 
 const sql = name => readFile(new URL('../supabase/' + name, import.meta.url), 'utf8');
 const schema = 'soldkicks_ordinary_auction_review';
@@ -103,8 +117,90 @@ test('isolated storefront writer atomically creates one admitted listing without
     await assert.rejects(db.query('select * from '+schema+'.scopes'),{code:'42501'});
     await assert.rejects(db.query('insert into public.sneaker_listings(seller_id) values ($1)',[other]),{code:'42501'});
     await assert.rejects(db.query('select '+schema+'.admit_new_storefront_listing($1,$2,false)',[id(99),seller]),{code:'42501'});
-    const listing = await create(payload(seller));
-    assert.match(listing,/^[a-f0-9-]{36}$/);
+
+    // Simulate the genuinely server-owned authentication / canonical form
+    // callbacks; this is not a browser JWT check. The narrow SQL callback
+    // reaches the actual function running under the confined fixture role.
+    const preview = 'soldkicks-fixture-extra-a4a9.vercel.app';
+    const origin = 'https://' + preview;
+    const env = {VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks/ordinary-auction-review',
+      ORDINARY_AUCTION_PREFLIGHT:'1',STRIPE_MODE:'test',
+      NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',
+      VERCEL_URL:preview,ORDINARY_BUY_NOW_SANDBOX_STRIPE_KEY:'rk_test_fixture'};
+    const opaqueForm = Symbol('validated only by injected canonical callback');
+    const request = {method:'POST',origin,raw:opaqueForm};
+    const canonical = {...payload(seller)};
+    delete canonical.authenticity_attested;
+    const values = {...canonical,seller_id:seller,listing_type:'timed_auction',status:'active',
+      buy_now_cents:null,retail_price_cents:null,storefront_starts_at:startsAt,
+      ends_at:new Date(Date.parse(startsAt)+300000).toISOString(),
+      storefront_duration_seconds:300,storefront_drop_notify_requested:true};
+    const projection = {lane:'in_hand',requestedPublishAt:startsAt,authenticityAttested:true,values};
+    const now = Date.now();
+    let authReads = 0, validations = 0, writes = 0;
+    const session = {
+      actor:{id:seller,email_confirmed_at:new Date(now-1000).toISOString(),is_anonymous:false},
+      target:{databaseRef:'uorfkmptxsgwdkezacyc',origin,stripeMode:'test',protectedPreview:true},
+      seller:{user_id:seller,stripe_account_id:'acct_fixture001',terms_version:'2026-12-12-direct-v1',livemode:false,ready:true},
+      writerSubjectId:seller,
+      insertScheduled:async args => {
+        writes++;
+        assert.deepEqual(Object.keys(args).sort(),['p_duration_seconds','p_item','p_starts_at']);
+        assert.equal(args.p_item.seller_id,undefined);
+        assert.equal(args.p_item.storefront_drop_notify_requested,undefined);
+        return create(args.p_item,args.p_starts_at,args.p_duration_seconds);
+      },
+    };
+    function port(overrides = {}) {
+      return {
+        getVerifiedSession:async () => { authReads++; return session; },
+        validateCanonicalForm:async (raw,actor,observedAt) => {
+          validations++;
+          assert.equal(raw,opaqueForm);
+          assert.equal(actor,seller);
+          assert.equal(observedAt,now);
+          return projection;
+        },
+        ...overrides,
+      };
+    }
+    const stage = (runtime, details, scopedPort) => stageOrdinaryScheduledStorefrontListing(runtime,details,scopedPort,now);
+    assert.equal(await stage({...env,VERCEL_ENV:'production'},request,port()),null);
+    assert.equal(await stage(env,{...request,origin:'https://soldkicks.com'},port()),null);
+    assert.equal(await stage(env,{...request,method:'GET'},port()),null);
+    assert.equal(authReads,0);
+    for (const different of [
+      {...session,writerSubjectId:other},
+      {...session,actor:{...session.actor,is_anonymous:true}},
+      {...session,actor:{...session.actor,email_confirmed_at:null}},
+      {...session,seller:{...session.seller,user_id:other}},
+      {...session,seller:{...session.seller,ready:false}},
+      {...session,target:{...session.target,protectedPreview:false}},
+      {...session,target:{...session.target,databaseRef:'aloahvgxogdhyflipppr'}},
+    ]) {
+      assert.equal(await stage(env,request,port({getVerifiedSession:async () => different})),null);
+    }
+    assert.equal(validations,0);
+    for (const rejected of [
+      {...projection,lane:'supplier'},
+      {...projection,authenticityAttested:false},
+      {...projection,requestedPublishAt:null},
+      {...projection,values:{...values,listing_type:'live_auction'}},
+      {...projection,values:{...values,seller_id:other}},
+      {...projection,values:{...values,photo_urls:[photo(other)]}},
+      {...projection,values:{...values,us_size:9.25}},
+      {...projection,values:{...values,is_official:true}},
+      {...projection,values:{...values,ends_at:startsAt}},
+    ]) assert.equal(await stage(env,request,port({validateCanonicalForm:async () => rejected})),null);
+    assert.equal(writes,0);
+
+    const saved = await stage(env,request,port());
+    assert.match(saved.id,/^[a-f0-9-]{36}$/);
+    assert.equal(saved.scheduled,true);
+    assert.equal(saved.state,'sandbox_rehearsal');
+    assert.equal(writes,1);
+    assert.equal(validations,1);
+    const listing = saved.id;
     await db.exec('reset role');
 
     const rows = await db.query('select l.*,s.seller_account,o.lane from public.sneaker_listings l join '+schema+
