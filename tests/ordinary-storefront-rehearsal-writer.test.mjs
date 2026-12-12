@@ -4,14 +4,15 @@ import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 import {registerHooks} from 'node:module';
 
+const libRoot = new URL('../src/lib/', import.meta.url);
 const hooks = registerHooks({resolve(specifier, context, next) {
   const path = context.parentURL ?? '';
   if (specifier === 'server-only' && path.endsWith('/ordinary-storefront-schedule-adapter.ts'))
     return {url:'data:text/javascript,export {}',shortCircuit:true};
-  const modules = ['./listing-input','./listing-photos','./market','./ordinary-auction-preflight',
-    './ordinary-buy-now-onboarding','./ordinary-buy-now-payments','./ordinary-beta-shipping','./storefront-bid-window'];
-  return next(/\/(?:ordinary-storefront-schedule-adapter|listing-input|ordinary-auction-preflight)\.ts$/.test(path)
-    && modules.includes(specifier) ? specifier+'.ts' : specifier,context);
+  if (specifier.startsWith('@/lib/')) return next(new URL(specifier.slice(6)+'.ts',libRoot).href,context);
+  const modules = ['./listing-creation','./market','./ordinary-auction-preflight','./ordinary-buy-now-onboarding',
+    './ordinary-buy-now-payments','./ordinary-beta-shipping','./listing-footwear-category','./footwear-sizing','./localized-footwear'];
+  return next(path.startsWith(libRoot.href) && modules.includes(specifier) ? specifier+'.ts' : specifier,context);
 }});
 const {stageOrdinaryScheduledStorefrontListing} = await import('../src/lib/ordinary-storefront-schedule-adapter.ts');
 hooks.deregister();
@@ -127,22 +128,21 @@ test('isolated storefront writer atomically creates one admitted listing without
       ORDINARY_AUCTION_PREFLIGHT:'1',STRIPE_MODE:'test',
       NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',
       VERCEL_URL:preview,ORDINARY_BUY_NOW_SANDBOX_STRIPE_KEY:'rk_test_fixture'};
-    const opaqueForm = Symbol('validated only by injected canonical callback');
-    const request = {method:'POST',origin,raw:opaqueForm};
-    const canonical = {...payload(seller)};
-    delete canonical.authenticity_attested;
-    const values = {...canonical,seller_id:seller,listing_type:'timed_auction',status:'active',
-      buy_now_cents:null,retail_price_cents:null,storefront_starts_at:startsAt,
-      ends_at:new Date(Date.parse(startsAt)+300000).toISOString(),
-      storefront_duration_seconds:300,storefront_drop_notify_requested:true};
-    const projection = {lane:'in_hand',requestedPublishAt:startsAt,authenticityAttested:true,values};
+    const raw = {...payload(seller),photos:[seller+'/pair.png'],listing_type:'timed_auction',
+      duration_seconds:300,publish_at:startsAt};
+    delete raw.photo_urls;
+    const request = {method:'POST',origin,raw};
     const now = Date.now();
-    let authReads = 0, validations = 0, writes = 0;
+    let authReads = 0, photoReads = 0, writes = 0;
     const session = {
       actor:{id:seller,email_confirmed_at:new Date(now-1000).toISOString(),is_anonymous:false},
       target:{databaseRef:'uorfkmptxsgwdkezacyc',origin,stripeMode:'test',protectedPreview:true},
       seller:{user_id:seller,stripe_account_id:'acct_fixture001',terms_version:'2026-12-12-direct-v1',livemode:false,ready:true},
       writerSubjectId:seller,
+      photoReader:{
+        exists:async path => {photoReads++; return {data:path===seller+'/pair.png',error:null};},
+        getPublicUrl:path => ({data:{publicUrl:photo(path.split('/')[0])}}),
+      },
       insertScheduled:async args => {
         writes++;
         assert.deepEqual(Object.keys(args).sort(),['p_duration_seconds','p_item','p_starts_at']);
@@ -152,17 +152,7 @@ test('isolated storefront writer atomically creates one admitted listing without
       },
     };
     function port(overrides = {}) {
-      return {
-        getVerifiedSession:async () => { authReads++; return session; },
-        validateCanonicalForm:async (raw,actor,observedAt) => {
-          validations++;
-          assert.equal(raw,opaqueForm);
-          assert.equal(actor,seller);
-          assert.equal(observedAt,now);
-          return projection;
-        },
-        ...overrides,
-      };
+      return {getVerifiedSession:async () => {authReads++; return session;}, ...overrides};
     }
     const stage = (runtime, details, scopedPort) => stageOrdinaryScheduledStorefrontListing(runtime,details,scopedPort,now);
     assert.equal(await stage({...env,VERCEL_ENV:'production'},request,port()),null);
@@ -180,18 +170,20 @@ test('isolated storefront writer atomically creates one admitted listing without
     ]) {
       assert.equal(await stage(env,request,port({getVerifiedSession:async () => different})),null);
     }
-    assert.equal(validations,0);
+    assert.equal(photoReads,0);
     for (const rejected of [
-      {...projection,lane:'supplier'},
-      {...projection,authenticityAttested:false},
-      {...projection,requestedPublishAt:null},
-      {...projection,values:{...values,listing_type:'live_auction'}},
-      {...projection,values:{...values,seller_id:other}},
-      {...projection,values:{...values,photo_urls:[photo(other)]}},
-      {...projection,values:{...values,us_size:9.25}},
-      {...projection,values:{...values,is_official:true}},
-      {...projection,values:{...values,ends_at:startsAt}},
-    ]) assert.equal(await stage(env,request,port({validateCanonicalForm:async () => rejected})),null);
+      {...raw,dropship:{supplier_name:'Fixture',supplier_sku:'PAIR',supplier_cost_cents:1000,
+        shipping_min_days:1,shipping_max_days:2}},
+      {...raw,authenticity_attested:false},
+      {...raw,publish_at:undefined},
+      {...raw,listing_type:'live_auction'},
+      {...raw,photos:[other+'/pair.png']},
+      {...raw,us_size:9.25},
+      {...raw,is_official:true},
+    ]) assert.equal(await stage(env,{...request,raw:rejected},port()),null);
+    assert.equal(photoReads,0);
+    assert.equal(await stage(env,{...request,raw:{...raw,photos:[seller+'/missing.png'],publish_at:'2026-01-01T00:00:00.000Z'}},port()),null);
+    assert.equal(photoReads,1); // Canonical Storage check occurs before window validation.
     assert.equal(writes,0);
 
     const saved = await stage(env,request,port());
@@ -199,7 +191,7 @@ test('isolated storefront writer atomically creates one admitted listing without
     assert.equal(saved.scheduled,true);
     assert.equal(saved.state,'sandbox_rehearsal');
     assert.equal(writes,1);
-    assert.equal(validations,1);
+    assert.equal(photoReads,2);
     const listing = saved.id;
     await db.exec('reset role');
 

@@ -27,7 +27,7 @@ const serverFixture='data:text/javascript,'+encodeURIComponent(`
     from:()=>query,
     rpc:(name,args)=>{state.writes.push({name,...args});return {data:name==='adjust_seller_inventory_variant'?args.p_units:'<ITEM>',error:null};},
     storage:{from:()=>({
-      exists:()=>({data:true,error:null}),
+      exists:path=>{state.photoReads?.push(path);return {data:!state.photoMissing,error:null};},
       getPublicUrl:path=>({data:{publicUrl:'https://soldkicks.test/photo/'+path}}),
     })},
   });
@@ -161,5 +161,41 @@ test('explicit primary pilot queue sends only validated fields and owned raw pho
     state.actor=previousActor;
     for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
     hook.deregister();
+  }
+});
+
+test('mounted creation keeps canonical scheduled values and checks Storage before schedule errors',async()=>{
+  const before=state.writes.length;
+  const timed={...create,listing_type:'timed_auction',duration_seconds:300,
+    publish_at:'2026-01-01T00:00:00.000Z'};
+  state.photoReads=[];
+  try{
+    state.photoMissing=true;
+    let response=await POST(request('POST',timed));
+    assert.equal(response.status,400);
+    assert.equal((await response.json()).error,'A sneaker photo could not be verified');
+    assert.deepEqual(state.photoReads,create.photos);
+    state.photoMissing=false;
+    response=await POST(request('POST',timed));
+    assert.equal(response.status,400);
+    assert.equal((await response.json()).error,'Choose a publish date and time in the future.');
+    assert.equal(state.writes.length,before);
+
+    const startsAt=new Date(Date.now()+3600000).toISOString();
+    response=await POST(request('POST',{...timed,publish_at:startsAt}));
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).scheduled,true);
+    const saved=state.writes.at(-1);
+    assert.equal(saved.listing_type,'timed_auction');
+    assert.equal(saved.status,'active');
+    assert.equal(saved.seller_id,actor);
+    assert.equal(saved.storefront_starts_at,startsAt);
+    assert.equal(saved.ends_at,new Date(Date.parse(startsAt)+300000).toISOString());
+    assert.equal(saved.storefront_duration_seconds,300);
+    assert.equal(saved.storefront_drop_notify_requested,true);
+    assert.equal(saved.buy_now_cents,null);
+  }finally{
+    delete state.photoReads;
+    delete state.photoMissing;
   }
 });
