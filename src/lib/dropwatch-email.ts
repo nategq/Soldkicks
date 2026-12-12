@@ -1,3 +1,4 @@
+import {soldKicksTransactionalSender} from './soldkicks-transactional-sender.mjs';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {renderSoldKicksTransactionalEmail} from './soldkicks-transactional-email.mjs';
 
@@ -5,7 +6,7 @@ export const soldKicksOrigin='https://soldkicks.com';
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const key=()=>process.env.DROPWATCH_EMAIL_SECRET?.trim()??'';
 export function emailAlertsConfigured(){
-  return process.env.VERCEL_ENV==='production'&&key().length>=32&&Boolean(process.env.RESEND_API_KEY?.trim())&&Boolean(process.env.RESEND_FROM_EMAIL?.trim());
+  return process.env.VERCEL_ENV==='production'&&key().length>=32&&Boolean(process.env.RESEND_API_KEY?.trim())&&Boolean(soldKicksTransactionalSender(process.env.RESEND_FROM_EMAIL));
 }
 function signature(value:string){return createHmac('sha256',key()).update(value).digest('hex');}
 function equal(a:string,b:string){
@@ -63,12 +64,13 @@ export function renderDropWatchReminder({subject,releaseId,shoe,timing,msrp,unsu
 export async function sendDropWatchEmail({to,subject,text,html,idempotency,unsubscribe}:{
   to:string;subject:string;text:string;html?:string;idempotency:string;unsubscribe?:string;
 }){
-  if(!emailAlertsConfigured())return false;
+  const sender=soldKicksTransactionalSender(process.env.RESEND_FROM_EMAIL);
+  if(!sender||!emailAlertsConfigured())return false;
   try{
     const response=await fetch('https://api.resend.com/emails',{
       method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4500),
       headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY?.trim(),'Content-Type':'application/json','Idempotency-Key':idempotency},
-      body:JSON.stringify({from:process.env.RESEND_FROM_EMAIL?.trim(),to:[to],subject,text,...(html?{html}:{}),
+      body:JSON.stringify({...sender,to:[to],subject,text,...(html?{html}:{}),
         ...(unsubscribe?{headers:{'List-Unsubscribe':'<'+unsubscribe+'>'}}:{})}),
     });
     await response.body?.cancel();

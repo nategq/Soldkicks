@@ -1,6 +1,7 @@
 import 'server-only';
 import {renderSoldKicksTransactionalEmail} from './soldkicks-transactional-email.mjs';
 import {admin} from '@/lib/server';
+import {soldKicksTransactionalSender} from './soldkicks-transactional-sender.mjs';
 import {sellerReadyEmailCanRetry} from '@/lib/seller-ready-email-policy';
 
 export async function notifySellerReady(client: ReturnType<typeof admin>, sellerId: string) {
@@ -20,8 +21,8 @@ export async function notifySellerReady(client: ReturnType<typeof admin>, seller
   // Never send to the Stripe contact email or an unconfirmed address.
   if (!user?.email || !user.email_confirmed_at) return;
   const key=process.env.RESEND_API_KEY;
-  const from=process.env.RESEND_FROM_EMAIL;
-  if (!key || !from) throw new Error('Seller email configuration missing');
+  const sender=soldKicksTransactionalSender(process.env.RESEND_FROM_EMAIL);
+  if (!key || !sender) throw new Error('Seller email configuration missing');
 
   const content=renderSoldKicksTransactionalEmail({
     subject:'🚀 You’re ready to sell on SoldKicks!',eyebrow:'✅ STRIPE CONNECT COMPLETE',
@@ -44,9 +45,9 @@ export async function notifySellerReady(client: ReturnType<typeof admin>, seller
       'Idempotency-Key':'soldkicks/seller-ready/'+sellerId,
     },
     body:JSON.stringify({
-      from,
-      to:[user.email],
       ...content,
+      ...sender,
+      to:[user.email],
     }),
     signal:AbortSignal.timeout(8000),
   });

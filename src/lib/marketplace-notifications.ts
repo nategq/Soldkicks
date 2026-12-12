@@ -1,5 +1,6 @@
 import 'server-only';
 import {admin} from '@/lib/server';
+import {soldKicksTransactionalSender} from './soldkicks-transactional-sender.mjs';
 import {marketplaceNoticeKey,renderMarketplaceNotice,type MarketplaceNotice} from '@/lib/marketplace-notification-policy';
 
 export type MarketplaceNoticeResult='sent'|'skipped'|'retry';
@@ -11,8 +12,8 @@ export async function notifyMarketplace(notice:MarketplaceNotice):Promise<Market
   const content=renderMarketplaceNotice(notice);
   if(!hash||!content)return 'skipped';
   const key=process.env.RESEND_API_KEY?.trim();
-  const from=process.env.RESEND_FROM_EMAIL?.trim();
-  if(!key||!from){console.error('Marketplace notification sender is not configured');return 'retry';}
+  const sender=soldKicksTransactionalSender(process.env.RESEND_FROM_EMAIL);
+  if(!key||!sender){console.error('Marketplace notification sender is not configured');return 'retry';}
 
   try{
     const client=admin();
@@ -33,7 +34,7 @@ export async function notifyMarketplace(notice:MarketplaceNotice):Promise<Market
     const res=await fetch('https://api.resend.com/emails',{
       method:'POST',
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'soldkicks/transaction/'+hash},
-      body:JSON.stringify({from,to:[email],...content}),
+      body:JSON.stringify({...content,...sender,to:[email]}),
       signal:AbortSignal.timeout(6000),
     });
     if(!res.ok){
