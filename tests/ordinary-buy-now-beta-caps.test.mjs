@@ -162,7 +162,8 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     // This SQL runs only in the disposable in-memory fixture, never migrations.
     await db.exec(`
       grant usage on schema ${schema} to service_role;
-      grant select on ${schema}.controls,${schema}.invites,${schema}.full_refund_dispositions to service_role;
+      grant select on ${schema}.controls,${schema}.invites,
+        ${schema}.full_refund_dispositions,${schema}.delivery_dispositions to service_role;
       grant update(revision) on ${schema}.controls to service_role;
       grant execute on function ${schema}.counts_against_capacity(uuid,text,text,text),
         public.reserve_ordinary_buy_now_cap_rehearsal(uuid,uuid),
@@ -183,6 +184,33 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     await assert.rejects(db.exec('update '+schema+'.invites set enabled=false'),{code:'42501'});
     await assert.rejects(record(25000),{code:'42501'});
     await db.exec('reset role');
+    // Delivery evidence can resolve an order, but cannot be claimed by the
+    // checkout role and is never released by pickup or tracking alone.
+    const tag='skord_'+'k'.repeat(32), ref='b'.repeat(64);
+    const recordedAt=Date.now(), delivery=new Date(recordedAt-1_000).toISOString();
+    await db.query(`update public.ordinary_buy_now_orders set state='paid',
+      session_started_at=clock_timestamp(),session_id='cs_test_deliveryFixture',
+      paid_at=$2,intent_id='pi_deliveryFixture',charge_id='ch_deliveryFixture',
+      tracking_number='FixtureTracking',tracking_tag=$3,carrier_code=3011,registered_at=$4,pickup_at=$5 where id=$1`,
+      [fresh.id,new Date(recordedAt-8000).toISOString(),tag,new Date(recordedAt-6000).toISOString(),new Date(recordedAt-4000).toISOString()]);
+    const delivered=async (carrier=3011,stamp=delivery,key=ref)=>(await db.query('select '+schema+
+      '.record_verified_delivery($1,$2,$3,$4,$5,$6) as ok',[fresh.id,'ch_deliveryFixture',tag,carrier,stamp,key])).rows[0].ok;
+    const current=async()=>(await db.query('select '+schema+
+      '.counts_against_capacity(id,state,hold_reason,charge_id) as counts from public.ordinary_buy_now_orders where id=$1',
+      [fresh.id])).rows[0].counts;
+    assert.equal(await current(),true);
+    assert.equal(await delivered(12),false);
+    assert.equal(await delivered(3011,new Date(recordedAt-5000).toISOString()),false);
+    await db.exec('set role service_role');
+    await assert.rejects(delivered(),{code:'42501'});
+    await db.exec('reset role');
+    assert.equal(await delivered(),true);
+    assert.equal(await delivered(),true);
+    assert.equal(await delivered(3011,delivery,'c'.repeat(64)),false);
+    assert.equal(await current(),false);
+    await db.query("update public.ordinary_buy_now_orders set hold_reason='dispute-review' where id=$1",[fresh.id]);
+    assert.equal(await current(),true);
+    assert.equal(await delivered(),false);
     for(const role of ['anon','authenticated']){
       await db.exec('set role '+role);
       await assert.rejects(cappedReserve(13),{code:'42501'});

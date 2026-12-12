@@ -67,8 +67,46 @@ $fn$;
 revoke all on function soldkicks_ordinary_beta_review.record_full_refund(uuid,text,text,integer,text,boolean)
   from public, anon, authenticated, service_role;
 
--- A later dispute supersedes refund review and makes the immutable order
--- count against capacity again. Do not release capacity on elapsed time or pickup.
+-- Verified delivery is an alternate way to retire an unresolved slot.
+-- Caller must validate a signed provider payload before calling this dormant
+-- candidate. Never treat label registration or pickup alone as delivery.
+create table soldkicks_ordinary_beta_review.delivery_dispositions (
+  order_id uuid primary key references public.ordinary_buy_now_orders(id),
+  charge_id text not null unique check (charge_id ~ '^ch_[A-Za-z0-9]+$'),
+  reference text not null unique check (reference ~ '^[a-f0-9]{64}$'),
+  delivered_at timestamptz not null
+);
+alter table soldkicks_ordinary_beta_review.delivery_dispositions enable row level security;
+revoke all on soldkicks_ordinary_beta_review.delivery_dispositions from public, anon, authenticated, service_role;
+
+create function soldkicks_ordinary_beta_review.record_verified_delivery(
+  p_order uuid,p_charge text,p_tag text,p_carrier integer,p_delivery timestamptz,p_reference text
+) returns boolean language plpgsql security invoker set search_path='' as $fn$
+declare
+  o public.ordinary_buy_now_orders%rowtype;
+begin
+  select * into o from public.ordinary_buy_now_orders where id=p_order for update;
+  if not found or o.livemode or o.state<>'paid' or o.hold_reason is not null
+    or o.charge_id is null or p_charge is distinct from o.charge_id
+    or o.tracking_tag is null or p_tag is distinct from o.tracking_tag
+    or o.carrier_code is null or p_carrier is distinct from o.carrier_code
+    or o.registered_at is null or o.pickup_at is null
+    or p_delivery is null or p_delivery<=o.pickup_at or p_delivery>clock_timestamp()
+    or p_delivery<clock_timestamp()-interval '7 days'
+    or p_reference is null or p_reference !~ '^[a-f0-9]{64}$' then return false; end if;
+  update soldkicks_ordinary_beta_review.controls set revision=revision+1 where not livemode;
+  if not found then return false; end if;
+  insert into soldkicks_ordinary_beta_review.delivery_dispositions(order_id,charge_id,reference,delivered_at)
+    values(o.id,o.charge_id,p_reference,p_delivery) on conflict do nothing;
+  return exists (select 1 from soldkicks_ordinary_beta_review.delivery_dispositions d
+    where d.order_id=o.id and d.charge_id=o.charge_id and d.reference=p_reference and d.delivered_at=p_delivery);
+end
+$fn$;
+revoke all on function soldkicks_ordinary_beta_review.record_verified_delivery(uuid,text,text,integer,timestamptz,text)
+  from public, anon, authenticated, service_role;
+
+-- A later dispute or carrier hold makes the order count again.
+-- Do not release capacity on elapsed time or pickup.
 create function soldkicks_ordinary_beta_review.counts_against_capacity(
   p_order uuid,p_state text,p_hold text,p_charge text
 ) returns boolean language sql stable security invoker set search_path='' as $fn$
@@ -76,6 +114,10 @@ create function soldkicks_ordinary_beta_review.counts_against_capacity(
     p_hold is not distinct from 'refund-review' and p_state in ('paid','blocked')
     and exists(select 1 from soldkicks_ordinary_beta_review.full_refund_dispositions f
       where f.order_id=p_order and f.charge_id=p_charge)
+  ) and not (
+    p_hold is null and p_state='paid'
+    and exists(select 1 from soldkicks_ordinary_beta_review.delivery_dispositions d
+      where d.order_id=p_order and d.charge_id=p_charge)
   );
 $fn$;
 revoke all on function soldkicks_ordinary_beta_review.counts_against_capacity(uuid,text,text,text)
@@ -116,7 +158,7 @@ begin
   -- Deliberately conservative: paid or blocked orders remain counted. Elapsed
   -- time, pickup, or a submitted tracking number are not financial resolution.
   -- The existing RPC can only void a reservation that is safe to release.
-  -- Only a reconciled full refund can clear capacity in this rehearsal.
+  -- Only a reconciled full refund or verified terminal delivery can clear paid capacity.
   select
     count(*) filter (where seller_id = new.seller_id),
     coalesce(sum(total_cents), 0)
