@@ -23,7 +23,8 @@ const candidate = (name) => readFile(new URL('../supabase/release-candidates/' +
 const schema = 'soldkicks_ordinary_auction_review';
 const lane = 'ordinary_storefront';
 const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
-const [seller, buyer, listing, bidId, shippingPin] = [id(1), id(2), id(3), id(4), id(5)];
+const [seller, buyer, listing, shippingPin] = [id(1), id(2), id(3), id(5)];
+const [otherBidId, canonicalBidId] = ['9007199254740992','9007199254740993'];
 const account = 'acct_fixture';
 const amount = 1999;
 const enrollment = expressEnrollmentParams(seller, 'fixture@example.test');
@@ -48,13 +49,11 @@ const context = {
 };
 const shipping = {name:'Fixture buyer',address:{line1:'1 Fixture Lane',city:'Newark',state:'NJ',postal_code:'07101',country:'US'}};
 const authorization = {consent:true,bidCents:amount,shipTo:shipping};
-const bid = {id:bidId,listingId:listing,sellerId:seller,buyerId:buyer,amountCents:amount,placedAtMs};
+const bid = {canonicalBidId,listingId:listing,sellerId:seller,buyerId:buyer,amountCents:amount,placedAtMs};
 const ownership = {fencing:'exclusive_test_lane',legacySettlement:'absent_and_fenced'};
 const consentFacts = {...ownership, context, bid, bidWindow, authorization, shippingPinId:shippingPin};
-const award = {lane,listingType:'timed_auction',listingId:listing,winnerBidId:bidId,sellerId:seller,buyerId:buyer,
+const award = {lane,listingType:'timed_auction',listingId:listing,canonicalWinnerBidId:canonicalBidId,sellerId:seller,buyerId:buyer,
   amountCents:amount,...bidWindow,finalizedAtMs:closesAtMs,state:'finalized',holdReason:null};
-const consent = buildOrdinaryStorefrontConsent(env, context, authorization, bid, bidWindow, now);
-const awardFacts = {...ownership, ordinal:1, award, consent, context, resolvedShippingPin:{id:shippingPin,shipping}};
 
 test('storefront adapter records exact locked bid consent and reserves only its canonical first award', async () => {
   const db = new PGlite();
@@ -62,9 +61,25 @@ test('storefront adapter records exact locked bid consent and reserves only its 
     await db.exec('create role anon; create role authenticated; create role service_role;');
     await db.exec(await candidate('soldkicks-ordinary-auction-consent-and-claims.sql'));
     await db.exec(await candidate('soldkicks-ordinary-auction-winner-attempts.sql'));
-    await db.exec('create table public.sneaker_listings(id uuid primary key)');
+
+    await db.exec(`
+      create table public.sneaker_listings (
+        id uuid primary key,seller_id uuid not null,status text not null default 'active',
+        listing_type text not null default 'timed_auction',is_official boolean not null default false,
+        is_dropship boolean not null default false,ordinary_buy_now boolean not null default false,
+        stream_id uuid,listing_group_id uuid,moderated_at timestamptz,
+        high_bidder_id uuid,high_bid_cents integer,storefront_starts_at timestamptz,ends_at timestamptz
+      );
+      create table public.bids (
+        id bigint generated always as identity primary key,listing_id uuid not null references public.sneaker_listings,
+        bidder_id uuid not null,amount_cents integer not null,created_at timestamptz not null
+      );
+      create table public.storefront_preview_bid_consents (bid_id bigint primary key references public.bids);
+    `);
     await db.exec(await candidate('soldkicks-ordinary-storefront-lane-fence.sql'));
-    await db.query('insert into public.sneaker_listings values($1)',[listing]);
+    await db.exec(await candidate('soldkicks-ordinary-storefront-bid-projection.sql'));
+    await db.query('insert into public.sneaker_listings(id,seller_id,high_bidder_id,high_bid_cents,storefront_starts_at,ends_at) values($1,$2,$3,$4,$5,$6)',
+      [listing,seller,buyer,amount,new Date(opensAtMs).toISOString(),new Date(closesAtMs).toISOString()]);
     await db.query('insert into ' + schema +
       '.scopes(lane,scope_id,listing_id,seller_id,seller_account,opens_at,closes_at) values($1,$2,$2,$3,$4,$5,$6)',
       [lane, listing, seller, account, new Date(opensAtMs).toISOString(),new Date(closesAtMs).toISOString()]);
@@ -74,21 +89,46 @@ test('storefront adapter records exact locked bid consent and reserves only its 
     assert.equal(await record(consentFacts), false); // JS fence claims are not a durable owner.
     await db.query('insert into ' + schema + ".storefront_lane_owners (listing_id,seller_id,lane) values($1,$2,'ordinary_storefront_sandbox')",
       [listing,seller]); // The separate lane-fence fixture exercises canonical binding.
+
+    assert.equal(await record(consentFacts), false); // No canonical bid projection.
+    for (const canonical of [canonicalBidId, otherBidId]) {
+      await db.query('insert into public.bids(id,listing_id,bidder_id,amount_cents,created_at) overriding system value values($1,$2,$3,$4,$5)',
+        [canonical,listing,buyer,amount,new Date(placedAtMs).toISOString()]);
+    }
+    assert.equal(await record(consentFacts), false); // A canonical bid alone is not a projection.
+    async function projectWithConsent(canonical) {
+      const projection = await db.query('select '+schema+'.project_storefront_bid($1,$2,$3,$4,false) as value',
+        [listing,canonical,buyer,amount]);
+      const evidence = projection.rows[0].value;
+      assert.match(evidence,/^[0-9a-f-]{36}$/);
+      return buildOrdinaryStorefrontConsent(env, context, authorization, {...bid,id:evidence}, bidWindow, now);
+    }
+    const consent = await projectWithConsent(canonicalBidId);
+    const otherConsent = await projectWithConsent(otherBidId);
+    const awardFacts = {...ownership, ordinal:1, award, consent, context, resolvedShippingPin:{id:shippingPin,shipping}};
     assert.equal(await reserve(awardFacts), null); // No private consent to match yet.
     assert.equal(await record({...consentFacts, legacySettlement:'unknown'}), false);
     assert.equal(await record({...consentFacts, bidWindow:{...bidWindow,closesAtMs:closesAtMs-100}}), false);
     assert.equal(await record(consentFacts, {...env,VERCEL_ENV:'production'}), false);
+
+    assert.equal(await record({...consentFacts,bid:{...bid,canonicalBidId:Number(canonicalBidId)}}), false);
+    assert.equal(await record({...consentFacts,bid:{...bid,canonicalBidId:'9223372036854775808'}}), false);
+    assert.equal(await record({...consentFacts,bid:{...bid,id:id(99)}}), true); // Ignore caller-supplied UUID.
     assert.equal(await record(consentFacts), true);
-    assert.equal(await record(consentFacts), true);
+    assert.equal(await record({...consentFacts,bid:{...bid,canonicalBidId:otherBidId}}), true);
     assert.equal(await record({...consentFacts, shippingPinId:id(6)}), false);
 
     assert.equal(await reserve({...awardFacts, ordinal:2}), null);
-    assert.equal(await reserve({...awardFacts, award:{...award,winnerBidId:id(7)}}), null);
+
+    assert.equal(await reserve({...awardFacts, award:{...award,canonicalWinnerBidId:'1',winnerBidId:consent.bidId}}), null);
+    assert.equal(await reserve({...awardFacts, consent:otherConsent,
+      award:{...award,canonicalWinnerBidId:otherBidId}}), null); // An older same-bidder same-amount ID cannot win.
+    assert.equal(await reserve({...awardFacts, consent:otherConsent}), null);
     assert.equal(await reserve({...awardFacts, award:{...award,holdReason:'disputed'}}), null);
     assert.equal(await reserve({...awardFacts, resolvedShippingPin:{id:id(6),shipping}}), null);
     assert.equal(await reserve({...awardFacts, resolvedShippingPin:{id:shippingPin,
       shipping:{...shipping,address:{...shipping.address,postal_code:'10001'}}}}), null);
-    const reservation = await reserve(awardFacts);
+    const reservation = await reserve({...awardFacts,award:{...award,winnerBidId:id(99)}});
     assert.equal(reservation.state, 'evidence_only');
     assert.equal(reservation.reservationKey, 'sk-ordinary-auction-reservation-v1:ordinary_storefront:' + listing);
     assert.deepEqual(await reserve(awardFacts), reservation);
