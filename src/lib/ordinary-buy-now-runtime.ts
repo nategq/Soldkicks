@@ -2,7 +2,7 @@ import 'server-only';
 import Stripe from 'stripe';
 import {admin,RequestError,viewer,requireMarketplaceAccess} from './server';
 
-import {ordinaryLiveRole,ordinaryWebhookSigningSecrets} from './ordinary-buy-now-live-gates';
+import {ordinaryLiveRole,ordinaryOnboardingOnly,ordinaryWebhookSigningSecrets} from './ordinary-buy-now-live-gates';
 import {ordinaryTermsVersion} from './ordinary-buy-now-onboarding';
 export {ordinaryTermsVersion};
 const liveProject='aloahvgxogdhyflipppr';
@@ -24,7 +24,7 @@ function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
   const origin=live?'https://soldkicks.com':`https://${env.VERCEL_URL}`;
   if(!key||!(live?/^[rs]k_live_\w+$/:/^[rs]k_test_\w+$/).test(key)||
     (!live&&!/^https:\/\/soldkicks-[a-z0-9-]+-extra-a4a9\.vercel\.app$/.test(origin)))return null;
-  return {key,platformId,origin,livemode:live,verifyOnly};
+  return {key,platformId,origin,livemode:live,verifyOnly,onboardingOnly:ordinaryOnboardingOnly(env)};
 }
 
 export function ordinarySettings(env:NodeJS.ProcessEnv=process.env) {
@@ -80,7 +80,7 @@ export async function ordinaryActor() {
 
 export async function ordinaryCanList(userId:string) {
   const config=ordinarySettings();
-  if(!config)return false;
+  if(!config||config.onboardingOnly)return false;
   const {data,error}=await admin().from('ordinary_buy_now_sellers').select('user_id').eq('user_id',userId)
     .eq('livemode',config.livemode).eq('terms_version',ordinaryTermsVersion).eq('ready',true).maybeSingle();
   if(error)throw error;

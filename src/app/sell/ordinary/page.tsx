@@ -22,9 +22,10 @@ export default async function OrdinarySellerSetup({searchParams}:{searchParams:P
   return <section className="panel mx-auto max-w-xl space-y-4">
     <h1>Buy Now seller setup</h1>
     <p>Set up your U.S. Stripe Express account to sell at a fixed price. This does not enable bidding or Live Room Auctions.</p>
+    {config.onboardingOnly&&<p className="font-medium">Seller onboarding is open. Listings and buyer checkout are not open yet.</p>}
     {!config.livemode&&<p className="font-medium">Sandbox only. Use test details. No real money moves.</p>}
-    <OrdinarySellerForm returned={query.returned==='1'} expired={query.expired==='1'}/>
-    <div className="flex flex-wrap gap-2"><Link className="button min-h-11" href="/sell/ordinary/inventory">My Buy Now listings</Link>
+    <OrdinarySellerForm onboardingOnly={config.onboardingOnly} returned={query.returned==='1'} expired={query.expired==='1'}/>
+    <div className="flex flex-wrap gap-2">{!config.onboardingOnly&&<Link className="button min-h-11" href="/sell/ordinary/inventory">My Buy Now listings</Link>}
       <Link className="button min-h-11" href="/profile">Back to profile</Link></div>
   </section>;
 }
