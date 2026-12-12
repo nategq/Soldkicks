@@ -4,16 +4,20 @@ import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
+import Stripe from 'stripe';
 
 const sql = (path) => readFile(new URL('../supabase/' + path, import.meta.url), 'utf8');
 const schema = 'soldkicks_ordinary_beta_review';
 const hooks=registerHooks({resolve(s,c,n){
-  if(c.parentURL?.endsWith('/ordinary-buy-now-delivery-reconciliation.ts')&&s.startsWith('./'))
+  if(/ordinary-buy-now-(delivery|refund)-reconciliation\.ts$/.test(c.parentURL??'')&&s.startsWith('./'))
     return n(s+'.ts',c);
   return n(s,c);
 }});
-let reconcileOrdinarySandboxDelivery;
-try { ({reconcileOrdinarySandboxDelivery}=await import('../src/lib/ordinary-buy-now-delivery-reconciliation.ts')); }
+let reconcileOrdinarySandboxDelivery,reconcileOrdinarySandboxFullRefund;
+try {
+  ({reconcileOrdinarySandboxDelivery}=await import('../src/lib/ordinary-buy-now-delivery-reconciliation.ts'));
+  ({reconcileOrdinarySandboxFullRefund}=await import('../src/lib/ordinary-buy-now-refund-reconciliation.ts'));
+}
 finally { hooks.deregister(); }
 const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 
@@ -142,14 +146,42 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     assert.equal(await record(25000,'acct_wrong'),false);
     assert.equal(await record(25000,'acct_fixture1',true),false);
     assert.equal(await counts(),true);
-    assert.equal(await record(25000),true);
-    assert.equal(await record(25000),true);
+    const refundEnv={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks/ordinary-buyer-order-status-review',
+      NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',ORDINARY_BUY_NOW_ENABLED:'sandbox',
+      ORDINARY_BUY_NOW_BETA_CAPS_REHEARSAL:'1'};
+    const refundOrder={id:first.value.id,accountId:'acct_fixture1',chargeId:'ch_fixturefullrefund',
+      intentId:'pi_fixturefullrefund',totalCents:25000,livemode:false,state:'paid',holdReason:'refund-review'};
+    const localStripe=new Stripe('sk_test_local_fixture');
+    const payload=JSON.stringify({id:'evt_fixturefullrefund',type:'charge.refunded',livemode:false,account:refundOrder.accountId,
+      data:{object:{id:refundOrder.chargeId}}});
+    const secret='whsec_local_fixture_not_a_secret';
+    const sig=localStripe.webhooks.generateTestHeaderString({payload,secret});
+    const signedEvent=localStripe.webhooks.constructEvent(payload,sig,secret);
+    const reader={charges:{retrieve:async(id,params,options)=>{
+      assert.equal(id,refundOrder.chargeId);
+      assert.equal(options.stripeAccount,refundOrder.accountId);
+      return {id,payment_intent:refundOrder.intentId,livemode:false,currency:'usd',amount:25000,
+        amount_captured:25000,amount_refunded:25000,refunded:true,disputed:false,paid:true,captured:true,status:'succeeded'};
+    }},refunds:{list:async(params,options)=>{
+      assert.equal(params.charge,refundOrder.chargeId);
+      assert.equal(options.stripeAccount,refundOrder.accountId);
+      return {has_more:false,data:[{id:'re_localFixture',charge:refundOrder.chargeId,payment_intent:refundOrder.intentId,
+        amount:25000,status:'succeeded',currency:'usd'}]};
+    }}};
+    const recordRefundProof=async(proof)=>(await db.query('select '+schema+
+      '.record_full_refund($1,$2,$3,$4,$5,$6) as recorded',
+      [proof.orderId,proof.accountId,proof.chargeId,proof.totalCents,proof.eventId,proof.disputed])).rows[0].recorded;
+    const reconcileRefund=()=>reconcileOrdinarySandboxFullRefund(refundEnv,signedEvent,refundOrder,reader,recordRefundProof);
+    assert.equal(await reconcileRefund(),'recorded');
+    assert.equal(await reconcileRefund(),'recorded');
+    assert.equal((await db.query('select count(*)::int as n from '+schema+'.full_refund_dispositions')).rows[0].n,1);
     assert.equal(await counts(),false);
     const replacement=await cappedReserve(12,otherBuyer);
     assert.equal(replacement.seller_id,id(1));
     await db.query("update public.ordinary_buy_now_orders set state='void' where id=$1 and session_started_at is null and session_id is null",[replacement.id]);
     await db.query("update public.ordinary_buy_now_orders set hold_reason='dispute-review' where id=$1",[first.value.id]);
     assert.equal(await counts(),true);
+    assert.equal(await reconcileRefund(),'review_required');
     assert.equal(await record(25000),false);
     await assert.rejects(cappedReserve(12,otherBuyer),/beta checkout is unavailable/);
 
