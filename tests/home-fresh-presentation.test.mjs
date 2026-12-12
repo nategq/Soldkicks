@@ -36,3 +36,12 @@ test('the Fresh panel separates eligible inventory, active filter, and fetch fai
   assert.match(component,/if\(!response.ok\)throw new Error/);
   assert.match(component,/Clear filter/);
 });
+
+test('Fresh invites buyers to view fixed-price listings without implying disabled checkout is live',()=>{
+  const card=read('src/components/HomeIndependentSneakers.tsx');
+  const loader=read('src/lib/home-fresh-server.ts');
+  assert.match(card,/View listing · Checkout unavailable/);
+  assert.match(card,/:'Fixed price'/);
+  assert.doesNotMatch(card,/'Buy Now'/);
+  assert.match(loader,/VERCEL_ENV==='production'\|\|process.env.STRIPE_MODE==='live'/);
+});

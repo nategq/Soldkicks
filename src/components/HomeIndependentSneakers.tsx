@@ -79,12 +79,13 @@ export default function HomeIndependentSneakers({initial,enabled}:{initial:Fresh
             const details=[cardDetailText(item),listingSize(item)].filter(Boolean).join(' · ');
             const shop='/sellers/'+encodeURIComponent(item.seller_id);
             const remaining=item.top_seller_bid&&item.ends_at&&now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
-            const status=item.top_seller_bid?(remaining===null?'Timed Auction':'Timed Auction · '+timeLeft(remaining)+' left'):'Buy Now';
+            const status=item.top_seller_bid?(remaining===null?'Timed Auction':'Timed Auction · '+timeLeft(remaining)+' left'):'Fixed price';
             return <li key={item.seller_id} className="min-w-0">
               <HomeSellerExposure token={item.tracking_token}>
                 <AdminModeratableCard listingId={item.id} showEnd={Boolean(item.top_seller_bid)}>
                   <div className="grid h-full min-w-0 grid-rows-[1fr_auto]">
                     <ProductPreviewCard href={shop+'?listing='+encodeURIComponent(item.id)} exposure="listing"
+                      actionHint={item.fixed_checkout_unavailable&&!item.top_seller_bid?'View listing · Checkout unavailable':'View listing'}
                       title={item.brand+' '+item.model_name} details={details} metadata={details} photo={item.photo_urls[0]}
                       price={dollars(item.high_bid_cents??item.price_cents)} status={status} timed={Boolean(item.top_seller_bid)}/>
                     <Link href={shop} prefetch={false} data-exposure="storefront" title={sellerName} className="flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-sky-200 underline underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-[#F58426]"><span className="truncate">{sellerName}</span><span aria-hidden="true">↗</span></Link>

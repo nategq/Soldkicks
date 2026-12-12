@@ -2,9 +2,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 
-export default function ProductPreviewCard({href,title,photo,metadata,details,status,price,secondary=false,timed=false,exposure}:{
+export default function ProductPreviewCard({href,title,photo,metadata,details,status,price,secondary=false,timed=false,exposure,actionHint}:{
   href:string;title:string;photo?:string|null;metadata:ReactNode;details?:string;status:ReactNode;
-  price:string;secondary?:boolean;timed?:boolean;exposure?:'listing';
+  price:string;secondary?:boolean;timed?:boolean;exposure?:'listing';actionHint?:string;
 }){
   return <article className={'relative grid min-w-0 overflow-hidden rounded-xl border border-[#006BB6]/60 bg-zinc-950/90 transition-colors hover:border-[#F58426] focus-within:border-[#F58426] '+(secondary?'grid-cols-[minmax(4.75rem,28%)_minmax(0,1fr)]':'grow grid-rows-[auto_1fr]')}>
     <div className="relative aspect-square min-w-0 overflow-hidden bg-zinc-900">
@@ -19,6 +19,7 @@ export default function ProductPreviewCard({href,title,photo,metadata,details,st
       </h3>
       <p className="muted truncate text-xs" title={details}>{metadata}</p>
       <p className="truncate font-black tabular-nums text-[#F58426]">{price}</p>
+      {actionHint&&<p className="text-xs leading-relaxed text-zinc-300">{actionHint}</p>}
     </div>
   </article>;
 }

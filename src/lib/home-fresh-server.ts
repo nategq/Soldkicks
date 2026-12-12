@@ -4,7 +4,7 @@ import {withCardDetails} from '@/lib/listing-card-data';
 import {withHomeSellerExposureTokens} from '@/lib/home-seller-exposure-token';
 import type {HomeSneaker} from '@/lib/inventory-feed';
 
-export type FreshSellerCard=HomeSneaker&{tracking_token?:string|null};
+export type FreshSellerCard=HomeSneaker&{tracking_token?:string|null;fixed_checkout_unavailable?:boolean};
 export const homeFreshSellerLimit=50;
 
 /** Deliberately cookie-free. Homepage discovery must not inherit seller/owner RLS exceptions. */
@@ -21,6 +21,7 @@ export async function loadHomeFreshSellerPage(signal?:AbortSignal):Promise<Fresh
     seen.add(seller_id);
     return true;
   }).slice(0,homeFreshSellerLimit);
-  return withHomeSellerExposureTokens(await withCardDetails(client,cards,signal));
+  const fixedCheckoutUnavailable=process.env.VERCEL_ENV==='production'||process.env.STRIPE_MODE==='live';
+  return withHomeSellerExposureTokens((await withCardDetails(client,cards,signal)).map(item=>({...item,fixed_checkout_unavailable:fixedCheckoutUnavailable})));
 }
 
