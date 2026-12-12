@@ -1,3 +1,5 @@
+import OrdinarySandboxWorkspace from '@/app/sell/ordinary-sandbox/Workspace';
+import {isOrdinarySandboxWorkspaceActor} from '@/lib/ordinary-seller-sandbox-entry';
 import {approvedMultiSellerCanHost} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {readLiveAuctionBrowserScope} from '@/lib/soldkicks-live-direct-auction-browser-scope.mjs';
 import {hostedAuctionPreviewPanelAvailable} from '@/lib/soldkicks-direct-auction-preview-runtime';
@@ -16,6 +18,7 @@ export const metadata={title:'Seller Studio'};
 export default async function StudioPage(){
   const user=await viewer();
   if(!user)redirect('/login');
+  if(await isOrdinarySandboxWorkspaceActor(user))return <OrdinarySandboxWorkspace user={user} view="studio"/>;
   if(user.email_confirmed_at&&!user.is_anonymous&&readLiveAuctionBrowserScope()?.hostId===user.id)
     redirect('/sell/studio/live-pilot');
   const seller=await syncSeller();
