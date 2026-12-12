@@ -1,0 +1,11 @@
+export type OrdinarySandboxViewer = {id:string;emailVerified:boolean;isAnonymous:boolean};
+export type HostedOrdinarySandboxDeps = {
+  env?: NodeJS.ProcessEnv;
+  viewer: () => Promise<OrdinarySandboxViewer|null>;
+  stripeFactory: (key:string) => unknown;
+  transport?: typeof fetch;
+  now?: () => number;
+};
+export const ordinarySandboxLedgerRole: 'soldkicks_ordinary_sandbox_runtime';
+export function ordinarySandboxLedgerTokenOK(token:string|undefined,actor:string|undefined,now?:number):boolean;
+export function hostedOrdinarySandboxHandler(deps:HostedOrdinarySandboxDeps):(request:Request)=>Promise<Response>|Response;

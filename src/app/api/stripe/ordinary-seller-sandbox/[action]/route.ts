@@ -11,7 +11,16 @@ function dispatch(request:Request){
    const user=await viewer();
    return user?{id:user.id,emailVerified:Boolean(user.email_confirmed_at),isAnonymous:user.is_anonymous!==false}:null;
   },
-  stripeFactory:(key:string)=>new Stripe(key,{maxNetworkRetries:0,timeout:8000}),
+  stripeFactory:(key:string)=>{
+   const stripe=new Stripe(key,{maxNetworkRetries:0,timeout:8000});
+   return {
+    accounts:{
+     retrieve:(id:string|null)=>id===null?stripe.accounts.retrieve():stripe.accounts.retrieve(id),
+     create:(params:Stripe.AccountCreateParams,options:Stripe.RequestOptions)=>stripe.accounts.create(params,options),
+    },
+    accountLinks:{create:(params:Stripe.AccountLinkCreateParams)=>stripe.accountLinks.create(params)},
+   };
+  },
  })(request);
 }
 export const POST=dispatch;
