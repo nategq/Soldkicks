@@ -6,7 +6,7 @@ import {homepageBrand,under150PriceFilter} from '../src/lib/discovery-filters.ts
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('home browse order keeps members-only chat first and existing news/library placement',()=>{
   const home=read('src/app/page.tsx');
-  const sequence=['className="market-hero"','communityEnabled()&&await viewer()&&<Community/>','<LiveFeed','<HomeSneakers initial={official}','<HomeSneakers initial={listings}','id="dropwatch"','id="browse-by-brand"','id="home-seller-tools-title"','<HomeFootwearLibrary/>','<DropNews/>'];
+  const sequence=['className="market-hero"','communityEnabled()&&await viewer()&&<Community/>','<HomeIndependentSneakers initial={listings}','<LiveFeed','<HomeSneakers initial={official}','id="dropwatch"','id="browse-by-brand"','id="home-seller-tools-title"','<HomeFootwearLibrary/>','<DropNews/>'];
   assert.ok(sequence.every((marker,index)=>home.indexOf(marker)>=(index?home.indexOf(sequence[index-1])+1:0)));
   assert.match(home,/href="\/marketplace\?shop=official"/);
   assert.match(home,/href="\/seller-tools"/);

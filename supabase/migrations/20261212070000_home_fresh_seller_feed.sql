@@ -100,3 +100,4 @@ REVOKE ALL ON FUNCTION public.home_fresh_seller_leaders_v1(),public.home_fresh_s
 GRANT EXECUTE ON FUNCTION public.home_fresh_seller_leaders_v1(),public.home_fresh_seller_page()
  TO anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.home_fresh_seller_eligible_count() TO service_role;
+

@@ -1,6 +1,7 @@
 import 'server-only';
 import {createClient} from '@supabase/supabase-js';
 import {withCardDetails} from '@/lib/listing-card-data';
+import {withHomeSellerExposureTokens} from '@/lib/home-seller-exposure-token';
 import type {HomeSneaker} from '@/lib/inventory-feed';
 
 export type FreshSellerCard=HomeSneaker&{tracking_token?:string|null};
@@ -20,5 +21,6 @@ export async function loadHomeFreshSellerPage(signal?:AbortSignal):Promise<Fresh
     seen.add(seller_id);
     return true;
   }).slice(0,homeFreshSellerLimit);
-  return withCardDetails(client,cards,signal);
+  return withHomeSellerExposureTokens(await withCardDetails(client,cards,signal));
 }
+

@@ -1,3 +1,4 @@
+import {HomeSellerStorefrontArrival} from '@/components/HomeSellerExposure';
 import {footwearBrowseCategory} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import ShopSizeCategoryFilter from '@/components/ShopSizeCategoryFilter';
@@ -141,6 +142,7 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
       {!handleRoute&&<Link className="underline" href={publicHref}>Open public storefront link</Link>}
     </div>}
     {!ownsStore&&<StorefrontVisit sellerId={id} rememberForBuyer={Boolean(enhanced&&user&&!selected)}/>}
+    {!ownsStore&&!selected&&<HomeSellerStorefrontArrival path={currentHref}/>}
     {selected?<>
       <Link className="button min-h-11" href={publicHref}>Back to {shop.store_name||'@'+shop.username} storefront</Link>
       {catalog}

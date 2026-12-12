@@ -15,6 +15,8 @@ import InstallExperience from './get-app/InstallExperience';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
+import HomeIndependentSneakers from '@/components/HomeIndependentSneakers';
+import {loadHomeFreshSellerPage} from '@/lib/home-fresh-server';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import {publicMultiSellerLaunchStatus} from '@/lib/soldkicks-multi-seller-launch-runtime';
 import {openSellerSetupPath} from '@/lib/soldkicks-open-seller-onboarding-entry';
@@ -33,7 +35,7 @@ export const metadata: Metadata = {
 export default async function Home(){
   const enabled=configured();
   const launchStatus=publicMultiSellerLaunchStatus();
-  let listings:HomeSneaker[]=[];
+  let listings:Awaited<ReturnType<typeof loadHomeFreshSellerPage>>|null=null;
   let official:HomeSneaker[]=[];
   let rooms:LiveFeedPage={rooms:[],next:null};
   let error=false;
@@ -42,7 +44,7 @@ export default async function Home(){
     const client=await db();
     if(buyerDashboardPreview()&&await viewer()) preference=(await loadBuyerFeedPreference(client)).preference;
     const [items,drops,live]=await Promise.allSettled([
-      homeSneakers(client,false,homePageSize,undefined,preference),
+      loadHomeFreshSellerPage(),
       homeSneakers(client,true,homePageSize,undefined,preference),
       loadLiveFeed(client),
     ]);
@@ -90,9 +92,9 @@ export default async function Home(){
     {/* Community-only section: start */}
     {communityEnabled()&&await viewer()&&<Community/>}
     {/* Community-only section: end */}
+    <HomeIndependentSneakers initial={listings} enabled={enabled}/>
     <LiveFeed initial={rooms} enabled={enabled} spotlight/>
     <HomeSneakers initial={official} enabled={enabled} official preference={preference}/>
-    <HomeSneakers initial={listings} enabled={enabled} preference={preference}/>
     <div id="dropwatch" className="scroll-mt-32"><Suspense fallback={null}><DropWatch/></Suspense></div>
     <nav id="browse-by-brand" aria-label="Browse by brand or price" className="min-w-0 space-y-2">
       <h2>Find your favorites</h2>

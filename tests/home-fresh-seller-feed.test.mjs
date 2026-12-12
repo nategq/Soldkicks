@@ -91,3 +91,4 @@ test('Fresh feed chooses one eligible card from each seller, prioritizes real ne
     assert.deepEqual(await read(),[]);
   }finally{await db.close();}
 });
+

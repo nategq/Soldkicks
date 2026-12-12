@@ -8,3 +8,4 @@ export async function GET(request:Request) {
     return Response.json({error:'The Fresh on the Marketplace feed could not be loaded.'},{status:503,headers});
   }
 }
+
