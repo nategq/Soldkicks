@@ -2,9 +2,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 
-export default function ProductPreviewCard({href,title,photo,metadata,details,status,price,secondary=false,timed=false}:{
+export default function ProductPreviewCard({href,title,photo,metadata,details,status,price,secondary=false,timed=false,exposure,actionHint}:{
   href:string;title:string;photo?:string|null;metadata:ReactNode;details?:string;status:ReactNode;
-  price:string;secondary?:boolean;timed?:boolean;
+  price:string;secondary?:boolean;timed?:boolean;exposure?:'listing';actionHint?:string;
 }){
   return <article className={'relative grid min-w-0 overflow-hidden rounded-xl border border-[#006BB6]/60 bg-zinc-950/90 transition-colors hover:border-[#F58426] focus-within:border-[#F58426] '+(secondary?'grid-cols-[minmax(4.75rem,28%)_minmax(0,1fr)]':'grow grid-rows-[auto_1fr]')}>
     <div className="relative aspect-square min-w-0 overflow-hidden bg-zinc-900">
@@ -15,10 +15,11 @@ export default function ProductPreviewCard({href,title,photo,metadata,details,st
     <div className="min-w-0 space-y-0.5 self-center px-2 py-2.5 sm:px-3">
       {secondary&&<span className={'mb-0.5 block w-fit max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-bold '+(timed?'border-[#F58426]/70 text-orange-200':'border-[#006BB6]/85 text-sky-200')}>{status}</span>}
       <h3 className="truncate text-sm font-bold leading-snug" title={title}>
-        <Link href={href} prefetch={false} className="after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">{title}</Link>
+        <Link href={href} prefetch={false} data-exposure={exposure} className="after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">{title}</Link>
       </h3>
       <p className="muted truncate text-xs" title={details}>{metadata}</p>
       <p className="truncate font-black tabular-nums text-[#F58426]">{price}</p>
+      {actionHint&&<p className="text-xs leading-relaxed text-zinc-300">{actionHint}</p>}
     </div>
   </article>;
 }

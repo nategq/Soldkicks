@@ -106,7 +106,7 @@ test('homepage offers buyable pairs first and compact, capped release shelves wi
   const shelf=source('src/components/DropWatchShelf.module.css');
   const grid=source('src/components/DropWatchUpcomingGrid.tsx');
   assert.ok(page.indexOf('<HomeSneakers initial={official}')<page.indexOf('<DropWatch/>'));
-  assert.ok(page.indexOf('<HomeSneakers initial={listings}')<page.indexOf('<DropWatch/>'));
+  assert.ok(page.indexOf('<HomeIndependentSneakers initial={listings}')<page.indexOf('<DropWatch/>'));
   assert.match(home,/homepageShelfCapacity=8/);
   assert.match(home,/group\.drops\.slice\(0,homepageShelfCapacity\)/);
   assert.match(home,/\.filter\(group=>group\.drops\.length>0\)\.map\(/);
