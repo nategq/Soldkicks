@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 
 const sql = (path) => readFile(new URL('../supabase/' + path, import.meta.url), 'utf8');
 const schema = 'soldkicks_ordinary_beta_review';
+const hooks=registerHooks({resolve(s,c,n){
+  if(c.parentURL?.endsWith('/ordinary-buy-now-delivery-reconciliation.ts')&&s.startsWith('./'))
+    return n(s+'.ts',c);
+  return n(s,c);
+}});
+let reconcileOrdinarySandboxDelivery;
+try { ({reconcileOrdinarySandboxDelivery}=await import('../src/lib/ordinary-buy-now-delivery-reconciliation.ts')); }
+finally { hooks.deregister(); }
 const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 
 test('dormant Buy Now beta caps protect the existing reservation transaction', async () => {
@@ -204,13 +214,38 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     await db.exec('set role service_role');
     await assert.rejects(delivered(),{code:'42501'});
     await db.exec('reset role');
-    assert.equal(await delivered(),true);
-    assert.equal(await delivered(),true);
+    const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks/ordinary-buyer-order-status-review',
+      NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',ORDINARY_BUY_NOW_ENABLED:'sandbox',
+      ORDINARY_BUY_NOW_BETA_CAPS_REHEARSAL:'1'};
+    const order={id:fresh.id,livemode:false,state:'paid',holdReason:null,chargeId:'ch_deliveryFixture',
+      tag,carrierCode:3011,trackingNumber:'FixtureTracking',registeredAt:recordedAt-6000,pickupAt:recordedAt-4000};
+    const event={stage:'Delivered',sub_status:'Delivered_Other',time_utc:delivery};
+    const raw=Buffer.from(JSON.stringify({event:'TRACKING_UPDATED',data:{tag,carrier:3011,number:'FixtureTracking',
+      track_info:{latest_status:{status:'Delivered',sub_status:'Delivered_Other'},latest_event:event,
+        tracking:{providers:[{provider:{key:3011},events:[event]}]}}}}));
+    const key='only_a_local_fixture';
+    const signature=createHash('sha256').update(raw).update('/').update(key).digest('hex');
+    let attemptedWrites=0;
+    const recordProof=async(proof)=>{
+      attemptedWrites++;
+      return (await db.query('select '+schema+'.record_verified_delivery($1,$2,$3,$4,$5,$6) as ok',
+        [proof.orderId,proof.chargeId,proof.tag,proof.carrierCode,proof.deliveredAt,proof.reference])).rows[0].ok;
+    };
+    const reconcile=(scope=env,source={raw,key,signature,order})=>
+      reconcileOrdinarySandboxDelivery(scope,source,recordProof,recordedAt);
+    assert.equal(await reconcile({...env,VERCEL_ENV:'production'}),'not_applicable');
+    assert.equal(await reconcile(env,{raw,key,signature,order:{...order,livemode:true}}),'not_applicable');
+    assert.equal(await reconcile(env,{raw,key,signature:'0'.repeat(64),order}),'unverified');
+    assert.equal(attemptedWrites,0);
+    assert.equal(await reconcile(),'recorded');
+    assert.equal(await reconcile(),'recorded');
+    assert.equal((await db.query('select count(*)::int as n from '+schema+'.delivery_dispositions')).rows[0].n,1);
     assert.equal(await delivered(3011,delivery,'c'.repeat(64)),false);
     assert.equal(await current(),false);
     await db.query("update public.ordinary_buy_now_orders set hold_reason='dispute-review' where id=$1",[fresh.id]);
     assert.equal(await current(),true);
-    assert.equal(await delivered(),false);
+    // Stale app data still cannot approve a write after the DB hold changes.
+    assert.equal(await reconcile(),'review_required');
     for(const role of ['anon','authenticated']){
       await db.exec('set role '+role);
       await assert.rejects(cappedReserve(13),{code:'42501'});
