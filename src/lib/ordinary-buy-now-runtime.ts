@@ -12,8 +12,10 @@ function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
   const role=ordinaryLiveRole(env);
   const verifyOnly=webhook&&role==='verify';
   const live=role==='seller'||verifyOnly;
-  const sandbox=env.VERCEL_ENV==='preview'&&env.ORDINARY_BUY_NOW_ENABLED==='sandbox'&&
-    env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review';
+  const rehearsalBranch=env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review'||
+    (env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-seller-tracking'&&
+      env.ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL==='1');
+  const sandbox=env.VERCEL_ENV==='preview'&&env.ORDINARY_BUY_NOW_ENABLED==='sandbox'&&rehearsalBranch;
   if(!live&&!sandbox)return null;
   const project=live?liveProject:sandboxProject;
   if(env.NEXT_PUBLIC_SUPABASE_URL!==`https://${project}.supabase.co`)return null;
@@ -47,6 +49,13 @@ export async function assertOrdinaryWebhookVerificationIsPreLaunch() {
   ]);
   if(sellers.error||orders.error||!sellers.data||!orders.data||sellers.data.length||orders.data.length)
     throw new RequestError('Ordinary live event needs reconciliation.',503);
+}
+
+export function ordinaryCarrierSettings(env:NodeJS.ProcessEnv=process.env) {
+  const values=settings(env,true);
+  if(!values)throw new RequestError('Ordinary carrier updates are unavailable.',404);
+  const {origin,livemode,verifyOnly}=values;
+  return {origin,livemode,verifyOnly};
 }
 
 export function ordinaryConfig() {

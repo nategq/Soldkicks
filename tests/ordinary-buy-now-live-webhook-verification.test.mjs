@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import Stripe from 'stripe';
 import {ordinaryLiveRole,ordinaryWebhookSigningSecrets} from '../src/lib/ordinary-buy-now-live-gates.ts';
@@ -10,6 +11,7 @@ const requested={
   ORDINARY_BUY_NOW_LIVE_WEBHOOK_VERIFY_ONLY:'1',
   ORDINARY_BUY_NOW_INTAKE_PAUSED:'1',
   STRIPE_LIVE_SECRET_KEY:'sk_live_mock',
+  ORDINARY_BUY_NOW_17TRACK_KEY:'local_fixture_not_a_provider_key',
   ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET:'whsec_fixtureConnectSecretOnly',
   ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET:'whsec_fixtureCheckoutSecretOnly',
 };
@@ -70,8 +72,59 @@ test('exact webhook route handlers authenticate live-scope fixtures without writ
     delete process.env.ORDINARY_BUY_NOW_ENABLED;
     delete process.env.TEST_EXISTING_ORDINARY_DATA;
     const {ordinarySettings,ordinaryWebhookConfig}=await import('../src/lib/ordinary-buy-now-runtime.ts');
+    const trackingRehearsal={
+      VERCEL_ENV:'preview',
+      VERCEL_GIT_COMMIT_REF:'soldkicks/ordinary-seller-tracking',
+      VERCEL_URL:'soldkicks-test-preview-extra-a4a9.vercel.app',
+      ORDINARY_BUY_NOW_ENABLED:'sandbox',
+      ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL:'1',
+      NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',
+      ORDINARY_BUY_NOW_SANDBOX_STRIPE_KEY:'sk_test_mock',
+      ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET:requested.ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET,
+      ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET:requested.ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET,
+    };
+    const previewSettings=ordinarySettings(trackingRehearsal);
+    assert.equal(previewSettings?.livemode,false);
+    assert.equal(previewSettings?.verifyOnly,false);
+    assert.equal(previewSettings?.origin,'https://'+trackingRehearsal.VERCEL_URL);
+    assert.equal(previewSettings?.platformId,'acct_1UhOA1LgC2aFSiLC');
+    assert.equal(ordinaryWebhookConfig(trackingRehearsal).livemode,false);
+    assert.equal(ordinarySettings({...trackingRehearsal,VERCEL_GIT_COMMIT_REF:'soldkicks/ordinary-production-review',
+      ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL:undefined})?.livemode,false);
+    for(const patch of [
+      {ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL:undefined},
+      {ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL:'0'},
+      {VERCEL_GIT_COMMIT_REF:'unreviewed'},
+      {VERCEL_ENV:'production'},
+      {VERCEL_ENV:'development'},
+      {ORDINARY_BUY_NOW_ENABLED:undefined},
+      {NEXT_PUBLIC_SUPABASE_URL:requested.NEXT_PUBLIC_SUPABASE_URL},
+      {ORDINARY_BUY_NOW_SANDBOX_STRIPE_KEY:requested.STRIPE_LIVE_SECRET_KEY},
+      {VERCEL_URL:'unrelated-preview.vercel.app'},
+    ]){
+      const rejected={...trackingRehearsal,...patch};
+      assert.equal(ordinarySettings(rejected),null,JSON.stringify(patch));
+      assert.throws(()=>ordinaryWebhookConfig(rejected),{status:404});
+    }
     const {POST:connect}=await import('../src/app/api/ordinary-buy-now/connect-events/route.ts');
     const {POST:checkout}=await import('../src/app/api/ordinary-buy-now/checkout-events/route.ts');
+    const {POST:carrier}=await import('../src/app/api/ordinary-buy-now/carrier/route.ts');
+    const trackFixture={event:'TRACKING_UPDATED',data:{tag:null,number:'TEST00000001',carrier:3011}};
+    const postCarrier=(event=trackFixture,key=requested.ORDINARY_BUY_NOW_17TRACK_KEY,origin='https://soldkicks.com')=>{
+      const body=JSON.stringify(event);
+      const sign=key?createHash('sha256').update(body).update('/').update(key).digest('hex'):null;
+      return carrier(new Request(origin+'/api/ordinary-buy-now/carrier',{
+        method:'POST',body,headers:sign?{sign}:{},
+      }));
+    };
+    const readback=await postCarrier();
+    assert.equal(readback.status,200);
+    assert.deepEqual(await readback.json(),{status:'signed-delivery-verified'});
+    assert.equal((await postCarrier(trackFixture,null)).status,400);
+    assert.equal((await postCarrier(trackFixture,'not-the-carrier-key')).status,400);
+    assert.equal((await postCarrier(trackFixture,requested.ORDINARY_BUY_NOW_17TRACK_KEY,'https://unrelated.example')).status,404);
+    assert.equal((await postCarrier({event:'TRACKING_STOPPED',data:{}})).status,204);
+
     assert.equal(ordinarySettings(),null);
     assert.equal(ordinaryWebhookConfig().verifyOnly,true);
     const fixtureStripe=new Stripe('sk_test_localFixtureSigningOnly');
@@ -99,14 +152,17 @@ test('exact webhook route handlers authenticate live-scope fixtures without writ
     assert.equal((await call(checkout,'checkout-events',snapshot,checkoutKey,'https://not-soldkicks.example')).status,404);
     process.env.TEST_EXISTING_ORDINARY_DATA='ordinary_buy_now_orders';
     assert.equal((await call(checkout,'checkout-events',snapshot,checkoutKey)).status,503);
+    assert.equal((await postCarrier()).status,503);
     process.env.TEST_EXISTING_ORDINARY_DATA='ordinary_buy_now_sellers';
     assert.equal((await call(connect,'connect-events',thin,connectKey)).status,503);
     process.env.ORDINARY_BUY_NOW_INTAKE_PAUSED='0';
     assert.equal((await call(connect,'connect-events',thin,connectKey)).status,404);
+    assert.equal((await postCarrier()).status,404);
     process.env.ORDINARY_BUY_NOW_INTAKE_PAUSED='1';
     process.env.ORDINARY_BUY_NOW_ENABLED='live';
     assert.equal(ordinarySettings(),null);
     assert.equal((await call(connect,'connect-events',thin,connectKey)).status,404);
+    assert.equal((await postCarrier()).status,404);
   }finally{
     hook.deregister();
     for(const key of keys)if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];

@@ -49,3 +49,21 @@ Official Drops, auction, legacy checkout, or payout event destinations.
    invoke the verification-only empty-state check. Keep rollback and provider
    retry handling in mind; do not remove dedicated platform secrets during a
    temporary intake pause once ordinary Live orders exist.
+
+## 17TRACK transport readback during the same pause
+
+Keep the 17TRACK Production Secret in Production. Do not transfer it to a
+Preview. With the same pre-launch verification-only flags and empty ordinary
+live state above, use the provider's **Test Webhook** field (not the global
+shipping callback setting) with the canonical receiver
+`https://soldkicks.com/api/ordinary-buy-now/carrier`. Select the verified
+package tracking payload version and Tracking updated. A bad or missing
+signature must return 400. A signed tracking update is acknowledged with 200
+and `{"status":"signed-delivery-verified"}`; this verifies provider transport
+only and cannot update an order. A health GET or a code-path fixture does not
+prove live delivery. An existing ordinary live order or seller blocks the
+pre-launch route with 503.
+
+Verify pickup separately against a matching bound and registered test
+shipment. Do not create live financial transactions, route real customer
+shipping data into Preview, or change a global provider callback for a test.

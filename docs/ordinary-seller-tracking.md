@@ -54,3 +54,28 @@ and approving a permitted state, verify Stripe reads back the exact pinned
 address, confirm the carrier checks on the label and signed pickup path, and
 clear applicable state tax requirements separately. No production regression
 test should charge an actual card.
+
+## Isolated hosted rehearsal
+
+Use an explicitly authorized, access-protected Preview of the reviewed
+`soldkicks/ordinary-seller-tracking` commit. Set
+`ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL=1` and
+`ORDINARY_BUY_NOW_ENABLED=sandbox` only for that branch's Preview, with the
+isolated SoldKicks Supabase project and the SoldKicks Stripe Sandbox key and
+signing secrets. Do not copy live Stripe or production database credentials.
+Keep automatic deployments disabled. The older protected seller rehearsal
+branch keeps its existing guards without the new opt-in.
+
+1. Apply the seller-tracking submission and beta ship-to migrations to the
+   isolated database. Check that NY is refused before Checkout and that a test
+   purchase with an allowed address preserves the pinned shipping details.
+2. Use the provider's dedicated Test Webhook for the protected environment to
+   check transport. This does not establish that an order was picked up; an
+   unrelated signed test notification can be acknowledged without a write.
+3. Only register an authorized test shipment with its actual carrier and exact
+   bound tag before carrier acceptance. Verify a matching signed pickup sets
+   the test order's pickup once. No real charge, production inventory,
+   customer shipment data, or global provider webhook setting is needed.
+4. Keep seller intake disabled in production until the separate live Stripe
+   readback and other release gates pass. This rehearsal does not enable
+   storefront or Live Room auction settlement.
