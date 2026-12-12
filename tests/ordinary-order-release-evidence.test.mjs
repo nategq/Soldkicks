@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {ordinaryHistoricalPickupEvidence} from '../src/lib/ordinary-carrier-history.ts';
 import {PGlite} from '@electric-sql/pglite';
 
 const load=(name)=>readFile(new URL(name,import.meta.url),'utf8');
 const candidate=await load('../supabase/release-candidates/ordinary-order-release-evidence.sql');
 const base=await load('../supabase/migrations/20261212150000_ordinary_buy_now.sql');
+const noTransfers=await load('../supabase/migrations/20261212152000_ordinary_buy_now_no_transfers.sql');
 const shipping=await load('../supabase/migrations/20261212173455_ordinary_beta_ship_to.sql');
 const seller='10000000-0000-4000-8000-000000000001';
 const buyer='20000000-0000-4000-8000-000000000001';
@@ -31,6 +34,7 @@ test('sandbox evidence stays per order and never authorizes money movement',asyn
       insert into public.marketplace_profiles values ('${seller}'),('${buyer}');
     `);
     await db.exec(base);
+    await db.exec(noTransfers);
     await db.exec(shipping);
     await db.exec(candidate);
     await db.exec(`insert into public.ordinary_buy_now_sellers(user_id,stripe_account_id,terms_version,livemode,ready)
@@ -52,20 +56,61 @@ test('sandbox evidence stays per order and never authorizes money movement',asyn
     await insert(3,{paid:false});
     await insert(4,{live:true});
     await insert(5,{legacy:true});
-    await db.query(`update public.ordinary_buy_now_orders set pickup_at=now()-interval '1 day'
-      where id=$1 and pickup_at is null`,[order(1)]);
+    // Signed fixture simulates a pickup webhook that arrives after delivery.
+    // This guarded write is test-only; no app route or provider is invoked.
+    const key='fixture-only';
+    const loadOrder=async(n)=>(await db.query(`select id,state,hold_reason,charge_id,intent_id,
+      tracking_tag,tracking_number,carrier_code,paid_at,registered_at,pickup_at
+      from public.ordinary_buy_now_orders where id=$1`,[order(n)])).rows[0];
+    const fixtureNow=Date.now();
+    const fixtureEvent=async(n)=>{
+      const o=await loadOrder(n);
+      const pickup=new Date(fixtureNow-120000).toISOString();
+      const delivered=new Date(fixtureNow-60000).toISOString();
+      const raw=Buffer.from(JSON.stringify({event:'TRACKING_UPDATED',data:{
+        tag:o.tracking_tag,number:o.tracking_number,carrier:o.carrier_code,track_info:{
+          latest_status:{status:'Delivered',sub_status:'Delivered_Other'},
+          latest_event:{stage:'Delivered',sub_status:'Delivered_Other',time_utc:delivered},
+          tracking:{providers:[{provider:{key:o.carrier_code},events:[
+            {stage:'InTransit',sub_status:'InTransit_PickedUp',time_utc:pickup},
+          ]}]},
+        },
+      }}));
+      return {raw,sign:createHash('sha256').update(raw).update('/').update(key).digest('hex')};
+    };
+    const evaluate=(o,{raw,sign})=>ordinaryHistoricalPickupEvidence(raw,sign,key,{
+      token:o.tracking_tag,trackingNumber:o.tracking_number,carrierCode:o.carrier_code,
+      state:o.state,holdReason:o.hold_reason,recordedPickupAt:o.pickup_at&&Date.parse(o.pickup_at),
+      paidAt:Date.parse(o.paid_at),registeredAt:Date.parse(o.registered_at),
+    },fixtureNow);
+    const record=(o,e)=>db.query(`update public.ordinary_buy_now_orders set pickup_at=$2
+      where id=$1 and livemode is false and state='paid' and hold_reason is null and pickup_at is null
+        and charge_id=$3 and intent_id=$4 and tracking_tag=$5 and tracking_number=$6
+        and carrier_code=$7 and paid_at=$8 and registered_at=$9
+        and $2>=registered_at and $2<=statement_timestamp()
+      returning id`,[o.id,new Date(e.occurredAt).toISOString(),o.charge_id,o.intent_id,o.tracking_tag,
+        o.tracking_number,o.carrier_code,o.paid_at,o.registered_at]);
+    const [first,second,event1,event2]=await Promise.all([loadOrder(1),loadOrder(2),fixtureEvent(1),fixtureEvent(2)]);
+    const e1=evaluate(first,event1),e2=evaluate(second,event2);
+    assert.ok(e1&&e2);
+    assert.equal(evaluate(second,event1),null);
+    assert.equal(evaluate(first,event2),null);
+    const outcomes=await Promise.all([record(first,e1),record(first,e1)]);
+    assert.deepEqual(outcomes.map(x=>x.rows.length).sort(),[0,1]);
     const before=await read(db);
     assert.deepEqual(before.map(x=>x.evidence_state),['pickup_recorded','awaiting_pickup','canceled','shipping_review']);
     assert.ok(before.every(x=>x.release_authorized===false));
-    const retry=await db.query(`update public.ordinary_buy_now_orders set pickup_at=now()
-      where id=$1 and pickup_at is null returning id`,[order(1)]);
-    assert.equal(retry.rows.length,0);
+    assert.equal((await record(first,e1)).rows.length,0);
     assert.deepEqual(await read(db),before);
     await db.query(`update public.ordinary_buy_now_orders set hold_reason='refund-review' where id=$1`,[order(1)]);
     await db.query(`update public.ordinary_buy_now_orders set hold_reason='dispute-review' where id=$1`,[order(2)]);
     assert.deepEqual((await read(db)).map(x=>x.evidence_state),['on_hold','on_hold','canceled','shipping_review']);
+    assert.equal((await record(second,e2)).rows.length,0);
+    assert.equal((await loadOrder(2)).pickup_at,null);
     await db.exec('set role service_role');
     assert.equal((await read(db)).length,4);
+    await assert.rejects(db.query('select * from public.claim_ordinary_buy_now_transfer($1)',[order(1)]),
+      /permission denied/i);
     await assert.rejects(db.exec("update public.ordinary_order_release_evidence set release_authorized=true"),/permission denied|cannot update/i);
     for(const role of ['anon','authenticated']){
       await db.exec(`reset role; set role ${role}`);
