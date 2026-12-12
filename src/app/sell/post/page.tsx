@@ -1,3 +1,4 @@
+import {ordinaryCanList,ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
 import {approvedMultiSellerCanHost} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {approvedPilotCanQueue,approvedHostCanQueueForPilot} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
@@ -16,8 +17,16 @@ import {listingMatchFromRelease} from '@/lib/dropwatch-release-actions';
 export default async function Post({searchParams}:PageProps<'/sell/post'>){
   const user=await viewer();
   if(!user)redirect('/login');
-  const seller=await syncSeller();
   const params=await searchParams;
+  if(params.ordinary==='1'){
+    if(!ordinarySettings())notFound();
+    if(!user.email_confirmed_at||!await ordinaryCanList(user.id))redirect('/sell/ordinary');
+    return <section className="mx-auto max-w-2xl space-y-5"><h1>Post Sneakers: Buy Now</h1>
+      <Link href="/sell/ordinary" className="underline">Ordinary seller setup</Link>
+      <ListingForm sellerId={user.id} ordinaryOnly/>
+    </section>;
+  }
+  const seller=await syncSeller();
   const pilotDelegated=params.pilot==='1';
   if(pilotDelegated&&!await approvedHostCanQueueForPilot(user))notFound();
   const pilotQueueOnly=pilotDelegated||!seller.seller_verified&&await approvedPilotCanQueue(user);

@@ -12,6 +12,7 @@ import {maxStorefrontBidSeconds,minStorefrontBidSeconds,storefrontBidWindow} fro
 
 const input=listingDetails.extend({
   is_official:z.never().optional(),
+  ordinary:z.literal(true).optional(),
   pilot_inventory:z.literal(true).optional(),
   variants:listingVariantsInput.optional(),
   dropship:dropshipInput.optional(),
@@ -36,10 +37,16 @@ export const POST=endpoint(async request=>{
   const user=await account();
   const incoming=await request.json();
   const delegates=incoming?.pilot_inventory===true;
+  const ordinary=incoming?.ordinary===true;
   let pilotQueueOnly=false;
-  const independentCandidate=!user.seller_verified&&!delegates?await viewer():null;
+  const independentCandidate=!ordinary&&!user.seller_verified&&!delegates?await viewer():null;
   const independentQueueOnly=independentCandidate?.id===user.id&&await approvedMultiSellerCanHost(independentCandidate);
-  if (!user.seller_verified&&!independentQueueOnly){
+  if(ordinary){
+    const {ordinaryActor,ordinaryCanList}=await import('@/lib/ordinary-buy-now-runtime');
+    const actor=await ordinaryActor();
+    if(delegates||actor.id!==user.id||!await ordinaryCanList(actor.id))
+      throw new RequestError('Complete seller verification in your profile',403);
+  }else if (!user.seller_verified&&!independentQueueOnly){
     const scope=readLiveAuctionBrowserScope();
     if(!scope||(delegates?scope.hostId:scope.merchantProfileId)!==user.id)
       throw new RequestError('Complete seller verification in your profile',403);
@@ -55,6 +62,11 @@ export const POST=endpoint(async request=>{
     if(!pilotQueueOnly)throw new RequestError('Pilot inventory is unavailable',403);
   }
   const payload=input.parse(incoming);
+  if(ordinary&&(payload.listing_type!=='buy_now'||payload.dropship||payload.variants||payload.buy_now_cents!==undefined||
+    payload.publish_at||payload.days!==undefined||payload.duration_seconds!==undefined)){
+    throw new RequestError('Ordinary selling supports one in-hand Buy Now pair per listing.',403);
+  }
+  delete payload.ordinary;
   if((pilotQueueOnly||independentQueueOnly)&&(payload.listing_type!=='live_auction'||payload.dropship||payload.variants||
     payload.publish_at||payload.days!==undefined||payload.duration_seconds!==undefined||payload.buy_now_cents!==undefined))
     throw new RequestError('This seller can only queue an in-hand live auction sneaker.',403);
@@ -127,11 +139,11 @@ export const POST=endpoint(async request=>{
     if(result.error||typeof result.data!=='string')throw result.error??new Error('Supplier listing was not saved');
     data={id:result.data};
   }else{
-    const result=await client.from('sneaker_listings').insert(values).select('id').single();
+    const result=await client.from('sneaker_listings').insert({...values,...(ordinary?{ordinary_buy_now:true}:{})}).select('id').single();
     if(result.error||!result.data)throw result.error??new Error('Listing was not saved');
     data=result.data;
   }
-  if(!pilotQueueOnly&&scan_memory&&listing.style_code_sku&&listing.model_name){
+  if(!ordinary&&!pilotQueueOnly&&scan_memory&&listing.style_code_sku&&listing.model_name){
     const {error:memoryError}=await client.from('sneaker_catalog').insert({
       brand:listing.brand,model:listing.model_name,style_code:listing.style_code_sku.toUpperCase(),
       colorway:scan_memory.colorway||listing.main_color,review_status:'pending',retail_price_cents:scan_memory.retailPrice?Math.round(scan_memory.retailPrice*100):null,
@@ -143,7 +155,7 @@ export const POST=endpoint(async request=>{
 });
 
 const listingId=z.object({id:z.uuid()});
-const change=listingDetails.extend({...listingId.shape,is_official:z.never().optional()});
+const change=listingDetails.extend({...listingId.shape,is_official:z.never().optional(),ordinary:z.literal(true).optional()});
 
 function mutationResult(data:{id:string}|null,error:{code:string;message:string}|null){
   if(error?.code==='P0001') throw new RequestError(error.message,409);
@@ -155,10 +167,18 @@ function mutationResult(data:{id:string}|null,error:{code:string;message:string}
 }
 
 export const PATCH=endpoint(async request=>{
-  const {id,...details}=change.parse(await request.json());
+  const {id,ordinary,...details}=change.parse(await request.json());
   const client=await db();
   const user=await viewer();
   if(!user) throw new RequestError('Log in to continue',401);
+  if(ordinary){
+    const {ordinaryActor,ordinarySettings}=await import('@/lib/ordinary-buy-now-runtime');
+    if(!ordinarySettings()||details.listing_type!=='buy_now')throw new RequestError('This listing cannot be edited here.',403);
+    const actor=await ordinaryActor();
+    const {data,error}=await admin().from('sneaker_listings').update(details)
+      .eq('id',id).eq('seller_id',actor.id).eq('ordinary_buy_now',true).eq('status','active').select('id').maybeSingle();
+    return mutationResult(data,error);
+  }
   // Do not allow an auction-only seller to gain a new listing lane via edits.
   if(details.listing_type!==undefined&&details.listing_type!=='live_auction'){
     const seller=await account();
@@ -170,7 +190,15 @@ export const PATCH=endpoint(async request=>{
 });
 
 export const DELETE=endpoint(async request=>{
-  const {id}=listingId.parse(await request.json());
+  const {id,ordinary}=listingId.extend({ordinary:z.literal(true).optional()}).parse(await request.json());
+  if(ordinary){
+    const {ordinaryActor,ordinarySettings}=await import('@/lib/ordinary-buy-now-runtime');
+    if(!ordinarySettings())throw new RequestError('This listing cannot be removed here.',403);
+    const actor=await ordinaryActor();
+    const {data,error}=await admin().from('sneaker_listings').delete()
+      .eq('id',id).eq('seller_id',actor.id).eq('ordinary_buy_now',true).eq('status','active').select('id').maybeSingle();
+    return mutationResult(data,error);
+  }
   const client=await db();
   const user=await viewer();
   if(!user) throw new RequestError('Log in to continue',401);

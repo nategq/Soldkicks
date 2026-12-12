@@ -33,6 +33,7 @@ export type Listing={
   storefront_bid_messages_enabled?:boolean; storefront_starts_at?:string|null; storefront_duration_seconds?:number|null; storefront_relisted_from?:string|null;
   id:string; seller_id:string; is_official?:boolean; is_dropship?:boolean; shipping_min_days?:number|null; shipping_max_days?:number|null; brand:string; model_name:string; style_code_sku:string; us_size:number;
   product_category?:'sneakers'|'streetwear'; footwear_category?:LocalizedFootwearItem['footwear_category']; apparel_size?:string|null; footwear_sizing?:FootwearSizing|null; size_system?:SizeSystem; main_color?:string|null; description?:string|null;
+  ordinary_buy_now?:boolean;
   condition:(typeof conditions)[number]; box_status:(typeof boxes)[number]; photo_urls:string[]; listing_type:'buy_now'|'timed_auction'|'live_auction';
   stream_id?:string|null; price_cents:number; retail_price_cents?:number|null; buy_now_cents:number|null; ends_at:string|null; high_bid_cents:number|null;
   high_bidder_id:string|null; status:string; seller:{username:string}|null; leader:{username:string}|null;
