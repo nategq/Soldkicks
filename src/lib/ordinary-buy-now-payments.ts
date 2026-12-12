@@ -51,7 +51,7 @@ export function ordinaryCheckoutParams(order:Order, title:string, origin:string)
     // No transfer_data, application_fee_amount, or on_behalf_of. This is a
     // platform charge, and SoldKicks retains its fee by transferring the net.
     payment_intent_data:{transfer_group:group,metadata},
-    success_url:origin+'/profile?checkout=complete',cancel_url:origin+'/profile?checkout=cancelled'};
+    success_url:origin+'/orders/ordinary',cancel_url:origin+'/orders/ordinary'};
 }
 
 function paymentMetadata(matches:Stripe.Metadata|null,order:Order) {

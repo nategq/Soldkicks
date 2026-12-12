@@ -4,8 +4,8 @@
 This branch ports the photo-selection and publish-feedback changes from
 `soldkicks/ordinary-photo-review` to the existing fixed-price UI. It does not merge
 or repurpose the Sandbox workspace. The review branch does not auto-deploy.
-No Stripe routes, credentials, webhook destinations, database policies, auction
-settings, Official Drops, or bidding workflows are changed.
+The ordinary lane has new isolated routes and a staged migration. No live credentials,
+webhook destinations, auction settings, Official Drops, or bidding workflows are changed.
 
 ## Selected model: Stripe separate charges and transfers
 
@@ -17,52 +17,55 @@ Express payout locks are not required for this flow. Stripe still debits the
 platform for refunds and disputes. A reversal can fail, and a platform refund
 does not automatically reverse a separate transfer. Do not describe this as escrow.
 
-### Included in this draft
-
-- Express account request and readiness criteria for ordinary U.S. recipients.
-- Checkout request and paid order matching for the platform-side charge with
-  no automatic transfer. Strict launch fixture: one pair, price includes
-  shipping; tax and any additional charges need an approved calculation.
-- Validation of raw signed 17TRACK pickup for the exact registered tracking
-  number, carrier and server-generated registration tag, after registration and
-  payment. Label creation and generic transit statuses do not qualify.
-- A deterministic transfer plan with one source charge, 7% fee, and rechecks
-  of seller eligibility and Stripe refund/dispute status. It does not send money.
-- Local tests exercise code and fake provider responses, not provider Sandbox.
-
-### Still required before final merge approval
-
-1. Wire the ordinary Express lane to authenticated routes and a service-only,
-   isolated seller binding. Reject auction/legacy/test accounts, wrong mode and
-   wrong platform; use dedicated webhook scope. Record the accepted Seller
-   Agreement version. Do not flip the global Stripe mode.
-2. Add a durable stock reservation (one SKU, one buyer), Checkout/PaymentIntent
-   binding, signed platform and Connect webhooks, event deduplication and
-   verified expiry recovery. Confirm shipping, applicable tax treatment and
-   the live platform’s separate-charge eligibility and permissions using
-   read-only checks. Require U.S. seller and buyer shipping.
-3. Pin a unique tracking number/carrier and an unguessable provider tag to the
-   paid order at trusted registration; no user-controlled tag or arbitrary
-   reassignment. Confirm actual live carrier/plan identifiers, supported scan
-   fields and quota with an authorized provider response. Persist raw-provider
-   evidence securely (no customer address in logs), deduplicate and reject
-   later exceptions. Never accept the same shipment for two paid orders.
-4. Bind execution to a durable order lock and immutable transfer parameters.
-   Record attempt and receipt, suppress concurrent duplicates and stop before
-   Stripe can prune the idempotency key; reconcile ambiguous responses. Add
-   refund, transfer reversal and dispute reconciliation, including a refund
-   that races the transfer. Prove through Stripe Sandbox: signed payment with
-   no seller credit; negative carrier cases; exactly one net transfer after
-   verified pickup; two orders, only the matched one released; partial/full
-   refunds, disputes and failed recovery. Never test with real cards.
-5. In a protected exact-head Sandbox, exercise normal customer/seller account
-   signup, posting, editing and removing an ordinary listing, ordinary checkout
-   and settlement. Regress Official Drops, Open for Bids and Live Room Auctions
-   without changing settings. Independently review terms, migrations, exact-head
-   CI, read-only live preflight and rollback. Verify that the platform’s existing payout schedule leaves
-   sufficient balance for delayed seller transfers and customer refunds without
-   changing Official Drops or auction payouts. Keep the independent payment gate
-   off until all checks pass and owner gives final merge approval.
-
 References: [Stripe separate charges and transfers](https://docs.stripe.com/connect/separate-charges-and-transfers)
 and [17TRACK API v2.4](https://api.17track.net/en/doc).
+
+## Staged routes and exact-head protected rehearsal
+
+The branch now includes authenticated standalone Express setup (`/sell/ordinary`),
+versioned acceptance, listing management, the one-pair inventory reservation and
+platform Checkout, separate signed Connect and Checkout webhook listeners, the
+private shipment registration boundary and the at-most-once transfer claim.
+The carrier handler rechecks the exact Stripe charge, dispute state, seller and
+order before executing the source-charge-linked net transfer. The Buyer Orders
+page has no return-URL paid shortcut. Existing auction and Official Drops flags
+and provider handlers are unchanged. No migrations have been applied remotely.
+
+Both environments are off by default. Do not enable the live value during this
+review. Sandbox requires the isolated SoldKicks database, exact review branch,
+dedicated Stripe Sandbox platform key, distinct platform and Connect signing
+secrets and a scoped registrar token. The prior enrollment-only API key is
+not sufficient; leave it as-is. Configure ingress without exposing Preview
+pages or bypass credentials. Use separate test-only carrier data and key; do
+not simulate a live 17TRACK pickup or register fake shipments with the live
+carrier provider. A locally signed carrier fixture validates the app contract
+but is not proof that 17TRACK delivered a real carrier scan.
+
+1. Build an authenticated exact-head Preview only after cost approval and
+   readiness review. Apply the migration to the isolated Sandbox, verify RLS,
+   and prove the required permissions of the dedicated test credential. Keep
+   Preview deployment protection on.
+2. Complete ordinary registration and current terms acceptance, finish Stripe
+   Express with Sandbox data, and deliver signed `account.updated`. Publish a
+   one-pair Buy Now listing with a photo, edit price and size, then remove an
+   unsold fixture. Create a second fixture and use two ordinary buyers to
+   demonstrate that only one buyer can reserve it during checkout.
+3. Pay via test-card Checkout. Verify one persisted paid order from the signed
+   platform webhook, no early seller credit, and stock sold exactly once.
+   Verify cancellation/expiry, wrong-signature and wrong-mode cases and no
+   early credit on a buyer return page refresh.
+4. Bind the test shipment with the isolated registrar. A label-only event,
+   wrong order, reused tracking number, false signature and old scan must
+   leave funds held. After the matching signed pickup, confirm one Stripe
+   transfer with the expected 7% fee split. Replay and race delivery and verify
+   the provider ledger shows exactly one transfer. A no-retry transfer claim
+   may require staff reconciliation if the provider write is uncertain.
+5. Confirm signed refunds and disputes block releases. A refund or dispute
+   after transfer records a hold for review and does not automatically reverse
+   funds. Verify reconciliation/reversal in Sandbox and an operational process
+   for staff investigation, including a refund that races the transfer.
+6. Regress Official Drops and both auction flows with existing fixtures.
+   Take the private Preview offline after evidence is captured. Before
+   separate final merge approval, confirm real trusted label registration and
+   carrier delivery/quotas, applicable tax treatment, payment permissions and
+   rollback, including reconciliation of existing orders when new intake stops.

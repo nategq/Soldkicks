@@ -31,7 +31,7 @@ type StudioOptions={
   pin:(id:string,priceCents:number,seconds:number|null)=>Promise<void>;
 };
 
-export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false,pilotQueueOnly=false,pilotDelegated=false,independentQueueOnly=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean;pilotQueueOnly?:boolean;pilotDelegated?:boolean;independentQueueOnly?:boolean}){
+export default function ListingForm({sellerId,studio,onMarketplacePosted,initialMatch,variantsEnabled=false,pilotQueueOnly=false,pilotDelegated=false,independentQueueOnly=false,ordinaryOnly=false}:{sellerId:string;studio?:StudioOptions;onMarketplacePosted?:(id:string)=>void;initialMatch?:SneakerDetails;variantsEnabled?:boolean;pilotQueueOnly?:boolean;pilotDelegated?:boolean;independentQueueOnly?:boolean;ordinaryOnly?:boolean}){
   const suggestedBrand=initialMatch?.brand
     ?brands.find(value=>value.toLowerCase()===initialMatch.brand?.trim().toLowerCase())??'Other Sneaker'
     :'';
@@ -97,7 +97,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   const sizes=Array.from({length:(max-min)*2+1},(_,index)=>min+index*.5);
   const [destination,setDestination]=useState((pilotQueueOnly||independentQueueOnly)?'live':'marketplace');
   const [marketMode,setMarketMode]=useState<'buy_now'|'timed_auction'>('buy_now');
-  const mode=(studio||pilotQueueOnly||independentQueueOnly||destination==='live')?'live_auction':marketMode;
+  const mode=ordinaryOnly?'buy_now':(studio||pilotQueueOnly||independentQueueOnly||destination==='live')?'live_auction':marketMode;
   const [scheduleSaved,setScheduleSaved]=useState<string|null>(null);
   const [isScheduled,setIsScheduled]=useState(false);
   const [dropship,setDropship]=useState(false);
@@ -223,6 +223,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
           condition:text('condition'),box_status:text('box'),listing_type:mode,price_cents:mode==='live_auction'&&!studio?undefined:cents('price'),description:publicDescription,
           photos:[...new Set([...selectedPhotos.map(photo=>photo.path),...uploaded])],
           authenticity_attested:form.get('authenticity')==='on',
+          ...(ordinaryOnly?{ordinary:true}:{}),
           ...(pilotDelegated?{pilot_inventory:true}:{}),
           ...(variants?{variants}:{}),
           ...(supplierListing?{dropship:{
@@ -255,6 +256,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
         setNote('Sneaker pinned and flash bid started.');
       }else if(onMarketplacePosted) onMarketplacePosted(id);
       else if(timing?.payload?.publish_at)setScheduleSaved(timing.payload.publish_at);
+      else if(ordinaryOnly)router.push('/sell/ordinary/inventory');
       else if(mode==='timed_auction')router.push('/sellers/'+sellerId+'?listing='+encodeURIComponent(id));
       else router.push(mode==='live_auction'?'/sell/studio':'/#sneaker-feed');
     }catch(error){setNote((error as Error).message);}
@@ -328,7 +330,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     <label>Style code / SKU (optional)<input name="sku" value={sku} onChange={e=>setSku(e.target.value)} maxLength={64}/></label>
     <label>Condition<select name="condition" value={condition} onChange={e=>setCondition(e.target.value)} required><option value="">Select condition</option>{conditions.filter(value=>value!=='Not specified').map(value=><option key={value} value={value}>{conditionLabels[value]}</option>)}</select></label>
     <label>Box status (optional)<select name="box" value={boxStatus} onChange={e=>setBoxStatus(e.target.value)}>{boxes.map(value=><option key={value} value={value}>{boxLabels[value]}</option>)}</select></label>
-    {!studio&&!onMarketplacePosted&&<fieldset className="grid gap-2 sm:col-span-2">
+    {!ordinaryOnly&&!studio&&!onMarketplacePosted&&<fieldset className="grid gap-2 sm:col-span-2">
       <legend className="font-bold">List On</legend>
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="List On">
         <button type="button" aria-pressed={destination==='marketplace'} className={'!rounded-full '+(destination==='marketplace'?'primary':'')} onClick={()=>setDestination('marketplace')}>Marketplace</button>
@@ -336,7 +338,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       </div>
     </fieldset>}
     {!studio&&!pilotQueueOnly&&!independentQueueOnly&&(destination==='marketplace'?<>
-      <fieldset className="space-y-2 sm:col-span-2">
+      {!ordinaryOnly&&<fieldset className="space-y-2 sm:col-span-2">
         <legend className="font-bold">Marketplace format</legend>
         <div className="inline-flex max-w-full flex-wrap gap-1 rounded-3xl border border-[#006BB6]/60 bg-zinc-950 p-1">
           {([['buy_now','Buy Now'],['timed_auction','Open for Bids']] as const).map(([value,label])=>
@@ -344,7 +346,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
               className={'min-h-11 !rounded-full '+(marketMode===value?'primary':'!border-transparent !bg-transparent hover:!border-[#006BB6]')}
               onClick={()=>{setMarketMode(value);setNote('');}}>{label}</button>)}
         </div>
-      </fieldset>
+      </fieldset>}
       <div><label>{mode==='buy_now'?(dropship?'Retail selling price':'Price'):'Starting Bid'} (USD)<input name="price" required type="number" min="5" max="10000" step=".01" value={salePrice} onChange={event=>setSalePrice(event.currentTarget.value)}/></label>{detected?.retailPrice!=null&&<div className="flex flex-wrap items-center gap-2 text-sm"><span>Suggested retail: ${detected.retailPrice.toFixed(2)}</span><button type="button" onClick={()=>{const input=formRef.current?.elements.namedItem('price');if(input instanceof HTMLInputElement)setSalePrice(detected.retailPrice!.toFixed(2));}}>Use Retail Price</button></div>}</div>
       {variantsEnabled&&!studio&&mode==='buy_now'&&!dropship&&<ListingVariantRows seller/>}
     </>:<p className="muted sm:col-span-2">Set the starting price and duration in Seller Studio when you start the flash bid.</p>)}
@@ -352,7 +354,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
       <AuctionTimingFields scheduled={isScheduled} onSchedule={setIsScheduled}/>
       <p className="muted text-sm sm:col-span-2">Payment preview: use Stripe test cards only. No real cards are charged.</p>
     </>}
-    {mode==='buy_now'&&<div className="space-y-3 sm:col-span-2">
+    {!ordinaryOnly&&mode==='buy_now'&&<div className="space-y-3 sm:col-span-2">
       <label className="flex items-center gap-2"><input className="!w-auto" type="checkbox" name="dropship" checked={dropship}
         onChange={event=>setDropship(event.currentTarget.checked)}/> Dropship Item</label>
       {dropship&&<><DropshipFields supplierCost={supplierCost} onCost={setSupplierCost}/>
@@ -462,7 +464,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
     {studio&&!savedId&&<button type="submit" value="save-live-queue" className="sm:col-span-2" disabled={busy}>Save to Live Queue</button>}
     {fixedPricePhotoControls&&<div className="sm:col-span-2">
       <p role="status" className="wrap-break-word">{note}</p>
-      {verificationNeeded&&<Link href="/profile?view=seller" target="_blank" rel="noopener noreferrer"
+      {verificationNeeded&&<Link href={ordinaryOnly?"/sell/ordinary":"/profile?view=seller"} target="_blank" rel="noopener noreferrer"
         className="mt-1 inline-flex min-h-11 items-center font-semibold text-sky-300 underline">Check seller verification (opens in a new tab)</Link>}
     </div>}
     <button type="submit" disabled={studio&&!studio.canPin} className="primary sm:col-span-2">{busy?'Saving…':studio?'Pin & Start Flash Bid':mode==='live_auction'?'Queue sneakers':mode==='timed_auction'&&isScheduled?'Schedule listing':'Publish listing'}</button>
