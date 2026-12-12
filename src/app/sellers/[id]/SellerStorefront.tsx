@@ -1,3 +1,6 @@
+import OrdinarySandboxWorkspace from '@/app/sell/ordinary-sandbox/Workspace';
+import {isOrdinarySandboxWorkspaceActor} from '@/lib/ordinary-seller-sandbox-entry';
+import {ordinarySandboxAttestedOrigin} from '@/lib/ordinary-sandbox-auth-origin.mjs';
 import {footwearBrowseCategory} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import ShopSizeCategoryFilter from '@/components/ShopSizeCategoryFilter';
@@ -33,6 +36,10 @@ export default async function SellerStorefront({id,search,handleRoute=false}:{
   handleRoute?:boolean;
 }){
   if(!configured()||!z.uuid().safeParse(id).success) notFound();
+  if(id===process.env.SOLDKICKS_ORDINARY_SANDBOX_SELLER_ID&&ordinarySandboxAttestedOrigin()){
+    const owner=await viewer();
+    if(owner?.id===id&&await isOrdinarySandboxWorkspaceActor(owner))return <OrdinarySandboxWorkspace user={owner} view="storefront"/>;
+  }
   const {listing:selected,page:pageParam,view,from}=search;
   const client=await db();
   const shopProfile=async()=>{

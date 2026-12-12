@@ -1,4 +1,5 @@
-import {canShowOrdinarySandboxSetup,ordinarySandboxSetupPath} from '@/lib/ordinary-seller-sandbox-entry';
+import OrdinarySandboxWorkspace from '@/app/sell/ordinary-sandbox/Workspace';
+import {canShowOrdinarySandboxSetup,ordinarySandboxSetupPath,isOrdinarySandboxWorkspaceActor} from '@/lib/ordinary-seller-sandbox-entry';
 import {approvedMultiSellerCanHost} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {approvedPilotCanQueue,approvedHostCanQueueForPilot} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
@@ -17,6 +18,7 @@ import {listingMatchFromRelease} from '@/lib/dropwatch-release-actions';
 export default async function Post({searchParams}:PageProps<'/sell/post'>){
   const user=await viewer();
   if(!user)redirect('/login');
+  if(await isOrdinarySandboxWorkspaceActor(user))return <OrdinarySandboxWorkspace user={user} view="post"/>;
   if(canShowOrdinarySandboxSetup(user))return <section className="mx-auto max-w-2xl space-y-4">
     <h1>Post Sneakers</h1>
     <div className="panel space-y-2">

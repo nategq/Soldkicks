@@ -1,3 +1,5 @@
+import OrdinarySandboxWorkspace from '@/app/sell/ordinary-sandbox/Workspace';
+import {isOrdinarySandboxWorkspaceActor} from '@/lib/ordinary-seller-sandbox-entry';
 import SignedInAccountLabel from '@/components/SignedInAccountLabel';
 import {accountIdentity} from '@/lib/signed-in-account';
 import SellerSetupStatus from '@/components/SellerSetupStatus';
@@ -40,6 +42,7 @@ const feedback: Record<string, string> = {
 export default async function SellerDashboard({searchParams}: {searchParams: Promise<{shipping?: string;view?:string}>}) {
   const user = await viewer();
   if (!user) redirect('/login');
+  if(await isOrdinarySandboxWorkspaceActor(user))return <OrdinarySandboxWorkspace user={user} view="studio"/>;
 
   const client = await db();
   const access=await sellerDashboardAccess(client,user.id).catch(()=> 'buyer');

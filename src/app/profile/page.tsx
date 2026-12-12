@@ -1,4 +1,5 @@
-import {canShowOrdinarySandboxSetup,ordinarySandboxSetupPath} from '@/lib/ordinary-seller-sandbox-entry';
+import OrdinarySandboxWorkspace from '@/app/sell/ordinary-sandbox/Workspace';
+import {canShowOrdinarySandboxSetup,ordinarySandboxSetupPath,isOrdinarySandboxWorkspaceActor} from '@/lib/ordinary-seller-sandbox-entry';
 import {canShowOpenSellerSetup,openSellerSetupPath} from '@/lib/soldkicks-open-seller-onboarding-entry';
 import SignedInAccountLabel from '@/components/SignedInAccountLabel';
 import {accountIdentity} from '@/lib/signed-in-account';
@@ -55,6 +56,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
   const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
+  if(await isOrdinarySandboxWorkspaceActor(user))return <OrdinarySandboxWorkspace user={user} view={params.view==='seller'?'account':'buyer'}/>;
   const enhanced=buyerDashboardPreview();
   if(enhanced&&params.view==='seller')return <section className="space-y-4" aria-label="Seller account">
     <Link href="/profile" className="button min-h-11">← Buyer Dashboard</Link>
