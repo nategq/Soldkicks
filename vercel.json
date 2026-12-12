@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "soldkicks/mobile-photo-validation": false,
       "soldkicks/ordinary-production-review": false,
-      "soldkicks/ordinary-seller-tracking": false
+      "soldkicks/ordinary-seller-tracking": false,
+      "soldkicks/sandbox-auth-link-origin": false
     }
   },
   "redirects": [
