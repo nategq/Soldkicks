@@ -12,3 +12,9 @@ export function hostedOrdinarySandboxHandler(deps:HostedOrdinarySandboxDeps):(re
 
 export function ordinarySandboxHostedAvailable(env?:NodeJS.ProcessEnv,at?:number):boolean;
 
+
+export function hostedOrdinarySandboxPublicationGateway(deps?:{
+  env?:NodeJS.ProcessEnv;
+  now?:()=>number;
+  transport?:typeof fetch;
+}):{origin:string;actor:string;call(actor:string,op:'list'|'publish',payload?:{p_item:unknown}):Promise<{state:string;listing?:unknown}|null>}|null;

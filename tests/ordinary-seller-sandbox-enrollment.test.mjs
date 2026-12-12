@@ -11,8 +11,8 @@ const route='/api/stripe/ordinary-seller-sandbox';
 const secret='a'.repeat(43);
 const environment={
  SOLDKICKS_ORDINARY_SANDBOX_ONBOARDING:'enabled',VERCEL_ENV:'preview',STRIPE_MODE:'test',VERCEL_URL:host,
- VERCEL_GIT_COMMIT_REF:'soldkicks-ordinary-sandbox-enrollment',VERCEL_GIT_COMMIT_SHA:'b'.repeat(40),
- SOLDKICKS_ORDINARY_SANDBOX_ATTESTED_SHA:'b'.repeat(40),SOLDKICKS_ORDINARY_SANDBOX_ORIGIN:origin,
+ VERCEL_GIT_REPO_OWNER:'nategq',VERCEL_GIT_REPO_SLUG:'Soldkicks',VERCEL_GIT_COMMIT_REF:'soldkicks-ordinary-sandbox-enrollment',VERCEL_GIT_COMMIT_SHA:'b'.repeat(40),
+ SOLDKICKS_ORDINARY_SANDBOX_ATTESTED_SHA:'b'.repeat(40),
  NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',SOLDKICKS_ORDINARY_SANDBOX_ATTESTED_PLATFORM:platform,
  SOLDKICKS_ORDINARY_SANDBOX_KEY:'rk_test_0000000000000000',SOLDKICKS_ORDINARY_SANDBOX_STATE_SECRET:secret,
  SOLDKICKS_ORDINARY_SANDBOX_SELLER_ID:actor,

@@ -1,4 +1,4 @@
-import {ordinarySandboxOnboarding,ordinarySandboxScopeAvailable} from './ordinary-seller-sandbox-onboarding.mjs';
+import {ordinarySandboxOnboarding,ordinarySandboxScopeAvailable,ordinarySandboxExpectedOrigin} from './ordinary-seller-sandbox-onboarding.mjs';
 
 export const ordinarySandboxLedgerRole='soldkicks_ordinary_sandbox_runtime';
 const scopeHost='https://uorfkmptxsgwdkezacyc.supabase.co';
@@ -40,6 +40,27 @@ export function ordinarySandboxHostedAvailable(env=process.env,at=Date.now()){
  return privateHostedConfig(env,at)!==null;
 }
 
+// The publication bridge gets a fixed endpoint and never receives a credential or arbitrary URL.
+export function hostedOrdinarySandboxPublicationGateway({env=process.env,transport=fetch,now=Date.now}={}){
+ const cfg=privateHostedConfig(env,now()), origin=ordinarySandboxExpectedOrigin(env);
+ if(!cfg||!origin||env.SOLDKICKS_ORDINARY_SANDBOX_PUBLICATION!=='enabled')return null;
+ return {
+  origin,
+  actor:cfg.actor,
+  async call(actor,operation,body={}){
+   if(actor!==cfg.actor||!['list','publish'].includes(operation)||!ordinarySandboxLedgerTokenOK(cfg.token,actor,now()))
+    throw new Error('sandbox adapter unavailable');
+   const response=await transport(scopeHost+'/rest/v1/rpc/ordinary_marketplace_sandbox_publish_v1',{
+    method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
+    headers:{apikey:cfg.key,authorization:'Bearer '+cfg.token,'content-type':'application/json'},
+    body:JSON.stringify({...body,p_operation:operation,p_actor:actor}),
+   });
+   if(!response.ok)throw new Error('sandbox adapter unavailable');
+   return response.json();
+  },
+ };
+}
+
 export function hostedOrdinarySandboxHandler({env=process.env,viewer,stripeFactory,transport=fetch,now=Date.now}={}){
  const cfg=privateHostedConfig(env,now());
  if(!cfg)return ()=>Response.json({state:'disabled'},{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}});
@@ -70,7 +91,7 @@ export function hostedOrdinarySandboxHandler({env=process.env,viewer,stripeFacto
   const responseState=(await result.clone().json()).state;
   if(!statusStates.includes(responseState)&&!['invalid_or_replayed','binding_unverified','unconfirmed','reconciliation_required'].includes(responseState))return result;
   const redirectHeaders=new Headers({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
-    Location:env.SOLDKICKS_ORDINARY_SANDBOX_ORIGIN+'/sell/ordinary-sandbox?stripe=returned'});
+    Location:ordinarySandboxExpectedOrigin(env)+'/sell/ordinary-sandbox?stripe=returned'});
   const cookie=result.headers.get('set-cookie');
   if(cookie)redirectHeaders.set('Set-Cookie',cookie);
   return new Response(null,{status:303,headers:redirectHeaders});

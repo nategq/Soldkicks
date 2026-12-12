@@ -24,7 +24,7 @@ function config(env){
  if(env.SOLDKICKS_ORDINARY_SANDBOX_ONBOARDING!=='enabled'||env.VERCEL_ENV!=='preview'||env.STRIPE_MODE!=='test'||
     env.VERCEL_GIT_COMMIT_REF!=='soldkicks-ordinary-sandbox-enrollment'||
     !/^[a-f0-9]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA??'')||env.SOLDKICKS_ORDINARY_SANDBOX_ATTESTED_SHA!==env.VERCEL_GIT_COMMIT_SHA||
-    !originPattern.test(origin)||env.SOLDKICKS_ORDINARY_SANDBOX_ORIGIN!==origin||
+    !originPattern.test(origin)||env.VERCEL_GIT_REPO_OWNER!=='nategq'||env.VERCEL_GIT_REPO_SLUG?.toLowerCase()!=='soldkicks'||
     env.NEXT_PUBLIC_SUPABASE_URL!=='https://uorfkmptxsgwdkezacyc.supabase.co'||
     env.SOLDKICKS_ORDINARY_SANDBOX_ATTESTED_PLATFORM!==platform||
     !/^rk_test_[a-zA-Z0-9]{16,}$/.test(key??'')||!/^[-_a-zA-Z0-9]{43,128}$/.test(secret??'')||
@@ -34,6 +34,9 @@ function config(env){
     env.SOLDKICKS_DIRECT_AUCTION_REAL_MONEY==='approved'||env.SOLDKICKS_DIRECT_AUCTION_WORKER_MODE==='live'||
     env.SOLDKICKS_OPEN_SELLER_LIVE_ONBOARDING==='enabled')return null;
  return {origin,actor,key,secret};
+}
+export function ordinarySandboxExpectedOrigin(env=process.env){
+ return config(env)?.origin??null;
 }
 export function ordinarySandboxScopeAvailable(env=process.env){
  return config(env)!==null;
