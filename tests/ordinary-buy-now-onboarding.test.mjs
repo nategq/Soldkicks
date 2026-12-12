@@ -96,3 +96,21 @@ test('a signed v2 account capability event is scoped to its related seller and m
   assert.throws(()=>check({...base,related_object:{...base.related_object,id:platform}}));
   assert.throws(()=>check(base,'whsec_wrongSignature'));
 });
+
+test('pausing new ordinary checkout does not disable the existing settlement handler',async()=>{
+  const {ordinaryCheckoutIntakePaused}=await import('../src/lib/ordinary-buy-now-onboarding.ts');
+  assert.equal(ordinaryCheckoutIntakePaused({ORDINARY_BUY_NOW_INTAKE_PAUSED:'1'}),true);
+  assert.equal(ordinaryCheckoutIntakePaused({}),false);
+  const routes=new URL('../src/app/api/ordinary-buy-now/',import.meta.url);
+  const incoming=readFileSync(new URL('checkout/route.ts',routes),'utf8');
+  const settlement=readFileSync(new URL('checkout-events/route.ts',routes),'utf8');
+  assert.ok(incoming.indexOf('ordinaryCheckoutIntakePaused(process.env)')<incoming.indexOf("db.rpc('reserve_ordinary_buy_now'"));
+  assert.doesNotMatch(settlement,/ordinaryCheckoutIntakePaused|ORDINARY_BUY_NOW_INTAKE_PAUSED/);
+});
+
+test('shipping details stay on the authenticated seller order page and hidden on held orders',()=>{
+  const inventory=readFileSync(new URL('../src/app/sell/ordinary/inventory/page.tsx',import.meta.url),'utf8');
+  assert.match(inventory,/if\(!user\?\.email_confirmed_at\|\|user\.is_anonymous\)redirect/);
+  assert.match(inventory,/eq\('seller_id',user\.id\)\.eq\('livemode',config\.livemode\)\.not\('paid_at','is',null\)/);
+  assert.match(inventory,/order\.state==='paid'&&!order\.hold_reason\?shipTo\.safeParse\(order\.shipping\):null/);
+});

@@ -18,3 +18,8 @@ export function ordinaryEnrollmentRetryAllowed(acceptedAt:string,now=Date.now())
   const age=now-Date.parse(acceptedAt);
   return Number.isFinite(age)&&age>=0&&age<22*3600_000;
 }
+
+// Pause new Checkout sessions without disabling webhook processing or order access.
+export function ordinaryCheckoutIntakePaused(env:NodeJS.ProcessEnv) {
+  return env.ORDINARY_BUY_NOW_INTAKE_PAUSED==='1';
+}

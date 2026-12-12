@@ -1,9 +1,11 @@
 import {z} from 'zod';
+import {ordinaryCheckoutIntakePaused} from '@/lib/ordinary-buy-now-onboarding';
 import {admin,endpoint,RequestError,requireListingTradeAccess} from '@/lib/server';
 import {ordinaryActor,ordinaryCanList,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
 import {ordinaryAccountIncludes,ordinaryCheckoutParams,ordinaryDirectFlow,ordinarySellerReady} from '@/lib/ordinary-buy-now-payments';
 
 export const POST=endpoint(async request=>{
+  if(ordinaryCheckoutIntakePaused(process.env))throw new RequestError('Buy Now checkout is temporarily paused.',503);
   const config=await ordinaryRuntime();
   if(request.headers.get('origin')!==config.origin)throw new RequestError('Invalid checkout origin.',403);
   const buyer=await ordinaryActor();
