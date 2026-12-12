@@ -269,7 +269,7 @@ export default function ListingForm({sellerId,studio,onMarketplacePosted,initial
   </section>;
 
   return <div className="space-y-4">
-    {independentQueueOnly&&<p className="panel">Queue an in-hand sneaker for your paid live auctions.</p>}
+    {independentQueueOnly&&<p className="panel">This account can queue an in-hand sneaker for a live auction. This does not publish a fixed-price listing or add it to Fresh on the Marketplace.</p>}
     {pilotDelegated&&<p className="panel">Queue this in-hand sneaker for the separate Stripe pilot merchant. It won’t publish on your primary storefront or affect Official Drops.</p>}
     {initialMatch&&<p className="panel text-sm">Product details prefilled. Check the details and add your own listing photos, size, condition, and price.</p>}
     {!studio?<SmartScan onMatch={applyScan} onManual={manualEntry} disabled={busy||Boolean(savedId)}/>:<>
