@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
-import {hostedOrdinarySandboxHandler,ordinarySandboxLedgerRole} from '../src/lib/ordinary-seller-sandbox-hosted.mjs';
+import {hostedOrdinarySandboxHandler,hostedOrdinarySandboxPublicationGateway,ordinarySandboxLedgerRole} from '../src/lib/ordinary-seller-sandbox-hosted.mjs';
 import {ordinarySandboxEntryAvailable,ordinarySandboxScope} from '../src/lib/ordinary-seller-sandbox-onboarding.mjs';
 
 const actor='12345678-1234-4000-8000-123456789101',other='12345678-1234-4000-8000-123456789102';
@@ -51,6 +51,13 @@ for(const native of [false,true])test((native?'native actor session: ':'legacy s
    create schema soldkicks_private;create schema auth;
    create schema storage;create schema vault;create schema extensions;create extension pgcrypto with schema extensions;
    create table vault.decrypted_secrets(name text,decrypted_secret text);
+   create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+   create table storage.objects(name text,bucket_id text,owner_id text,metadata jsonb,archived_at timestamptz,is_delete_marker boolean);
+   create table auth.users(id uuid primary key,email_confirmed_at timestamptz);
+   alter table storage.objects enable row level security;
+   grant usage on schema storage to authenticated,anon;
+   grant select,insert,update,delete on storage.objects to authenticated,anon;
+   create policy permissive_baseline on storage.objects for all to authenticated,anon using(true) with check(true);
    create function auth.jwt() returns jsonb language sql stable as
      'select coalesce(current_setting(''request.jwt.claims'',true),''{}'')::jsonb';
    create table public.marketplace_profiles(id uuid primary key,seller_verified boolean,stripe_account_id text,stripe_preview_account_id text);
@@ -65,7 +72,7 @@ for(const native of [false,true])test((native?'native actor session: ':'legacy s
   await db.query('insert into public.marketplace_profiles values($1,false,null,null),($2,false,null,null)',[actor,other]);
   await db.query("insert into soldkicks_private.ordinary_marketplace_sandbox_allowed values($1,now()+interval '1 hour')",[actor]);
   const edge=native?{...env,SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT:undefined,SOLDKICKS_ORDINARY_SANDBOX_ACTOR_SESSION_MODE:'enabled',
-    SOLDKICKS_ORDINARY_SANDBOX_ACTOR_HMAC:'h'.repeat(43)}:env;
+    SOLDKICKS_ORDINARY_SANDBOX_ACTOR_HMAC:'h'.repeat(43),SOLDKICKS_ORDINARY_SANDBOX_PUBLICATION:'enabled'}:env;
   const actual=native?{...claims,role:'authenticated',is_anonymous:false,iss:'https://uorfkmptxsgwdkezacyc.supabase.co/auth/v1',session_id:other}:claims;
   const verifiedSession=async()=>({actor,emailVerified:true,anonymous:false,claims:actual,token:token(actual)});
   let lastProof;
@@ -79,6 +86,10 @@ for(const native of [false,true])test((native?'native actor session: ':'legacy s
    await db.exec('set role '+ordinarySandboxLedgerRole);
    assert.equal((await db.query("select public.ordinary_marketplace_sandbox_v1('eligible',$1) as allowed",[actor])).rows[0].allowed,false);
    await db.exec('reset role');
+  }
+  if(native){
+   await db.exec(candidate('soldkicks-ordinary-sandbox-private-photos.sql'));
+   await db.query('insert into auth.users values ($1,now()),($2,now())',[actor,other]);
   }
   const dispatch=native?'ordinary_sandbox_actor_dispatch_v1':'ordinary_marketplace_sandbox_v1';
   const operations=[];
@@ -121,6 +132,40 @@ for(const native of [false,true])test((native?'native actor session: ':'legacy s
   if(native){
    const saved=lastProof;
    assert.equal(await (await transport('https://uorfkmptxsgwdkezacyc.supabase.co/rest/v1/rpc/'+dispatch,saved)).json(),false);
+   const path=actor+'/photo-1.webp';
+   const upload=(path,owner)=>db.query("insert into storage.objects values($1,'ordinary-seller-fixtures',$2,$3,null,false)",[path,owner,{mimetype:'image/webp'}]);
+   await db.exec('set role authenticated');
+   await assert.rejects(upload(actor+'/photo-9.webp',actor),/row-level security/);
+   await assert.rejects(upload(other+'/photo-1.webp',other),/row-level security/);
+   assert.equal((await db.query("select public.ordinary_sandbox_fixture_photo_allowed_v1('ordinary-seller-fixtures',$1,$2) ok",[path,actor])).rows[0].ok,true);
+   await upload(path,actor);
+   assert.equal((await db.query("update storage.objects set metadata='{}'")).affectedRows,0);
+   assert.equal((await db.query('delete from storage.objects')).affectedRows,0);
+   await db.exec('reset role;set role anon');
+   assert.equal((await db.query('select count(*) as n from storage.objects')).rows[0].n,0);
+   await db.exec('reset role');
+   const item={brand:'Fixture Sneakers',model_name:'Ordinary Test Pair',size_system:'US',footwear_sizing:'mens',
+    us_size:10.5,main_color:'Black',condition:'Deadstock',box_status:'OG All',price_cents:8700,authenticity_attested:true,photos:[path]};
+   const fixture=(operation,payload={},who=actor)=>{
+    const read=operation==='list', request=new Request(origin+base+'/publication',read?{}:{method:'POST',headers:{origin}});
+    return hostedOrdinarySandboxPublicationGateway({env:edge,request,verifiedSession,transport}).call(who,operation,payload);
+   };
+   assert.deepEqual(await fixture('list'),{state:'not_started'});
+   const first=await fixture('publish',{p_item:item});
+   assert.equal(first.state,'sandbox_published');assert.equal(first.listing.revision,1);assert.equal(first.listing.checkout_available,false);
+   assert.deepEqual(await fixture('list'),first);
+   await assert.rejects(fixture('list',{},other),/unavailable/);
+   const firstVersion={p_id:first.listing.id,p_revision:1};
+   assert.equal((await fixture('edit',{...firstVersion,p_item:{...item,photos:[other+'/nope.webp']}})).state,'photo_unverified');
+   const edited=await fixture('edit',{...firstVersion,p_item:{...item,price_cents:9200}});
+   assert.equal(edited.listing.revision,2);assert.equal(edited.listing.price_cents,9200);
+   assert.equal((await fixture('remove',firstVersion)).state,'fixture_conflict');
+   assert.equal((await fixture('remove',{...firstVersion,p_revision:2})).state,'sandbox_removed');
+   assert.deepEqual(await fixture('list'),{state:'not_started'});
+   assert.equal((await fixture('remove',{...firstVersion,p_revision:2})).state,'fixture_conflict');
+   const restored=await fixture('publish',{p_item:item});
+   assert.equal(restored.listing.id,first.listing.id);assert.equal(restored.listing.revision,4);
+   assert.equal((await db.query('select count(*) as n from public.sneaker_listings')).rows[0].n,0);
   }
   await db.query("update soldkicks_private.ordinary_marketplace_sandbox_allowed set expires_at=now()-interval '1 second' where actor_id=$1",[actor]);
   assert.equal((await handle(status())).status,404);

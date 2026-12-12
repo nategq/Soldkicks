@@ -22,6 +22,11 @@ const input=listingDetails.omit({listing_type:true,description:true}).extend({
   authenticity_attested:z.literal(true),
   photos:z.array(z.string().max(160)).min(listingPhotoCount.min).max(listingPhotoCount.max),
 }).strict();
+const versions={id:z.uuid(),revision:z.number().int().min(1).max(2147483646)};
+const lifecycle=z.discriminatedUnion('operation',[
+ z.object({operation:z.literal('edit'),...versions,item:input}).strict(),
+ z.object({operation:z.literal('remove'),...versions}).strict(),
+]);
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 
@@ -57,21 +62,32 @@ async function handle(request:Request){
    return json('unavailable',404);
   if(!post){
    const result=await gate.call(user.id,'list');
-   if(!result||typeof result!=='object'||!['sandbox_published','not_started','verification_required'].includes(result.state))
+   if(!result||typeof result!=='object'||!['sandbox_published','not_started','verification_required','photo_unverified'].includes(result.state))
     return json('unavailable',404);
    return Response.json(result,{headers});
   }
-  const parsed=input.safeParse(await payload(request));
+  const body=await payload(request);
+  const edit=body&&typeof body==='object'&&'operation' in body?lifecycle.safeParse(body):null;
+  if(edit&&(!edit.success||!gate.lifecycle))return json('invalid_listing',400);
+  const change=edit?.success?edit.data:null;
+  const version=change?{p_id:change.id,p_revision:change.revision}:{};
+  if(change?.operation==='remove'){
+   const result=await gate.call(user.id,'remove',version);
+   if(result?.state==='sandbox_removed')return json(result.state,200);
+   if(result?.state==='fixture_conflict'||result?.state==='verification_required')return json(result.state,409);
+   return json('unavailable',503);
+  }
+  const parsed=input.safeParse(change?.item??body);
   if(!parsed.success)return json('invalid_listing',400);
   const {photos,us_size,size_system}=parsed.data;
   const range=sizeRanges[size_system];
   if(us_size<range.min||us_size>range.max||new Set(photos).size!==photos.length||
      photos.some(value=>!value.startsWith(user.id+'/')||!/^[\w-]+\/[\w-]+\.(jpg|png|webp)$/.test(value)))
    return json('invalid_listing',400);
-  const result=await gate.call(user.id,'publish',{p_item:parsed.data});
+  const result=await gate.call(user.id,change?'edit':'publish',{...version,p_item:parsed.data});
   if(!result||typeof result!=='object')return json('unavailable',503);
-  if(result.state==='sandbox_published')return Response.json(result,{status:201,headers});
-  if(['verification_required','fixture_already_published','photo_unverified'].includes(result.state))return json(result.state,409);
+  if(result.state==='sandbox_published')return Response.json(result,{status:change?200:201,headers});
+  if(['verification_required','fixture_already_published','photo_unverified','fixture_conflict'].includes(result.state))return json(result.state,409);
   return json('invalid_listing',400);
  }catch{return json('unconfirmed',503);}
 }

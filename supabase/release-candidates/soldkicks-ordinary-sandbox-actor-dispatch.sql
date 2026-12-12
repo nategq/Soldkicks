@@ -74,8 +74,11 @@ BEGIN
 END
 $function$;
 
+ALTER TABLE soldkicks_private.ordinary_marketplace_sandbox_publication
+ ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1 CHECK (revision>=1),
+ ADD COLUMN IF NOT EXISTS removed_at timestamptz;
 CREATE OR REPLACE FUNCTION soldkicks_private.ordinary_marketplace_sandbox_publish_apply_v1(
- p_operation text,p_actor uuid,p_item jsonb DEFAULT NULL
+ p_operation text,p_actor uuid,p_item jsonb DEFAULT NULL,p_id uuid DEFAULT NULL,p_revision integer DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY INVOKER
 SET search_path TO ''
@@ -91,10 +94,21 @@ BEGIN
  observed := soldkicks_private.ordinary_marketplace_sandbox_apply_v1('status',p_actor,p_now=>now_ms);
  IF observed IS DISTINCT FROM '"sandbox_verified"'::jsonb THEN
    RETURN pg_catalog.jsonb_build_object('state','verification_required'); END IF;
- IF p_operation NOT IN ('list','publish') OR p_operation IS NULL THEN
+ IF p_operation NOT IN ('list','publish','edit','remove') OR p_operation IS NULL THEN
    RETURN pg_catalog.jsonb_build_object('state','invalid_listing'); END IF;
- IF p_operation='list' THEN
+ IF p_operation<>'list' THEN
+   PERFORM 1 FROM soldkicks_private.ordinary_marketplace_sandbox_enrollment WHERE actor_id=p_actor FOR UPDATE;
    SELECT * INTO record FROM soldkicks_private.ordinary_marketplace_sandbox_publication WHERE actor_id=p_actor;
+ END IF;
+ IF p_operation IN ('edit','remove') AND (record.id IS DISTINCT FROM p_id OR
+    record.revision IS DISTINCT FROM p_revision OR record.id IS NULL OR record.removed_at IS NOT NULL) THEN
+   RETURN pg_catalog.jsonb_build_object('state','fixture_conflict'); END IF;
+ IF p_operation='remove' THEN
+   UPDATE soldkicks_private.ordinary_marketplace_sandbox_publication SET removed_at=statement_timestamp(),revision=revision+1
+    WHERE actor_id=p_actor;
+   RETURN pg_catalog.jsonb_build_object('state','sandbox_removed'); END IF;
+ IF p_operation='list' THEN
+   SELECT * INTO record FROM soldkicks_private.ordinary_marketplace_sandbox_publication WHERE actor_id=p_actor AND removed_at IS NULL;
    IF NOT FOUND THEN RETURN pg_catalog.jsonb_build_object('state','not_started'); END IF;
    candidate := record.item;
  ELSE
@@ -144,18 +158,23 @@ BEGIN
    RETURN pg_catalog.jsonb_build_object('state','photo_unverified'); END IF;
  IF p_operation='publish' THEN
    INSERT INTO soldkicks_private.ordinary_marketplace_sandbox_publication(actor_id,item)
-   VALUES(p_actor,candidate) ON CONFLICT(actor_id) DO NOTHING;
+   VALUES(p_actor,candidate) ON CONFLICT(actor_id) DO UPDATE SET item=excluded.item,removed_at=NULL,
+     revision=ordinary_marketplace_sandbox_publication.revision+1,published_at=statement_timestamp()
+     WHERE ordinary_marketplace_sandbox_publication.removed_at IS NOT NULL;
    SELECT * INTO record FROM soldkicks_private.ordinary_marketplace_sandbox_publication WHERE actor_id=p_actor;
    IF record.item IS DISTINCT FROM candidate THEN RETURN pg_catalog.jsonb_build_object('state','fixture_already_published'); END IF;
+ ELSIF p_operation='edit' THEN
+   UPDATE soldkicks_private.ordinary_marketplace_sandbox_publication SET item=candidate,revision=revision+1
+    WHERE actor_id=p_actor RETURNING * INTO record;
  END IF;
  RETURN pg_catalog.jsonb_build_object('state','sandbox_published','listing',
    pg_catalog.jsonb_build_object('id',record.id,'brand',candidate->'brand','model_name',candidate->'model_name',
      'price_cents',candidate->'price_cents','us_size',candidate->'us_size','size_system',candidate->'size_system',
-     'photo_count',total,'listing_type','buy_now','checkout_available',false));
+     'photo_count',total,'fixture',candidate,'revision',record.revision,'listing_type','buy_now','checkout_available',false));
 END
 $function$;
 REVOKE ALL ON FUNCTION soldkicks_private.ordinary_marketplace_sandbox_apply_v1(text,uuid,text,uuid,uuid,bigint,bigint),
- soldkicks_private.ordinary_marketplace_sandbox_publish_apply_v1(text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role,soldkicks_ordinary_sandbox_runtime;
+ soldkicks_private.ordinary_marketplace_sandbox_publish_apply_v1(text,uuid,jsonb,uuid,integer) FROM PUBLIC,anon,authenticated,service_role,soldkicks_ordinary_sandbox_runtime;
 
 -- Retain the pre-existing, separately credentialed Sandbox transport's checks without impersonating it.
 CREATE OR REPLACE FUNCTION public.ordinary_marketplace_sandbox_v1(
@@ -182,7 +201,8 @@ BEGIN
     OR p_actor IS NULL OR EXISTS (SELECT 1 FROM soldkicks_private.ordinary_sandbox_actor_proof_release
         WHERE actor_id=p_actor)
  THEN RETURN pg_catalog.jsonb_build_object('state','verification_required'); END IF;
- RETURN soldkicks_private.ordinary_marketplace_sandbox_publish_apply_v1(p_operation,p_actor,p_item);
+ RETURN soldkicks_private.ordinary_marketplace_sandbox_publish_apply_v1(p_operation,p_actor,p_item)
+    #- ARRAY['listing','fixture'] #- ARRAY['listing','revision'];
 END
 $function$;
 REVOKE ALL ON FUNCTION public.ordinary_marketplace_sandbox_v1(text,uuid,text,uuid,uuid,bigint,bigint),
@@ -209,6 +229,7 @@ BEGIN
    WHEN 'eligible' THEN ARRAY[]::text[] WHEN 'list' THEN ARRAY[]::text[]
    WHEN 'status' THEN ARRAY['p_now'] WHEN 'reserve' THEN ARRAY['p_now']
    WHEN 'bind' THEN ARRAY['p_account','p_request'] WHEN 'publish' THEN ARRAY['p_item']
+   WHEN 'edit' THEN ARRAY['p_id','p_item','p_revision'] WHEN 'remove' THEN ARRAY['p_id','p_revision']
    WHEN 'issue' THEN ARRAY['p_account','p_expires','p_nonce','p_now'] WHEN 'consume' THEN ARRAY['p_account','p_expires','p_nonce','p_now']
    WHEN 'complete' THEN ARRAY['p_account','p_nonce','p_now'] ELSE NULL END;
  IF expected IS NULL OR keys IS DISTINCT FROM expected THEN RETURN 'false'::jsonb; END IF;
@@ -218,8 +239,8 @@ BEGIN
    SELECT a.actor_id,a.nonce FROM soldkicks_private.ordinary_sandbox_actor_proof_nonce a
     WHERE a.expires_at<statement_timestamp()-interval '2 minutes' ORDER BY a.expires_at LIMIT 30
  );
- IF p_operation IN ('list','publish') THEN
-   RETURN soldkicks_private.ordinary_marketplace_sandbox_publish_apply_v1(p_operation,p_actor,args->'p_item');
+ IF p_operation IN ('list','publish','edit','remove') THEN
+   RETURN soldkicks_private.ordinary_marketplace_sandbox_publish_apply_v1(p_operation,p_actor,args->'p_item',(args->>'p_id')::uuid,(args->>'p_revision')::integer);
  END IF;
  RETURN soldkicks_private.ordinary_marketplace_sandbox_apply_v1(
    p_operation,p_actor,args->>'p_account',(args->>'p_request')::uuid,(args->>'p_nonce')::uuid,

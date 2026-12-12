@@ -18,5 +18,7 @@ export function hostedOrdinarySandboxPublicationGateway(deps?:Native & {
   env?:NodeJS.ProcessEnv;
   now?:()=>number;
   transport?:typeof fetch;
-}):{origin:string;actor:string;call(actor:string,op:'list'|'publish',payload?:{p_item:unknown}):Promise<{state:string;listing?:unknown}|null>}|null;
+}):{origin:string;actor:string;lifecycle:boolean;call(actor:string,op:'list'|'publish'|'edit'|'remove',payload?:{p_item?:unknown;p_id?:string;p_revision?:number}):Promise<{state:string;listing?:unknown}|null>}|null;
 
+
+export function ordinaryPublicKey(env?:NodeJS.ProcessEnv):string|null;

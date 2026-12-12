@@ -2,7 +2,7 @@ import {createHmac,randomUUID} from 'node:crypto';
 import {ordinarySandboxExpectedOrigin} from './ordinary-seller-sandbox-onboarding.mjs';
 
 const operations=Object.freeze({
- eligible:'BOTH',status:'GET',list:'GET',reserve:'POST',bind:'POST',issue:'POST',consume:'GET',complete:'GET',publish:'POST',
+ eligible:'BOTH',status:'GET',list:'GET',reserve:'POST',bind:'POST',issue:'POST',consume:'GET',complete:'GET',publish:'POST',edit:'POST',remove:'POST',
 });
 const id=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const domain='soldkicks.ordinary-sandbox.actor-proof.v1';
@@ -10,7 +10,8 @@ const originPath={
  status:'/api/stripe/ordinary-seller-sandbox/status',list:'/api/stripe/ordinary-seller-sandbox/publication',
  reserve:'/api/stripe/ordinary-seller-sandbox/start',bind:'/api/stripe/ordinary-seller-sandbox/start',issue:'/api/stripe/ordinary-seller-sandbox/start',
  consume:'/api/stripe/ordinary-seller-sandbox/return',complete:'/api/stripe/ordinary-seller-sandbox/return',
- publish:'/api/stripe/ordinary-seller-sandbox/publication',
+ publish:'/api/stripe/ordinary-seller-sandbox/publication',edit:'/api/stripe/ordinary-seller-sandbox/publication',
+ remove:'/api/stripe/ordinary-seller-sandbox/publication',
 };
 
 const eligiblePaths=new Set(Object.values(originPath));

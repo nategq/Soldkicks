@@ -21,11 +21,11 @@ export function ordinarySandboxLedgerTokenOK(token,actor,now=Date.now()){
  }catch{return false;}
 }
 
-function ordinaryPublicKey(env){
+export function ordinaryPublicKey(env=process.env){
  const key=env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
  if(typeof key!=='string'||!key||key.length>2500||key===env.SUPABASE_SERVICE_ROLE_KEY||/^sb_secret_/.test(key))return null;
  if(/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))return key;
- try{return JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString()).role==='anon'?key:null;}
+ try{const claims=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString());return claims.role==='anon'&&claims.ref==='uorfkmptxsgwdkezacyc'?key:null;}
  catch{return null;}
 }
 
@@ -68,13 +68,14 @@ export function hostedOrdinarySandboxPublicationGateway({env=process.env,request
  const cfg=privateHostedConfig(env,now()),origin=ordinarySandboxExpectedOrigin(env);
  const native=nativeSandboxTransport({env,request,verifiedSession,transport,now});
  if((!cfg&&!native)||!origin||env.SOLDKICKS_ORDINARY_SANDBOX_PUBLICATION!=='enabled')return null;
- if(native)return {origin,actor:native.actor,async call(actor,operation,body={}){
-   if(!['list','publish'].includes(operation))throw new Error('sandbox adapter unavailable');
+ if(native)return {origin,actor:native.actor,lifecycle:true,async call(actor,operation,body={}){
+   if(!['list','publish','edit','remove'].includes(operation))throw new Error('sandbox adapter unavailable');
    return native.call(actor,operation,body);
  }};
  return {
   origin,
   actor:cfg.actor,
+  lifecycle:false,
   async call(actor,operation,body={}){
    if(actor!==cfg.actor||!['list','publish'].includes(operation)||!ordinarySandboxLedgerTokenOK(cfg.token,actor,now()))
     throw new Error('sandbox adapter unavailable');

@@ -1,5 +1,7 @@
 import 'server-only';
 import Link from 'next/link';
+import FixtureListing from './FixtureListing';
+import {ordinarySandboxActorProofAvailable} from '@/lib/ordinary-sandbox-actor-proof.mjs';
 import type {User} from '@supabase/supabase-js';
 import SignedInAccountLabel from '@/components/SignedInAccountLabel';
 import {accountIdentity} from '@/lib/signed-in-account';
@@ -28,5 +30,7 @@ export default function OrdinarySandboxWorkspace({user,view}:{user:User;view:'bu
       {view!=='storefront'&&<Link href={'/sellers/'+user.id+'?view=settings'} className="button min-h-11">Preview my test storefront</Link>}
     </div>
   </section>
+  {setup&&ordinarySandboxActorProofAvailable()&&process.env.SOLDKICKS_ORDINARY_SANDBOX_PUBLICATION==='enabled'&&
+   (view==='post'||view==='storefront'||view==='studio')&&<FixtureListing editable={view!=='storefront'}/>}
  </section>;
 }
