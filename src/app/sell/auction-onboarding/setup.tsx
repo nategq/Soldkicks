@@ -60,12 +60,13 @@ export default function OpenSellerSetup({email,live,returned}:{email:string|null
     finally{sending.current=false;setBusy(false);}
   }
   return <section className="panel mx-auto max-w-xl space-y-4">
-    <h1>Set up auction selling</h1>
+    <h1>Become a SoldKicks Seller</h1>
+    <p>SoldKicks supports fixed-price sneaker listings as well as live auctions. You do not need to host live auctions to be a seller. Selling features are subject to account eligibility and availability.</p>
         {live?<p>Use Stripe’s secure site for identity and banking details. Setup alone does not enable paid bidding, checkout, or payouts through SoldKicks.</p>:
       <p>Protected Sandbox only. Use Stripe test details, not legal documents or banking information. No real payments.</p>}
     {email&&<p className="wrap-break-word">Signed in and verified as <strong>{email}</strong></p>}
     {returned&&<p>Thanks for returning from Stripe. We’ll check what Stripe still needs, if anything.</p>}
-    <p role="status">{state==='stripe_ready'&&live?'Stripe verified this seller account. Paid auction availability is checked separately.':
+    <p role="status">{state==='stripe_ready'&&live?'Stripe verified this seller account. Fixed-price selling and live auction availability are checked separately.':
       messages[state]??'Checking your Stripe setup…'}</p>
     {live&&state==='stripe_ready'&&<Link className="button min-h-11" href="/sell/studio">Open Seller Studio</Link>}
     {live&&['requirements_pending','stripe_ready','unavailable'].includes(state)&&
