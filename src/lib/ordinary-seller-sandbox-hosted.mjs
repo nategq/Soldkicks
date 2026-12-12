@@ -20,20 +20,30 @@ export function ordinarySandboxLedgerTokenOK(token,actor,now=Date.now()){
  }catch{return false;}
 }
 
-export function hostedOrdinarySandboxHandler({env=process.env,viewer,stripeFactory,transport=fetch,now=Date.now}={}){
- const off=()=>Response.json({state:'disabled'},{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}});
- if(!ordinarySandboxScopeAvailable(env))return off;
+function privateHostedConfig(env,at){
+ if(!ordinarySandboxScopeAvailable(env))return null;
  const token=env.SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT;
  const key=env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
  const actor=env.SOLDKICKS_ORDINARY_SANDBOX_SELLER_ID;
- if(!ordinarySandboxLedgerTokenOK(token,actor,now())||typeof key!=='string'||!key||key.length>2500||key===token||
+ if(!ordinarySandboxLedgerTokenOK(token,actor,at)||typeof key!=='string'||!key||key.length>2500||key===token||
    key===env.SUPABASE_SERVICE_ROLE_KEY||/^sb_secret_/.test(key)||
-   Object.entries(env).some(([n,v])=>n!=='SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT'&&v===token))return off;
+   Object.entries(env).some(([n,v])=>n!=='SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT'&&v===token))return null;
  // This API key must itself be a public publishable key or a legacy anon JWT.
  if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)){
-  try{if(JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString()).role!=='anon')return off;}
-  catch{return off;}
+  try{if(JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString()).role!=='anon')return null;}
+  catch{return null;}
  }
+ return {actor,key,token};
+}
+
+export function ordinarySandboxHostedAvailable(env=process.env,at=Date.now()){
+ return privateHostedConfig(env,at)!==null;
+}
+
+export function hostedOrdinarySandboxHandler({env=process.env,viewer,stripeFactory,transport=fetch,now=Date.now}={}){
+ const cfg=privateHostedConfig(env,now());
+ if(!cfg)return ()=>Response.json({state:'disabled'},{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}});
+ const {actor,key,token}=cfg;
  const call=async(op,id,params={})=>{
   if(id!==actor||!ordinarySandboxLedgerTokenOK(token,actor,now()))throw new Error('sandbox adapter unavailable');
   const response=await transport(rpc,{method:'POST',redirect:'error',cache:'no-store',
@@ -66,3 +76,4 @@ export function hostedOrdinarySandboxHandler({env=process.env,viewer,stripeFacto
   return new Response(null,{status:303,headers:redirectHeaders});
  };
 }
+

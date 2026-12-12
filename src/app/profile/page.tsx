@@ -1,3 +1,4 @@
+import {canShowOrdinarySandboxSetup,ordinarySandboxSetupPath} from '@/lib/ordinary-seller-sandbox-entry';
 import {canShowOpenSellerSetup,openSellerSetupPath} from '@/lib/soldkicks-open-seller-onboarding-entry';
 import SignedInAccountLabel from '@/components/SignedInAccountLabel';
 import {accountIdentity} from '@/lib/signed-in-account';
@@ -206,11 +207,17 @@ async function AccountSettings({user,result,enhanced}:{user:User;result?:string;
 
 async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
   const userId=user.id;
-  const onboardingOpen=independentSellerOnboardingEnabled(process.env);
+  const ordinarySetup=canShowOrdinarySandboxSetup(user);
+  const onboardingOpen=!ordinarySetup&&independentSellerOnboardingEnabled(process.env);
   const [seller,client,privateSetup,openSetup]=await Promise.all([onboardingOpen?syncSeller():account(),db(),
     onboardingOpen?false:canShowPrivateSellerSetup(user),canShowOpenSellerSetup(user,true)]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
+    {ordinarySetup&&<section className="panel space-y-2" aria-labelledby="ordinary-seller-setup">
+      <h2 id="ordinary-seller-setup">Set up a fixed-price storefront</h2>
+      <p>Sandbox only. No live auctions required. This setup does not publish listings or enable real payments.</p>
+      <Link href={ordinarySandboxSetupPath} className="button primary inline-flex min-h-11 items-center">Open fixed-price seller setup</Link>
+    </section>}
     {openSetup&&!privateSetup&&<section className="panel space-y-2">
       <h2>Set up auction selling</h2>
       <Link href={openSellerSetupPath} className="button primary inline-flex min-h-11 items-center">Become a Seller</Link>

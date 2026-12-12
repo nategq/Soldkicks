@@ -9,3 +9,6 @@ export type HostedOrdinarySandboxDeps = {
 export const ordinarySandboxLedgerRole: 'soldkicks_ordinary_sandbox_runtime';
 export function ordinarySandboxLedgerTokenOK(token:string|undefined,actor:string|undefined,now?:number):boolean;
 export function hostedOrdinarySandboxHandler(deps:HostedOrdinarySandboxDeps):(request:Request)=>Promise<Response>|Response;
+
+export function ordinarySandboxHostedAvailable(env?:NodeJS.ProcessEnv,at?:number):boolean;
+

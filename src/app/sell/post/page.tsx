@@ -1,3 +1,4 @@
+import {canShowOrdinarySandboxSetup,ordinarySandboxSetupPath} from '@/lib/ordinary-seller-sandbox-entry';
 import {approvedMultiSellerCanHost} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {approvedPilotCanQueue,approvedHostCanQueueForPilot} from '@/lib/soldkicks-live-direct-auction-browser-runtime';
 import {footwearLibraryEnabled,footwearLibraryPath} from '@/lib/footwear-library-rollout';
@@ -16,6 +17,16 @@ import {listingMatchFromRelease} from '@/lib/dropwatch-release-actions';
 export default async function Post({searchParams}:PageProps<'/sell/post'>){
   const user=await viewer();
   if(!user)redirect('/login');
+  if(canShowOrdinarySandboxSetup(user))return <section className="mx-auto max-w-2xl space-y-4">
+    <h1>Post Sneakers</h1>
+    <div className="panel space-y-2">
+      <p>Fixed-price Sandbox setup does not publish listings. Finish the separate test setup or check your item without publishing.</p>
+      <div className="flex flex-wrap gap-2">
+        <Link className="button primary min-h-11" href={ordinarySandboxSetupPath}>Open fixed-price seller setup in Sandbox</Link>
+        <Link className="button min-h-11" href="/seller-tools">Try Listing Check</Link>
+      </div>
+    </div>
+  </section>;
   const seller=await syncSeller();
   const params=await searchParams;
   const pilotDelegated=params.pilot==='1';
@@ -37,6 +48,9 @@ export default async function Post({searchParams}:PageProps<'/sell/post'>){
   }
   return <section className="mx-auto max-w-2xl space-y-5"><div className="flex flex-wrap items-center gap-3">{(!buyerDashboardPreview()||seller.seller_verified||independentQueueOnly)&&<SellerDrawer sellerId={seller.id} active="/sell?view=listings"/>}<h1>Post Sneakers</h1>
       {footwearLibraryEnabled()&&<Link href={footwearLibraryPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">SoldKicks Footwear Library™</Link>}</div>
-    {seller.seller_verified||pilotQueueOnly||independentQueueOnly?<ListingForm sellerId={seller.id} initialMatch={initialMatch} variantsEnabled={!pilotQueueOnly&&!independentQueueOnly&&listingVariantsPreview()} pilotQueueOnly={pilotQueueOnly} independentQueueOnly={independentQueueOnly} pilotDelegated={pilotDelegated}/>:<p className="panel">Complete <Link className="underline" href="/profile?view=seller">seller verification</Link> to list sneakers.</p>}
+    {seller.seller_verified||pilotQueueOnly||independentQueueOnly?<ListingForm sellerId={seller.id} initialMatch={initialMatch} variantsEnabled={!pilotQueueOnly&&!independentQueueOnly&&listingVariantsPreview()} pilotQueueOnly={pilotQueueOnly} independentQueueOnly={independentQueueOnly} pilotDelegated={pilotDelegated}/>:<div className="panel space-y-2">
+      <p>Marketplace posting is not available to this account yet. <Link className="underline" href="/profile?view=seller">Check your seller verification</Link>.</p>
+      <p>Live auction setup alone does not unlock fixed-price listings. Use <Link className="underline" href="/seller-tools">Listing Check in Seller Tools</Link> to review your item without publishing.</p>
+    </div>}
   </section>;
 }
