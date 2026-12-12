@@ -1,12 +1,12 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {admin,RequestError} from '@/lib/server';
-import {ordinaryConfig} from '@/lib/ordinary-buy-now-runtime';
+import {assertOrdinaryWebhookVerificationIsPreLaunch,ordinaryCarrierSettings} from '@/lib/ordinary-buy-now-runtime';
 import {signedOrdinaryPickup} from '@/lib/ordinary-buy-now-payments';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
 
 export async function POST(request:Request) {
   try{
-    const config=ordinaryConfig();
+    const config=ordinaryCarrierSettings();
     if(new URL(request.url).origin!==config.origin)return new Response(null,{status:404});
     const key=process.env.ORDINARY_BUY_NOW_17TRACK_KEY;
     const sign=request.headers.get('sign');
@@ -16,6 +16,13 @@ export async function POST(request:Request) {
     const expected=createHash('sha256').update(bytes).update('/').update(key).digest();
     if(!timingSafeEqual(expected,Buffer.from(sign,'hex')))return new Response(null,{status:400});
     const msg=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(bytes));
+    if(config.verifyOnly){
+      if(msg?.event!=='TRACKING_UPDATED'||!msg.data||typeof msg.data!=='object'||Array.isArray(msg.data))
+        return new Response(null,{status:204});
+      await assertOrdinaryWebhookVerificationIsPreLaunch();
+      // Provider Test Webhook evidence only. Never write to orders in this role.
+      return Response.json({status:'signed-delivery-verified'});
+    }
     const tag=msg?.data?.tag;
     if(typeof tag!=='string'||!/^skord_[a-z0-9]{32,64}$/.test(tag))return new Response(null,{status:200});
     const client=admin();

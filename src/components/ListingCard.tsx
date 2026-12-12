@@ -1,4 +1,5 @@
 'use client';
+import OrdinaryBetaShippingForm from './OrdinaryBetaShippingForm';
 import AddToShoppingBag from '@/components/AddToShoppingBag';
 import {useContext,useEffect,useState} from 'react';
 import Link from 'next/link';
@@ -43,6 +44,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
   const [showSetup,setShowSetup]=useState(false);
+  const [showShipTo,setShowShipTo]=useState(false);
   const seconds=item.ends_at && now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
   const active=item.status==='active';
   const winner=seconds===0 && userId!==null && userId===item.high_bidder_id;
@@ -54,6 +56,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const nextBidCents=item.high_bid_cents===null?item.price_cents:item.high_bid_cents+500;
   async function act(path:'bids'|'checkout'){
     if(!userId){router.push('/login');return;}
+    if(path==='checkout'&&item.ordinary_buy_now){setShowShipTo(true);return;}
     setBusy(true);
     setNote('');
     let setupSessionId:string|undefined;
@@ -71,7 +74,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
           return;
         }
       }
-      const data=await send(path==='checkout'&&item.ordinary_buy_now?'ordinary-buy-now/checkout':path,{listingId:item.id,roomId,...(path==='bids'&&item.live_auto_payment?
+      const data=await send(path,{listingId:item.id,roomId,...(path==='bids'&&item.live_auto_payment?
         {amountCents:nextBidCents,roundStartedAt:item.live_round_started_at}:path==='bids'&&storefrontBid?{amountCents:nextBidCents,...(storefrontCheckout?{setupSessionId,consent:true}:{})}:{})});
       if(path==='checkout') window.location.assign(data.url);
       else {setNote(storefrontBid?'Preview bid placed. No real payment was collected.':'Bid placed.');if(storefrontBid)router.refresh();}
@@ -135,7 +138,9 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
         </div>}
         {item.listing_type==='buy_now'&&!item.ordinary_buy_now&&!grouped&&canBuy&&userId!==item.seller_id&&<AddToShoppingBag listingId={item.id}/>}
         {canBuy&&!checkoutEnabled&&<span className="muted text-sm">Preview · checkout not available</span>}
-        {canBuy&&checkoutEnabled&&userId!==item.seller_id&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
+        {canBuy&&checkoutEnabled&&item.ordinary_buy_now&&userId&&userId!==item.seller_id&&showShipTo&&
+          <OrdinaryBetaShippingForm key={item.id} listingId={item.id} onCancel={()=>setShowShipTo(false)}/>}
+        {canBuy&&checkoutEnabled&&userId!==item.seller_id&&(!item.ordinary_buy_now||!showShipTo)&&<button disabled={busy} className="primary" onClick={()=>act('checkout')}>{winner?'Pay winning bid':item.listing_type==='buy_now'?'Buy Now':'Buy Now · '+dollars(item.buy_now_cents!)}</button>}
         {note&&<p role="status" className="w-full text-sm">{note} {(note==='Save a card in your profile before bidding live'||note==='Add a verified card to check out'||note===storefrontTestCardRequired)&&<button className="underline" disabled={busy} onClick={()=>void saveBidCard()}>{storefrontBid?'Set up a Stripe test card':'Add card securely'}</button>}</p>}
       </div>
       {!compact&&item.product_category!=='streetwear'&&<SneakerListingDetails item={item} chooseSize={picker} checkoutEnabled={checkoutEnabled}/>}

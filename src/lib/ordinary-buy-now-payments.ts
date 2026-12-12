@@ -1,5 +1,6 @@
 import {createHash, timingSafeEqual} from 'node:crypto';
 import type Stripe from 'stripe';
+import type {OrdinaryBetaShipTo} from './ordinary-beta-shipping';
 
 // Protocol only. An ordinary order must be reserved and pinned by a durable,
 // server-owned store before any caller invokes these helpers.
@@ -49,16 +50,17 @@ export function ordinarySellerReady(account:DirectAccount,sellerId:string,livemo
       entry.minimum_deadline?.status==='currently_due'||entry.minimum_deadline?.status==='past_due');
 }
 
-export function ordinaryCheckoutParams(order:Order, title:string, origin:string):Stripe.Checkout.SessionCreateParams {
+export function ordinaryCheckoutParams(order:Order, title:string, origin:string, shipping:OrdinaryBetaShipTo):Stripe.Checkout.SessionCreateParams {
   const {feeCents}=economics(order);
   const url=new URL(origin);
   if(url.origin!==origin||url.protocol!=='https:'||url.username||url.password)throw new Error('Invalid ordinary checkout origin');
   const metadata={soldkicks_flow:flow,soldkicks_order_id:order.id,soldkicks_seller:order.sellerId,soldkicks_destination:order.destination};
   return {mode:'payment',allowed_payment_method_types:['card'],currency:'usd',
     line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:order.totalCents,product_data:{name:title}}}],
-    shipping_address_collection:{allowed_countries:['US']},client_reference_id:order.id,metadata,
+    client_reference_id:order.id,metadata,
     // Caller must use the seller's Stripe-Account context. No transfer or platform charge.
-    payment_intent_data:{application_fee_amount:feeCents,metadata},
+    // The app owns the reviewed ship-to. Do not collect a different one in Checkout.
+    payment_intent_data:{application_fee_amount:feeCents,metadata,shipping},
     success_url:origin+'/orders/ordinary',cancel_url:origin+'/orders/ordinary'};
 }
 
