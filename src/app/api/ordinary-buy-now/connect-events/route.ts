@@ -1,4 +1,4 @@
-import {ordinaryConfig,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
+import {assertOrdinaryWebhookVerificationIsPreLaunch,ordinaryWebhookConfig,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
 import {verifyOrdinaryConnectEvent,verifyOrdinaryV2ConnectEvent} from '@/lib/ordinary-buy-now-connect-event';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
 import {findOrdinarySellerByAccount,reconcileOrdinarySeller} from '@/lib/ordinary-buy-now-seller';
@@ -8,15 +8,10 @@ export const dynamic='force-dynamic';
 const headers={'Cache-Control':'no-store'};
 
 export async function POST(request:Request){
-  let config:ReturnType<typeof ordinaryConfig>;
-  try{config=ordinaryConfig();}catch{return new Response(null,{status:404,headers});}
-  const secret=process.env.ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET?.trim();
-  const separate=process.env.ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET?.trim();
-  if(new URL(request.url).origin!==config.origin||!/^whsec_[a-zA-Z0-9_=-]{16,}$/.test(secret??'')||
-    !separate||separate===secret||[
-      process.env.STRIPE_CONNECT_WEBHOOK_SECRET,process.env.STRIPE_WEBHOOK_SECRET,
-      process.env.STRIPE_LIVE_CHECKOUT_WEBHOOK_SECRET,process.env.STRIPE_LIVE_CONNECT_WEBHOOK_SECRET,
-    ].some(prior=>prior?.trim()===secret))return new Response(null,{status:404,headers});
+  let config:ReturnType<typeof ordinaryWebhookConfig>;
+  try{config=ordinaryWebhookConfig();}catch{return new Response(null,{status:404,headers});}
+  if(new URL(request.url).origin!==config.origin)return new Response(null,{status:404,headers});
+  const secret=config.secrets.connect;
 
   const signature=request.headers.get('stripe-signature');
   if(!signature)return new Response(null,{status:400,headers});
@@ -27,11 +22,19 @@ export async function POST(request:Request){
     // The field only selects the signature parser; neither path trusts it unsigned.
     const payload=JSON.parse(raw.toString('utf8'));
     event=payload?.object==='v2.core.event'
-      ?verifyOrdinaryV2ConnectEvent(config.stripe,raw,signature,secret!,config.livemode,config.platformId)
-      :verifyOrdinaryConnectEvent(config.stripe.webhooks,raw,signature,secret!,config.livemode,config.platformId);
+      ?verifyOrdinaryV2ConnectEvent(config.stripe,raw,signature,secret,config.livemode,config.platformId)
+      :verifyOrdinaryConnectEvent(config.stripe.webhooks,raw,signature,secret,config.livemode,config.platformId);
   }
   catch{return new Response(null,{status:400,headers});}
-  if(event.kind==='ignore')return Response.json({received:true},{headers});
+  if(event.kind==='ignore')return new Response(null,{status:204,headers});
+
+  if(config.verifyOnly){
+    try{await assertOrdinaryWebhookVerificationIsPreLaunch();}
+    catch{return new Response(null,{status:503,headers});}
+    // This status means a real signed Stripe request reached the route; it
+    // deliberately does not mean a seller or payment was updated.
+    return new Response(null,{status:202,headers});
+  }
 
   try{
     const binding=await findOrdinarySellerByAccount(event.accountId,config.livemode);

@@ -2,13 +2,16 @@ import 'server-only';
 import Stripe from 'stripe';
 import {admin,RequestError,viewer,requireMarketplaceAccess} from './server';
 
+import {ordinaryLiveRole,ordinaryWebhookSigningSecrets} from './ordinary-buy-now-live-gates';
 import {ordinaryTermsVersion} from './ordinary-buy-now-onboarding';
 export {ordinaryTermsVersion};
 const liveProject='aloahvgxogdhyflipppr';
 const sandboxProject='uorfkmptxsgwdkezacyc';
 
-export function ordinarySettings(env:NodeJS.ProcessEnv=process.env) {
-  const live=env.VERCEL_ENV==='production'&&env.ORDINARY_BUY_NOW_ENABLED==='live';
+function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
+  const role=ordinaryLiveRole(env);
+  const verifyOnly=webhook&&role==='verify';
+  const live=role==='seller'||verifyOnly;
   const sandbox=env.VERCEL_ENV==='preview'&&env.ORDINARY_BUY_NOW_ENABLED==='sandbox'&&
     env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review';
   if(!live&&!sandbox)return null;
@@ -19,7 +22,31 @@ export function ordinarySettings(env:NodeJS.ProcessEnv=process.env) {
   const origin=live?'https://soldkicks.com':`https://${env.VERCEL_URL}`;
   if(!key||!(live?/^[rs]k_live_\w+$/:/^[rs]k_test_\w+$/).test(key)||
     (!live&&!/^https:\/\/soldkicks-[a-z0-9-]+-extra-a4a9\.vercel\.app$/.test(origin)))return null;
-  return {key,platformId,origin,livemode:live};
+  return {key,platformId,origin,livemode:live,verifyOnly};
+}
+
+export function ordinarySettings(env:NodeJS.ProcessEnv=process.env) {
+  return settings(env,false);
+}
+
+export function ordinaryWebhookConfig(env:NodeJS.ProcessEnv=process.env) {
+  const values=settings(env,true);
+  const secrets=ordinaryWebhookSigningSecrets(env);
+  if(!values||!secrets)throw new RequestError('Ordinary webhooks are unavailable.',404);
+  return {...values,secrets,stripe:new Stripe(values.key,{timeout:12_000,maxNetworkRetries:1})};
+}
+
+// Verification acknowledges only when no ordinary LIVE payment or enrollment
+// state exists yet. If enabled by mistake after release, fail with a retryable
+// error rather than acknowledging an event that still needs processing.
+export async function assertOrdinaryWebhookVerificationIsPreLaunch() {
+  const store=admin();
+  const [sellers,orders]=await Promise.all([
+    store.from('ordinary_buy_now_sellers').select('user_id').eq('livemode',true).limit(1),
+    store.from('ordinary_buy_now_orders').select('id').eq('livemode',true).limit(1),
+  ]);
+  if(sellers.error||orders.error||!sellers.data||!orders.data||sellers.data.length||orders.data.length)
+    throw new RequestError('Ordinary live event needs reconciliation.',503);
 }
 
 export function ordinaryConfig() {

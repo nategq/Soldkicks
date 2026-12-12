@@ -19,7 +19,8 @@ function scan(patch={},status='InTransit_PickedUp',when=pickupAt){
   }}));
   return {raw,sign:createHash('sha256').update(raw).update('/').update(key).digest('hex')};
 }
-const params=ordinaryCheckoutParams(order,'Test sneaker','https://preview.example.test');
+const shipTo={name:'Test buyer',address:{line1:'123 Fixture Way',city:'Detroit',state:'MI',postal_code:'48201',country:'US'}};
+const params=ordinaryCheckoutParams(order,'Test sneaker','https://preview.example.test',shipTo);
 const meta=params.payment_intent_data.metadata;
 const enrollment=expressEnrollmentParams(order.sellerId,'seller@example.test');
 const account={object:'v2.core.account',id:order.destination,livemode:false,dashboard:'express',
@@ -49,6 +50,8 @@ test('Accounts v2 requests direct card payments without assigning losses or fees
 test('Direct Checkout charges the 7% rounded application fee and has no transfer',()=>{
   assert.deepEqual(params.allowed_payment_method_types,['card']);
   assert.equal(params.customer,undefined);
+  assert.equal(params.shipping_address_collection,undefined);
+  assert.deepEqual(params.payment_intent_data.shipping,shipTo);
   assert.equal(params.payment_intent_data.transfer_data,undefined);
   assert.equal(params.payment_intent_data.application_fee_amount,627);
   assert.equal(params.line_items[0].price_data.unit_amount,8950);

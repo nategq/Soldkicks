@@ -1,19 +1,18 @@
 import type Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,RequestError} from '@/lib/server';
-import {ordinaryConfig,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
+import {assertOrdinaryWebhookVerificationIsPreLaunch,ordinaryWebhookConfig,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
 import {assertOrdinaryPaidSession,assertOrdinaryDirectIntent,ordinaryDirectFlow} from '@/lib/ordinary-buy-now-payments';
+import {ordinaryBetaShipTo,sameOrdinaryShipTo} from '@/lib/ordinary-beta-shipping';
 import {ordinaryAccountId} from '@/lib/ordinary-buy-now-onboarding';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
 
 export async function POST(request:Request) {
   try{
-    const local=ordinaryConfig();
+    const local=ordinaryWebhookConfig();
     if(new URL(request.url).origin!==local.origin)return new Response(null,{status:404});
-    const secret=process.env.ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET;
+    const secret=local.secrets.checkout;
     const signature=request.headers.get('stripe-signature');
-    if(!secret?.startsWith('whsec_')||secret===process.env.ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET)
-      return new Response(null,{status:503});
     const bytes=await readLimitedCarrierBody(request,256*1024);
     if(!bytes||!signature)return new Response(null,{status:400});
     let event:Stripe.Event;
@@ -21,13 +20,19 @@ export async function POST(request:Request) {
     catch{return new Response(null,{status:400});}
     if(event.livemode!==local.livemode||!event.account||!ordinaryAccountId.test(event.account)||event.account===local.platformId)
       return new Response(null,{status:400});
+    if(local.verifyOnly){
+      if(!['checkout.session.completed','checkout.session.expired','charge.refunded','charge.dispute.created'].includes(event.type))
+        return new Response(null,{status:204});
+      await assertOrdinaryWebhookVerificationIsPreLaunch();
+      return new Response(null,{status:202});
+    }
     const stripeAccount=event.account;
     const db=admin();
     if(event.type==='checkout.session.completed'||event.type==='checkout.session.expired'){
       const expected=event.data.object;
       if(expected.metadata?.soldkicks_flow!==ordinaryDirectFlow)return new Response(null,{status:204});
       const orderId=z.uuid().parse(expected.metadata.soldkicks_order_id);
-      const {data:o,error}=await db.from('ordinary_buy_now_orders').select('id,state,session_id,seller_id,destination,total_cents,livemode')
+      const {data:o,error}=await db.from('ordinary_buy_now_orders').select('id,state,session_id,seller_id,destination,total_cents,livemode,beta_ship_to')
         .eq('id',orderId).eq('livemode',local.livemode).maybeSingle();
       // If Checkout delivered before its local binding, Stripe must retry.
       if(error||!o||o.session_id!==expected.id)return new Response(null,{status:503});
@@ -46,12 +51,25 @@ export async function POST(request:Request) {
       const intentId=assertOrdinaryPaidSession(order,o.session_id,event,session);
       const intent=await stripe.paymentIntents.retrieve(intentId,{}, {stripeAccount});
       const chargeId=assertOrdinaryDirectIntent(order,intent,intentId);
-      const legacy=session as typeof session & {shipping_details?:Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
-      const shipping=session.collected_information?.shipping_details??legacy.shipping_details;
-      if(!shipping?.address||shipping.address.country!=='US')return new Response(null,{status:409});
+      const pinned=ordinaryBetaShipTo.safeParse(o.beta_ship_to);
+      let shipTo:unknown;
+      if(pinned.success){
+        const observed=intent.shipping;
+        if(!observed||session.shipping_address_collection||
+          !sameOrdinaryShipTo({name:observed.name,address:observed.address},pinned.data))
+          return new Response(null,{status:409});
+        shipTo=pinned.data;
+      }else{
+        // Old bookings cannot settle a new live sale without a prepayment pin.
+        if(o.beta_ship_to!==null||o.livemode)return new Response(null,{status:409});
+        const legacy=session as typeof session & {shipping_details?:Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
+        const shipping=session.collected_information?.shipping_details??legacy.shipping_details;
+        if(!shipping?.address||shipping.address.country!=='US')return new Response(null,{status:409});
+        shipTo={name:shipping.name,address:shipping.address};
+      }
       const result=await db.rpc('settle_ordinary_buy_now',{
         p_order:o.id,p_session:o.session_id,p_intent:intentId,p_charge:chargeId,
-        p_shipping:{name:shipping.name,address:shipping.address},
+        p_shipping:shipTo,
       });
       return new Response(null,{status:result.error?503:204});
     }

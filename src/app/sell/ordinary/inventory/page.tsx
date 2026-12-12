@@ -15,6 +15,10 @@ const shipTo=z.object({
     postal_code:z.string().min(1).max(24),country:z.literal('US'),
   }),
 });
+type SellerShipmentOrder={
+  id:string;title:string;state:string;tracking_number:string|null;pickup_at:string|null;
+  hold_reason:string|null;paid_at:string;shipping:unknown;seller_tracking_submitted_at?:string|null;
+};
 export default async function OrdinaryInventory(){
   const config=ordinarySettings();
   if(!config)notFound();
@@ -30,6 +34,7 @@ export default async function OrdinaryInventory(){
       .eq('seller_id',user.id).eq('ordinary_buy_now',true).order('created_at',{ascending:false}).limit(50),
     store.from('ordinary_buy_now_orders').select(columns)
       .eq('seller_id',user.id).eq('livemode',config.livemode).not('paid_at','is',null).order('paid_at',{ascending:false}).limit(50)
+      .overrideTypes<SellerShipmentOrder[],{merge:false}>()
   ]);
   if(items.error||orders.error)throw new Error('Ordinary inventory is unavailable');
   return <section className="mx-auto max-w-3xl space-y-6">

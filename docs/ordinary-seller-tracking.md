@@ -30,3 +30,27 @@ that validation. This change does not create labels or change any payout schedul
 Pickup is fulfillment evidence. It does not trigger a transfer or hold Stripe
 direct-charge payouts. Official Drops, storefront bids and Live Room Auctions
 continue using their existing flows.
+
+## Receiving orders in the initial 49-state beta
+
+The ordinary Buy Now flow checks a US state and ZIP before reserving inventory
+or starting Stripe Checkout. The New York postal-prefix block uses the [USPS
+three-digit ZIP districts](https://about.usps.com/what/performance/service-performance/zip-3-by-area-district.htm)
+and the Fishers Island ZIP `06390`. It is intentionally conservative for ZIPs
+near state boundaries. It is not a postal deliverability or tax-nexus service.
+
+The reservation stores an immutable address. Stripe is sent that same address
+as PaymentIntent shipping information rather than collecting an editable
+shipping destination. Before fulfillment, the signed event processor reads
+the PaymentIntent in the connected seller account and requires shipping
+to match the reservation. The shipping operator must verify the effective
+carrier-label destination against that address; do not accept a modified,
+rerouted, forwarder, or unverifiable label. This does not change a shipping
+restriction in Official Drops, storefront bids, or Live Room Auctions.
+
+Before enabling any new live intake: apply the additive migrations, verify live
+webhook delivery with intake paused, run an isolated hosted rehearsal blocking NY
+and approving a permitted state, verify Stripe reads back the exact pinned
+address, confirm the carrier checks on the label and signed pickup path, and
+clear applicable state tax requirements separately. No production regression
+test should charge an actual card.

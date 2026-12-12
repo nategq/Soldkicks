@@ -151,3 +151,30 @@ test('seller tracking stays unverified on the private paid order record',async()
     await assert.rejects(db.query('select seller_tracking_number from public.ordinary_buy_now_orders'),/permission denied/);
   }finally{await db.close();}
 });
+
+test('live beta destination must be allowed and immutable before beginning checkout',async()=>{
+  const db=await fixture();
+  try{
+    await db.exec('reset role');
+    await db.exec(await readFile(new URL('../supabase/migrations/20261212173455_ordinary_beta_ship_to.sql',import.meta.url),'utf8'));
+    await db.exec('set role service_role');
+    await db.exec("update public.ordinary_buy_now_sellers set livemode=true");
+    const order=await reserve(db,buyer,listing,true);
+    const shipTo={name:'Sandbox buyer',address:{line1:'123 Fixture Way',city:'Detroit',state:'MI',country:'US',postal_code:'48201'}};
+    const set=`update public.ordinary_buy_now_orders set session_started_at=clock_timestamp(),beta_ship_to=$2 where id=$1`;
+    await assert.rejects(db.query(set,[order.id,null]),/requires a beta shipping address/);
+    await assert.rejects(db.query(set,[order.id,{...shipTo,address:{...shipTo.address,state:'NY'}}]),/ordinary_beta_ship_to_check/);
+    await assert.rejects(db.query(set,[order.id,{...shipTo,address:{...shipTo.address,postal_code:'06390'}}]),/ordinary_beta_ship_to_check/);
+    await db.query(set,[order.id,shipTo]);
+    await assert.rejects(db.query('update public.ordinary_buy_now_orders set beta_ship_to=null where id=$1',[order.id]),
+      /checkout destination cannot be changed/);
+    await bind(db,order,'cs_live_fixture');
+    const settleSql=`select * from public.settle_ordinary_buy_now($1,'cs_live_fixture','pi_fixture','ch_fixture',$2)`;
+    await assert.rejects(db.query(settleSql,[order.id,{...shipTo,address:{...shipTo.address,line1:'987 Other Street'}}]),
+      /must match the pinned destination/);
+    await db.query(settleSql,[order.id,shipTo]);
+    assert.deepEqual((await row(db,'select shipping from public.ordinary_buy_now_orders where id=$1',[order.id])).shipping,shipTo);
+    await db.exec('set role authenticated');
+    await assert.rejects(db.query('select beta_ship_to from public.ordinary_buy_now_orders'),/permission denied/);
+  }finally{await db.close();}
+});
