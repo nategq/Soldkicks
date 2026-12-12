@@ -1,0 +1,84 @@
+-- Dormant Sandbox review candidate. No trigger or routine grant is installed.
+-- Test-only. Do not apply to shared Sandbox or Production without review.
+begin;
+
+create schema soldkicks_ordinary_beta_review;
+revoke all on schema soldkicks_ordinary_beta_review from public, anon, authenticated, service_role;
+
+create table soldkicks_ordinary_beta_review.controls (
+  livemode boolean primary key check (not livemode),
+  intake_open boolean not null default false,
+  revision bigint not null default 0,
+  max_sellers integer not null default 3 check (max_sellers between 1 and 3),
+  max_order_cents integer not null default 25000 check (max_order_cents between 500 and 25000),
+  max_seller_open integer not null default 1 check (max_seller_open = 1),
+  max_platform_open_cents integer not null default 75000 check (max_platform_open_cents between 500 and 75000)
+);
+insert into soldkicks_ordinary_beta_review.controls(livemode) values (false);
+
+create table soldkicks_ordinary_beta_review.invites (
+  livemode boolean not null references soldkicks_ordinary_beta_review.controls(livemode),
+  seller_id uuid not null references public.ordinary_buy_now_sellers(user_id),
+  destination text not null check (destination ~ '^acct_[A-Za-z0-9]+$'),
+  enabled boolean not null default false,
+  primary key (livemode, seller_id),
+  unique (livemode, destination)
+);
+
+alter table soldkicks_ordinary_beta_review.controls enable row level security;
+alter table soldkicks_ordinary_beta_review.invites enable row level security;
+revoke all on all tables in schema soldkicks_ordinary_beta_review
+  from public, anon, authenticated, service_role;
+
+-- The future canonical reservation writer would mount this before order INSERT,
+-- not call it as a separate preflight request. Keep listing -> seller -> control
+-- lock order. The actual update serializes writers across different listings
+-- and makes stale higher-isolation snapshots fail instead of oversubscribing.
+-- A future invite writer must acquire this same control lock before mutation.
+create function soldkicks_ordinary_beta_review.guard_new_hold()
+returns trigger language plpgsql security invoker set search_path = '' as $fn$
+declare
+  limits soldkicks_ordinary_beta_review.controls%rowtype;
+  invited bigint;
+  seller_open bigint;
+  platform_open bigint;
+begin
+  if tg_op <> 'INSERT' or tg_table_schema <> 'public' or tg_table_name <> 'ordinary_buy_now_orders'
+    or new.livemode is distinct from false or new.state is distinct from 'reserved'
+    or new.total_cents is null or new.total_cents not between 500 and 25000 then
+    raise exception 'Ordinary beta checkout is unavailable';
+  end if;
+
+  update soldkicks_ordinary_beta_review.controls set revision = revision + 1
+    where livemode = new.livemode and intake_open
+    returning * into limits;
+  if not found or new.total_cents > limits.max_order_cents then raise exception 'Ordinary beta checkout is unavailable'; end if;
+
+  select count(*) into invited from soldkicks_ordinary_beta_review.invites
+    where livemode = new.livemode and enabled;
+  if invited not between 1 and limits.max_sellers or not exists (
+    select 1 from soldkicks_ordinary_beta_review.invites
+    where livemode = new.livemode and seller_id = new.seller_id
+      and destination = new.destination and enabled
+  ) then raise exception 'Ordinary beta checkout is unavailable'; end if;
+
+  -- Deliberately conservative: paid or blocked orders remain counted. Elapsed
+  -- time, pickup, or a submitted tracking number are not financial resolution.
+  -- The existing RPC can only void a reservation that is safe to release.
+  -- Do not recycle paid capacity until an independently reviewed disposition
+  -- ledger can bind authoritative shipment/payment/dispute reconciliation.
+  select
+    count(*) filter (where seller_id = new.seller_id),
+    coalesce(sum(total_cents), 0)
+    into seller_open, platform_open
+    from public.ordinary_buy_now_orders
+    where livemode = new.livemode and state <> 'void';
+
+  if seller_open >= limits.max_seller_open or platform_open + new.total_cents > limits.max_platform_open_cents
+    then raise exception 'Ordinary beta checkout is unavailable'; end if;
+  return new;
+end;
+$fn$;
+revoke all on function soldkicks_ordinary_beta_review.guard_new_hold()
+  from public, anon, authenticated, service_role;
+commit;

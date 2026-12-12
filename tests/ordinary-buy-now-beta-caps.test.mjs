@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import {PGlite} from '@electric-sql/pglite';
+
+const sql = (path) => readFile(new URL('../supabase/' + path, import.meta.url), 'utf8');
+const schema = 'soldkicks_ordinary_beta_review';
+const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+
+test('dormant Buy Now beta caps protect the existing reservation transaction', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role bypassrls;
+      create table public.marketplace_profiles (id uuid primary key);
+      create table public.sneaker_listings (
+        id uuid primary key,seller_id uuid not null references public.marketplace_profiles(id),
+        brand text not null default 'Fixture',model_name text not null default 'Test',
+        price_cents integer not null default 25000,status text not null default 'active',
+        is_official boolean not null default false,is_dropship boolean not null default false,
+        listing_type text not null default 'buy_now',listing_group_id uuid,storefront_duration_seconds integer,
+        product_category text not null default 'sneakers',stream_id uuid,ends_at timestamptz,high_bidder_id uuid,
+        buy_now_cents integer,live_auto_payment boolean not null default false,moderated_at timestamptz
+      );
+      create table public.orders(id uuid primary key default gen_random_uuid(),listing_id uuid);
+      create function public.marketplace_user_trade_restricted(p_user uuid) returns boolean
+      language sql stable as $$select false$$;
+      create function public.marketplace_listing_allows_new_trade(p_listing uuid,p_buyer uuid) returns boolean
+      language sql stable as $$select exists(select 1 from public.sneaker_listings where id=p_listing and moderated_at is null)$$;
+    `);
+    await db.exec(await sql('migrations/20261212150000_ordinary_buy_now.sql'));
+
+    const buyer = id(8), otherBuyer = id(9);
+    for (const n of [1, 2, 3, 4, 7, 8, 9]) {
+      await db.query('insert into public.marketplace_profiles values ($1)', [id(n)]);
+    }
+    for (const n of [1, 2, 3, 4, 7]) {
+      await db.query("insert into public.ordinary_buy_now_sellers (user_id,stripe_account_id,terms_version,livemode,ready) values($1,$2,'fixture',false,true)", [id(n), 'acct_fixture' + n]);
+    }
+    await db.exec('grant select,insert,update,delete on public.sneaker_listings to service_role; set role service_role');
+    const listing = async (n, seller, price, type = 'buy_now', official = false, ordinary = true) => {
+      await db.query('insert into public.sneaker_listings(id,seller_id,price_cents,listing_type,is_official,ordinary_buy_now) values($1,$2,$3,$4,$5,$6)',
+        [id(n), id(seller), price, type, official, ordinary]);
+    };
+    const reserve = async (n, who = buyer, live = false) => (await db.query(
+      'select * from public.reserve_ordinary_buy_now($1,$2,$3)', [id(n), who, live])).rows[0];
+
+    await listing(11, 1, 25000);
+    await listing(12, 1, 25000);
+    await listing(13, 2, 25000);
+    await listing(14, 3, 25000);
+    await listing(15, 4, 25000);
+    await listing(16, 1, 25001);
+    await listing(17, 7, 50100);
+    await listing(18, 4, 25000, 'buy_now', true, false);
+    await listing(19, 4, 25000, 'live_auction', false, false);
+    await db.exec('reset role');
+    const historical = await reserve(17);
+
+    await db.exec(await sql('release-candidates/soldkicks-ordinary-buy-now-beta-caps.sql'));
+    // In-memory attachment only. The candidate contains no CREATE TRIGGER.
+    await db.exec('create trigger rehearsal_beta_guard before insert on public.ordinary_buy_now_orders ' +
+      'for each row execute function ' + schema + '.guard_new_hold()');
+    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await db.exec('update ' + schema + '.controls set intake_open = true');
+    for (const seller of [1, 2, 3]) {
+      await db.query('insert into ' + schema + '.invites values (false,$1,$2,true)', [id(seller), 'acct_fixture' + seller]);
+    }
+    await assert.rejects(reserve(15), /beta checkout is unavailable/);
+    await assert.rejects(reserve(16), /beta checkout is unavailable/);
+    await assert.rejects(reserve(18), /listing is unavailable/);
+    await assert.rejects(reserve(19), /listing is unavailable/);
+    await db.query('insert into public.orders(listing_id) values($1),($2)', [id(18), id(19)]);
+    // Existing unresolved exposure from a seller outside the invite list still counts.
+    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await db.query("update public.ordinary_buy_now_orders set expires_at=clock_timestamp()-interval '1 second' where id=$1", [historical.id]);
+    // Exercise the same canonical void transition for a never-dispatched fixture.
+    await db.query("update public.ordinary_buy_now_orders set state='void' where id=$1 and session_started_at is null and session_id is null", [historical.id]);
+
+    await db.query('update ' + schema + '.invites set destination=$1 where seller_id=$2', ['acct_wrong', id(1)]);
+    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await db.query('update ' + schema + '.invites set destination=$1 where seller_id=$2', ['acct_fixture1', id(1)]);
+    await db.query('insert into ' + schema + '.invites values (false,$1,$2,true)', [id(4), 'acct_fixture4']);
+    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await db.query('update ' + schema + '.invites set enabled=false where seller_id=$1', [id(4)]);
+
+    // Config may tighten within the approved ceilings; do not permit an increase.
+    await assert.rejects(db.exec('update ' + schema + '.controls set max_order_cents = 25001'), {code:'23514'});
+    await db.exec('update ' + schema + '.controls set max_order_cents = 24999');
+    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await db.exec('update ' + schema + '.controls set max_order_cents = 25000');
+
+    const [first, competing] = await Promise.allSettled([reserve(11), reserve(12, otherBuyer)]);
+    assert.equal(first.status, 'fulfilled');
+    assert.equal(competing.status, 'rejected');
+    assert.match(competing.reason.message, /beta checkout is unavailable/);
+    assert.equal((await reserve(11)).id, first.value.id);
+    assert.equal((await reserve(13)).total_cents, 25000);
+    assert.equal((await reserve(14)).total_cents, 25000);
+    const total = await db.query("select sum(total_cents)::int as cents from public.ordinary_buy_now_orders where not livemode and state <> 'void'");
+    assert.equal(total.rows[0].cents, 75000);
+
+    await db.exec('update ' + schema + '.controls set intake_open = false');
+    // An existing RPC replay deliberately does not INSERT. A future route must
+    // check intake before giving back a Checkout URL, even for this same buyer.
+    assert.equal((await reserve(11)).id, first.value.id);
+    await assert.rejects(db.query("insert into public.ordinary_buy_now_orders(listing_id,buyer_id,seller_id,destination,total_cents,livemode,title) values ($1,$2,$3,'acct_fixture1',25000,true,'invalid')",
+      [id(70),buyer,id(1)]), /beta checkout is unavailable/);
+    for (const role of ['anon','authenticated','service_role']) {
+      await db.exec('set role ' + role);
+      await assert.rejects(db.query('select * from ' + schema + '.invites'), {code: '42501'});
+      await db.exec('reset role');
+    }
+  } finally {
+    await db.close();
+  }
+});
