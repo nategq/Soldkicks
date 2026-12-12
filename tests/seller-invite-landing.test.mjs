@@ -38,7 +38,7 @@ test('GET does not redeem; POST verifies invite then compares fresh authenticate
   assert.doesNotMatch(landing,/verifyOtp|setSession/);
   assert.match(landing,/location\.hash[\s\S]*history\.replaceState/);
   assert.match(form,/auth\.verifyOtp\(\{type,token_hash:tokenHash\}\)[\s\S]*if\(type==='invite'\)[\s\S]*await auth\.getUser\(\)[\s\S]*inviteSessionMatches\(data\.session,data\.user,current\.user\)/);
-  assert.match(form,/finishEmailLink\(auth,data\.session,data\.user,type==='recovery'\)/);
+  assert.match(form,/finishEmailLink\(auth,data\.session,data\.user,type==='recovery',redirectOrigin\)/);
   assert.match(file('src/proxy.ts'),/auth\/callback\|auth\/email/);
   assert.match(file('src/app/auth/studio/route.ts'),/privateSellerSetupDestination\(process\.env,data\.user\)/);
 });

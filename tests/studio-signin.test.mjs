@@ -20,8 +20,8 @@ test('password sign-in and active sign-up use the same Studio route',()=>{
 
 test('email recovery remains separate from ordinary email sign-in',()=>{
   const code=source('src/lib/auth-link-response.ts');
-  assert.match(code,/if\(!recovery\) return authRedirect\(studioLandingPath\)/);
-  assert.match(code,/return authRedirect\(recoveryPath\)/);
+  assert.match(code,/if\(!recovery\) return authRedirect\(studioLandingPath,redirectOrigin\)/);
+  assert.match(code,/return authRedirect\(recoveryPath,redirectOrigin\)/);
 });
 
 test('the landing route reads the verified session and does not accept a destination from input',()=>{
