@@ -7,39 +7,39 @@ or repurpose the Sandbox workspace. The review branch does not auto-deploy.
 No Stripe routes, credentials, webhook destinations, database policies, auction
 settings, Official Drops, or bidding workflows are changed.
 
-## Payment model decision before implementation
+## Approved payment model and remaining release gate
 
-- Keep the existing no-new-liability requirement: use hosted seller onboarding
-  with full Stripe Dashboard access, seller-paid processing fees, Stripe responsible
-  for eligible connected-account negative balances, and direct charges on that
-  seller account, subject to Stripe confirming the actual platform configuration.
-  Continue charging the 7% application fee on the agreed merchandise subtotal.
-- A connected account with the Express Dashboard and a destination charge is a
-  different model. The charge is made on SoldKicks; Stripe debits SoldKicks for
-  refunds, disputes and relevant fees. Attempting a transfer reversal does not
-  guarantee recovery. The destination transfer also happens at capture, not at
-  carrier acceptance. Do not use a payout schedule alone as proof that these funds
-  cannot be withdrawn early. This route requires a recorded owner decision on
-  liability and verified payout controls; it is not enabled or implemented here.
-- If the owner intentionally accepts platform liability and wants funds released
-  only after carrier acceptance, compare a separate charges-and-transfers lane
-  with Stripe-confirmed payout controls. That lane is not a guarantee of escrow,
-  and it is not interchangeable with an immediate destination charge.
-- Keep the existing global Stripe mode and separate Official Drops/live auction
-  routing. Disabling any ordinary feature must not disable existing reads or
-  reconciliation of previously issued transactions.
+The owner approved Stripe-hosted onboarding with the Express Dashboard and
+platform destination charges, retaining the 7% SoldKicks marketplace fee. The
+Seller Agreement and FAQ distinguish the seller’s contractual responsibility to
+SoldKicks from Stripe debiting the platform for destination-charge refunds,
+disputes and applicable fees. Transfer reversals are limited by Stripe; a
+seller’s consent does not guarantee recovery or waive buyer rights. Review the
+seller terms and record acceptance of their version before first live enrollment.
 
-References: [Stripe charge patterns](https://docs.stripe.com/connect/charges),
-[Connected account liability](https://docs.stripe.com/connect/risk-management),
-[Controls for Stripe Dashboard accounts](https://docs.stripe.com/connect/platform-controls-for-stripe-dashboard-accounts#control-payout-timing).
+A destination charge credits the connected Stripe balance at capture. The
+carrier gate must therefore control **bank/card payouts**, not claim the
+destination transfer itself is delayed. Keep live independent checkout off until
+Stripe confirms and we demonstrate control of automatic, seller-initiated manual,
+and Instant Payouts for the actual Express configuration. An app-only hold or
+manual payout schedule alone is not sufficient. Pay out only the eligible net
+amount for the verified order, without making unrelated unshipped amounts
+available to withdraw. If the approved configuration cannot enforce this, stop
+and request a separate decision on an alternative funds flow; do not substitute
+one silently.
+
+References: [Stripe destination charges](https://docs.stripe.com/connect/destination-charges?platform=web&ui=stripe-hosted),
+[Manual payouts](https://docs.stripe.com/connect/manual-payouts),
+[Instant Payouts](https://docs.stripe.com/connect/instant-payouts).
 
 ## Before authorizing cutover
 
-1. Confirm the approved platform, seller country (US first), dashboard/fee/loss
-   responsibilities, exact charge type, and whether manual, instant and automatic
-   payouts can be restricted through verified carrier acceptance. Record the owner
-   decision and signed provider evidence. If order-level safeguards cannot be
-   demonstrated, keep independent checkout and payout release off.
+1. Verify the exact live SoldKicks platform, eligible U.S. Express account
+   configuration and Stripe confirmation of all three payout controls. Rehearse
+   two paid orders for one seller: scanning order A must not let the seller
+   withdraw any amount for unscanned order B, even through Express. Check
+   configuration drift fails closed. Keep independent checkout and payout
+   release off if any control cannot be demonstrated.
 2. Add a separate default-off ordinary enrollment capability. Require a signed-in,
    email-verified, non-anonymous, non-restricted seller. Bind one account to one
    seller and the exact live platform, model and country; never adopt auction,
@@ -59,8 +59,11 @@ References: [Stripe charge patterns](https://docs.stripe.com/connect/charges),
    declines, cancellation, refunds, disputes and event replays. Validate signed
    `checkout.session.completed` against the stored account, order, session ID,
    amount, currency and mode plus authoritative paid status. Test the proper
-   platform-vs-connected event scope for the selected payment pattern; reject
-   wrong signatures, wrong accounts and test events on the live destination.
+   event scope: Connect signing secret and bound account for account.updated;
+   separate platform signing secret and platform-created session for
+   checkout.session.completed. Test transfer reversals, insufficient balance,
+   and partial refunds; do not report seller recovery when Stripe rejects it.
+   Reject wrong signatures, wrong accounts and test events on the live endpoint.
 5. Verify that carrier evidence is authenticated, fresh and bound to the correct
    order. Labels and tracking numbers alone release nothing. Test quota/service
    failures, no early release on mismatches or refunds, one release after verified

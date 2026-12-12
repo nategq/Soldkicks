@@ -86,6 +86,14 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     answer: <p>Live independent seller onboarding, checkout, and payouts are coming soon. Our planned U.S. fee is <strong>7% per sale</strong>, with Stripe processing fees separate. Actual processing rates depend on the payment method and account terms. Eligible SoldKicks Official Drops use a separate checkout and have no SoldKicks marketplace commission. See the <Link className="underline" href="/seller-guide">Seller Guide</Link> for details.</p>,
   },
   {
+    id: 'independent-seller-refunds-and-payouts',
+    question: 'Who covers refunds and chargebacks, and when are third-party Buy Now sellers paid?',
+    answer: <>
+      <p>Third-party sellers are financially responsible to SoldKicks for refunds, chargebacks and amounts owed from authenticity disputes on their sales, as allowed by law. Under the <Link className="underline" href="/seller-agreement">Seller Agreement</Link>, sellers authorize SoldKicks to recover amounts they owe from their connected Stripe balance where permitted. Stripe can still debit SoldKicks for refunds or disputes on destination charges. Recovery is not guaranteed, and this does not limit buyers’ rights.</p>
+      <p>Independent checkout and payouts are not live yet. Once available, a Buy Now order’s payout will not be eligible for release until SoldKicks verifies a carrier scan confirming the carrier accepted that order’s shipment. A label or tracking number alone is not enough. Other holds can still apply.</p>
+    </>,
+  },
+  {
     id: 'account-access',
     question: 'How do I sign up, use a Magic Link, or reset my password?',
     answer: <p>Open <Link className="underline" href="/login">Log In / Sign Up</Link> and register with an email you already use, such as Gmail or iCloud. Open the newest SoldKicks verification email and confirm to get to your dashboard. Choose <strong>Magic Link</strong> to sign in without a password. If you forgot your password, choose <Link className="underline" href="/login?forgot=1">Forgot Password?</Link> below the password field, then follow the email to <strong>Create New Password</strong>. A SoldKicks Mail address is optional and never required for account access.</p>,
