@@ -37,7 +37,7 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     for (const n of [1, 2, 3, 4, 7]) {
       await db.query("insert into public.ordinary_buy_now_sellers (user_id,stripe_account_id,terms_version,livemode,ready) values($1,$2,'fixture',false,true)", [id(n), 'acct_fixture' + n]);
     }
-    await db.exec('grant select,insert,update,delete on public.sneaker_listings to service_role; set role service_role');
+    await db.exec('grant select,insert,update,delete on public.sneaker_listings to service_role; grant select on public.marketplace_profiles to service_role; set role service_role');
     const listing = async (n, seller, price, type = 'buy_now', official = false, ordinary = true) => {
       await db.query('insert into public.sneaker_listings(id,seller_id,price_cents,listing_type,is_official,ordinary_buy_now) values($1,$2,$3,$4,$5,$6)',
         [id(n), id(seller), price, type, official, ordinary]);
@@ -110,7 +110,8 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     assert.equal(await canUse(),true);
     const second=await reserve(13);
     assert.equal(second.total_cents, 25000);
-    assert.equal((await reserve(14)).total_cents, 25000);
+    const third=await reserve(14);
+    assert.equal(third.total_cents, 25000);
     const total = await db.query("select sum(total_cents)::int as cents from public.ordinary_buy_now_orders where not livemode and state <> 'void'");
     assert.equal(total.rows[0].cents, 75000);
 
@@ -154,6 +155,38 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
       await db.exec('set role ' + role);
       await assert.rejects(db.query('select * from ' + schema + '.invites'), {code: '42501'});
       await assert.rejects(db.query('select public.ordinary_buy_now_cap_rehearsal_authorized($1,$2)',[first.value.id,buyer]),{code:'42501'});
+      await db.exec('reset role');
+    }
+
+    // Model the smallest later Sandbox mount for the application backend.
+    // This SQL runs only in the disposable in-memory fixture, never migrations.
+    await db.exec(`
+      grant usage on schema ${schema} to service_role;
+      grant select on ${schema}.controls,${schema}.invites,${schema}.full_refund_dispositions to service_role;
+      grant update(revision) on ${schema}.controls to service_role;
+      grant execute on function ${schema}.counts_against_capacity(uuid,text,text,text),
+        public.reserve_ordinary_buy_now_cap_rehearsal(uuid,uuid),
+        public.ordinary_buy_now_cap_rehearsal_authorized(uuid,uuid) to service_role;
+      update ${schema}.controls set intake_open=true;
+    `);
+    await db.query("update public.ordinary_buy_now_orders set expires_at=clock_timestamp()-interval '1 second' where id=$1 and session_started_at is null and session_id is null",[third.id]);
+    await db.exec('set role service_role');
+    assert.equal(await canUse(buyer,second.id),true);
+    assert.equal(await canUse(otherBuyer,second.id),false);
+    assert.equal((await cappedReserve(13)).id,second.id);
+    const fresh=await cappedReserve(14,otherBuyer);
+    assert.notEqual(fresh.id,third.id);
+    assert.equal(fresh.buyer_id,otherBuyer);
+    assert.equal(await canUse(otherBuyer,fresh.id),true);
+    await assert.rejects(db.exec('update '+schema+'.controls set intake_open=false'),{code:'42501'});
+    await assert.rejects(db.exec('update '+schema+'.controls set max_order_cents=24999'),{code:'42501'});
+    await assert.rejects(db.exec('update '+schema+'.invites set enabled=false'),{code:'42501'});
+    await assert.rejects(record(25000),{code:'42501'});
+    await db.exec('reset role');
+    for(const role of ['anon','authenticated']){
+      await db.exec('set role '+role);
+      await assert.rejects(cappedReserve(13),{code:'42501'});
+      await assert.rejects(canUse(buyer,second.id),{code:'42501'});
       await db.exec('reset role');
     }
   } finally {
