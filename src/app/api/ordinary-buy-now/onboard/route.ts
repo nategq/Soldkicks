@@ -60,8 +60,8 @@ export async function POST(request:Request){
     if(!binding.stripe_account_id){
       if(!ordinaryEnrollmentRetryAllowed(binding.accepted_at))
         throw new RequestError('Contact support to reconcile an unfinished Stripe enrollment.',409);
-      const created=await stripe.accounts.create(expressEnrollmentParams(user.id),{
-        idempotencyKey:'sk-ordinary-express-v1-'+(config.livemode?'live-':'test-')+user.id,
+      const created=await stripe.v2.core.accounts.create(expressEnrollmentParams(user.id,user.email??''),{
+        idempotencyKey:'sk-ordinary-express-v2-direct-'+(config.livemode?'live-':'test-')+user.id,
       });
       if(created.id===platformId)throw new RequestError('Unexpected seller account.',503);
       binding=await bindOrdinarySellerAccount(binding,created);
@@ -70,12 +70,11 @@ export async function POST(request:Request){
     const {account,ready}=await reconcileOrdinarySeller(binding,stripe);
     if(!account)throw new RequestError('This Stripe account cannot be used for ordinary selling.',409);
     if(ready)return json({state:'verified'});
-    const link=await stripe.accountLinks.create({
-      account:account.id,type:'account_onboarding',
+    const link=await stripe.v2.core.accountLinks.create({account:account.id,use_case:{type:'account_onboarding',account_onboarding:{
       refresh_url:config.origin+ordinarySellerPage+'?expired=1',
       return_url:config.origin+ordinaryOnboardRoute+'?return=1',
-    });
-    const url=ordinaryHostedOnboardingLink(link.url);
+    }}});
+    const url=link.account===account.id&&link.livemode===config.livemode&&ordinaryHostedOnboardingLink(link.url);
     if(!url)throw new RequestError('Stripe did not return a trusted onboarding link.',503);
     return json({state:'requirements_pending',url});
   }catch(error){

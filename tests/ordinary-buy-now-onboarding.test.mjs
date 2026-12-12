@@ -32,7 +32,7 @@ test('seller enrollment API and event recipient state remain separate from legac
   const route=read('app/api/ordinary-buy-now/onboard/route.ts');
   const webhook=read('app/api/ordinary-buy-now/connect-events/route.ts');
   const storage=read('lib/ordinary-buy-now-seller.ts');
-  assert.equal(ordinaryTermsVersion,'2026-12-12-separate-v1');
+  assert.equal(ordinaryTermsVersion,'2026-12-12-direct-v1');
   assert.match(route,/z\.literal\(ordinaryTermsVersion\)/);
   assert.match(route,/email_confirmed_at/);
   assert.match(route,/headers\.get\('origin'\)!==config\.origin/);
@@ -76,4 +76,23 @@ test('Stripe SDK verifies the signed raw body and rejects scope, mode, tamper an
   assert.throws(()=>verifySigned(base,{timestamp:Math.floor(Date.now()/1000)-600}));
   const signature=stripe.webhooks.generateTestHeaderString({payload:JSON.stringify(base),secret});
   assert.throws(()=>verify(stripe.webhooks,Buffer.from(JSON.stringify({...base,livemode:true})),signature,secret,false,platform));
+});
+
+test('a signed v2 account capability event is scoped to its related seller and mode',async()=>{
+  const {verifyOrdinaryV2ConnectEvent:verify}=await import('../src/lib/ordinary-buy-now-connect-event.ts');
+  const stripe=new Stripe('sk_test_fixture');
+  const secret='whsec_syntheticConnectSigningSecret';
+  const account='acct_fixtureSeller';
+  const platform='acct_fixturePlatform';
+  const base={id:'evt_test',object:'v2.core.event',created:new Date().toISOString(),livemode:false,
+    type:'v2.core.account[configuration.merchant].capability_status_updated',
+    related_object:{type:'v2.core.account',id:account,url:'/v2/core/accounts/'+account}};
+  const check=(data,key=secret)=>{
+    const payload=JSON.stringify(data);
+    return verify(stripe,Buffer.from(payload),stripe.webhooks.generateTestHeaderString({payload,secret:key}),secret,false,platform);
+  };
+  assert.deepEqual(check(base),{kind:'seller',accountId:account});
+  assert.throws(()=>check({...base,livemode:true}));
+  assert.throws(()=>check({...base,related_object:{...base.related_object,id:platform}}));
+  assert.throws(()=>check(base,'whsec_wrongSignature'));
 });

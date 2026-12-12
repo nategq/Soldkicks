@@ -1,4 +1,4 @@
-export const ordinaryTermsVersion='2026-12-12-separate-v1';
+export const ordinaryTermsVersion='2026-12-12-direct-v1';
 export const ordinaryOnboardRoute='/api/ordinary-buy-now/onboard';
 export const ordinarySellerPage='/sell/ordinary';
 

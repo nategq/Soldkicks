@@ -69,3 +69,27 @@ but is not proof that 17TRACK delivered a real carrier scan.
    separate final merge approval, confirm real trusted label registration and
    carrier delivery/quotas, applicable tax treatment, payment permissions and
    rollback, including reconciliation of existing orders when new intake stops.
+
+## Direct Charges supersede the original separate-transfer rehearsal
+
+Accounts v2 Express uses Stripe-managed pricing and connected-account negative
+balance liability (API 2026-11-18.endive). Only the ordinary lane uses this
+configuration. Use a dedicated Sandbox key with Accounts v2 Merchant read/write,
+Account Links v2 write and connected Checkout/PaymentIntent/Charge access;
+the ordinary lane does not need Transfers write. Confirm the scope on the
+correct SoldKicks Sandbox before using the approved Preview build.
+
+Set up dedicated connected-account snapshot events for completed/expired Checkout,
+refunds and disputes, plus a separate thin destination for Accounts v2 merchant
+capabilities and requirements. Never repurpose existing auction or Official
+Drops endpoints. Use the deployment URL and provider-supported protected ingress.
+
+Repeat seller onboarding as a fresh ordinary test seller or explicitly reaccept
+the new agreement for an unbound test fixture. Verify Stripe assigned the expected
+responsibilities, then create/edit/remove one listing and buy another from a
+separate test buyer. Confirm matching seller-scoped Checkout, payment and 7%
+application fee in Stripe, and one paid order/sold pair after repeat delivery.
+Verify event source, shipping data, inventory isolation and unrelated lanes.
+Replay a signed 17TRACK fixture; it should record pickup but not move money.
+Confirm the refund/dispute review flow and cleanup temporary test ingress.
+Do not apply production migrations or flags before these checks pass.

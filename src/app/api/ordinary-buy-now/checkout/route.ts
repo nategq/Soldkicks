@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {admin,endpoint,RequestError,requireListingTradeAccess} from '@/lib/server';
 import {ordinaryActor,ordinaryCanList,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
-import {ordinaryCheckoutParams,ordinarySellerReady} from '@/lib/ordinary-buy-now-payments';
+import {ordinaryAccountIncludes,ordinaryCheckoutParams,ordinaryDirectFlow,ordinarySellerReady} from '@/lib/ordinary-buy-now-payments';
 
 export const POST=endpoint(async request=>{
   const config=await ordinaryRuntime();
@@ -21,8 +21,8 @@ export const POST=endpoint(async request=>{
   const o=order as {id:string;buyer_id:string;seller_id:string;destination:string;title:string;total_cents:number;
     session_id:string|null;expires_at:string;state:string;livemode:boolean};
   if(o.buyer_id!==buyer.id||o.state!=='reserved'||o.livemode!==config.livemode)throw new RequestError('This reservation closed.',409);
-  const seller=await config.stripe.accounts.retrieve(o.destination);
-  if(seller.id!==o.destination||!ordinarySellerReady(seller,o.seller_id))throw new RequestError('Seller checkout is unavailable.',409);
+  const seller=await config.stripe.v2.core.accounts.retrieve(o.destination,{include:[...ordinaryAccountIncludes]});
+  if(o.destination===config.platformId||seller.id!==o.destination||!ordinarySellerReady(seller,o.seller_id,o.livemode))throw new RequestError('Seller checkout is unavailable.',409);
   const fixedExpiry=Math.floor(Date.parse(o.expires_at)/1000);
   if(!o.session_id&&fixedExpiry-Math.floor(Date.now()/1000)<31*60)
     throw new RequestError('This reservation needs reconciliation. Contact support.',409);
@@ -33,13 +33,13 @@ export const POST=endpoint(async request=>{
     // If this is a retry, same pinned Checkout parameters and idempotency key
     // will be used. The 31-minute bound above stops retries well before expiry.
   }
-  const session=o.session_id?await config.stripe.checkout.sessions.retrieve(o.session_id):
+  const session=o.session_id?await config.stripe.checkout.sessions.retrieve(o.session_id,{}, {stripeAccount:o.destination}):
     await config.stripe.checkout.sessions.create({
       ...ordinaryCheckoutParams({id:o.id,sellerId:o.seller_id,destination:o.destination,totalCents:o.total_cents,
         merchandiseCents:o.total_cents,livemode:o.livemode},o.title,config.origin),expires_at:fixedExpiry,
-    },{idempotencyKey:'sk_ord_checkout_'+o.id});
+    },{stripeAccount:o.destination,idempotencyKey:'sk_ord_direct_checkout_'+o.id});
   if(session.livemode!==o.livemode||session.client_reference_id!==o.id||session.amount_total!==o.total_cents||
-    session.currency!=='usd'||session.status!=='open'||!session.url||session.metadata?.soldkicks_destination!==o.destination)
+    session.currency!=='usd'||session.status!=='open'||!session.url||session.metadata?.soldkicks_flow!==ordinaryDirectFlow||session.metadata?.soldkicks_destination!==o.destination)
     throw new RequestError('Checkout session does not match the reservation.',409);
   const hosted=new URL(session.url);
   if(hosted.origin!=='https://checkout.stripe.com'||hosted.username||hosted.password)

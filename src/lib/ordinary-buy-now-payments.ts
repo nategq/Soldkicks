@@ -4,53 +4,61 @@ import type Stripe from 'stripe';
 // Protocol only. An ordinary order must be reserved and pinned by a durable,
 // server-owned store before any caller invokes these helpers.
 type Order = Readonly<{id:string; sellerId:string; destination:string; totalCents:number; merchandiseCents:number; livemode:boolean}>;
-type StripeRead = Pick<Stripe,'accounts'|'charges'|'paymentIntents'|'disputes'>;
+type DirectAccount = Awaited<ReturnType<Stripe['v2']['core']['accounts']['retrieve']>>;
+export const ordinaryDirectFlow='ordinary-buy-now-direct-v1';
+export const ordinaryAccountIncludes=['identity','defaults','configuration.merchant','requirements'] as const;
+export const ordinaryFeeCents=(amount:number)=>Math.floor((amount*7+50)/100);
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const accountId = /^acct_[A-Za-z0-9]+$/;
 const idOf = (value:string|{id:string}|null|undefined) => typeof value==='string'?value:value?.id;
-const flow = 'ordinary-buy-now-separate-v1';
+const flow = ordinaryDirectFlow;
 
 function economics(order:Order) {
   if(!uuid.test(order.id)||!uuid.test(order.sellerId)||!accountId.test(order.destination)||
     typeof order.livemode!=='boolean'||!Number.isSafeInteger(order.totalCents)||
     !Number.isSafeInteger(order.merchandiseCents)||order.merchandiseCents<50||
     order.totalCents<order.merchandiseCents||order.totalCents>99_999_999)throw new Error('Invalid ordinary order');
-  const feeCents=Math.floor((order.merchandiseCents*7+50)/100);
+  const feeCents=ordinaryFeeCents(order.merchandiseCents);
   // Launch scope: one pair with shipping included in the price. Don't
   // accidentally transfer sales tax or unspecified shipping to the seller.
   if(order.totalCents!==order.merchandiseCents)throw new Error('Additional charges are outside the ordinary release scope');
-  return {feeCents, netCents:order.merchandiseCents-feeCents, group:'sk_ord_'+order.id};
+  return {feeCents};
 }
 
-export function expressEnrollmentParams(sellerId:string):Stripe.AccountCreateParams {
-  if(!uuid.test(sellerId))throw new Error('Invalid seller identity');
-  return {type:'express',country:'US',capabilities:{transfers:{requested:true}},
+export function expressEnrollmentParams(sellerId:string,email:string):Parameters<Stripe['v2']['core']['accounts']['create']>[0] {
+  if(!uuid.test(sellerId)||!email)throw new Error('Invalid seller identity');
+  return {dashboard:'express',contact_email:email,identity:{country:'us'},
+    defaults:{responsibilities:{fees_collector:'stripe',losses_collector:'stripe'}},
+    configuration:{merchant:{capabilities:{card_payments:{requested:true}}}},
+    include:[...ordinaryAccountIncludes],
     metadata:{soldkicks_flow:flow,soldkicks_seller_id:sellerId}};
 }
-
-export function matchesOrdinarySeller(account:Stripe.Account,sellerId:string) {
-  return uuid.test(sellerId)&&accountId.test(account.id)&&account.country==='US'&&
-    (account.controller?.stripe_dashboard?.type??account.type)==='express'&&
+export function matchesOrdinarySeller(account:DirectAccount,sellerId:string,livemode:boolean) {
+  return uuid.test(sellerId)&&accountId.test(account.id)&&account.object==='v2.core.account'&&
+    account.livemode===livemode&&!account.closed&&account.identity?.country?.toLowerCase()==='us'&&
+    account.dashboard==='express'&&account.applied_configurations.includes('merchant')&&
+    account.defaults?.responsibilities?.fees_collector==='stripe'&&
+    account.defaults?.responsibilities?.losses_collector==='stripe'&&
     account.metadata?.soldkicks_flow===flow&&account.metadata?.soldkicks_seller_id===sellerId;
 }
-
-export function ordinarySellerReady(account:Stripe.Account,sellerId:string) {
-  return matchesOrdinarySeller(account,sellerId)&&account.details_submitted===true&&account.payouts_enabled===true&&
-    account.capabilities?.transfers==='active'&&!!account.requirements&&!account.requirements.disabled_reason&&
-    account.requirements.currently_due?.length===0&&account.requirements.past_due?.length===0;
+export function ordinarySellerReady(account:DirectAccount,sellerId:string,livemode:boolean) {
+  const capabilities=account.configuration?.merchant?.capabilities;
+  return matchesOrdinarySeller(account,sellerId,livemode)&&
+    capabilities?.card_payments?.status==='active'&&capabilities.stripe_balance?.payouts?.status==='active'&&
+    Boolean(account.requirements)&&!account.requirements?.entries?.some(entry=>
+      entry.minimum_deadline?.status==='currently_due'||entry.minimum_deadline?.status==='past_due');
 }
 
 export function ordinaryCheckoutParams(order:Order, title:string, origin:string):Stripe.Checkout.SessionCreateParams {
-  const {group}=economics(order);
+  const {feeCents}=economics(order);
   const url=new URL(origin);
   if(url.origin!==origin||url.protocol!=='https:'||url.username||url.password)throw new Error('Invalid ordinary checkout origin');
   const metadata={soldkicks_flow:flow,soldkicks_order_id:order.id,soldkicks_seller:order.sellerId,soldkicks_destination:order.destination};
   return {mode:'payment',allowed_payment_method_types:['card'],currency:'usd',
     line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:order.totalCents,product_data:{name:title}}}],
     shipping_address_collection:{allowed_countries:['US']},client_reference_id:order.id,metadata,
-    // No transfer_data, application_fee_amount, or on_behalf_of. This is a
-    // platform charge, and SoldKicks retains its fee by transferring the net.
-    payment_intent_data:{transfer_group:group,metadata},
+    // Caller must use the seller's Stripe-Account context. No transfer or platform charge.
+    payment_intent_data:{application_fee_amount:feeCents,metadata},
     success_url:origin+'/orders/ordinary',cancel_url:origin+'/orders/ordinary'};
 }
 
@@ -63,7 +71,7 @@ function paymentMetadata(matches:Stripe.Metadata|null,order:Order) {
 // Retrieve the exact session bound by the store, never a submitted session ID.
 export function assertOrdinaryPaidSession(order:Order, sessionId:string, event:Stripe.Event, session:Stripe.Checkout.Session) {
   economics(order);
-  if(event.type!=='checkout.session.completed'||event.account||event.livemode!==order.livemode||
+  if(event.type!=='checkout.session.completed'||event.account!==order.destination||event.livemode!==order.livemode||
     event.data.object.id!==sessionId||session.id!==sessionId||
     !sessionId.startsWith(order.livemode?'cs_live_':'cs_test_')||session.livemode!==order.livemode||
     session.mode!=='payment'||session.status!=='complete'||session.payment_status!=='paid'||
@@ -104,39 +112,12 @@ export function signedOrdinaryPickup(raw:Uint8Array, sign:string|null, key:strin
   }catch{return null;}
 }
 
-// Read-only validation of a source charge and an authenticated pickup. Only
-// a worker holding a durable order lock may take the returned transfer plan.
-// This helper cannot write to Stripe, mark a payment paid, or change a payout.
-export async function planOrdinaryTransfer(input:{
-  order:Order;shipment:Shipment;pickup:Pickup|null;chargeId:string;intentId:string;
-  platformId:string;stripe:StripeRead;now?:number;
-}) {
-  const {order,shipment,pickup,chargeId,intentId,platformId,stripe}=input;
-  const now=input.now??Date.now();
-  const {netCents,group}=economics(order);
-  if(!pickup||pickup[pickupBrand]!==true||pickup.shippingFingerprint!==shipmentFingerprint(shipment)||
-    pickup.occurredAt>now||now-pickup.occurredAt>7*86400_000||!/^ch_[A-Za-z0-9]+$/.test(chargeId)||
-    !/^pi_[A-Za-z0-9]+$/.test(intentId)||!accountId.test(platformId)||platformId===order.destination) {
-    throw new Error('Carrier acceptance or source charge not verified');
-  }
-  const platform=await stripe.accounts.retrieve(null);
-  if(platform.id!==platformId)throw new Error('Wrong Stripe platform');
-  const recipient=await stripe.accounts.retrieve(order.destination);
-  if(recipient.id!==order.destination||!ordinarySellerReady(recipient,order.sellerId))throw new Error('Seller not eligible');
-  const intent=await stripe.paymentIntents.retrieve(intentId);
-  if(intent.id!==intentId||intent.livemode!==order.livemode||intent.status!=='succeeded'||intent.transfer_group!==group||
-    intent.currency!=='usd'||intent.amount!==order.totalCents||intent.amount_received!==order.totalCents||
-    intent.transfer_data||intent.application_fee_amount||intent.on_behalf_of||
-    idOf(intent.latest_charge)!==chargeId||!paymentMetadata(intent.metadata,order))throw new Error('Wrong payment intent');
-  const charge=await stripe.charges.retrieve(chargeId);
-  if(charge.id!==chargeId||charge.livemode!==order.livemode||charge.status!=='succeeded'||!charge.paid||!charge.captured||
-    charge.currency!=='usd'||charge.amount!==order.totalCents||charge.amount_captured!==order.totalCents||
-    charge.refunded!==false||charge.disputed!==false||charge.amount_refunded!==0||charge.transfer_group!==group||
-    charge.transfer||charge.source_transfer||charge.transfer_data||charge.on_behalf_of||charge.application_fee||
-    charge.application_fee_amount||idOf(charge.payment_intent)!==intentId)throw new Error('Wrong or reversed Stripe charge');
-  const disputes=await stripe.disputes.list({charge:chargeId,limit:1});
-  if(disputes.data.length)throw new Error('Stripe charge disputed');
-  return {params:{amount:netCents,currency:'usd',destination:order.destination,source_transaction:chargeId,
-    transfer_group:group,metadata:{soldkicks_flow:flow,soldkicks_order_id:order.id}},
-    idempotencyKey:group+'_seller'} satisfies {params:Stripe.TransferCreateParams;idempotencyKey:string};
+export function assertOrdinaryDirectIntent(order:Order,intent:Stripe.PaymentIntent,intentId:string) {
+  const {feeCents}=economics(order);
+  const chargeId=idOf(intent.latest_charge);
+  if(intent.id!==intentId||intent.livemode!==order.livemode||intent.status!=='succeeded'||
+    !/^ch_[a-zA-Z0-9]+$/.test(chargeId??'')||intent.amount_received!==order.totalCents||
+    intent.currency!=='usd'||intent.application_fee_amount!==feeCents||intent.transfer_data||
+    intent.on_behalf_of||!paymentMetadata(intent.metadata,order))throw new Error('Unexpected direct payment');
+  return chargeId!;
 }

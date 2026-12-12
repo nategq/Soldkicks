@@ -16,3 +16,22 @@ export function verifyOrdinaryConnectEvent(
     event.account===platformId||!ordinaryAccountId.test(event.account))throw new Error('Wrong Stripe account scope.');
   return {kind:'seller',accountId:event.account};
 }
+
+export function verifyOrdinaryV2ConnectEvent(
+  stripe:Pick<Stripe,'parseEventNotification'>,
+  raw:Buffer,signature:string,secret:string,livemode:boolean,platformId:string,
+):ConnectEvent{
+  const event=stripe.parseEventNotification(raw,signature,secret);
+  if(event.livemode!==livemode)throw new Error('Wrong Stripe event mode.');
+  switch(event.type){
+    case 'v2.core.account.updated':
+    case 'v2.core.account[configuration.merchant].capability_status_updated':
+    case 'v2.core.account[requirements].updated': {
+      const related=event.related_object;
+      if(related.type!=='v2.core.account'||related.id===platformId||!ordinaryAccountId.test(related.id))
+        throw new Error('Wrong Stripe account scope.');
+      return {kind:'seller',accountId:related.id};
+    }
+    default:return {kind:'ignore'};
+  }
+}

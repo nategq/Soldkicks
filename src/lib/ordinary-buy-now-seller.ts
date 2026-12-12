@@ -1,7 +1,7 @@
 import 'server-only';
 import type Stripe from 'stripe';
 import {admin,RequestError,requireMarketplaceAccess} from './server';
-import {matchesOrdinarySeller,ordinarySellerReady} from './ordinary-buy-now-payments';
+import {matchesOrdinarySeller,ordinaryAccountIncludes,ordinarySellerReady} from './ordinary-buy-now-payments';
 import {ordinaryAccountId,ordinaryTermsVersion} from './ordinary-buy-now-onboarding';
 
 const sellerFields='user_id,stripe_account_id,terms_version,accepted_at,livemode,ready';
@@ -39,8 +39,8 @@ export async function reserveOrdinarySellerBinding(userId:string,livemode:boolea
   return binding;
 }
 
-export async function bindOrdinarySellerAccount(binding:OrdinarySellerBinding,account:Stripe.Account) {
-  if(!ordinaryAccountId.test(account.id)||!matchesOrdinarySeller(account,binding.user_id))
+export async function bindOrdinarySellerAccount(binding:OrdinarySellerBinding,account:Awaited<ReturnType<Stripe['v2']['core']['accounts']['retrieve']>>) {
+  if(!ordinaryAccountId.test(account.id)||!matchesOrdinarySeller(account,binding.user_id,binding.livemode))
     throw new RequestError('Stripe returned an unexpected seller account.',503);
   const {data,error}=await admin().from(table).update({stripe_account_id:account.id,ready:false})
     .eq('user_id',binding.user_id).eq('livemode',binding.livemode)
@@ -60,13 +60,13 @@ export async function findOrdinarySellerByAccount(accountId:string,livemode:bool
   return data as OrdinarySellerBinding|null;
 }
 
-export async function reconcileOrdinarySeller(binding:OrdinarySellerBinding,stripe:Pick<Stripe,'accounts'>) {
+export async function reconcileOrdinarySeller(binding:OrdinarySellerBinding,stripe:Pick<Stripe,'v2'>) {
   if(!binding.stripe_account_id||!ordinaryAccountId.test(binding.stripe_account_id))
     return {account:null,ready:false};
-  const account=await stripe.accounts.retrieve(binding.stripe_account_id);
+  const account=await stripe.v2.core.accounts.retrieve(binding.stripe_account_id,{include:[...ordinaryAccountIncludes]});
   if(account.id!==binding.stripe_account_id)throw new RequestError('Unexpected seller account.',503);
-  const matching=matchesOrdinarySeller(account,binding.user_id);
-  const ready=matching&&ordinarySellerReady(account,binding.user_id);
+  const matching=matchesOrdinarySeller(account,binding.user_id,binding.livemode);
+  const ready=matching&&ordinarySellerReady(account,binding.user_id,binding.livemode);
   // Only readiness is mutable. Account identity and the terms record do not
   // change when an account event is delivered again or arrives out of order.
   const {data,error}=await admin().from(table).update({ready})

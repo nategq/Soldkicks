@@ -89,8 +89,8 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
     id: 'independent-seller-refunds-and-payouts',
     question: 'Who covers refunds and chargebacks, and when are third-party Buy Now sellers paid?',
     answer: <>
-      <p>Third-party sellers are financially responsible to SoldKicks for refunds, chargebacks and amounts owed from authenticity disputes on their sales, as allowed by law. Under the <Link className="underline" href="/seller-agreement">Seller Agreement</Link>, sellers authorize SoldKicks to recover amounts they owe from their connected Stripe balance where permitted. Stripe can still debit SoldKicks for refunds or disputes on the platform charge. For Buy Now orders, SoldKicks will not transfer the seller’s share to their Stripe balance until the carrier scan is verified. Recovery is not guaranteed, and this does not limit buyers’ rights.</p>
-      <p>Independent checkout and payouts are not live yet. Once available, a Buy Now order’s payout will not be eligible for transfer until SoldKicks verifies a carrier scan confirming the carrier accepted that order’s shipment. A label or tracking number alone is not enough. Other holds can still apply.</p>
+      <p>When independent Buy Now checkout is enabled, the buyer pays the seller directly through Stripe. Stripe deducts processing fees and the 7% SoldKicks marketplace fee. Payout timing follows the seller’s Stripe account settings and eligibility. Sellers handle refunds and disputes under their Stripe terms and the <Link className="underline" href="/seller-agreement">Seller Agreement</Link>.</p>
+      <p>Sellers must ship by the order’s deadline and provide valid tracking. SoldKicks uses 17TRACK to verify carrier acceptance. A label alone doesn’t count as shipment, and a pickup scan does not release a payout.</p>
     </>,
   },
   {

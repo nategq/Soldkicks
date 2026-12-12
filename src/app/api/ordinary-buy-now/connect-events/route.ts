@@ -1,5 +1,5 @@
 import {ordinaryConfig,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
-import {verifyOrdinaryConnectEvent} from '@/lib/ordinary-buy-now-connect-event';
+import {verifyOrdinaryConnectEvent,verifyOrdinaryV2ConnectEvent} from '@/lib/ordinary-buy-now-connect-event';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
 import {findOrdinarySellerByAccount,reconcileOrdinarySeller} from '@/lib/ordinary-buy-now-seller';
 
@@ -23,7 +23,13 @@ export async function POST(request:Request){
   const raw=await readLimitedCarrierBody(request,512*1024);
   if(!raw)return new Response(null,{status:413,headers});
   let event;
-  try{event=verifyOrdinaryConnectEvent(config.stripe.webhooks,raw,signature,secret!,config.livemode,config.platformId);}
+  try{
+    // The field only selects the signature parser; neither path trusts it unsigned.
+    const payload=JSON.parse(raw.toString('utf8'));
+    event=payload?.object==='v2.core.event'
+      ?verifyOrdinaryV2ConnectEvent(config.stripe,raw,signature,secret!,config.livemode,config.platformId)
+      :verifyOrdinaryConnectEvent(config.stripe.webhooks,raw,signature,secret!,config.livemode,config.platformId);
+  }
   catch{return new Response(null,{status:400,headers});}
   if(event.kind==='ignore')return Response.json({received:true},{headers});
 
