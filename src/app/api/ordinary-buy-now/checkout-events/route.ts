@@ -1,3 +1,4 @@
+import {ordinaryFinancialReviewAlreadyHeld,ordinaryFinancialReviewUpdate} from '@/lib/ordinary-financial-review';
 import type Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,RequestError} from '@/lib/server';
@@ -86,11 +87,19 @@ export async function POST(request:Request) {
       if(intent.metadata.soldkicks_flow!==ordinaryDirectFlow)return new Response(null,{status:204});
       const orderId=z.uuid().parse(intent.metadata.soldkicks_order_id);
       if(intent.metadata.soldkicks_destination!==stripeAccount)return new Response(null,{status:400});
-      const reason=event.type==='charge.refunded'?'refund-review':'dispute-review';
-      // Mark the order for review. Never initiate a transfer, reversal, or debit.
+      if(intent.id!==intentId||intent.livemode!==local.livemode)return new Response(null,{status:400});
+      const {reason,filter}=ordinaryFinancialReviewUpdate(event.type);
+      // Atomic predicate protects the stronger review if Stripe delivers
+      // events out of order. This is a review flag, not a payout or refund.
       const update=await db.from('ordinary_buy_now_orders').update({hold_reason:reason})
-        .eq('id',orderId).eq('livemode',local.livemode).eq('destination',stripeAccount).eq('charge_id',chargeId).select('id').maybeSingle();
-      return new Response(null,{status:update.error||!update.data?503:204});
+        .eq('id',orderId).eq('livemode',local.livemode).eq('destination',stripeAccount)
+        .eq('charge_id',chargeId).eq('intent_id',intentId).or(filter).select('id').maybeSingle();
+      if(update.error)return new Response(null,{status:503});
+      if(update.data)return new Response(null,{status:204});
+      const seen=await db.from('ordinary_buy_now_orders').select('hold_reason')
+        .eq('id',orderId).eq('livemode',local.livemode).eq('destination',stripeAccount)
+        .eq('charge_id',chargeId).eq('intent_id',intentId).maybeSingle();
+      return new Response(null,{status:!seen.error&&ordinaryFinancialReviewAlreadyHeld(reason,seen.data?.hold_reason)?204:503});
     }
     return new Response(null,{status:204});
   }catch(error){return new Response(null,{status:error instanceof RequestError?error.status:503});}

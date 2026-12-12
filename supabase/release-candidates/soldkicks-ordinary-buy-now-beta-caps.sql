@@ -30,6 +30,57 @@ alter table soldkicks_ordinary_beta_review.invites enable row level security;
 revoke all on all tables in schema soldkicks_ordinary_beta_review
   from public, anon, authenticated, service_role;
 
+-- This private ledger is evidence of completed financial reconciliation,
+-- not a refund command. A trusted future writer must retrieve the exact
+-- connected-account charge and confirm that the entire refund succeeded.
+create table soldkicks_ordinary_beta_review.full_refund_dispositions (
+  order_id uuid primary key references public.ordinary_buy_now_orders(id),
+  charge_id text not null unique check (charge_id ~ '^ch_[A-Za-z0-9]+$'),
+  event_reference text not null unique check (event_reference ~ '^evt_[A-Za-z0-9]+$'),
+  verified_at timestamptz not null default clock_timestamp()
+);
+alter table soldkicks_ordinary_beta_review.full_refund_dispositions enable row level security;
+revoke all on soldkicks_ordinary_beta_review.full_refund_dispositions from public, anon, authenticated, service_role;
+
+create function soldkicks_ordinary_beta_review.record_full_refund(
+  p_order uuid,p_account text,p_charge text,p_amount integer,p_event text,p_disputed boolean
+) returns boolean language plpgsql security invoker set search_path='' as $fn$
+declare
+  o public.ordinary_buy_now_orders%rowtype;
+begin
+  -- Lock the order before the shared controls, as in the existing reservation
+  -- path. Serialize capacity changes with the reservation ceiling checks.
+  select * into o from public.ordinary_buy_now_orders where id=p_order for update;
+  if not found or o.livemode or o.state not in ('paid','blocked') or o.paid_at is null
+    or o.hold_reason is distinct from 'refund-review' or p_disputed is distinct from false
+    or o.destination is distinct from p_account or o.charge_id is distinct from p_charge
+    or p_amount is distinct from o.total_cents or p_event is null
+    or p_event !~ '^evt_[A-Za-z0-9]+$' then return false; end if;
+  update soldkicks_ordinary_beta_review.controls set revision=revision+1 where not livemode;
+  if not found then return false; end if;
+  insert into soldkicks_ordinary_beta_review.full_refund_dispositions(order_id,charge_id,event_reference)
+    values(o.id,o.charge_id,p_event) on conflict do nothing;
+  return exists (select 1 from soldkicks_ordinary_beta_review.full_refund_dispositions f
+    where f.order_id=o.id and f.charge_id=o.charge_id and f.event_reference=p_event);
+end
+$fn$;
+revoke all on function soldkicks_ordinary_beta_review.record_full_refund(uuid,text,text,integer,text,boolean)
+  from public, anon, authenticated, service_role;
+
+-- A later dispute supersedes refund review and makes the immutable order
+-- count against capacity again. Do not release capacity on elapsed time or pickup.
+create function soldkicks_ordinary_beta_review.counts_against_capacity(
+  p_order uuid,p_state text,p_hold text,p_charge text
+) returns boolean language sql stable security invoker set search_path='' as $fn$
+  select p_state<>'void' and not (
+    p_hold is not distinct from 'refund-review' and p_state in ('paid','blocked')
+    and exists(select 1 from soldkicks_ordinary_beta_review.full_refund_dispositions f
+      where f.order_id=p_order and f.charge_id=p_charge)
+  );
+$fn$;
+revoke all on function soldkicks_ordinary_beta_review.counts_against_capacity(uuid,text,text,text)
+  from public, anon, authenticated, service_role;
+
 -- The future canonical reservation writer would mount this before order INSERT,
 -- not call it as a separate preflight request. Keep listing -> seller -> control
 -- lock order. The actual update serializes writers across different listings
@@ -65,14 +116,13 @@ begin
   -- Deliberately conservative: paid or blocked orders remain counted. Elapsed
   -- time, pickup, or a submitted tracking number are not financial resolution.
   -- The existing RPC can only void a reservation that is safe to release.
-  -- Do not recycle paid capacity until an independently reviewed disposition
-  -- ledger can bind authoritative shipment/payment/dispute reconciliation.
+  -- Only a reconciled full refund can clear capacity in this rehearsal.
   select
     count(*) filter (where seller_id = new.seller_id),
     coalesce(sum(total_cents), 0)
     into seller_open, platform_open
-    from public.ordinary_buy_now_orders
-    where livemode = new.livemode and state <> 'void';
+    from public.ordinary_buy_now_orders o
+    where o.livemode = new.livemode and soldkicks_ordinary_beta_review.counts_against_capacity(o.id,o.state,o.hold_reason,o.charge_id);
 
   if seller_open >= limits.max_seller_open or platform_open + new.total_cents > limits.max_platform_open_cents
     then raise exception 'Ordinary beta checkout is unavailable'; end if;
@@ -101,9 +151,9 @@ returns boolean language sql security invoker set search_path='' as $fn$
       and (select count(*) from soldkicks_ordinary_beta_review.invites active
         where not active.livemode and active.enabled) between 1 and c.max_sellers
       and (select count(*) from public.ordinary_buy_now_orders active where not active.livemode
-        and active.seller_id=o.seller_id and active.state<>'void') <= c.max_seller_open
+        and active.seller_id=o.seller_id and soldkicks_ordinary_beta_review.counts_against_capacity(active.id,active.state,active.hold_reason,active.charge_id)) <= c.max_seller_open
       and (select coalesce(sum(active.total_cents),0) from public.ordinary_buy_now_orders active
-        where not active.livemode and active.state<>'void') <= c.max_platform_open_cents
+        where not active.livemode and soldkicks_ordinary_beta_review.counts_against_capacity(active.id,active.state,active.hold_reason,active.charge_id)) <= c.max_platform_open_cents
   )
 $fn$;
 revoke all on function public.ordinary_buy_now_cap_rehearsal_authorized(uuid,uuid)

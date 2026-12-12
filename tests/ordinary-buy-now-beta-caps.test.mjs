@@ -100,25 +100,54 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     assert.equal(competing.status, 'rejected');
     assert.match(competing.reason.message, /beta checkout is unavailable/);
     assert.equal((await reserve(11)).id, first.value.id);
-    const canUse = async (who = buyer) => (await db.query(
-      'select public.ordinary_buy_now_cap_rehearsal_authorized($1,$2) as ready',[first.value.id,who])).rows[0].ready;
+    const canUse = async (who = buyer, orderId = first.value.id) => (await db.query(
+      'select public.ordinary_buy_now_cap_rehearsal_authorized($1,$2) as ready',[orderId,who])).rows[0].ready;
     assert.equal(await canUse(),true);
     assert.equal(await canUse(otherBuyer),false);
     await db.exec('alter table public.ordinary_buy_now_orders disable trigger ordinary_buy_now_beta_rehearsal_guard');
     assert.equal(await canUse(),false);
     await db.exec('alter table public.ordinary_buy_now_orders enable trigger ordinary_buy_now_beta_rehearsal_guard');
     assert.equal(await canUse(),true);
-    assert.equal((await reserve(13)).total_cents, 25000);
+    const second=await reserve(13);
+    assert.equal(second.total_cents, 25000);
     assert.equal((await reserve(14)).total_cents, 25000);
     const total = await db.query("select sum(total_cents)::int as cents from public.ordinary_buy_now_orders where not livemode and state <> 'void'");
     assert.equal(total.rows[0].cents, 75000);
 
+    // A reserved order may settle, but capacity stays held until a complete
+    // provider refund is reconciled; partial, unrelated, or disputed refunds are denied.
+    await db.query(`update public.ordinary_buy_now_orders set state='paid',
+      session_started_at=clock_timestamp(),session_id='cs_test_fixturefullrefund',
+      paid_at=clock_timestamp(),intent_id='pi_fixturefullrefund',charge_id='ch_fixturefullrefund',
+      hold_reason='refund-review' where id=$1`, [first.value.id]);
+    const record=async (amount,account='acct_fixture1',disputed=false)=>(await db.query(
+      'select '+schema+'.record_full_refund($1,$2,$3,$4,$5,$6) as recorded',
+      [first.value.id,account,'ch_fixturefullrefund',amount,'evt_fixturefullrefund',disputed])).rows[0].recorded;
+    const counts=async()=>(await db.query('select '+schema+
+      '.counts_against_capacity(id,state,hold_reason,charge_id) as counts from public.ordinary_buy_now_orders where id=$1',
+      [first.value.id])).rows[0].counts;
+    assert.equal(await counts(),true);
+    assert.equal(await record(24999),false);
+    assert.equal(await record(25000,'acct_wrong'),false);
+    assert.equal(await record(25000,'acct_fixture1',true),false);
+    assert.equal(await counts(),true);
+    assert.equal(await record(25000),true);
+    assert.equal(await record(25000),true);
+    assert.equal(await counts(),false);
+    const replacement=await cappedReserve(12,otherBuyer);
+    assert.equal(replacement.seller_id,id(1));
+    await db.query("update public.ordinary_buy_now_orders set state='void' where id=$1 and session_started_at is null and session_id is null",[replacement.id]);
+    await db.query("update public.ordinary_buy_now_orders set hold_reason='dispute-review' where id=$1",[first.value.id]);
+    assert.equal(await counts(),true);
+    assert.equal(await record(25000),false);
+    await assert.rejects(cappedReserve(12,otherBuyer),/beta checkout is unavailable/);
+
     await db.exec('update ' + schema + '.controls set intake_open = false');
-    assert.equal(await canUse(),false);
-    await assert.rejects(cappedReserve(11),/beta checkout is unavailable/);
+    assert.equal(await canUse(buyer,second.id),false);
+    await assert.rejects(cappedReserve(13),/beta checkout is unavailable/);
     // An existing RPC replay deliberately does not INSERT. A future route must
     // check intake before giving back a Checkout URL, even for this same buyer.
-    assert.equal((await reserve(11)).id, first.value.id);
+    assert.equal((await reserve(13)).id, second.id);
     await assert.rejects(db.query("insert into public.ordinary_buy_now_orders(listing_id,buyer_id,seller_id,destination,total_cents,livemode,title) values ($1,$2,$3,'acct_fixture1',25000,true,'invalid')",
       [id(70),buyer,id(1)]), /beta checkout is unavailable/);
     for (const role of ['anon','authenticated','service_role']) {
