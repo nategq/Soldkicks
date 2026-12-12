@@ -1,3 +1,4 @@
+import {ordinarySandboxAuthOrigin} from '@/lib/ordinary-sandbox-auth-origin.mjs';
 import {randomBytes} from 'node:crypto';
 import {db,origin,validRequestOrigin} from '@/lib/server';
 import {authRedirect,finishEmailLink,linkHeaders} from '@/lib/auth-link-response';
@@ -15,8 +16,10 @@ const labels={
 } as const;
 
 export async function GET(request:Request) {
+  const redirectOrigin=ordinarySandboxAuthOrigin(request);
+  if(redirectOrigin===null)return new Response('Sandbox authentication unavailable',{status:404,headers:linkHeaders});
   const type=flow(new URL(request.url).searchParams.get('type'));
-  if(!type) return authRedirect('/login?error=callback');
+  if(!type) return authRedirect('/login?error=callback',redirectOrigin);
   const [title,button]=labels[type];
   const nonce=randomBytes(18).toString('base64');
   // The one-use credential arrives in the fragment, not HTTP access logs or the referrer.
@@ -36,33 +39,35 @@ export async function GET(request:Request) {
 }
 
 export async function POST(request:Request) {
-  if(!validRequestOrigin(request)||request.headers.get('origin')!==origin()) {
+  const redirectOrigin=ordinarySandboxAuthOrigin(request);
+  if(redirectOrigin===null)return new Response('Sandbox authentication unavailable',{status:404,headers:linkHeaders});
+  if(redirectOrigin===undefined&&(!validRequestOrigin(request)||request.headers.get('origin')!==origin())) {
     return new Response('Invalid request origin',{status:403,headers:linkHeaders});
   }
   if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length'))>1024){
-    return authRedirect('/login?error=callback');
+    return authRedirect('/login?error=callback',redirectOrigin);
   }
   let params:URLSearchParams;
   try{
     const body=await request.text();
-    if(body.length>1024) return authRedirect('/login?error=callback');
+    if(body.length>1024) return authRedirect('/login?error=callback',redirectOrigin);
     params=new URLSearchParams(body);
   }catch{
-    return authRedirect('/login?error=callback');
+    return authRedirect('/login?error=callback',redirectOrigin);
   }
   const type=flow(params.get('type'));
   const tokenHash=params.get('token_hash');
   const failure=type==='recovery'?'/login?forgot=1&error=recovery':'/login?error=callback';
-  if(!type||!tokenHash||!/^(?:pkce_)?[a-fA-F0-9]{56}$/.test(tokenHash)) return authRedirect(failure);
+  if(!type||!tokenHash||!/^(?:pkce_)?[a-fA-F0-9]{56}$/.test(tokenHash)) return authRedirect(failure,redirectOrigin);
   const auth=(await db()).auth;
   const {data,error}=await auth.verifyOtp({type,token_hash:tokenHash});
-  if(error||!data.session) return authRedirect(failure);
+  if(error||!data.session) return authRedirect(failure,redirectOrigin);
   if(type==='invite'){
     // Check the identity now being sent in the browser's auth cookie, not the
     // identity attached to the incoming request before the OTP was redeemed.
     const {data:current,error:currentError}=await auth.getUser();
-    if(currentError||!inviteSessionMatches(data.session,data.user,current.user))return authRedirect(failure);
-    return authRedirect(privateSellerSetupDestination(process.env,current.user)??studioLandingPath);
+    if(currentError||!inviteSessionMatches(data.session,data.user,current.user))return authRedirect(failure,redirectOrigin);
+    return authRedirect(privateSellerSetupDestination(process.env,current.user)??studioLandingPath,redirectOrigin);
   }
-  return finishEmailLink(auth,data.session,data.user,type==='recovery');
+  return finishEmailLink(auth,data.session,data.user,type==='recovery',redirectOrigin);
 }
