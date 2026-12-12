@@ -1,3 +1,4 @@
+import {issueOrdinarySandboxActorProof,ordinarySandboxActorProofAvailable} from './ordinary-sandbox-actor-proof.mjs';
 import {ordinarySandboxOnboarding,ordinarySandboxScopeAvailable,ordinarySandboxExpectedOrigin} from './ordinary-seller-sandbox-onboarding.mjs';
 
 export const ordinarySandboxLedgerRole='soldkicks_ordinary_sandbox_runtime';
@@ -20,30 +21,57 @@ export function ordinarySandboxLedgerTokenOK(token,actor,now=Date.now()){
  }catch{return false;}
 }
 
-function privateHostedConfig(env,at){
- if(!ordinarySandboxScopeAvailable(env))return null;
- const token=env.SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT;
+function ordinaryPublicKey(env){
  const key=env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+ if(typeof key!=='string'||!key||key.length>2500||key===env.SUPABASE_SERVICE_ROLE_KEY||/^sb_secret_/.test(key))return null;
+ if(/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))return key;
+ try{return JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString()).role==='anon'?key:null;}
+ catch{return null;}
+}
+
+function privateHostedConfig(env,at){
+ if(!ordinarySandboxScopeAvailable(env)||env.SOLDKICKS_ORDINARY_SANDBOX_ACTOR_SESSION_MODE!==undefined)return null;
+ const token=env.SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT;
+ const key=ordinaryPublicKey(env);
  const actor=env.SOLDKICKS_ORDINARY_SANDBOX_SELLER_ID;
- if(!ordinarySandboxLedgerTokenOK(token,actor,at)||typeof key!=='string'||!key||key.length>2500||key===token||
-   key===env.SUPABASE_SERVICE_ROLE_KEY||/^sb_secret_/.test(key)||
+ if(!ordinarySandboxLedgerTokenOK(token,actor,at)||!key||key===token||
    Object.entries(env).some(([n,v])=>n!=='SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT'&&v===token))return null;
- // This API key must itself be a public publishable key or a legacy anon JWT.
- if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)){
-  try{if(JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString()).role!=='anon')return null;}
-  catch{return null;}
- }
  return {actor,key,token};
 }
 
 export function ordinarySandboxHostedAvailable(env=process.env,at=Date.now()){
- return privateHostedConfig(env,at)!==null;
+ return privateHostedConfig(env,at)!==null||
+   (ordinarySandboxActorProofAvailable(env)&&Boolean(ordinaryPublicKey(env)));
+}
+
+function nativeSandboxTransport({env,request,verifiedSession,transport,now}){
+ const key=ordinaryPublicKey(env),actor=env.SOLDKICKS_ORDINARY_SANDBOX_SELLER_ID;
+ if(!key||!request||typeof verifiedSession!=='function'||!ordinarySandboxActorProofAvailable(env))return null;
+ return {actor,call:async(id,operation,payload={})=>{
+   if(id!==actor)throw new Error('sandbox adapter unavailable');
+   const issued=await issueOrdinarySandboxActorProof({env,request,operation,payload,verifiedSession,now});
+   if(!issued||issued.token===key||issued.token===env.SUPABASE_SERVICE_ROLE_KEY)throw new Error('sandbox adapter unavailable');
+   const p=issued.proof;
+   const response=await transport(scopeHost+'/rest/v1/rpc/ordinary_sandbox_actor_dispatch_v1',{
+     method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
+     headers:{apikey:key,authorization:'Bearer '+issued.token,'content-type':'application/json'},
+     body:JSON.stringify({p_actor:p.actor,p_origin:p.origin,p_attestation:p.attestation,p_method:p.method,
+       p_operation:p.operation,p_expires:p.expires,p_nonce:p.nonce,p_body:p.body,p_signature:p.signature}),
+   });
+   if(!response.ok)throw new Error('sandbox adapter unavailable');
+   return response.json();
+ }};
 }
 
 // The publication bridge gets a fixed endpoint and never receives a credential or arbitrary URL.
-export function hostedOrdinarySandboxPublicationGateway({env=process.env,transport=fetch,now=Date.now}={}){
- const cfg=privateHostedConfig(env,now()), origin=ordinarySandboxExpectedOrigin(env);
- if(!cfg||!origin||env.SOLDKICKS_ORDINARY_SANDBOX_PUBLICATION!=='enabled')return null;
+export function hostedOrdinarySandboxPublicationGateway({env=process.env,request,verifiedSession,transport=fetch,now=Date.now}={}){
+ const cfg=privateHostedConfig(env,now()),origin=ordinarySandboxExpectedOrigin(env);
+ const native=nativeSandboxTransport({env,request,verifiedSession,transport,now});
+ if((!cfg&&!native)||!origin||env.SOLDKICKS_ORDINARY_SANDBOX_PUBLICATION!=='enabled')return null;
+ if(native)return {origin,actor:native.actor,async call(actor,operation,body={}){
+   if(!['list','publish'].includes(operation))throw new Error('sandbox adapter unavailable');
+   return native.call(actor,operation,body);
+ }};
  return {
   origin,
   actor:cfg.actor,
@@ -61,11 +89,12 @@ export function hostedOrdinarySandboxPublicationGateway({env=process.env,transpo
  };
 }
 
-export function hostedOrdinarySandboxHandler({env=process.env,viewer,stripeFactory,transport=fetch,now=Date.now}={}){
- const cfg=privateHostedConfig(env,now());
- if(!cfg)return ()=>Response.json({state:'disabled'},{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}});
- const {actor,key,token}=cfg;
+export function hostedOrdinarySandboxHandler({env=process.env,request,verifiedSession,viewer,stripeFactory,transport=fetch,now=Date.now}={}){
+ const cfg=privateHostedConfig(env,now()),native=nativeSandboxTransport({env,request,verifiedSession,transport,now});
+ if(!cfg&&!native)return ()=>Response.json({state:'disabled'},{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}});
  const call=async(op,id,params={})=>{
+  if(native)return native.call(id,op,params);
+  const {actor,key,token}=cfg;
   if(id!==actor||!ordinarySandboxLedgerTokenOK(token,actor,now()))throw new Error('sandbox adapter unavailable');
   const response=await transport(rpc,{method:'POST',redirect:'error',cache:'no-store',
     signal:AbortSignal.timeout(5000),headers:{apikey:key,authorization:'Bearer '+token,'content-type':'application/json'},

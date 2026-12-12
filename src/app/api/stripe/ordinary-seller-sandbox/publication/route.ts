@@ -1,5 +1,6 @@
 import 'server-only';
 import {z} from 'zod';
+import {ordinarySandboxRequestActorSession} from '@/lib/ordinary-sandbox-actor-session';
 import {viewer} from '@/lib/server';
 import {listingDetails} from '@/lib/listing-input';
 import {boxes,colors,sizeRanges} from '@/lib/market';
@@ -42,7 +43,7 @@ async function payload(request:Request){
 }
 
 async function handle(request:Request){
- const gate=hostedOrdinarySandboxPublicationGateway();
+ const gate=hostedOrdinarySandboxPublicationGateway({request,verifiedSession:ordinarySandboxRequestActorSession()});
  if(!gate)return json('disabled',404);
  const u=new URL(request.url), origin=request.headers.get('origin');
  const post=request.method==='POST';
@@ -77,3 +78,4 @@ async function handle(request:Request){
 
 export const GET=handle;
 export const POST=handle;
+

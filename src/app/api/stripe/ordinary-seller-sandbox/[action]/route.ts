@@ -1,5 +1,6 @@
 import 'server-only';
 import Stripe from 'stripe';
+import {ordinarySandboxRequestActorSession} from '@/lib/ordinary-sandbox-actor-session';
 import {viewer} from '@/lib/server';
 import {hostedOrdinarySandboxHandler} from '@/lib/ordinary-seller-sandbox-hosted.mjs';
 
@@ -7,6 +8,7 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 function dispatch(request:Request){
  return hostedOrdinarySandboxHandler({
+  request,verifiedSession:ordinarySandboxRequestActorSession(),
   viewer:async()=>{
    const user=await viewer();
    return user?{id:user.id,emailVerified:Boolean(user.email_confirmed_at),isAnonymous:user.is_anonymous!==false}:null;
@@ -25,3 +27,4 @@ function dispatch(request:Request){
 }
 export const POST=dispatch;
 export const GET=dispatch;
+

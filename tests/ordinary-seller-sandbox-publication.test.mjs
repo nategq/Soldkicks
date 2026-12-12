@@ -116,7 +116,7 @@ test('actual private publication route rejects a wrong host, unverified actor, a
    'const f=globalThis[Symbol.for("soldkicks.ordinary.private.publication.test")];'+code)});
  const hooks=registerHooks({resolve(specifier,context,next){
   if(specifier==='server-only')return wire('export {}');
-  if(specifier==='@/lib/server')return wire('export const viewer=async()=>{f.views++;return f.user;};');
+  if(specifier==='@/lib/server')return wire('export const viewer=async()=>{f.views++;return f.user;};export const db=async()=>({auth:f.auth});');
   if(specifier==='@/lib/ordinary-seller-sandbox-onboarding.mjs')return wire(
     'export const ordinarySandboxEntryAvailable=u=>u.id==="52345678-1234-4000-8000-123456789101"&&u.emailVerified&&!u.isAnonymous;');
   if(specifier==='@/lib/ordinary-seller-sandbox-hosted.mjs')return wire(
@@ -129,6 +129,20 @@ test('actual private publication route rejects a wrong host, unverified actor, a
   return next(specifier,context);
  }});
  try{
+  const {ordinarySandboxRequestActorSession}=await import('../src/lib/ordinary-sandbox-actor-session.ts');
+  let reads=0;
+  const cookieToken='fixture.auth.token', verifiedClaims={sub:actor,is_anonymous:false};
+  values.auth={
+   getSession:async()=>{reads++;return {data:{session:{access_token:cookieToken,user:{id:actor}}}};},
+   getUser:async input=>{assert.equal(input,cookieToken);return {data:{user:values.user}};},
+   getClaims:async input=>{assert.equal(input,cookieToken);return {data:{claims:verifiedClaims}};},
+  };
+  const loadActor=ordinarySandboxRequestActorSession();
+  assert.equal(reads,0);
+  const session=await loadActor();
+  assert.equal(session.actor,actor);assert.equal(session.token,cookieToken);
+  assert.equal(await loadActor(),session);assert.equal(reads,1);
+  verifiedClaims.sub=other;assert.equal(await ordinarySandboxRequestActorSession()(),null);verifiedClaims.sub=actor;
   const route=await import('../src/app/api/stripe/ordinary-seller-sandbox/publication/route.ts');
   const body={brand:'Fixture',model_name:'Fixture Pair',size_system:'US',footwear_sizing:'mens',us_size:10.5,
     main_color:'Black',condition:'Deadstock',box_status:'OG All',price_cents:8700,authenticity_attested:true,photos:[actor+'/one.jpg']};

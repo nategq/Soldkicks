@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {hostedOrdinarySandboxHandler,ordinarySandboxLedgerRole} from '../src/lib/ordinary-seller-sandbox-hosted.mjs';
 import {ordinarySandboxEntryAvailable,ordinarySandboxScope} from '../src/lib/ordinary-seller-sandbox-onboarding.mjs';
 
@@ -43,11 +44,13 @@ test('hosted wiring refuses mismatched trust scope, production and general-purpo
  }
 });
 
-test('hosted Sandbox HTTP adapter and scoped PostgREST procedure verify only the dedicated seller; neutral return cannot manufacture readiness',async()=>{
- const db=new PGlite();try{
+for(const native of [false,true])test((native?'native actor session: ':'legacy scoped token: ')+'hosted Sandbox HTTP adapter and scoped PostgREST procedure verify only the dedicated seller; neutral return cannot manufacture readiness',async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});try{
   await db.exec(`
    create role anon;create role authenticated;create role service_role;create role authenticator;
    create schema soldkicks_private;create schema auth;
+   create schema storage;create schema vault;create schema extensions;create extension pgcrypto with schema extensions;
+   create table vault.decrypted_secrets(name text,decrypted_secret text);
    create function auth.jwt() returns jsonb language sql stable as
      'select coalesce(current_setting(''request.jwt.claims'',true),''{}'')::jsonb';
    create table public.marketplace_profiles(id uuid primary key,seller_verified boolean,stripe_account_id text,stripe_preview_account_id text);
@@ -61,19 +64,36 @@ test('hosted Sandbox HTTP adapter and scoped PostgREST procedure verify only the
   await db.exec(candidate('soldkicks-ordinary-marketplace-sandbox-rpc.sql'));
   await db.query('insert into public.marketplace_profiles values($1,false,null,null),($2,false,null,null)',[actor,other]);
   await db.query("insert into soldkicks_private.ordinary_marketplace_sandbox_allowed values($1,now()+interval '1 hour')",[actor]);
-  const operations=[];
-  const transport=async(url,request)=>{
-   assert.equal(url,'https://uorfkmptxsgwdkezacyc.supabase.co/rest/v1/rpc/ordinary_marketplace_sandbox_v1');
-   assert.equal(request.redirect,'error');
-   assert.equal(request.headers.authorization,'Bearer '+token());
-   const body=JSON.parse(request.body);operations.push(body.p_operation);
+  const edge=native?{...env,SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT:undefined,SOLDKICKS_ORDINARY_SANDBOX_ACTOR_SESSION_MODE:'enabled',
+    SOLDKICKS_ORDINARY_SANDBOX_ACTOR_HMAC:'h'.repeat(43)}:env;
+  const actual=native?{...claims,role:'authenticated',is_anonymous:false,iss:'https://uorfkmptxsgwdkezacyc.supabase.co/auth/v1',session_id:other}:claims;
+  const verifiedSession=async()=>({actor,emailVerified:true,anonymous:false,claims:actual,token:token(actual)});
+  let lastProof;
+  if(native){
+   await db.exec(candidate('soldkicks-ordinary-marketplace-sandbox-publication.sql'));
+   await db.exec(candidate('soldkicks-ordinary-sandbox-actor-proof.sql'));
+   await db.exec(candidate('soldkicks-ordinary-sandbox-actor-dispatch.sql'));
+   await db.query("insert into vault.decrypted_secrets values('soldkicks_ordinary_actor_hmac_v1',$1)",[edge.SOLDKICKS_ORDINARY_SANDBOX_ACTOR_HMAC]);
+   await db.query("insert into soldkicks_private.ordinary_sandbox_actor_proof_release values($1,$2,$3,now()+interval '1 hour')",[actor,origin,edge.VERCEL_GIT_COMMIT_SHA]);
    await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify(claims)]);
    await db.exec('set role '+ordinarySandboxLedgerRole);
+   assert.equal((await db.query("select public.ordinary_marketplace_sandbox_v1('eligible',$1) as allowed",[actor])).rows[0].allowed,false);
+   await db.exec('reset role');
+  }
+  const dispatch=native?'ordinary_sandbox_actor_dispatch_v1':'ordinary_marketplace_sandbox_v1';
+  const operations=[];
+  const transport=async(url,request)=>{
+   assert.equal(url,'https://uorfkmptxsgwdkezacyc.supabase.co/rest/v1/rpc/'+dispatch);
+   assert.equal(request.redirect,'error');
+   assert.equal(request.headers.authorization,'Bearer '+token(actual));
+   const body=JSON.parse(request.body);operations.push(body.p_operation);
+   await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify(actual)]);
+   await db.exec('set role '+actual.role);
    try{
-    const keys=['p_operation','p_actor','p_account','p_request','p_nonce','p_expires','p_now'];
-    const value=(await db.query('select public.ordinary_marketplace_sandbox_v1($1,$2,$3,$4,$5,$6,$7) as result',
+    const keys=native?['p_actor','p_origin','p_attestation','p_method','p_operation','p_expires','p_nonce','p_body','p_signature']:['p_operation','p_actor','p_account','p_request','p_nonce','p_expires','p_now'];
+    const value=(await db.query(('select public.'+dispatch+'('+keys.map((_,i)=>'$'+(i+1)).join(',')+') as result'),
      keys.map(k=>body[k]??null))).rows[0].result;
-    return Response.json(value);
+    lastProof=request;return Response.json(value);
    }finally{await db.exec('reset role');}
   };
   let user={id:actor,emailVerified:true,isAnonymous:false},connected;
@@ -84,7 +104,7 @@ test('hosted Sandbox HTTP adapter and scoped PostgREST procedure verify only the
    },
    accountLinks:{create:async()=>({url:'https://connect.stripe.com/setup/fixture'})},
   };
-  const handle=hostedOrdinarySandboxHandler({env,viewer:async()=>user,stripeFactory:()=>stripe,transport});
+  const handle=request=>hostedOrdinarySandboxHandler({env:edge,request,verifiedSession,viewer:async()=>user,stripeFactory:()=>stripe,transport})(request);
   assert.equal(await result(await handle(status())),'not_started');
   user={...user,id:other}; assert.equal((await handle(status())).status,404); user={...user,id:actor};
   const started=await handle(start()); assert.equal(await result(started),'continue_on_stripe');
@@ -98,9 +118,14 @@ test('hosted Sandbox HTTP adapter and scoped PostgREST procedure verify only the
   assert.equal(callback.status,303);assert.equal(callback.headers.get('location'),origin+'/sell/ordinary-sandbox?stripe=returned');
   assert.equal(await result(await handle(status())),'sandbox_verified');
   assert.equal(operations.filter(x=>x==='complete').length,1);
-  await db.query("delete from soldkicks_private.ordinary_marketplace_sandbox_allowed where actor_id=$1",[actor]);
+  if(native){
+   const saved=lastProof;
+   assert.equal(await (await transport('https://uorfkmptxsgwdkezacyc.supabase.co/rest/v1/rpc/'+dispatch,saved)).json(),false);
+  }
+  await db.query("update soldkicks_private.ordinary_marketplace_sandbox_allowed set expires_at=now()-interval '1 second' where actor_id=$1",[actor]);
   assert.equal((await handle(status())).status,404);
   await db.exec('set role anon');
   await assert.rejects(db.query("select public.ordinary_marketplace_sandbox_v1('eligible',$1)",[actor]),/permission denied/);
  }finally{await db.close();}
 });
+

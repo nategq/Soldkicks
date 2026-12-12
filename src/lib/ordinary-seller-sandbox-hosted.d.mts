@@ -1,5 +1,6 @@
 export type OrdinarySandboxViewer = {id:string;emailVerified:boolean;isAnonymous:boolean};
-export type HostedOrdinarySandboxDeps = {
+type Native = {request?:Request;verifiedSession?:()=>Promise<unknown>};
+export type HostedOrdinarySandboxDeps = Native & {
   env?: NodeJS.ProcessEnv;
   viewer: () => Promise<OrdinarySandboxViewer|null>;
   stripeFactory: (key:string) => unknown;
@@ -13,8 +14,9 @@ export function hostedOrdinarySandboxHandler(deps:HostedOrdinarySandboxDeps):(re
 export function ordinarySandboxHostedAvailable(env?:NodeJS.ProcessEnv,at?:number):boolean;
 
 
-export function hostedOrdinarySandboxPublicationGateway(deps?:{
+export function hostedOrdinarySandboxPublicationGateway(deps?:Native & {
   env?:NodeJS.ProcessEnv;
   now?:()=>number;
   transport?:typeof fetch;
 }):{origin:string;actor:string;call(actor:string,op:'list'|'publish',payload?:{p_item:unknown}):Promise<{state:string;listing?:unknown}|null>}|null;
+

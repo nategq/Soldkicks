@@ -2,7 +2,7 @@ import {createHmac,randomUUID} from 'node:crypto';
 import {ordinarySandboxExpectedOrigin} from './ordinary-seller-sandbox-onboarding.mjs';
 
 const operations=Object.freeze({
- status:'GET',list:'GET',reserve:'POST',bind:'POST',issue:'POST',consume:'GET',complete:'GET',publish:'POST',
+ eligible:'BOTH',status:'GET',list:'GET',reserve:'POST',bind:'POST',issue:'POST',consume:'GET',complete:'GET',publish:'POST',
 });
 const id=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const domain='soldkicks.ordinary-sandbox.actor-proof.v1';
@@ -13,6 +13,13 @@ const originPath={
  publish:'/api/stripe/ordinary-seller-sandbox/publication',
 };
 
+const eligiblePaths=new Set(Object.values(originPath));
+export function ordinarySandboxActorProofAvailable(env=process.env){
+ const secret=env.SOLDKICKS_ORDINARY_SANDBOX_ACTOR_HMAC;
+ return env.SOLDKICKS_ORDINARY_SANDBOX_ACTOR_SESSION_MODE==='enabled'&&env.SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT===undefined&&
+   Boolean(ordinarySandboxExpectedOrigin(env))&&/^[-_a-zA-Z0-9]{43,128}$/.test(secret??'')&&
+   !Object.entries(env).some(([name,value])=>name!=='SOLDKICKS_ORDINARY_SANDBOX_ACTOR_HMAC'&&value===secret);
+}
 /** Actor-session alternative proof, not a Supabase JWT signer or public endpoint. */
 export async function issueOrdinarySandboxActorProof({env=process.env,request,operation,payload,verifiedSession,now=Date.now}={}){
  if(env.SOLDKICKS_ORDINARY_SANDBOX_ACTOR_SESSION_MODE!=='enabled'||env.SOLDKICKS_ORDINARY_SANDBOX_LEDGER_JWT!==undefined||
@@ -21,7 +28,9 @@ export async function issueOrdinarySandboxActorProof({env=process.env,request,op
  if(!origin||!/^[-_a-zA-Z0-9]{43,128}$/.test(secret??'')||
     Object.entries(env).some(([name,value])=>name!=='SOLDKICKS_ORDINARY_SANDBOX_ACTOR_HMAC'&&value===secret))return null;
  const url=new URL(request.url), header=request.headers.get('origin');
- if(url.origin!==origin||url.pathname!==originPath[operation]||url.search||request.method!==operations[operation]||
+ if(url.origin!==origin||url.search||
+    (operation==='eligible'?(!eligiblePaths.has(url.pathname)||!['GET','POST'].includes(request.method)):
+      url.pathname!==originPath[operation]||request.method!==operations[operation])||
     (request.method==='POST'||header!==null)&&header!==origin)return null;
  const at=Math.floor(now()/1000);
  const session=await verifiedSession();

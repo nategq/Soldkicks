@@ -49,7 +49,7 @@ BEGIN
       JOIN soldkicks_private.ordinary_marketplace_sandbox_allowed b ON b.actor_id=a.actor_id
       WHERE a.actor_id=p_actor AND a.origin=p_origin AND a.attestation=p_attestation
         AND a.expires_at>statement_timestamp() AND b.expires_at>statement_timestamp()) OR
-    (CASE p_operation WHEN 'status' THEN 'GET' WHEN 'list' THEN 'GET'
+    (CASE p_operation WHEN 'eligible' THEN CASE WHEN p_method IN ('GET','POST') THEN p_method END WHEN 'status' THEN 'GET' WHEN 'list' THEN 'GET'
       WHEN 'consume' THEN 'GET' WHEN 'complete' THEN 'GET' WHEN 'reserve' THEN 'POST'
       WHEN 'bind' THEN 'POST' WHEN 'issue' THEN 'POST' WHEN 'publish' THEN 'POST'
       ELSE NULL END) IS DISTINCT FROM p_method OR p_method IS NULL
