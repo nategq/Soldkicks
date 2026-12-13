@@ -8,16 +8,18 @@ import {registerHooks} from 'node:module';
 const libRoot = new URL('../src/lib/', import.meta.url);
 const hooks = registerHooks({resolve(specifier, context, next) {
   const path = context.parentURL ?? '';
-  if (specifier === 'server-only' && /\/(?:ordinary-storefront-schedule-adapter|ordinary-storefront-signed-bridge)\.ts$/.test(path))
+  if (specifier === 'server-only' && /\/(?:ordinary-storefront-schedule-adapter|ordinary-storefront-signed-bridge|ordinary-storefront-preview-attestation|ordinary-storefront-rehearsal-route)\.ts$/.test(path))
     return {url:'data:text/javascript,export {}',shortCircuit:true};
   if (specifier.startsWith('@/lib/')) return next(new URL(specifier.slice(6)+'.ts',libRoot).href,context);
   const modules = ['./listing-creation','./market','./ordinary-auction-preflight','./ordinary-buy-now-onboarding',
-    './ordinary-buy-now-payments','./ordinary-beta-shipping','./listing-footwear-category','./footwear-sizing','./localized-footwear'];
+    './ordinary-storefront-preview-attestation','./ordinary-buy-now-payments','./ordinary-beta-shipping','./listing-footwear-category','./footwear-sizing','./localized-footwear'];
   return next(path.startsWith(libRoot.href) && modules.includes(specifier) ? specifier+'.ts' : specifier,context);
 }});
 const {stageOrdinaryScheduledStorefrontListing} = await import('../src/lib/ordinary-storefront-schedule-adapter.ts');
 const {ordinaryStorefrontSignedBridgePort}=await import('../src/lib/ordinary-storefront-signed-bridge.ts');
 const {ordinaryAuctionPreflightEnabled}=await import('../src/lib/ordinary-auction-preflight.ts');
+const {readOrdinaryStorefrontProtectedPreview}=await import('../src/lib/ordinary-storefront-preview-attestation.ts');
+const {handleOrdinaryStorefrontRehearsalPost}=await import('../src/lib/ordinary-storefront-rehearsal-route.ts');
 hooks.deregister();
 
 
@@ -200,28 +202,40 @@ test('isolated storefront writer atomically creates one admitted listing without
     await db.query('insert into vault.decrypted_secrets values ($1,$2)', ['soldkicks_ordinary_storefront_actor_hmac_v1',sandboxSecret]);
     await db.query('insert into '+schema+'.storefront_bridge_scope(preview_origin) values ($1)',[origin]);
     const named = 'ordinary_storefront_sandbox_bridge_v1';
-    const signature = '(text,text,bigint,uuid,text,integer,text,text)';
-    const sqlRpc = async a => (await db.query('select public.'+named+'($1,$2,$3,$4,$5,$6,$7,$8) as value',
-      [a.p_operation,a.p_origin,a.p_issued_at,a.p_nonce,a.p_starts_at,a.p_duration,a.p_payload,a.p_signature])).rows[0].value;
-    const noProof = {p_operation:'binding',p_origin:origin,p_issued_at:Math.floor(Date.now()/1000),
-      p_nonce:id(99),p_starts_at:'',p_duration:0,p_payload:'',p_signature:'00'.repeat(32)};
+    const signature = '(text,text,text,text,bigint,uuid,text,integer,text,text)';
+    const attestor = 'ordinary_storefront_sandbox_attested_v1';
+    const projectId='prj_MPHbMjFHQ3jLcPWqadTOTBv9HaAx', deploymentId='dpl_1234567890abcdefghijkl',
+      gitSha='a'.repeat(40);
+    const sqlRpc = async a => (await db.query('select public.'+named+'($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as value',
+      [a.p_operation,a.p_origin,a.p_deployment_id,a.p_git_sha,a.p_issued_at,a.p_nonce,a.p_starts_at,a.p_duration,
+        a.p_payload,a.p_signature])).rows[0].value;
+    const sqlAttest = async a => (await db.query('select public.'+attestor+'($1,$2,$3,$4) as value',
+      [a.p_origin,a.p_project_id,a.p_deployment_id,a.p_git_sha])).rows[0].value;
+    const noProof = {p_operation:'binding',p_origin:origin,p_deployment_id:deploymentId,p_git_sha:gitSha,
+      p_issued_at:Math.floor(Date.now()/1000),p_nonce:id(99),p_starts_at:'',p_duration:0,p_payload:'',p_signature:'00'.repeat(32)};
     for (const role of ['anon','authenticated','service_role']) {
       await db.exec('set role '+role);
       await assert.rejects(sqlRpc(noProof),{code:'42501'});
+      await assert.rejects(sqlAttest({p_origin:origin,p_project_id:projectId,p_deployment_id:deploymentId,p_git_sha:gitSha}),{code:'42501'});
       await db.exec('reset role');
     }
-    // Deliberate test-only grant to the single bridge, never service_role.
-    await db.exec('grant execute on function public.'+named+signature+' to authenticated');
+    // Deliberate test-only grants to exact narrow RPCs, never service_role.
+    await db.exec('grant execute on function public.'+named+signature+' to authenticated; grant execute on function public.'+
+      attestor+'(text,text,text,text) to authenticated');
     await db.exec('set role authenticated');
     await db.query("select set_config('request.jwt.claim.role','authenticated',false)");
     await signIn(seller);
 
-    let authRoleProofs=0, pausedCall=false;
+    let authRoleProofs=0, pausedCall=false, attestationReads=0;
     const calls=[];
-    const protectedMeta = {databaseRef:'uorfkmptxsgwdkezacyc',origin,protectedPreview:true};
-    const signedEnv = {...env,ORDINARY_STOREFRONT_SIGNED_DB_BRIDGE:'1',SOLDKICKS_ORDINARY_STOREFRONT_ACTOR_HMAC:sandboxSecret};
-    assert.equal(ordinaryAuctionPreflightEnabled(signedEnv),false); // No payment credential; listing-only bridge must still work.
-    const signedPort = (meta=protectedMeta) => ordinaryStorefrontSignedBridgePort(signedEnv,async()=>meta,async()=>({
+    const signedEnv = {...env,VERCEL_PROJECT_ID:projectId,VERCEL_DEPLOYMENT_ID:deploymentId,VERCEL_GIT_COMMIT_SHA:gitSha,
+      ORDINARY_STOREFRONT_REHEARSAL_ROUTE:'1',ORDINARY_STOREFRONT_SIGNED_DB_BRIDGE:'1',SOLDKICKS_ORDINARY_STOREFRONT_ACTOR_HMAC:sandboxSecret};
+    assert.equal(ordinaryAuctionPreflightEnabled(signedEnv),false);
+    const readAttestation = (runtime=signedEnv) => readOrdinaryStorefrontProtectedPreview(runtime,async args => {
+      attestationReads++;
+      return {data:await sqlAttest(args),error:null};
+    });
+    const signedPort = (read=readAttestation) => ordinaryStorefrontSignedBridgePort(signedEnv,read,async()=>({
       auth:{getUser:async()=>{authRoleProofs++;return {data:{user:session.actor},error:null};}},
       storage:{from:bucket=>{assert.equal(bucket,'sneaker-photos');return session.photoReader;}},
       rpc:async (fn,args)=>{
@@ -232,12 +246,23 @@ test('isolated storefront writer atomically creates one admitted listing without
     }));
     await assert.rejects(db.query('select * from vault.decrypted_secrets'),{code:'42501'});
     await assert.rejects(db.query('select * from '+schema+'.storefront_bridge_nonces'),{code:'42501'});
-    assert.equal(await signedPort({...protectedMeta,protectedPreview:false}).getVerifiedSession(),null);
-    assert.equal(authRoleProofs,0);
     assert.equal(await signedPort().getVerifiedSession(),null); // Scope starts disabled.
+    assert.equal(authRoleProofs,0);
+
     await db.exec('reset role');
-    await db.exec('update '+schema+'.storefront_bridge_scope set enabled=true');
+    // No bare enable switch: a verified deploy and bounded receipt are required.
+    await assert.rejects(db.exec('update '+schema+'.storefront_bridge_scope set enabled=true'),{code:'23514'});
+    const pinReceipt = elapsed => db.query('update '+schema+'.storefront_bridge_scope set enabled=true,project_id=$1,deployment_id=$2,git_sha=$3,'+
+      "protection_evidence='vercel_control_plane_and_signed_out_probe',verified_at=clock_timestamp()-make_interval(hours=>$4::int),"+
+      "expires_at=clock_timestamp()+interval '20 minutes'-make_interval(hours=>$4::int)",[projectId,deploymentId,gitSha,elapsed]);
+    await pinReceipt(1);
     await db.exec('set role authenticated');
+    assert.equal(await readAttestation(),null); // Even a once-approved deployment expires.
+    await db.exec('reset role');
+    await pinReceipt(0);
+    await db.exec('set role authenticated');
+    assert.equal(await readAttestation({...signedEnv,VERCEL_DEPLOYMENT_ID:'dpl_otherdeployment0000'}),null);
+    assert.equal(await readAttestation({...signedEnv,VERCEL_GIT_COMMIT_SHA:'b'.repeat(40)}),null);
     assert.equal(await sqlRpc(noProof),null);
 
     pausedCall=true;
@@ -247,13 +272,36 @@ test('isolated storefront writer atomically creates one admitted listing without
     await signIn(other);
     assert.equal(await sqlRpc(unused),null); // Signed proof belongs to the original JWT subject.
     await signIn(seller);
+    assert.equal(await sqlRpc({...unused,p_git_sha:'b'.repeat(40)}),null);
     assert.equal(await sqlRpc({...unused,p_payload:'x'}),null);
     assert.equal(await sqlRpc({...unused,p_signature:'00'.repeat(32)}),null);
     assert.equal((await sqlRpc(unused)).user_id,seller);
     assert.equal(await sqlRpc(unused),null); // Proof consumed once.
     await db.query("select set_config('soldkicks.ordinary_storefront_writer_scope','',false)");
 
-    const saved = await stage(signedEnv,request,signedPort());
+    const routeRequest = (from=origin) => new Request(origin+'/api/sandbox/ordinary-storefront/listings',{
+      method:'POST',headers:{'content-type':'application/json',origin:from},body:JSON.stringify(raw),
+    });
+    let stageCalls=0;
+    const routeStage = async (form,from,proof) => {
+      stageCalls++;
+      return stage(signedEnv,{method:'POST',raw:form,origin:from},signedPort(async()=>proof));
+    };
+    let before=attestationReads;
+    let result=await handleOrdinaryStorefrontRehearsalPost(routeRequest(),{...signedEnv,VERCEL_ENV:'production'},readAttestation,routeStage);
+    assert.equal(result.status,404);
+    result=await handleOrdinaryStorefrontRehearsalPost(routeRequest('https://soldkicks.com'),signedEnv,readAttestation,routeStage);
+    assert.equal(result.status,404);
+    assert.equal(attestationReads,before);
+    result=await handleOrdinaryStorefrontRehearsalPost(routeRequest(),signedEnv,()=>readAttestation({...signedEnv,VERCEL_GIT_COMMIT_SHA:'b'.repeat(40)}),routeStage);
+    assert.equal(result.status,404);
+    assert.equal(stageCalls,0);
+
+    result=await handleOrdinaryStorefrontRehearsalPost(routeRequest(),signedEnv,readAttestation,routeStage);
+    assert.equal(result.status,201);
+    assert.equal(result.headers.get('cache-control'),'private, no-store');
+    assert.equal(stageCalls,1);
+    const saved=await result.json();
     assert.match(saved.id,/^[a-f0-9-]{36}$/);
     assert.equal(saved.scheduled,true);
     assert.equal(saved.state,'sandbox_rehearsal');

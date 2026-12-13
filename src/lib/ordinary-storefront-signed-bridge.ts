@@ -1,6 +1,6 @@
 import 'server-only';
 import {createHmac,randomUUID} from 'node:crypto';
-import {ordinaryAuctionSandboxTargetEnabled} from './ordinary-auction-preflight';
+import {ordinaryStorefrontPreviewLocator,type OrdinaryStorefrontProtectedPreview} from './ordinary-storefront-preview-attestation';
 import {ordinaryAccountId,ordinaryTermsVersion} from './ordinary-buy-now-onboarding';
 
 const databaseRef = 'uorfkmptxsgwdkezacyc';
@@ -10,7 +10,7 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const roleSecret = /^[0-9a-f]{64}$/;
 const sandboxPlatform = 'acct_1UhOA1LgC2aFSiLC';
 type Operation = 'binding'|'photo'|'create';
-type Meta = Readonly<{origin: string; databaseRef: string; protectedPreview: boolean}>;
+type Meta = OrdinaryStorefrontProtectedPreview;
 type RpcReply = Readonly<{data: unknown; error: unknown}>;
 type User = Readonly<{id: string; email_confirmed_at?: string; is_anonymous?: boolean}>;
 type Seller = Readonly<{user_id: string; stripe_account_id: string; terms_version: string; livemode: false; ready: true}>;
@@ -20,7 +20,7 @@ type AuthenticatedClient = Readonly<{
   storage: {from: (bucket: 'sneaker-photos') => {getPublicUrl: (path:string) => {data:{publicUrl:string}}}};
 }>;
 type SignedRequest = {
-  p_operation: Operation; p_origin:string; p_issued_at:number; p_nonce:string;
+  p_operation: Operation; p_origin:string; p_deployment_id:string; p_git_sha:string; p_issued_at:number; p_nonce:string;
   p_starts_at:string; p_duration:number; p_payload:string; p_signature:string;
 };
 type ListingWrite = Readonly<{p_item: object; p_starts_at: string; p_duration_seconds: number}>;
@@ -44,12 +44,12 @@ export function ordinaryStorefrontSignedBridgePort(
   return {
     getVerifiedSession: async () => {
       const key = env.SOLDKICKS_ORDINARY_STOREFRONT_ACTOR_HMAC;
-      if (!ordinaryAuctionSandboxTargetEnabled(env) || env.ORDINARY_STOREFRONT_SIGNED_DB_BRIDGE !== '1'
-        || !key || !roleSecret.test(key)) return null;
-      const origin = 'https://' + env.VERCEL_URL;
+      const target = ordinaryStorefrontPreviewLocator(env);
+      if (!target || env.ORDINARY_STOREFRONT_SIGNED_DB_BRIDGE !== '1' || !key || !roleSecret.test(key)) return null;
+      const {origin,projectId,deploymentId,gitSha}=target;
       const evidence = await readProtectedPreview();
-      if (evidence?.protectedPreview !== true || evidence.origin !== origin || evidence.databaseRef !== databaseRef)
-        return null;
+      if (evidence?.protectedPreview !== true || evidence.origin !== origin || evidence.databaseRef !== databaseRef
+        || evidence.projectId !== projectId || evidence.deploymentId !== deploymentId || evidence.gitSha !== gitSha) return null;
       const client = await userClient();
       const {data,error} = await client.auth.getUser();
       const user = data.user;
@@ -61,10 +61,10 @@ export function ordinaryStorefrontSignedBridgePort(
       async function signedRpc(operation: Operation, payload = '', startsAt = '', duration = 0) {
         const issuedAt = Math.floor(Date.now()/1000), nonce = randomUUID();
         const body = ['soldkicks-ordinary-storefront-bridge-v1',databaseRef,branch,actor,origin,
-          operation,String(issuedAt),nonce,startsAt,String(duration),payload].join('\n');
+          projectId,deploymentId,gitSha,operation,String(issuedAt),nonce,startsAt,String(duration),payload].join('\n');
         const signature = createHmac('sha256',Buffer.from(key as string,'hex')).update(body,'utf8').digest('hex');
         const {data: result,error: rpcError} = await client.rpc(rpcName,{
-          p_operation:operation,p_origin:origin,p_issued_at:issuedAt,p_nonce:nonce,
+          p_operation:operation,p_origin:origin,p_deployment_id:deploymentId,p_git_sha:gitSha,p_issued_at:issuedAt,p_nonce:nonce,
           p_starts_at:startsAt,p_duration:duration,p_payload:payload,p_signature:signature,
         });
         // Do not log RPC input, proof, or provider error details.
@@ -97,7 +97,7 @@ export function ordinaryStorefrontSignedBridgePort(
 }
 
 // Existing supported cookie/JWT client, not an admin or bearer supplied by
-// the browser. This factory has no route imports and remains unmounted.
+// the browser. Only the explicitly gated rehearsal route can bind this port.
 export function ordinaryStorefrontSignedPreviewPort(readProtectedPreview: () => Promise<Meta|null>) {
   return ordinaryStorefrontSignedBridgePort(process.env,readProtectedPreview,async () => (await import('./server')).db());
 }
