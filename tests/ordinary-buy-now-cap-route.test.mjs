@@ -19,6 +19,9 @@ test('ordinary checkout checks both new and replayed sessions before returning t
   assert.match(route,/capRehearsal\s*\?db\.rpc\('reserve_ordinary_buy_now_cap_rehearsal'/);
   assert.ok(first>route.indexOf("rpc('reserve_ordinary_buy_now_cap_rehearsal'"));
   assert.ok(first<route.indexOf('checkout.sessions.retrieve'));
+  const mint=route.indexOf('if(!o.session_id)await verifyBetaReservation();');
+  assert.ok(mint>route.indexOf('beta_ship_to:shipTo'));
+  assert.ok(mint<route.indexOf('checkout.sessions.create'));
   assert.ok(last>route.indexOf('checkout.sessions.create'));
   assert.ok(last<route.indexOf('return {url:hosted.href}'));
   assert.match(route,/ordinary_buy_now_cap_rehearsal_authorized',\{p_order:o\.id,p_buyer:buyer\.id\}/);

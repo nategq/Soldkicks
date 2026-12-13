@@ -57,6 +57,7 @@ export const POST=endpoint(async request=>{
     // If this is a retry, same pinned Checkout parameters and idempotency key
     // will be used. The 31-minute bound above stops retries well before expiry.
   }
+  if(!o.session_id)await verifyBetaReservation();
   let session;
   try{session=o.session_id?await config.stripe.checkout.sessions.retrieve(o.session_id,{}, {stripeAccount:o.destination}):
     await config.stripe.checkout.sessions.create({

@@ -68,8 +68,10 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     await listing(17, 7, 50100);
     await listing(18, 4, 25000, 'buy_now', true, false);
     await listing(19, 4, 25000, 'live_auction', false, false);
+    await listing(20, 2, 25000);
     await db.exec('reset role');
     const historical = await reserve(17);
+    const preMountSmall = await reserve(20);
 
     await db.exec(await sql('release-candidates/soldkicks-ordinary-buy-now-beta-caps.sql'));
     const cappedReserve=async(n,who=buyer)=>(await db.query(
@@ -95,6 +97,12 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     await db.query("update public.ordinary_buy_now_orders set expires_at=clock_timestamp()-interval '1 second' where id=$1", [historical.id]);
     // Exercise the same canonical void transition for a never-dispatched fixture.
     await db.query("update public.ordinary_buy_now_orders set state='void' where id=$1 and session_started_at is null and session_id is null", [historical.id]);
+    const attested=async(orderId)=>(await db.query(
+      'select public.ordinary_buy_now_cap_rehearsal_order_attested($1) as yes',[orderId])).rows[0].yes;
+    assert.equal(await attested(preMountSmall.id),false);
+    await assert.rejects(cappedReserve(20),/beta checkout is unavailable/);
+    assert.equal(await attested(preMountSmall.id),false);
+    await db.query("update public.ordinary_buy_now_orders set state='void' where id=$1",[preMountSmall.id]);
 
     await db.query('update ' + schema + '.invites set destination=$1 where seller_id=$2', ['acct_wrong', id(1)]);
     await assert.rejects(reserve(11), /beta checkout is unavailable/);
@@ -117,6 +125,7 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     const canUse = async (who = buyer, orderId = first.value.id) => (await db.query(
       'select public.ordinary_buy_now_cap_rehearsal_authorized($1,$2) as ready',[orderId,who])).rows[0].ready;
     assert.equal(await canUse(),true);
+    assert.equal(await attested(first.value.id),true);
     assert.equal(await canUse(otherBuyer),false);
     await db.exec('alter table public.ordinary_buy_now_orders disable trigger ordinary_buy_now_beta_rehearsal_guard');
     assert.equal(await canUse(),false);
@@ -187,6 +196,7 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
 
     await db.exec('update ' + schema + '.controls set intake_open = false');
     assert.equal(await canUse(buyer,second.id),false);
+    assert.equal(await attested(second.id),true);
     await assert.rejects(cappedReserve(13),/beta checkout is unavailable/);
     // An existing RPC replay deliberately does not INSERT. A future route must
     // check intake before giving back a Checkout URL, even for this same buyer.
@@ -196,6 +206,7 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     for (const role of ['anon','authenticated','service_role']) {
       await db.exec('set role ' + role);
       await assert.rejects(db.query('select * from ' + schema + '.invites'), {code: '42501'});
+      await assert.rejects(attested(second.id),{code:'42501'});
       await assert.rejects(db.query('select public.ordinary_buy_now_cap_rehearsal_authorized($1,$2)',[first.value.id,buyer]),{code:'42501'});
       await db.exec('reset role');
     }
@@ -206,15 +217,19 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
       grant usage on schema ${schema} to service_role;
       grant select on ${schema}.controls,${schema}.invites,
         ${schema}.full_refund_dispositions,${schema}.delivery_dispositions to service_role;
-      grant update(revision) on ${schema}.controls to service_role;
       grant execute on function ${schema}.counts_against_capacity(uuid,text,text,text),
         public.reserve_ordinary_buy_now_cap_rehearsal(uuid,uuid),
-        public.ordinary_buy_now_cap_rehearsal_authorized(uuid,uuid) to service_role;
+        public.ordinary_buy_now_cap_rehearsal_authorized(uuid,uuid),
+        public.ordinary_buy_now_cap_rehearsal_order_attested(uuid) to service_role;
       update ${schema}.controls set intake_open=true;
     `);
     await db.query("update public.ordinary_buy_now_orders set expires_at=clock_timestamp()-interval '1 second' where id=$1 and session_started_at is null and session_id is null",[third.id]);
     await db.exec('set role service_role');
     assert.equal(await canUse(buyer,second.id),true);
+    assert.equal(await attested(second.id),true);
+    await assert.rejects(db.exec('select * from '+schema+'.admitted_holds'),{code:'42501'});
+    await assert.rejects(db.exec('delete from '+schema+'.admitted_holds'),{code:'42501'});
+    await assert.rejects(db.exec('select '+schema+'.guard_new_hold()'),{code:'42501'});
     assert.equal(await canUse(otherBuyer,second.id),false);
     assert.equal((await cappedReserve(13)).id,second.id);
     const fresh=await cappedReserve(14,otherBuyer);

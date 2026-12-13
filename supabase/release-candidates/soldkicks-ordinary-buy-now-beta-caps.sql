@@ -30,6 +30,32 @@ alter table soldkicks_ordinary_beta_review.invites enable row level security;
 revoke all on all tables in schema soldkicks_ordinary_beta_review
   from public, anon, authenticated, service_role;
 
+-- Provenance is recorded inside the same transaction as an admitted order.
+-- The foreign key is deferred because the stamp is written by BEFORE INSERT.
+create table soldkicks_ordinary_beta_review.admitted_holds (
+  order_id uuid primary key references public.ordinary_buy_now_orders(id) deferrable initially deferred,
+  buyer_id uuid not null,
+  seller_id uuid not null,
+  destination text not null check (destination ~ '^acct_[A-Za-z0-9]+$'),
+  total_cents integer not null check (total_cents between 500 and 25000)
+);
+alter table soldkicks_ordinary_beta_review.admitted_holds enable row level security;
+revoke all on soldkicks_ordinary_beta_review.admitted_holds from public, anon, authenticated, service_role;
+
+-- Historical proof survives pauses, invite revocation and terminal orders.
+create function public.ordinary_buy_now_cap_rehearsal_order_attested(p_order uuid)
+returns boolean language sql stable security definer set search_path='' as $fn$
+  select exists (
+    select 1 from public.ordinary_buy_now_orders o
+    join soldkicks_ordinary_beta_review.admitted_holds a on a.order_id=o.id
+      and a.buyer_id=o.buyer_id and a.seller_id=o.seller_id
+      and a.destination=o.destination and a.total_cents=o.total_cents
+    where o.id=p_order and not o.livemode
+  )
+$fn$;
+revoke all on function public.ordinary_buy_now_cap_rehearsal_order_attested(uuid)
+  from public, anon, authenticated, service_role;
+
 -- This private ledger is evidence of completed financial reconciliation,
 -- not a refund command. A trusted future writer must retrieve the exact
 -- connected-account charge and confirm that the entire refund succeeded.
@@ -129,7 +155,7 @@ revoke all on function soldkicks_ordinary_beta_review.counts_against_capacity(uu
 -- and makes stale higher-isolation snapshots fail instead of oversubscribing.
 -- A future invite writer must acquire this same control lock before mutation.
 create function soldkicks_ordinary_beta_review.guard_new_hold()
-returns trigger language plpgsql security invoker set search_path = '' as $fn$
+returns trigger language plpgsql security definer set search_path = '' as $fn$
 declare
   limits soldkicks_ordinary_beta_review.controls%rowtype;
   invited bigint;
@@ -168,6 +194,8 @@ begin
 
   if seller_open >= limits.max_seller_open or platform_open + new.total_cents > limits.max_platform_open_cents
     then raise exception 'Ordinary beta checkout is unavailable'; end if;
+  insert into soldkicks_ordinary_beta_review.admitted_holds(order_id,buyer_id,seller_id,destination,total_cents)
+    values(new.id,new.buyer_id,new.seller_id,new.destination,new.total_cents);
   return new;
 end;
 $fn$;
@@ -184,6 +212,7 @@ returns boolean language sql security invoker set search_path='' as $fn$
     join soldkicks_ordinary_beta_review.invites i on i.livemode=o.livemode
       and i.seller_id=o.seller_id and i.destination=o.destination and i.enabled
     where o.id=p_order and o.buyer_id=p_buyer and not o.livemode and o.state='reserved'
+      and public.ordinary_buy_now_cap_rehearsal_order_attested(o.id)
       and o.hold_reason is null and o.expires_at>clock_timestamp()
       and o.total_cents between 500 and c.max_order_cents
       and exists (select 1 from pg_catalog.pg_trigger t
