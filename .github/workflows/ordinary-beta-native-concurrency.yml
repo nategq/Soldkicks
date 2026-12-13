@@ -1,5 +1,7 @@
 name: Buy Now native reservation races (no deployment)
-on: create
+on:
+  push:
+    branches: ['qa/ordinary-buy-now-native-concurrency']
 permissions:
   contents: read
 jobs:
@@ -30,8 +32,12 @@ jobs:
           chmod 1777 "$sock"
           container=""
           cleanup() {
-            if test -n "$container"; then docker rm -f -v "$container" >/dev/null || true; fi
-            rm -rf "$sock"
+            if test -n "$container"; then
+              docker stop --time 5 "$container" >/dev/null || true
+              docker rm -f -v "$container" >/dev/null
+            fi
+            sudo rm -f -- "$sock/.s.PGSQL.5432" "$sock/.s.PGSQL.5432.lock"
+            rmdir -- "$sock"
           }
           trap cleanup EXIT
           container="$(docker run -d --network none -e POSTGRES_USER=localqa -e POSTGRES_HOST_AUTH_METHOD=trust \
