@@ -1,4 +1,4 @@
-import {ordinaryBuyNowCapRehearsal} from './ordinary-buy-now-cap-rehearsal';
+import {ordinaryBuyNowCapRehearsal,ordinaryBuyNowExistingPreviewCapsMisconfigured} from './ordinary-buy-now-cap-rehearsal';
 import 'server-only';
 import Stripe from 'stripe';
 import {admin,RequestError,viewer,requireMarketplaceAccess} from './server';
@@ -10,6 +10,7 @@ const liveProject='aloahvgxogdhyflipppr';
 const sandboxProject='uorfkmptxsgwdkezacyc';
 
 function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
+  if(ordinaryBuyNowExistingPreviewCapsMisconfigured(env))return null;
   const role=ordinaryLiveRole(env);
   const verifyOnly=webhook&&role==='verify';
   const live=role==='seller'||verifyOnly;
@@ -68,7 +69,8 @@ export function ordinaryConfig() {
 export async function ordinaryRuntime() {
   const values=ordinaryConfig();
   const platform=await values.stripe.accounts.retrieve(null);
-  if(platform.id!==values.platformId)throw new RequestError('Ordinary checkout is not configured.',503);
+  if(platform.id!==values.platformId||(!values.livemode&&platform.livemode===true))
+    throw new RequestError('Ordinary checkout is not configured.',503);
   return values;
 }
 

@@ -13,14 +13,15 @@ export const POST=endpoint(async request=>{
   if(!destination.success)throw new RequestError('Use a valid shipping address in a participating U.S. state. New York shipping is not available during this beta.',400);
   const {listingId}=input;
   const config=await ordinaryRuntime();
-  if(request.headers.get('origin')!==config.origin)throw new RequestError('Invalid checkout origin.',403);
+  const capRehearsal=ordinaryBuyNowCapRehearsal();
+  if(request.headers.get('origin')!==config.origin||(capRehearsal&&new URL(request.url).origin!==config.origin))
+    throw new RequestError('Invalid checkout origin.',403);
   const buyer=await ordinaryActor();
   await requireListingTradeAccess(listingId,buyer.id);
   const db=admin();
   const marked=await db.from('sneaker_listings').select('seller_id').eq('id',listingId).eq('ordinary_buy_now',true).maybeSingle();
   if(marked.error||!marked.data||!await ordinaryCanList(marked.data.seller_id))
     throw new RequestError('This pair is unavailable for checkout.',409);
-  const capRehearsal=ordinaryBuyNowCapRehearsal();
   if(capRehearsal&&config.livemode)throw new RequestError('Beta checkout is unavailable.',503);
   const {data:order,error}=await (capRehearsal
     ?db.rpc('reserve_ordinary_buy_now_cap_rehearsal',{p_listing:listingId,p_buyer:buyer.id})
