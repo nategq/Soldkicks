@@ -12,10 +12,13 @@ test('only a verified seller lands in the seller Studio',()=>{
   }
 });
 
-test('password sign-in and active sign-up use the same Studio route',()=>{
+test('password sign-in and active sign-up share a landing with Studio as the default',()=>{
   const login=source('src/app/login/LoginForm.tsx');
   assert.equal(studioLandingPath,'/auth/studio');
-  assert.equal([...login.matchAll(/window\.location\.assign\(studioLandingPath\)/g)].length,2);
+  assert.match(login,/const landing=ordinarySellerReturnPath\(buyNowSellerEntry\?ordinarySellerEntry:null\)\?\?studioLandingPath;/);
+  assert.match(login,/await signInWithReporting\(email,password\);[\s\S]+?window\.location\.assign\(landing\);/);
+  assert.match(login,/if \(data\.session\) window\.location\.assign\(landing\);/);
+  assert.equal([...login.matchAll(/window\.location\.assign\(/g)].length,2);
 });
 
 test('email recovery remains separate from ordinary email sign-in',()=>{
