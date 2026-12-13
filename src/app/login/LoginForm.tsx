@@ -2,13 +2,13 @@
 import Link from 'next/link';
 import {useEffect,useState,type FormEvent} from 'react';
 import {studioLandingPath} from '@/lib/studio-signin';
-import {ordinarySellerEntry,ordinarySellerReturnPath} from '@/lib/ordinary-seller-signin';
+import {ordinarySellerEntry,ordinarySellerReturnPath,ordinarySellerSignUp} from '@/lib/ordinary-seller-signin';
 import {signInWithReporting} from '@/lib/password-signin';
 import {browserDb} from '@/lib/browser';
 import {recoveryNotice,recoveryRetrySeconds} from '@/lib/password-recovery-request.mjs';
 
-export default function LoginForm({hasLinkError,startRecovery=false,resetDone=false,buyNowSellerEntry=false}:{hasLinkError:boolean;startRecovery?:boolean;resetDone?:boolean;buyNowSellerEntry?:boolean}){
-  const [mode,setMode]=useState<'login'|'signup'|'magic'|'recovery'>(startRecovery?'recovery':'login');
+export default function LoginForm({hasLinkError,startRecovery=false,resetDone=false,buyNowSellerEntry=false,startSellerSignUp=false}:{hasLinkError:boolean;startRecovery?:boolean;resetDone?:boolean;buyNowSellerEntry?:boolean;startSellerSignUp?:boolean}){
+  const [mode,setMode]=useState<'login'|'signup'|'magic'|'recovery'>(startRecovery?'recovery':startSellerSignUp?'signup':'login');
   const [note,setNote]=useState(hasLinkError?'This link expired or could not be verified. Request a new link and open the most recent email.':resetDone?'Password updated. Log in with your new password.':'');
   const [busy,setBusy]=useState(false);
   const [retryAt,setRetryAt]=useState(0);
@@ -33,7 +33,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
     const email=String(form.get('email')??'').trim();
     const password=String(form.get('password')||'');
     if(mode==='signup'&&form.get('terms')!=='on'){setNote('Please accept the terms to create an account.');return;}
-    // Signup intent personalizes the verification email only; Stripe controls seller access.
+    // Signup metadata is only for email and navigation; Stripe controls seller access.
     const signupIntent=form.get('signup_intent')==='seller'?'seller':'buyer';
     const emailRedirectTo=window.location.origin+'/auth/callback';
     setBusy(true);
@@ -49,7 +49,7 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
       } else {
         const {data,error}=mode==='magic'
           ? await auth.signInWithOtp({email,options:{emailRedirectTo,shouldCreateUser:false}})
-          : await auth.signUp({email,password,options:{emailRedirectTo,data:{signup_intent:signupIntent,terms_version:"2026-11-30",terms_accepted_at:new Date().toISOString()}}});
+          : await auth.signUp({email,password,options:{emailRedirectTo,data:{signup_intent:signupIntent,...(buyNowSellerEntry&&signupIntent==='seller'?{seller_entry:ordinarySellerEntry}:{}),terms_version:"2026-11-30",terms_accepted_at:new Date().toISOString()}}});
         if (error) throw error;
         // Reload server-rendered navigation with the updated session.
         if (data.session) window.location.assign(landing);
@@ -82,11 +82,12 @@ export default function LoginForm({hasLinkError,startRecovery=false,resetDone=fa
           <option value="buyer">Buy sneakers</option>
           <option value="seller">{buyNowSellerEntry?'Set up to sell sneakers':'Sell sneakers (coming soon)'}</option>
         </select>
-      </label><p className="muted mt-2">{buyNowSellerEntry?'After confirming your email, open Buy Now seller setup from your profile. You’ll need Stripe verification before you can sell.':'Seller verification is separate. You can browse as soon as your email is confirmed.'}</p></details>}
+      </label><p className="muted mt-2">{buyNowSellerEntry?'Confirm your email to continue to Buy Now seller setup. You’ll need Stripe verification before you can sell.':'Seller verification is separate. You can browse as soon as your email is confirmed.'}</p></details>}
       {mode==="signup"&&<label className="flex items-start gap-2"><input type="checkbox" name="terms" required className="!w-auto"/><span>I agree to the <Link className="underline" href="/terms" aria-haspopup="dialog">Terms of Service</Link> and acknowledge the <Link className="underline" href="/privacy" aria-haspopup="dialog">Privacy Policy</Link>.</span></label>}
       <button className="primary" disabled={busy||(mode==='recovery'&&retrySeconds>0)}>{busy?(mode==='signup'?'Creating account…':(mode==='magic'||mode==='recovery')?'Sending link…':'Logging in…'):mode==='recovery'?(retrySeconds>0?`Try again in ${retrySeconds}s`:retryAt?'Send another reset link':'Send reset link'):mode==='magic'?'Email me a link':mode==='signup'?'Create account':'Log In'}</button>
     </form>
     {mode==='recovery'&&<button type="button" className="underline" disabled={busy} onClick={()=>{setMode('login');setNote('');}}>Back to log in</button>}
     <p role="status">{note}</p>
+    {buyNowSellerEntry&&mode==='login'&&<Link className="button min-h-11" href={ordinarySellerSignUp}>Create an account to sell</Link>}
   </section>;
 }

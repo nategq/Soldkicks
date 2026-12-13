@@ -3,6 +3,8 @@ import {db,origin,validRequestOrigin} from '@/lib/server';
 import {authRedirect,finishEmailLink,linkHeaders} from '@/lib/auth-link-response';
 import {inviteSessionMatches,privateSellerSetupDestination} from '@/lib/seller-invite-landing.mjs';
 import {studioLandingPath} from '@/lib/studio-signin';
+import {ordinarySellerEntry,ordinarySellerVerifiedEmailDestination} from '@/lib/ordinary-seller-signin';
+import {ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
 
 function flow(value:unknown) {
   return value==='signup'||value==='magiclink'||value==='recovery'||value==='invite'?value:null;
@@ -63,6 +65,11 @@ export async function POST(request:Request) {
     const {data:current,error:currentError}=await auth.getUser();
     if(currentError||!inviteSessionMatches(data.session,data.user,current.user))return authRedirect(failure);
     return authRedirect(privateSellerSetupDestination(process.env,current.user)??studioLandingPath);
+  }
+  if(type==='signup'&&data.user?.id===data.session.user.id&&data.user.user_metadata?.seller_entry===ordinarySellerEntry){
+    const destination=ordinarySellerVerifiedEmailDestination(type,data.user.user_metadata.seller_entry,
+      data.user.email_confirmed_at,Boolean(ordinarySettings()));
+    if(destination)return authRedirect(destination);
   }
   return finishEmailLink(auth,data.session,data.user,type==='recovery');
 }

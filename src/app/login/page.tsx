@@ -9,8 +9,9 @@ export default async function Login({searchParams}:PageProps<'/login'>){
   const resetDone=params.reset==='success';
   const startRecovery=params.forgot==='1';
   const buyNowSellerEntry=Boolean(ordinarySellerReturnPath(params.entry)&&ordinarySettings());
+  const startSellerSignUp=buyNowSellerEntry&&params.signup==='1'&&!hasLinkError&&!resetDone;
   return <InnerBrandSurface showLogo className="mx-auto max-w-xl space-y-6 px-4 py-6 sm:px-8 sm:py-8">
-    <LoginForm key={String(hasLinkError)+String(startRecovery)+String(resetDone)+String(buyNowSellerEntry)}
-      hasLinkError={hasLinkError} startRecovery={startRecovery} resetDone={resetDone} buyNowSellerEntry={buyNowSellerEntry}/>
+    <LoginForm key={String(hasLinkError)+String(startRecovery)+String(resetDone)+String(buyNowSellerEntry)+String(startSellerSignUp)}
+      hasLinkError={hasLinkError} startRecovery={startRecovery} resetDone={resetDone} buyNowSellerEntry={buyNowSellerEntry} startSellerSignUp={startSellerSignUp}/>
   </InnerBrandSurface>;
 }
