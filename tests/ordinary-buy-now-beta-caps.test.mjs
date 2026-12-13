@@ -69,11 +69,14 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     await listing(18, 4, 25000, 'buy_now', true, false);
     await listing(19, 4, 25000, 'live_auction', false, false);
     await listing(20, 2, 25000);
+    await listing(21,7,50200);
+    await listing(22,7,50300);
     await db.exec('reset role');
     const historical = await reserve(17);
     const preMountSmall = await reserve(20);
 
     await db.exec(await sql('release-candidates/soldkicks-ordinary-buy-now-beta-caps.sql'));
+    await db.exec(await sql('release-candidates/soldkicks-ordinary-buy-now-beta-reservation-scope.sql'));
     const cappedReserve=async(n,who=buyer)=>(await db.query(
       'select * from public.reserve_ordinary_buy_now_cap_rehearsal($1,$2)',[id(n),who])).rows[0];
     await assert.rejects(cappedReserve(11), /beta checkout is unavailable/);
@@ -82,39 +85,39 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     // In-memory attachment only. The candidate contains no CREATE TRIGGER.
     await db.exec('create trigger ordinary_buy_now_beta_rehearsal_guard before insert on public.ordinary_buy_now_orders ' +
       'for each row execute function ' + schema + '.guard_new_hold()');
-    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    const postMountHistorical=await reserve(21,otherBuyer);
+    assert.equal(postMountHistorical.total_cents,50200);
+    await assert.rejects(cappedReserve(11), /beta checkout is unavailable/);
     await db.exec('update ' + schema + '.controls set intake_open = true');
     for (const seller of [1, 2, 3]) {
       await db.query('insert into ' + schema + '.invites values (false,$1,$2,true)', [id(seller), 'acct_fixture' + seller]);
     }
-    await assert.rejects(reserve(15), /beta checkout is unavailable/);
-    await assert.rejects(reserve(16), /beta checkout is unavailable/);
+    await assert.rejects(cappedReserve(15), /beta checkout is unavailable/);
+    await assert.rejects(cappedReserve(16), /beta checkout is unavailable/);
     await assert.rejects(reserve(18), /listing is unavailable/);
     await assert.rejects(reserve(19), /listing is unavailable/);
     await db.query('insert into public.orders(listing_id) values($1),($2)', [id(18), id(19)]);
-    // Existing unresolved exposure from a seller outside the invite list still counts.
-    await assert.rejects(reserve(11), /beta checkout is unavailable/);
-    await db.query("update public.ordinary_buy_now_orders set expires_at=clock_timestamp()-interval '1 second' where id=$1", [historical.id]);
-    // Exercise the same canonical void transition for a never-dispatched fixture.
-    await db.query("update public.ordinary_buy_now_orders set state='void' where id=$1 and session_started_at is null and session_id is null", [historical.id]);
     const attested=async(orderId)=>(await db.query(
       'select public.ordinary_buy_now_cap_rehearsal_order_attested($1) as yes',[orderId])).rows[0].yes;
+    assert.equal(await attested(historical.id),false);
+    assert.equal(await attested(postMountHistorical.id),false);
     assert.equal(await attested(preMountSmall.id),false);
     await assert.rejects(cappedReserve(20),/beta checkout is unavailable/);
+    await assert.rejects(cappedReserve(13),/beta checkout is unavailable/);
     assert.equal(await attested(preMountSmall.id),false);
     await db.query("update public.ordinary_buy_now_orders set state='void' where id=$1",[preMountSmall.id]);
 
     await db.query('update ' + schema + '.invites set destination=$1 where seller_id=$2', ['acct_wrong', id(1)]);
-    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await assert.rejects(cappedReserve(11), /beta checkout is unavailable/);
     await db.query('update ' + schema + '.invites set destination=$1 where seller_id=$2', ['acct_fixture1', id(1)]);
     await db.query('insert into ' + schema + '.invites values (false,$1,$2,true)', [id(4), 'acct_fixture4']);
-    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await assert.rejects(cappedReserve(11), /beta checkout is unavailable/);
     await db.query('update ' + schema + '.invites set enabled=false where seller_id=$1', [id(4)]);
 
     // Config may tighten within the approved ceilings; do not permit an increase.
     await assert.rejects(db.exec('update ' + schema + '.controls set max_order_cents = 25001'), {code:'23514'});
     await db.exec('update ' + schema + '.controls set max_order_cents = 24999');
-    await assert.rejects(reserve(11), /beta checkout is unavailable/);
+    await assert.rejects(cappedReserve(11), /beta checkout is unavailable/);
     await db.exec('update ' + schema + '.controls set max_order_cents = 25000');
 
     const [first, competing] = await Promise.allSettled([cappedReserve(11), cappedReserve(12, otherBuyer)]);
@@ -131,11 +134,14 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     assert.equal(await canUse(),false);
     await db.exec('alter table public.ordinary_buy_now_orders enable trigger ordinary_buy_now_beta_rehearsal_guard');
     assert.equal(await canUse(),true);
-    const second=await reserve(13);
+    const second=await cappedReserve(13);
     assert.equal(second.total_cents, 25000);
-    const third=await reserve(14);
+    await db.exec('update '+schema+'.controls set max_platform_open_cents=50000');
+    await assert.rejects(cappedReserve(14),/beta checkout is unavailable/);
+    await db.exec('update '+schema+'.controls set max_platform_open_cents=75000');
+    const third=await cappedReserve(14);
     assert.equal(third.total_cents, 25000);
-    const total = await db.query("select sum(total_cents)::int as cents from public.ordinary_buy_now_orders where not livemode and state <> 'void'");
+    const total = await db.query("select sum(total_cents)::int as cents from public.ordinary_buy_now_orders where not livemode and state <> 'void' and public.ordinary_buy_now_cap_rehearsal_order_attested(id)");
     assert.equal(total.rows[0].cents, 75000);
 
     // A reserved order may settle, but capacity stays held until a complete
@@ -201,8 +207,7 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     // An existing RPC replay deliberately does not INSERT. A future route must
     // check intake before giving back a Checkout URL, even for this same buyer.
     assert.equal((await reserve(13)).id, second.id);
-    await assert.rejects(db.query("insert into public.ordinary_buy_now_orders(listing_id,buyer_id,seller_id,destination,total_cents,livemode,title) values ($1,$2,$3,'acct_fixture1',25000,true,'invalid')",
-      [id(70),buyer,id(1)]), /beta checkout is unavailable/);
+    await assert.rejects(reserve(21,otherBuyer,true), /seller is not ready to accept payment/);
     for (const role of ['anon','authenticated','service_role']) {
       await db.exec('set role ' + role);
       await assert.rejects(db.query('select * from ' + schema + '.invites'), {code: '42501'});
@@ -231,8 +236,16 @@ test('dormant Buy Now beta caps protect the existing reservation transaction', a
     await assert.rejects(db.exec('delete from '+schema+'.admitted_holds'),{code:'42501'});
     await assert.rejects(db.exec('select '+schema+'.guard_new_hold()'),{code:'42501'});
     assert.equal(await canUse(otherBuyer,second.id),false);
+    await assert.rejects(db.exec('select * from '+schema+'.reservation_context'),{code:'42501'});
+    await db.exec('begin');
     assert.equal((await cappedReserve(13)).id,second.id);
+    const sameTxLegacy=await reserve(22,otherBuyer);
+    await db.exec('commit');
+    assert.equal(await attested(sameTxLegacy.id),false);
     const fresh=await cappedReserve(14,otherBuyer);
+    await db.exec('reset role');
+    assert.equal((await db.query('select count(*)::int as n from '+schema+'.reservation_context')).rows[0].n,0);
+    await db.exec('set role service_role');
     assert.notEqual(fresh.id,third.id);
     assert.equal(fresh.buyer_id,otherBuyer);
     assert.equal(await canUse(otherBuyer,fresh.id),true);
