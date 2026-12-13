@@ -1,3 +1,4 @@
+import {buyerOrderActivity,buyerOrderActivityHref,buyerOrderFilters} from '@/lib/buyer-order-activity';
 import type {FootwearSizing} from '@/lib/footwear-sizing';
 import Link from 'next/link';
 import OrderSneaker from '@/components/OrderSneaker';
@@ -29,16 +30,27 @@ type Purchase = {
   refund_cases: {status: string} | {status: string}[] | null;
 };
 
-export default function Purchases({orders, unavailable, delivery, receiptOrderIds}: {
-  orders: Purchase[] | null; unavailable: boolean; delivery?: string; receiptOrderIds: ReadonlySet<string>;
+export default function Purchases({orders, unavailable, delivery, receiptOrderIds, purchaseStatus}: {
+  orders: Purchase[] | null; unavailable: boolean; delivery?: string; receiptOrderIds: ReadonlySet<string>; purchaseStatus?: string;
 }) {
-  return <section id="purchases" className="panel space-y-3 border-[#006BB6]/35 bg-zinc-900/85">
+  const activity=buyerOrderActivity(orders??[],purchaseStatus);
+  return <section id="purchases" className="panel scroll-mt-24 space-y-3 border-[#006BB6]/35 bg-zinc-900/85">
     <h2>My Purchases</h2>
     <p className="muted text-sm">See what you bought and check its delivery status.</p>
     {delivery && <p role="status">{delivery === 'saved' ? 'Delivery confirmed.' : 'Delivery could not be confirmed. Refresh your purchases and try again.'}</p>}
     {unavailable && <p role="alert">Purchases are temporarily unavailable.</p>}
     {!unavailable && !orders?.length && <p className="muted">No purchases yet.</p>}
-    <ul className="divide-y divide-zinc-800">{orders?.map(order => {
+    {!unavailable && activity.counts.all>0 && <>
+      <nav aria-label="Filter purchases by order status" className="flex flex-wrap gap-2">
+        {buyerOrderFilters.map(({id,label})=><Link key={id} href={buyerOrderActivityHref(id)} prefetch={false}
+          aria-current={id===activity.selected.id?'page':undefined}
+          className={'button inline-flex min-h-11 items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 '+(id===activity.selected.id?'border-[#529ad0] bg-[#142c46]':'')}>
+          {label}<span className="tabular-nums">({activity.counts[id]})</span>
+        </Link>)}
+      </nav>
+      {!activity.visible.length && <p className="muted">No orders match this status. <Link href={buyerOrderActivityHref('all')} className="underline">View all orders</Link></p>}
+    </>}
+    {!unavailable && activity.visible.length>0 && <ul className="divide-y divide-zinc-800">{activity.visible.map(order => {
       const verified = paidOrderStatuses.includes(order.status);
       const seller = Array.isArray(order.seller) ? order.seller[0] : order.seller;
       const claim = Array.isArray(order.refund_cases) ? order.refund_cases[0] : order.refund_cases;
@@ -63,6 +75,6 @@ export default function Purchases({orders, unavailable, delivery, receiptOrderId
           {order.status === 'shipped' && <form action={confirmDelivery.bind(null, order.id)}><button>Confirm Delivery</button></form>}
         </div>
       </li>;
-    })}</ul>
+    })}</ul>}
   </section>;
 }

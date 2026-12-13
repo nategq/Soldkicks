@@ -50,7 +50,7 @@ const views = [
   {key:'notices',label:'Account Notices',href:'/profile?view=notices'},
 ] as const;
 
-export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string;noticePage?:string;page?:string}>}){
+export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string;purchaseStatus?:string;noticePage?:string;page?:string}>}){
   const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
@@ -94,9 +94,9 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       </div>
     </header>}>
     <nav aria-label="Buyer dashboard shortcuts" className="flex flex-wrap gap-2">
-      {accessibleViews.slice(0,enhanced?4:3).map(item=><Link key={item.key} href={item.href}
+      {accessibleViews.filter(item=>item.key!=='seller').map(item=><Link key={item.key} href={item.href}
         aria-current={current.key===item.key?'page':undefined}
-        className={'button min-h-11 '+(current.key===item.key?'border-[#529ad0] bg-[#142c46]':'')}>
+        className={'button min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 '+(current.key===item.key?'border-[#529ad0] bg-[#142c46]':'')}>
         {item.label}
       </Link>)}
     </nav>
@@ -105,7 +105,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       <Link href="/profile?view=notices" className="underline">Read your account notices</Link>
     </aside>}
     {current.key==='purchases'&&<VaultShortcut/>}
-    {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} enhanced={enhanced}/>}
+    {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} purchaseStatus={params.purchaseStatus} enhanced={enhanced}/>}
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
     {current.key==='saved'&&<SavedItems userId={user.id}/>}
     {current.key==='settings'&&<AccountSettings user={user} result={params.username} enhanced={enhanced}/>}
@@ -120,7 +120,7 @@ async function LegacySellerAccount({user}:{user:User}){
 }
 
 type CurrentBid={amount_cents:number;listing:{id:string;model_name:string}};
-async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery?:string;enhanced:boolean}){
+async function BuyerPurchases({userId,delivery,purchaseStatus,enhanced}:{userId:string;delivery?:string;purchaseStatus?:string;enhanced:boolean}){
   const client=await db();
   const now=new Date().toISOString();
   const [{data:orders,error},{data:wins,error:winError},bidResult,spendResult]=await Promise.all([
@@ -162,7 +162,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
         {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
       </li>)}</ul>
     </div>}
-    <Purchases orders={purchases} unavailable={Boolean(error)} delivery={delivery} receiptOrderIds={receiptOrderIds}/>
+    <Purchases orders={purchases} unavailable={Boolean(error)} delivery={delivery} purchaseStatus={purchaseStatus} receiptOrderIds={receiptOrderIds}/>
   </>;
 }
 
