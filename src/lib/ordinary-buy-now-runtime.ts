@@ -69,7 +69,7 @@ export function ordinaryConfig() {
 export async function ordinaryRuntime() {
   const values=ordinaryConfig();
   const platform=await values.stripe.accounts.retrieve(null);
-  if(platform.id!==values.platformId||(!values.livemode&&platform.livemode===true))
+  if(platform.id!==values.platformId||(!values.livemode&&'livemode' in platform&&platform.livemode===true))
     throw new RequestError('Ordinary checkout is not configured.',503);
   return values;
 }
