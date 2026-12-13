@@ -3,6 +3,7 @@ import {notFound,redirect} from 'next/navigation';
 import {viewer} from '@/lib/server';
 import {ordinaryConfig} from '@/lib/ordinary-buy-now-runtime';
 import OrdinarySellerForm from './seller-form';
+import {ordinarySellerSignIn} from '@/lib/ordinary-seller-signin';
 
 export const dynamic='force-dynamic';
 export const metadata={title:'Buy Now seller setup'};
@@ -10,7 +11,7 @@ export default async function OrdinarySellerSetup({searchParams}:{searchParams:P
   let config:ReturnType<typeof ordinaryConfig>;
   try{config=ordinaryConfig();}catch{notFound();}
   const user=await viewer();
-  if(!user)redirect('/login');
+  if(!user)redirect(ordinarySellerSignIn);
   if(user.is_anonymous!==false||!user.email_confirmed_at)return (
     <section className="panel mx-auto max-w-xl space-y-4">
       <h1>Buy Now seller setup</h1>

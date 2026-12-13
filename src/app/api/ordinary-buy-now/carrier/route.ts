@@ -1,6 +1,7 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {admin,RequestError} from '@/lib/server';
 import {assertOrdinaryWebhookVerificationIsPreLaunch,ordinaryCarrierSettings} from '@/lib/ordinary-buy-now-runtime';
+import {ordinarySignedDeliveryEvidence} from '@/lib/ordinary-buy-now-delivery-evidence';
 import {signedOrdinaryPickup} from '@/lib/ordinary-buy-now-payments';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
 
@@ -27,7 +28,7 @@ export async function POST(request:Request) {
     if(typeof tag!=='string'||!/^skord_[a-z0-9]{32,64}$/.test(tag))return new Response(null,{status:200});
     const client=admin();
     const {data:o,error}=await client.from('ordinary_buy_now_orders')
-      .select('id,state,paid_at,registered_at,tracking_number,carrier_code,tracking_tag,charge_id,intent_id')
+      .select('id,state,paid_at,registered_at,tracking_number,carrier_code,tracking_tag,charge_id,intent_id,pickup_at,hold_reason')
       .eq('tracking_tag',tag).eq('livemode',config.livemode).maybeSingle();
     if(error)return new Response(null,{status:503});
     if(!o||o.state!=='paid'||!o.charge_id||!o.intent_id||!o.paid_at||
@@ -43,6 +44,19 @@ export async function POST(request:Request) {
       const held=await client.from('ordinary_buy_now_orders').update({hold_reason:'carrier-exception'})
         .eq('id',o.id).eq('tracking_tag',shipment.token).is('hold_reason',null);
       return new Response(null,{status:held.error?503:200});
+    }
+    if(config.livemode&&o.hold_reason===null&&o.pickup_at){
+      const delivery=ordinarySignedDeliveryEvidence(bytes,sign,key,{
+        tag:shipment.token,trackingNumber:shipment.trackingNumber,carrierCode:shipment.carrierCode,
+        registeredAt:shipment.registeredAt,pickupAt:Date.parse(o.pickup_at),
+      });
+      if(delivery){
+        const result=await client.rpc('ordinary_buy_now_live_beta_delivery',{
+          p_order:o.id,p_charge:o.charge_id,p_tag:shipment.token,p_carrier:shipment.carrierCode,
+          p_delivery:new Date(delivery.deliveredAt).toISOString(),p_reference:delivery.reference,
+        });
+        return new Response(null,{status:result.error?503:200});
+      }
     }
     const pickup=signedOrdinaryPickup(bytes,sign,key,shipment);
     if(!pickup)return new Response(null,{status:200});
