@@ -1,0 +1,36 @@
+name: Native protected storefront relist and confirmation race
+on: create
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    if: github.ref == 'refs/heads/qa/ordinary-storefront-native-race'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run synthetic fixtures against private loopback PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          deps=$(mktemp -d)
+          container=
+          cleanup() {
+            if test -n "$container"; then docker rm -f -v "$container" >/dev/null; fi
+            rm -rf -- "$deps"
+          }
+          trap cleanup EXIT
+          npm --prefix "$deps" install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund stripe@23.2.0 zod@4.6.7 pg@8.16.3
+          ln -s "$deps/node_modules" node_modules
+          container=$(docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_DB=soldkicks_storefront_race_fixture -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17)
+          for _ in $(seq 1 35); do
+            if docker exec "$container" pg_isready -U postgres -d soldkicks_storefront_race_fixture >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$container" pg_isready -U postgres -d soldkicks_storefront_race_fixture
+          SOLDKICKS_RUN_NATIVE_STOREFRONT_RACE=isolated-loopback-fixture node --test tests/fixtures/ordinary-storefront-native-race.mjs

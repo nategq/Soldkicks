@@ -5,7 +5,8 @@
       "soldkicks/mobile-photo-validation": false,
       "soldkicks/ordinary-production-review": false,
       "soldkicks/ordinary-seller-tracking": false,
-      "soldkicks/ordinary-auction-review": false
+      "soldkicks/ordinary-auction-review": false,
+      "qa/ordinary-storefront-native-race": false
     }
   },
   "redirects": [
