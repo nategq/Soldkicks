@@ -107,7 +107,7 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
     {current.key==='purchases'&&<VaultShortcut/>}
     {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} purchaseStatus={params.purchaseStatus} enhanced={enhanced}/>}
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
-    {current.key==='saved'&&<SavedItems userId={user.id}/>}
+    {current.key==='saved'&&<SavedItems key={user.id} userId={user.id}/>}
     {current.key==='settings'&&<AccountSettings user={user} result={params.username} enhanced={enhanced}/>}
     {!enhanced&&current.key==='seller'&&<LegacySellerAccount user={user}/>}
     {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}

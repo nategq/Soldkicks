@@ -24,12 +24,11 @@ import AccountSupportPanel,{type AccountSupportEvent} from './AccountSupportPane
 import {routedSupportInbox} from '@/lib/support-mailbox';
 import Terminal from './Terminal';
 import ModerationHistory from './ModerationHistory';
+import OwnerAnalytics from './OwnerAnalytics';
 import {admin,viewer,stripeForMode} from '@/lib/server';
 import {redirect} from 'next/navigation';
 import Link from 'next/link';
 export const dynamic='force-dynamic';
-type Point={label:string;value:number;visitors?:number};
-function Bars({title,points}:{title:string;points:Point[]}){const max=Math.max(1,...points.map(p=>p.value));return <section className="panel"><h2>{title}</h2>{!points.length&&<p>No observations yet.</p>}{points.map(p=><div key={p.label} className="my-2"><div className="flex justify-between"><span>{p.label}</span><span>{p.value}{p.visitors!==undefined?' / '+p.visitors+' sessions':''}</span></div><div style={{height:8,background:'#334155',borderRadius:4}}><div style={{height:8,width:(100*p.value/max)+'%',background:'#38bdf8',borderRadius:4}}/></div></div>)}</section>}
 const money=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
 const tabs = [
  ['overview','Overview'],
@@ -41,19 +40,14 @@ const tabs = [
  ['support','Customer Support'],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-type Params = AdminDirectoryParams & {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string;shipping?:string;designation?:string;fulfillment?:string;supportFilter?:string;auditTarget?:string;auditId?:string};
+type Params = AdminDirectoryParams & {tab?:string;q?:string;status?:string;photo_approvals?:string;photo_count?:string;sync_result?:string;sync?:string;shipping?:string;designation?:string;fulfillment?:string;supportFilter?:string;auditTarget?:string;auditId?:string;traffic?:string;days?:string};
 
-async function Overview() {
+async function Overview({traffic,days}:{traffic?:string;days?:string}) {
  const metrics=await admin().rpc('admin_metrics');
- if(metrics.error)throw new Error('Admin metrics unavailable');
- const m=metrics.data;
- const cards=[['Registered users',m.users],['Non-verified users',Math.max(0,m.users-m.sellers)],['Verified sellers',m.sellers],['New today (UTC)',m.today],['New 7 days',m.week],['New 30 days',m.month],['Paid orders',m.paid],['Live gross paid volume',money(m.gross)],['Recorded live platform fees',money(m.fees)],['Pending orders',m.pending],['Failed / expired',m.failed],['Page views',m.views],['Unique sessions',m.sessions],['Average observed session (sec)',Math.round(m.duration)]];
  return <div id="overview" className="space-y-3">
-   <div className="grid gap-2 sm:grid-cols-3">{[['Live sessions & page views',m.views,[11,12,13]],['Users & verified sellers',m.users,[0,1,2,3,4,5]],['Orders & live gross volume',money(m.gross),[6,7,8,9,10]]].map(([label,value,indices])=><details className="panel" key={String(label)}><summary>{String(label)} · {String(value)}</summary>{(indices as number[]).map(i=><p key={i}>{cards[i][0]}: {cards[i][1]}</p>)}</details>)}</div>
+   <OwnerAnalytics metrics={metrics.data} failed={Boolean(metrics.error)} traffic={traffic} days={days}/>
    <Terminal/>
    {process.env.SOLDKICKS_DIRECT_AUCTION_OPERATOR_REVIEW==='enabled'&&<Link href="/admin/auction-capture-review" className="button">Auction Payment Review</Link>}
-   <details className="panel"><summary>Traffic sources & session duration</summary><p>Average observed session: {Math.round(m.duration)} seconds</p><Bars title="Daily traffic — last 30 days" points={m.trend}/><Bars title="Traffic sources" points={m.sources}/><Bars title="Top pages" points={m.pages}/></details>
-   <p className="text-sm text-zinc-400">Recorded fees are not net earnings. Unique sessions are not unique people.</p>
  </div>;
 }
 
@@ -154,7 +148,7 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
    </nav>
    <section id="admin-workspace" tabIndex={-1} aria-labelledby="admin-workspace-title" className="scroll-mt-24 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-400">
     <h2 id="admin-workspace-title" className="sr-only">{tabs.find(([id])=>id===selected)?.[1]}</h2>
-   {selected==='overview'&&<Overview/>}
+   {selected==='overview'&&<Overview traffic={params.traffic} days={params.days}/>}
    {selected==='approvals'&&<div className="space-y-3">
      <DropWatchPhotoApprovals result={params.photo_approvals} count={params.photo_count}/>
      <DropWatchAdminSync returnTab="approvals" result={params.sync_result??params.sync}/>
