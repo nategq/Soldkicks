@@ -1,3 +1,6 @@
+import {reconcileOrdinaryVerifiedFullRefund} from '@/lib/ordinary-buy-now-refund-reconciliation';
+import {ordinaryBuyNowCapRehearsal} from '@/lib/ordinary-buy-now-cap-rehearsal';
+import {ordinaryFinancialReviewAlreadyHeld,ordinaryFinancialReviewUpdate} from '@/lib/ordinary-financial-review';
 import type Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,RequestError} from '@/lib/server';
@@ -28,6 +31,14 @@ export async function POST(request:Request) {
     }
     const stripeAccount=event.account;
     const db=admin();
+    const capRehearsal=ordinaryBuyNowCapRehearsal();
+    const capOrderAttested=async(orderId:string)=>{
+      if(!local.livemode&&!capRehearsal)return true;
+      const procedure=local.livemode?'ordinary_buy_now_live_beta_attested':'ordinary_buy_now_cap_rehearsal_order_attested';
+      const {data,error}=await db.rpc(procedure,{p_order:orderId});
+      if(error)throw new RequestError('Sandbox settlement evidence unavailable.',503);
+      return data===true;
+    };
     if(event.type==='checkout.session.completed'||event.type==='checkout.session.expired'){
       const expected=event.data.object;
       if(expected.metadata?.soldkicks_flow!==ordinaryDirectFlow)return new Response(null,{status:204});
@@ -37,6 +48,7 @@ export async function POST(request:Request) {
       // If Checkout delivered before its local binding, Stripe must retry.
       if(error||!o||o.session_id!==expected.id)return new Response(null,{status:503});
       if(o.destination!==stripeAccount)return new Response(null,{status:400});
+      if(!await capOrderAttested(orderId))return new Response(null,{status:409});
       const {stripe}=await ordinaryRuntime();
       const session=await stripe.checkout.sessions.retrieve(o.session_id,{}, {stripeAccount});
       if(event.type==='checkout.session.expired'){
@@ -61,7 +73,7 @@ export async function POST(request:Request) {
         shipTo=pinned.data;
       }else{
         // Old bookings cannot settle a new live sale without a prepayment pin.
-        if(o.beta_ship_to!==null||o.livemode)return new Response(null,{status:409});
+        if(o.beta_ship_to!==null||o.livemode||capRehearsal)return new Response(null,{status:409});
         const legacy=session as typeof session & {shipping_details?:Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
         const shipping=session.collected_information?.shipping_details??legacy.shipping_details;
         if(!shipping?.address||shipping.address.country!=='US')return new Response(null,{status:409});
@@ -86,11 +98,34 @@ export async function POST(request:Request) {
       if(intent.metadata.soldkicks_flow!==ordinaryDirectFlow)return new Response(null,{status:204});
       const orderId=z.uuid().parse(intent.metadata.soldkicks_order_id);
       if(intent.metadata.soldkicks_destination!==stripeAccount)return new Response(null,{status:400});
-      const reason=event.type==='charge.refunded'?'refund-review':'dispute-review';
-      // Mark the order for review. Never initiate a transfer, reversal, or debit.
+      if(intent.id!==intentId||intent.livemode!==local.livemode)return new Response(null,{status:400});
+      if(!await capOrderAttested(orderId))return new Response(null,{status:409});
+      const {reason,filter}=ordinaryFinancialReviewUpdate(event.type);
+      // Atomic predicate protects the stronger review if Stripe delivers
+      // events out of order. This is a review flag, not a payout or refund.
       const update=await db.from('ordinary_buy_now_orders').update({hold_reason:reason})
-        .eq('id',orderId).eq('livemode',local.livemode).eq('destination',stripeAccount).eq('charge_id',chargeId).select('id').maybeSingle();
-      return new Response(null,{status:update.error||!update.data?503:204});
+        .eq('id',orderId).eq('livemode',local.livemode).eq('destination',stripeAccount)
+        .eq('charge_id',chargeId).eq('intent_id',intentId).or(filter).select('id').maybeSingle();
+      if(update.error)return new Response(null,{status:503});
+      if(update.data&&(!local.livemode||event.type!=='charge.refunded'))return new Response(null,{status:204});
+      const seen=await db.from('ordinary_buy_now_orders').select('hold_reason,state,total_cents')
+        .eq('id',orderId).eq('livemode',local.livemode).eq('destination',stripeAccount)
+        .eq('charge_id',chargeId).eq('intent_id',intentId).maybeSingle();
+      if(seen.error||!seen.data||!ordinaryFinancialReviewAlreadyHeld(reason,seen.data.hold_reason))return new Response(null,{status:503});
+      if(local.livemode&&event.type==='charge.refunded'&&seen.data.hold_reason==='refund-review'&&charge.refunded===true){
+        await reconcileOrdinaryVerifiedFullRefund(event,{
+          id:orderId,accountId:stripeAccount,chargeId,intentId,totalCents:seen.data.total_cents,
+          livemode:true,state:seen.data.state,holdReason:seen.data.hold_reason,
+        },stripe,async proof=>{
+          const result=await db.rpc('ordinary_buy_now_live_beta_full_refund',{
+            p_order:proof.orderId,p_account:proof.accountId,p_charge:proof.chargeId,
+            p_amount:proof.totalCents,p_event:proof.eventId,p_disputed:proof.disputed,
+          });
+          if(result.error)throw new RequestError('Refund evidence unavailable.',503);
+          return result.data===true;
+        },true);
+      }
+      return new Response(null,{status:204});
     }
     return new Response(null,{status:204});
   }catch(error){return new Response(null,{status:error instanceof RequestError?error.status:503});}
