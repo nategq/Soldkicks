@@ -79,3 +79,43 @@ branch keeps its existing guards without the new opt-in.
 4. Keep seller intake disabled in production until the separate live Stripe
    readback and other release gates pass. This rehearsal does not enable
    storefront or Live Room auction settlement.
+
+## Limited Buy Now beta release decision
+
+Prepare a small invited-seller Buy Now pilot on existing Direct Charges and the
+7% marketplace fee. Carrier pickup remains mandatory fulfillment evidence, not
+a prerequisite for Stripe payout. An enforceable pickup-based payout hold is a
+future Buy Now enhancement, subject to separate financial and architecture
+review. Do not promise that seller funds are held, or change Official Drops,
+Open for Bids, Live Room Auctions, or existing payout settings.
+
+Before enabling intake, obtain approval for the seller roster, caps, covered
+destinations and Production release. Keep the existing signed-webhook and
+pinned-address checks. Verify the corrected auth return on the exact protected
+Preview, product and order limits before Stripe creation, and support/operator
+readiness for late shipments, non-delivery, refunds and disputes. Shipping/SLA
+terms must be disclosed before checkout, with a monitored route for prompt
+buyer notice and refund when necessary. A pickup scan is not delivery and does
+not clear an unresolved-order cap or a refund/dispute hold.
+
+Keep the intake pause available, while leaving paid orders, support, shipping
+and signed reconciliation running during a stop. A missing cap configuration,
+broken support/reconciliation, or unexplained financial discrepancy is a stop
+condition. Do not resume or expand the beta automatically.
+
+Approved temporary ceilings for the regular Buy Now beta: three invited verified
+sellers, $250 per order, one unresolved order per seller and $750 unresolved
+platform-wide. A reservation counts before Stripe creation; retrying must not
+allocate new capacity. Review after ten paid orders or 14 days, whichever
+comes first. Draft settings are private and inactive, and the initial guard
+cannot go above the approved ceilings.
+
+Future Owner/Admin settings must authorize the verified owner on the server;
+buyers, sellers and non-owner staff must not read or write these controls.
+Use a single transactional, version-checked operation for settings and invites
+under the same reservation lock. Save actor, before and after values, reason,
+timestamp and request ID in an append-only audit log in that transaction. Never
+store payment credentials, buyer addresses or raw provider payloads in the log.
+Require explicit updated approval and release review before raising a ceiling.
+An owner may configure limits only through this future audited path; the draft
+does not grant any settings access or enable a dashboard.

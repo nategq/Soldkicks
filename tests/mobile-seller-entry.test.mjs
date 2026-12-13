@@ -54,3 +54,13 @@ test('an active pending pilot can check or resume verification while verified se
   assert.match(form,/<details[\s\S]*?How seller setup and payouts work/);
   assert.doesNotMatch(form.slice(form.indexOf('async function refreshStatus'),form.indexOf('async function start')),/POST|window.location/);
 });
+
+test('a verified ordinary buyer can find Buy Now setup without gaining an auction role',()=>{
+  const profile=read('src/app/profile/page.tsx');
+  assert.match(profile,/const buyNowSetup=user\.is_anonymous===false&&user\.email_confirmed_at\?ordinarySettings\(\):null/);
+  assert.match(profile,/\{buyNowSetup&&<section[^>]*aria-label="Buy Now seller setup"/);
+  assert.match(profile,/href="\/sell\/ordinary"[^>]*>Set up or check Buy Now seller status/);
+  assert.match(profile,/Buy Now listings and checkout are not open yet/);
+  assert.match(profile,/Auction setup is separate/);
+  assert.match(profile,/\{seller\.seller_verified&&<section/);
+});

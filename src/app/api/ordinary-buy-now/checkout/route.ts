@@ -1,3 +1,4 @@
+import {ordinaryBuyNowCapRehearsal} from '@/lib/ordinary-buy-now-cap-rehearsal';
 import {z} from 'zod';
 import {ordinaryBetaShipTo,sameOrdinaryShipTo} from '@/lib/ordinary-beta-shipping';
 import {ordinaryCheckoutIntakePaused} from '@/lib/ordinary-buy-now-onboarding';
@@ -12,21 +13,32 @@ export const POST=endpoint(async request=>{
   if(!destination.success)throw new RequestError('Use a valid shipping address in a participating U.S. state. New York shipping is not available during this beta.',400);
   const {listingId}=input;
   const config=await ordinaryRuntime();
-  if(request.headers.get('origin')!==config.origin)throw new RequestError('Invalid checkout origin.',403);
+  const capRehearsal=ordinaryBuyNowCapRehearsal();
+  if(request.headers.get('origin')!==config.origin||(capRehearsal&&new URL(request.url).origin!==config.origin))
+    throw new RequestError('Invalid checkout origin.',403);
   const buyer=await ordinaryActor();
   await requireListingTradeAccess(listingId,buyer.id);
   const db=admin();
   const marked=await db.from('sneaker_listings').select('seller_id').eq('id',listingId).eq('ordinary_buy_now',true).maybeSingle();
   if(marked.error||!marked.data||!await ordinaryCanList(marked.data.seller_id))
     throw new RequestError('This pair is unavailable for checkout.',409);
-  const {data:order,error}=await db.rpc('reserve_ordinary_buy_now',{
-    p_listing:listingId,p_buyer:buyer.id,p_livemode:config.livemode,
-  }).single();
+  if(capRehearsal&&config.livemode)throw new RequestError('Beta checkout is unavailable.',503);
+  const {data:order,error}=await (capRehearsal
+    ?db.rpc('reserve_ordinary_buy_now_cap_rehearsal',{p_listing:listingId,p_buyer:buyer.id})
+    :db.rpc('reserve_ordinary_buy_now',{p_listing:listingId,p_buyer:buyer.id,p_livemode:config.livemode})
+  ).single();
   if(error?.code==='P0001')throw new RequestError('This pair is unavailable for checkout.',409);
   if(error||!order)throw new RequestError('Could not reserve this pair.',503);
   const o=order as {id:string;buyer_id:string;seller_id:string;destination:string;title:string;total_cents:number;
     session_id:string|null;session_started_at:string|null;beta_ship_to:unknown;expires_at:string;state:string;livemode:boolean};
   if(o.buyer_id!==buyer.id||o.state!=='reserved'||o.livemode!==config.livemode)throw new RequestError('This reservation closed.',409);
+  const verifyBetaReservation=async()=>{
+    if(!capRehearsal)return;
+    const {data,error}=await db.rpc('ordinary_buy_now_cap_rehearsal_authorized',{p_order:o.id,p_buyer:buyer.id});
+    if(error)throw new RequestError('Beta checkout is unavailable.',503);
+    if(data!==true)throw new RequestError('This beta checkout is not available.',409);
+  };
+  await verifyBetaReservation();
   const pinned=ordinaryBetaShipTo.safeParse(o.beta_ship_to);
   if((o.session_started_at||o.session_id||o.beta_ship_to!=null)&&
     (!pinned.success||!sameOrdinaryShipTo(pinned.data,destination.data)))
@@ -46,6 +58,7 @@ export const POST=endpoint(async request=>{
     // If this is a retry, same pinned Checkout parameters and idempotency key
     // will be used. The 31-minute bound above stops retries well before expiry.
   }
+  if(!o.session_id)await verifyBetaReservation();
   let session;
   try{session=o.session_id?await config.stripe.checkout.sessions.retrieve(o.session_id,{}, {stripeAccount:o.destination}):
     await config.stripe.checkout.sessions.create({
@@ -67,5 +80,6 @@ export const POST=endpoint(async request=>{
     .or('session_id.is.null,session_id.eq.'+session.id).select('id').maybeSingle();
   if(bound.error||!bound.data)throw new RequestError('Could not bind this checkout.',409);
   await requireListingTradeAccess(listingId,buyer.id);
+  await verifyBetaReservation();
   return {url:hosted.href};
 });

@@ -1,3 +1,4 @@
+import {ordinaryBuyNowCapRehearsal,ordinaryBuyNowExistingPreviewCapsMisconfigured} from './ordinary-buy-now-cap-rehearsal';
 import 'server-only';
 import Stripe from 'stripe';
 import {admin,RequestError,viewer,requireMarketplaceAccess} from './server';
@@ -9,10 +10,11 @@ const liveProject='aloahvgxogdhyflipppr';
 const sandboxProject='uorfkmptxsgwdkezacyc';
 
 function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
+  if(ordinaryBuyNowExistingPreviewCapsMisconfigured(env))return null;
   const role=ordinaryLiveRole(env);
   const verifyOnly=webhook&&role==='verify';
   const live=role==='seller'||verifyOnly;
-  const rehearsalBranch=env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review'||
+  const rehearsalBranch=ordinaryBuyNowCapRehearsal(env)||env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review'||
     (env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-seller-tracking'&&
       env.ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL==='1');
   const sandbox=env.VERCEL_ENV==='preview'&&env.ORDINARY_BUY_NOW_ENABLED==='sandbox'&&rehearsalBranch;
@@ -67,7 +69,8 @@ export function ordinaryConfig() {
 export async function ordinaryRuntime() {
   const values=ordinaryConfig();
   const platform=await values.stripe.accounts.retrieve(null);
-  if(platform.id!==values.platformId)throw new RequestError('Ordinary checkout is not configured.',503);
+  if(platform.id!==values.platformId||(!values.livemode&&'livemode' in platform&&platform.livemode===true))
+    throw new RequestError('Ordinary checkout is not configured.',503);
   return values;
 }
 

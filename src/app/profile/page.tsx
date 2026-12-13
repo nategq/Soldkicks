@@ -38,6 +38,7 @@ import {dollars} from '@/lib/market';
 import {paidOrderStatuses} from '@/lib/orders';
 import {redirect} from 'next/navigation';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
+import {ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
 import ProfileActions,{OrderPayment} from './actions';
 import BuyerDashboardSurface from './BuyerDashboardSurface';
 
@@ -207,10 +208,18 @@ async function AccountSettings({user,result,enhanced}:{user:User;result?:string;
 async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
   const userId=user.id;
   const onboardingOpen=independentSellerOnboardingEnabled(process.env);
+  const buyNowSetup=user.is_anonymous===false&&user.email_confirmed_at?ordinarySettings():null;
   const [seller,client,privateSetup,openSetup]=await Promise.all([onboardingOpen?syncSeller():account(),db(),
     onboardingOpen?false:canShowPrivateSellerSetup(user),canShowOpenSellerSetup(user,true)]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
+    {buyNowSetup&&<section className="panel space-y-2" aria-label="Buy Now seller setup">
+      <h2>Set up Buy Now selling</h2>
+      <p>{!buyNowSetup.livemode?'Sandbox setup only. No real money moves.':
+        buyNowSetup.onboardingOnly?'You can complete Stripe setup. Buy Now listings and checkout are not open yet.':
+        'Complete Stripe verification to be considered for Buy Now. Auction setup is separate.'}</p>
+      <Link href="/sell/ordinary" className="button min-h-11">Set up or check Buy Now seller status</Link>
+    </section>}
     {openSetup&&!privateSetup&&<section className="panel space-y-2">
       <h2>Set up auction selling</h2>
       <Link href={openSellerSetupPath} className="button primary inline-flex min-h-11 items-center">Become a Seller</Link>
