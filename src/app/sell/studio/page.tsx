@@ -28,8 +28,17 @@ export default async function StudioPage(){
   ]);
   if(room.error)throw room.error;
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-3"><SellerDrawer sellerId={seller.id} active="/sell/studio"/><h1>Seller Studio</h1><Link className="button" href="/sell/studio/shows">Schedule shows</Link><Link className="button" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link></div>
+    <div className="flex flex-wrap items-center gap-3">
+      <SellerDrawer sellerId={seller.id} active="/sell/studio"/>
+      <nav aria-label="Seller Studio shortcuts" className="flex flex-wrap gap-2">
+        <a className="button inline-flex min-h-11 items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400" href="#seller-studio-live-workspace">Live workspace</a>
+        <Link className="button min-h-11" href="/sell/studio/shows">Schedule shows</Link>
+        <Link className="button min-h-11" href="/sell/studio/dropship-suppliers">Dropship Suppliers</Link>
+      </nav>
+    </div>
     <StorefrontLiveLayout initial={storefrontLivePosition(seller.store_live_position)}/>
-    <Studio liveMerch={process.env.SOLDKICKS_LIVE_ROOM_MERCH==='enabled'} liveMultiSeller={liveMultiSeller} inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={room.data?await hostedAuctionPreviewPanelAvailable({id:room.data.id,seller_id:seller.id},user):false}/>
+    <div id="seller-studio-live-workspace" tabIndex={-1} className="scroll-mt-24 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-400">
+      <Studio liveMerch={process.env.SOLDKICKS_LIVE_ROOM_MERCH==='enabled'} liveMultiSeller={liveMultiSeller} inventory={items} sellerId={seller.id} initial={room.data} directAuctionPanel={room.data?await hostedAuctionPreviewPanelAvailable({id:room.data.id,seller_id:seller.id},user):false}/>
+    </div>
   </div>;
 }
