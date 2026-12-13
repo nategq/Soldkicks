@@ -1,7 +1,7 @@
 import 'server-only';
 import type {ListingCreationPhotoReader} from './listing-creation';
 import {listingCreationInput, projectListingCreation, validateListingCreation} from './listing-creation';
-import {ordinaryAuctionPreflightEnabled} from './ordinary-auction-preflight';
+import {ordinaryAuctionSandboxTargetEnabled} from './ordinary-auction-preflight';
 import {ordinaryAccountId, ordinaryTermsVersion} from './ordinary-buy-now-onboarding';
 
 const sandboxRef = 'uorfkmptxsgwdkezacyc';
@@ -51,7 +51,7 @@ export async function stageOrdinaryScheduledStorefrontListing(
   env: NodeJS.ProcessEnv, request: Readonly<{method: string; origin: string|null; raw: unknown}>,
   port: Port, nowMs = Date.now(),
 ) {
-  if (!ordinaryAuctionPreflightEnabled(env) || request.method !== 'POST'
+  if (!ordinaryAuctionSandboxTargetEnabled(env) || request.method !== 'POST'
     || !Number.isSafeInteger(nowMs) || nowMs <= 0) return null;
   const origin = 'https://' + env.VERCEL_URL;
   if (request.origin !== origin) return null;

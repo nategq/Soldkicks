@@ -18,11 +18,17 @@ type TrustedBidContext=Readonly<AuctionScope & {
 type BuyerInput=Readonly<{bidCents:number; consent:boolean; shipTo:unknown}>;
 
 // Isolated policy rehearsal only. No route imports this helper.
-export function ordinaryAuctionPreflightEnabled(env:NodeJS.ProcessEnv){
+export function ordinaryAuctionSandboxTargetEnabled(env:NodeJS.ProcessEnv){
   return env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF===ordinaryAuctionReviewBranch&&
     env.ORDINARY_AUCTION_PREFLIGHT==='1'&&env.STRIPE_MODE==='test'&&
     env.NEXT_PUBLIC_SUPABASE_URL===sandboxProject&&
-    /^soldkicks-[a-z0-9-]+-extra-a4a9\.vercel\.app$/.test(env.VERCEL_URL??'')&&
+    /^soldkicks-[a-z0-9-]+-extra-a4a9\.vercel\.app$/.test(env.VERCEL_URL??'');
+}
+
+// Payment-bearing policy retains the original exact test-key requirement.
+// A strictly provider-disconnected listing writer can check only the target.
+export function ordinaryAuctionPreflightEnabled(env:NodeJS.ProcessEnv){
+  return ordinaryAuctionSandboxTargetEnabled(env)&&
     /^[rs]k_test_\w+$/.test(env.ORDINARY_BUY_NOW_SANDBOX_STRIPE_KEY??'');
 }
 

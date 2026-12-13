@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {registerHooks} from 'node:module';
 
 const libRoot = new URL('../src/lib/', import.meta.url);
 const hooks = registerHooks({resolve(specifier, context, next) {
   const path = context.parentURL ?? '';
-  if (specifier === 'server-only' && path.endsWith('/ordinary-storefront-schedule-adapter.ts'))
+  if (specifier === 'server-only' && /\/(?:ordinary-storefront-schedule-adapter|ordinary-storefront-signed-bridge)\.ts$/.test(path))
     return {url:'data:text/javascript,export {}',shortCircuit:true};
   if (specifier.startsWith('@/lib/')) return next(new URL(specifier.slice(6)+'.ts',libRoot).href,context);
   const modules = ['./listing-creation','./market','./ordinary-auction-preflight','./ordinary-buy-now-onboarding',
@@ -15,6 +16,8 @@ const hooks = registerHooks({resolve(specifier, context, next) {
   return next(path.startsWith(libRoot.href) && modules.includes(specifier) ? specifier+'.ts' : specifier,context);
 }});
 const {stageOrdinaryScheduledStorefrontListing} = await import('../src/lib/ordinary-storefront-schedule-adapter.ts');
+const {ordinaryStorefrontSignedBridgePort}=await import('../src/lib/ordinary-storefront-signed-bridge.ts');
+const {ordinaryAuctionPreflightEnabled}=await import('../src/lib/ordinary-auction-preflight.ts');
 hooks.deregister();
 
 
@@ -23,14 +26,18 @@ const schema = 'soldkicks_ordinary_auction_review';
 const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 
 test('isolated storefront writer atomically creates one admitted listing without granting raw writes', async () => {
-  const db = new PGlite();
+  const db = new PGlite({extensions:{pgcrypto}});
   try {
     await db.exec(`
       create role anon; create role authenticated; create role service_role bypassrls;
       create role fixture_ordinary_storefront_writer nologin;
+      create schema extensions; create extension pgcrypto with schema extensions;
+      create schema vault; create table vault.decrypted_secrets(name text,decrypted_secret text);
       create schema auth; create table auth.users(id uuid primary key,email_confirmed_at timestamptz,is_anonymous boolean not null);
       create function auth.uid() returns uuid stable language sql
         as $auth$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $auth$;
+      create function auth.jwt() returns jsonb stable language sql
+        as $jwt$ select jsonb_build_object('role',current_setting('request.jwt.claim.role',true)) $jwt$;
       create schema storage; create table storage.objects(bucket_id text,name text,primary key(bucket_id,name));
       create table public.fixture_restricted(id uuid primary key);
       create function public.marketplace_user_trade_restricted(p_subject uuid) returns boolean stable language sql
@@ -127,7 +134,7 @@ test('isolated storefront writer atomically creates one admitted listing without
     const env = {VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks/ordinary-auction-review',
       ORDINARY_AUCTION_PREFLIGHT:'1',STRIPE_MODE:'test',
       NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',
-      VERCEL_URL:preview,ORDINARY_BUY_NOW_SANDBOX_STRIPE_KEY:'rk_test_fixture'};
+      VERCEL_URL:preview};
     const raw = {...payload(seller),photos:[seller+'/pair.png'],listing_type:'timed_auction',
       duration_seconds:300,publish_at:startsAt};
     delete raw.photo_urls;
@@ -186,12 +193,73 @@ test('isolated storefront writer atomically creates one admitted listing without
     assert.equal(photoReads,1); // Canonical Storage check occurs before window validation.
     assert.equal(writes,0);
 
-    const saved = await stage(env,request,port());
+    await db.exec('reset role');
+    await db.exec("set soldkicks.ordinary_storefront_bridge_install_scope='uorfkmptxsgwdkezacyc:stripe-test:signed-storefront-bridge-v1';");
+    await db.exec(await sql('release-candidates/soldkicks-ordinary-storefront-signed-bridge.sql'));
+    const sandboxSecret = '11'.repeat(32); // Disposable fixture only, never a deployment key.
+    await db.query('insert into vault.decrypted_secrets values ($1,$2)', ['soldkicks_ordinary_storefront_actor_hmac_v1',sandboxSecret]);
+    await db.query('insert into '+schema+'.storefront_bridge_scope(preview_origin) values ($1)',[origin]);
+    const named = 'ordinary_storefront_sandbox_bridge_v1';
+    const signature = '(text,text,bigint,uuid,text,integer,text,text)';
+    const sqlRpc = async a => (await db.query('select public.'+named+'($1,$2,$3,$4,$5,$6,$7,$8) as value',
+      [a.p_operation,a.p_origin,a.p_issued_at,a.p_nonce,a.p_starts_at,a.p_duration,a.p_payload,a.p_signature])).rows[0].value;
+    const noProof = {p_operation:'binding',p_origin:origin,p_issued_at:Math.floor(Date.now()/1000),
+      p_nonce:id(99),p_starts_at:'',p_duration:0,p_payload:'',p_signature:'00'.repeat(32)};
+    for (const role of ['anon','authenticated','service_role']) {
+      await db.exec('set role '+role);
+      await assert.rejects(sqlRpc(noProof),{code:'42501'});
+      await db.exec('reset role');
+    }
+    // Deliberate test-only grant to the single bridge, never service_role.
+    await db.exec('grant execute on function public.'+named+signature+' to authenticated');
+    await db.exec('set role authenticated');
+    await db.query("select set_config('request.jwt.claim.role','authenticated',false)");
+    await signIn(seller);
+
+    let authRoleProofs=0, pausedCall=false;
+    const calls=[];
+    const protectedMeta = {databaseRef:'uorfkmptxsgwdkezacyc',origin,protectedPreview:true};
+    const signedEnv = {...env,ORDINARY_STOREFRONT_SIGNED_DB_BRIDGE:'1',SOLDKICKS_ORDINARY_STOREFRONT_ACTOR_HMAC:sandboxSecret};
+    assert.equal(ordinaryAuctionPreflightEnabled(signedEnv),false); // No payment credential; listing-only bridge must still work.
+    const signedPort = (meta=protectedMeta) => ordinaryStorefrontSignedBridgePort(signedEnv,async()=>meta,async()=>({
+      auth:{getUser:async()=>{authRoleProofs++;return {data:{user:session.actor},error:null};}},
+      storage:{from:bucket=>{assert.equal(bucket,'sneaker-photos');return session.photoReader;}},
+      rpc:async (fn,args)=>{
+        assert.equal(fn,named);
+        calls.push(args);
+        return {data:pausedCall ? null : await sqlRpc(args),error:null};
+      },
+    }));
+    await assert.rejects(db.query('select * from vault.decrypted_secrets'),{code:'42501'});
+    await assert.rejects(db.query('select * from '+schema+'.storefront_bridge_nonces'),{code:'42501'});
+    assert.equal(await signedPort({...protectedMeta,protectedPreview:false}).getVerifiedSession(),null);
+    assert.equal(authRoleProofs,0);
+    assert.equal(await signedPort().getVerifiedSession(),null); // Scope starts disabled.
+    await db.exec('reset role');
+    await db.exec('update '+schema+'.storefront_bridge_scope set enabled=true');
+    await db.exec('set role authenticated');
+    assert.equal(await sqlRpc(noProof),null);
+
+    pausedCall=true;
+    await signedPort().getVerifiedSession();
+    pausedCall=false;
+    const unused = calls.at(-1);
+    await signIn(other);
+    assert.equal(await sqlRpc(unused),null); // Signed proof belongs to the original JWT subject.
+    await signIn(seller);
+    assert.equal(await sqlRpc({...unused,p_payload:'x'}),null);
+    assert.equal(await sqlRpc({...unused,p_signature:'00'.repeat(32)}),null);
+    assert.equal((await sqlRpc(unused)).user_id,seller);
+    assert.equal(await sqlRpc(unused),null); // Proof consumed once.
+    await db.query("select set_config('soldkicks.ordinary_storefront_writer_scope','',false)");
+
+    const saved = await stage(signedEnv,request,signedPort());
     assert.match(saved.id,/^[a-f0-9-]{36}$/);
     assert.equal(saved.scheduled,true);
     assert.equal(saved.state,'sandbox_rehearsal');
-    assert.equal(writes,1);
-    assert.equal(photoReads,2);
+    assert.deepEqual(calls.slice(-3).map(a=>a.p_operation),['binding','photo','create']);
+    assert.equal(await sqlRpc(calls.at(-1)),null);
+    assert.equal((await db.query("select current_setting('soldkicks.ordinary_storefront_writer_scope',true) as value")).rows[0].value,'');
     const listing = saved.id;
     await db.exec('reset role');
 
