@@ -37,6 +37,8 @@ import {account,db,viewer,syncSeller} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {paidOrderStatuses} from '@/lib/orders';
 import {redirect} from 'next/navigation';
+import {ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
+import {ordinarySellerPage} from '@/lib/ordinary-buy-now-onboarding';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import ProfileActions,{OrderPayment} from './actions';
 import BuyerDashboardSurface from './BuyerDashboardSurface';
@@ -207,10 +209,17 @@ async function AccountSettings({user,result,enhanced}:{user:User;result?:string;
 async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
   const userId=user.id;
   const onboardingOpen=independentSellerOnboardingEnabled(process.env);
+  const buyNow=ordinarySettings();
   const [seller,client,privateSetup,openSetup]=await Promise.all([onboardingOpen?syncSeller():account(),db(),
     onboardingOpen?false:canShowPrivateSellerSetup(user),canShowOpenSellerSetup(user,true)]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
+    {buyNow?.livemode&&<section className="panel space-y-2">
+      <h2>Sell sneakers with Buy Now</h2>
+      <p className="muted text-sm">Complete U.S. seller verification securely through Stripe Express.</p>
+      {buyNow.onboardingOnly&&<p className="muted text-sm">Seller setup is open. Listings and buyer checkout are not open yet.</p>}
+      <Link href={ordinarySellerPage} className="button primary inline-flex min-h-11 items-center">Set up Buy Now selling</Link>
+    </section>}
     {openSetup&&!privateSetup&&<section className="panel space-y-2">
       <h2>Set up auction selling</h2>
       <Link href={openSellerSetupPath} className="button primary inline-flex min-h-11 items-center">Become a Seller</Link>
