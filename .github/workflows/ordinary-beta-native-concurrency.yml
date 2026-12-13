@@ -37,7 +37,7 @@ jobs:
               docker rm -f -v "$container" >/dev/null
             fi
             sudo rm -f -- "$sock/.s.PGSQL.5432" "$sock/.s.PGSQL.5432.lock"
-            rmdir -- "$sock"
+            sudo rmdir -- "$sock"
           }
           trap cleanup EXIT
           container="$(docker run -d --network none -e POSTGRES_USER=localqa -e POSTGRES_HOST_AUTH_METHOD=trust \
