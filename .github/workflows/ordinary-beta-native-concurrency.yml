@@ -1,0 +1,45 @@
+name: Buy Now native reservation races (no deployment)
+on: create
+permissions:
+  contents: read
+jobs:
+  native-concurrency:
+    if: github.ref == 'refs/heads/qa/ordinary-buy-now-native-concurrency'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the race runner
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check out the exact previously verified protected Preview source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: nategq/Soldkicks
+          ref: bb41b8a13afa579e81765da56e4f861dfae12367
+          path: exact-preview-source
+          persist-credentials: false
+      - name: Test real concurrent admission against private ephemeral PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C exact-preview-source rev-parse HEAD)" = bb41b8a13afa579e81765da56e4f861dfae12367
+          test "$(git -C exact-preview-source rev-parse 'HEAD^{tree}')" = fe2b4d72fdd7f2924dae21db101f5d6bb96f74ad
+          sock="$(mktemp -d /tmp/soldkicks-native.XXXXXX)"
+          # The ephemeral container has no network and exposes only this local socket.
+          chmod 1777 "$sock"
+          container=""
+          cleanup() {
+            if test -n "$container"; then docker rm -f -v "$container" >/dev/null || true; fi
+            rm -rf "$sock"
+          }
+          trap cleanup EXIT
+          container="$(docker run -d --network none -e POSTGRES_USER=localqa -e POSTGRES_HOST_AUTH_METHOD=trust \
+            --mount "type=bind,source=$sock,target=/var/run/postgresql" \
+            postgres:17 -c listen_addresses='')"
+          for _ in $(seq 1 30); do
+            if test -S "$sock/.s.PGSQL.5432" && docker exec "$container" pg_isready -U localqa -d postgres >/dev/null; then break; fi
+            sleep 1
+          done
+          test -S "$sock/.s.PGSQL.5432"
+          python3 tests/ordinary-beta-native-concurrency.py "$sock" exact-preview-source
