@@ -16,7 +16,6 @@
   margin: 0;
   width: min(86vw, 22rem);
   max-width: none;
-  height: 100vh;
   height: 100dvh;
   max-height: none;
   border: 0;
@@ -27,12 +26,8 @@
 }
 .drawer::backdrop { background: rgb(3 20 35 / 65%); }
 .content {
-  box-sizing: border-box;
-  height: 100%;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
-    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  min-height: 100%;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
 }
 .header {
   display: flex;
@@ -41,10 +36,6 @@
   gap: 1rem;
   margin-bottom: 1rem;
 }
-.content > nav {
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-}
 .link {
   display: block;
   margin-block: .35rem;
@@ -52,8 +43,6 @@
   border-radius: .65rem;
   color: inherit;
 }
-.toggle:focus-visible,
-.link:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
 .link:hover { background: #004b82; }
 .link[aria-current="page"] { background: #f58426; color: #081421; font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
