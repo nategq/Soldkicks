@@ -6,7 +6,7 @@ import {ordinaryOnboardRoute,ordinaryTermsVersion,ordinaryHostedOnboardingLink} 
 
 type SetupState='loading'|'not_started'|'requirements_pending'|'verified'|'unavailable';
 type SetupResult={state?:SetupState;url?:string;error?:string};
-export default function OrdinarySellerForm({returned,expired}:{returned:boolean;expired:boolean}){
+export default function OrdinarySellerForm({returned,expired,onboardingOnly}:{returned:boolean;expired:boolean;onboardingOnly:boolean}){
   const [state,setState]=useState<SetupState>('loading');
   const [accepted,setAccepted]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -51,7 +51,7 @@ export default function OrdinarySellerForm({returned,expired}:{returned:boolean;
       {state==='requirements_pending'&&returned&&<p>Your Stripe setup is still pending. Continue below if Stripe needs more information.</p>}
       {state==='requirements_pending'&&expired&&<p>Your Stripe link expired. Continue below to request a new link.</p>}
     </div>
-    {state==='verified'&&<Link className="button min-h-11" href="/sell/post?ordinary=1">Post Sneakers</Link>}
+    {state==='verified'&&!onboardingOnly&&<Link className="button min-h-11" href="/sell/post?ordinary=1">Post Sneakers</Link>}
     {(state==='not_started'||state==='requirements_pending')&&<form className="space-y-4" onSubmit={start}>
       <label className="flex items-start gap-3">
         <input type="checkbox" checked={accepted} onChange={event=>setAccepted(event.target.checked)} required className="mt-1 h-5 w-5 shrink-0"/>

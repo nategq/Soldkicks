@@ -1,18 +1,20 @@
+import {ordinaryBuyNowCapRehearsal,ordinaryBuyNowExistingPreviewCapsMisconfigured} from './ordinary-buy-now-cap-rehearsal';
 import 'server-only';
 import Stripe from 'stripe';
 import {admin,RequestError,viewer,requireMarketplaceAccess} from './server';
 
-import {ordinaryLiveRole,ordinaryWebhookSigningSecrets} from './ordinary-buy-now-live-gates';
+import {ordinaryLiveRole,ordinaryOnboardingOnly,ordinaryWebhookSigningSecrets} from './ordinary-buy-now-live-gates';
 import {ordinaryTermsVersion} from './ordinary-buy-now-onboarding';
 export {ordinaryTermsVersion};
 const liveProject='aloahvgxogdhyflipppr';
 const sandboxProject='uorfkmptxsgwdkezacyc';
 
 function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
+  if(ordinaryBuyNowExistingPreviewCapsMisconfigured(env))return null;
   const role=ordinaryLiveRole(env);
   const verifyOnly=webhook&&role==='verify';
   const live=role==='seller'||verifyOnly;
-  const rehearsalBranch=env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review'||
+  const rehearsalBranch=ordinaryBuyNowCapRehearsal(env)||env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-production-review'||
     (env.VERCEL_GIT_COMMIT_REF==='soldkicks/ordinary-seller-tracking'&&
       env.ORDINARY_BUY_NOW_TRACKING_SANDBOX_REHEARSAL==='1');
   const sandbox=env.VERCEL_ENV==='preview'&&env.ORDINARY_BUY_NOW_ENABLED==='sandbox'&&rehearsalBranch;
@@ -24,7 +26,7 @@ function settings(env:NodeJS.ProcessEnv,webhook:boolean) {
   const origin=live?'https://soldkicks.com':`https://${env.VERCEL_URL}`;
   if(!key||!(live?/^[rs]k_live_\w+$/:/^[rs]k_test_\w+$/).test(key)||
     (!live&&!/^https:\/\/soldkicks-[a-z0-9-]+-extra-a4a9\.vercel\.app$/.test(origin)))return null;
-  return {key,platformId,origin,livemode:live,verifyOnly};
+  return {key,platformId,origin,livemode:live,verifyOnly,onboardingOnly:ordinaryOnboardingOnly(env)};
 }
 
 export function ordinarySettings(env:NodeJS.ProcessEnv=process.env) {
@@ -67,7 +69,8 @@ export function ordinaryConfig() {
 export async function ordinaryRuntime() {
   const values=ordinaryConfig();
   const platform=await values.stripe.accounts.retrieve(null);
-  if(platform.id!==values.platformId)throw new RequestError('Ordinary checkout is not configured.',503);
+  if(platform.id!==values.platformId||(!values.livemode&&platform.livemode===true))
+    throw new RequestError('Ordinary checkout is not configured.',503);
   return values;
 }
 
@@ -80,7 +83,7 @@ export async function ordinaryActor() {
 
 export async function ordinaryCanList(userId:string) {
   const config=ordinarySettings();
-  if(!config)return false;
+  if(!config||config.onboardingOnly)return false;
   const {data,error}=await admin().from('ordinary_buy_now_sellers').select('user_id').eq('user_id',userId)
     .eq('livemode',config.livemode).eq('terms_version',ordinaryTermsVersion).eq('ready',true).maybeSingle();
   if(error)throw error;

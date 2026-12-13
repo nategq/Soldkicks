@@ -3,7 +3,7 @@ import {registerHooks} from 'node:module';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import Stripe from 'stripe';
-import {ordinaryLiveRole,ordinaryWebhookSigningSecrets} from '../src/lib/ordinary-buy-now-live-gates.ts';
+import {ordinaryLiveRole,ordinaryOnboardingOnly,ordinaryWebhookSigningSecrets} from '../src/lib/ordinary-buy-now-live-gates.ts';
 
 const requested={
   VERCEL_ENV:'production',
@@ -27,6 +27,17 @@ test('live webhook verification is incompatible with live seller enablement and 
   assert.equal(ordinaryWebhookSigningSecrets({}),null);
   assert.equal(ordinaryWebhookSigningSecrets({...requested,STRIPE_LIVE_CHECKOUT_WEBHOOK_SECRET:requested.ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET}),null);
   assert.equal(ordinaryWebhookSigningSecrets({...requested,ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET:requested.ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET}),null);
+});
+
+test('onboarding-only production requires the intake pause and leaves Sandbox alone',()=>{
+  const enroll={...requested,ORDINARY_BUY_NOW_LIVE_WEBHOOK_VERIFY_ONLY:'0',
+    ORDINARY_BUY_NOW_ONBOARDING_ONLY:'1'};
+  assert.equal(ordinaryOnboardingOnly(enroll),true);
+  assert.equal(ordinaryLiveRole(enroll),'seller');
+  assert.equal(ordinaryLiveRole({...enroll,ORDINARY_BUY_NOW_INTAKE_PAUSED:'0'}),null);
+  assert.equal(ordinaryLiveRole({...enroll,ORDINARY_BUY_NOW_LIVE_WEBHOOK_VERIFY_ONLY:'1'}),null);
+  assert.equal(ordinaryLiveRole({...enroll,ORDINARY_BUY_NOW_ENABLED:'live'}),null);
+  assert.equal(ordinaryOnboardingOnly({...enroll,VERCEL_ENV:'preview'}),false);
 });
 
 test('exact webhook route handlers authenticate live-scope fixtures without writing seller or order state',async()=>{
@@ -65,13 +76,13 @@ test('exact webhook route handlers authenticate live-scope fixtures without writ
       return next(specifier+'.ts',context);
     return next(specifier,context);
   }});
-  const keys=[...Object.keys(requested),'ORDINARY_BUY_NOW_ENABLED','TEST_EXISTING_ORDINARY_DATA'];
+  const keys=[...Object.keys(requested),'ORDINARY_BUY_NOW_ENABLED','ORDINARY_BUY_NOW_ONBOARDING_ONLY','TEST_EXISTING_ORDINARY_DATA'];
   const old=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
   try{
     Object.assign(process.env,requested);
     delete process.env.ORDINARY_BUY_NOW_ENABLED;
     delete process.env.TEST_EXISTING_ORDINARY_DATA;
-    const {ordinarySettings,ordinaryWebhookConfig}=await import('../src/lib/ordinary-buy-now-runtime.ts');
+    const {ordinarySettings,ordinaryWebhookConfig,ordinaryCanList}=await import('../src/lib/ordinary-buy-now-runtime.ts');
     const trackingRehearsal={
       VERCEL_ENV:'preview',
       VERCEL_GIT_COMMIT_REF:'soldkicks/ordinary-seller-tracking',
@@ -163,6 +174,14 @@ test('exact webhook route handlers authenticate live-scope fixtures without writ
     assert.equal(ordinarySettings(),null);
     assert.equal((await call(connect,'connect-events',thin,connectKey)).status,404);
     assert.equal((await postCarrier()).status,404);
+    process.env.ORDINARY_BUY_NOW_LIVE_WEBHOOK_VERIFY_ONLY='0';
+    delete process.env.ORDINARY_BUY_NOW_ENABLED;
+    process.env.ORDINARY_BUY_NOW_ONBOARDING_ONLY='1';
+    assert.equal(ordinarySettings()?.onboardingOnly,true);
+    // Stubbed DB rejects unexpected listing lookups. Readiness cannot bypass this gate.
+    assert.equal(await ordinaryCanList('unused-in-onboarding-only'),false);
+    process.env.ORDINARY_BUY_NOW_INTAKE_PAUSED='0';
+    assert.equal(ordinarySettings(),null);
   }finally{
     hook.deregister();
     for(const key of keys)if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];
