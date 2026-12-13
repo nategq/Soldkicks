@@ -27,6 +27,7 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@zxing/browser": "^0.2.1",
     "next": "^16.4.6",
+    "pg": "8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rss-parser": "^3.13.0",
@@ -39,6 +40,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",
     "@types/node": "^26.6.11",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "eslint": "9.39.5",
