@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {stripeApiKey,stripeWebhookSecrets} from '../src/lib/stripe-environment.ts';
+import {isLiveSellerStatusEvent,stripeApiKey,stripeWebhookSecrets} from '../src/lib/stripe-environment.ts';
 
 test('selection does not reuse sandbox secrets or keys for live API operations',()=>{
   const env={STRIPE_SECRET_KEY:'sk_test_fixture',STRIPE_LIVE_SECRET_KEY:'sk_live_fixture'};
@@ -32,4 +32,16 @@ test('live webhook secrets have distinct scopes and are never read on preview',(
     {live:true,connect:false,secret:'production checkout'},
     {live:true,connect:true,secret:'production connect'},
   ]);
+});
+
+test('only a matching verified live Connect account update can use the live seller status path',()=>{
+  const env={VERCEL_ENV:'production',STRIPE_MODE:'test'};
+  const event={livemode:true,type:'account.updated',account:'acct_A',data:{object:{id:'acct_A'}}};
+  assert.equal(isLiveSellerStatusEvent(env,event),true);
+  for (const rejected of [
+    {...event,livemode:false},{...event,account:undefined},{...event,type:'payout.paid'},
+    {...event,type:'checkout.session.completed'},{...event,data:{object:{id:'acct_B'}}},
+    {...event,data:{object:null}},
+  ]) assert.equal(Boolean(isLiveSellerStatusEvent(env,rejected)),false);
+  assert.equal(isLiveSellerStatusEvent({...env,VERCEL_ENV:'preview'},event),false);
 });
