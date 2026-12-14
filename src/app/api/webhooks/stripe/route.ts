@@ -6,11 +6,11 @@ import {recordRefund} from '@/lib/order-refund';
 import {handleOfficialLiveWebhook} from '@/lib/official-live-webhook';
 import {officialPayment,syncOfficialPayment} from '@/lib/official-payment';
 import Stripe from 'stripe';
-import {stripeWebhookSecrets} from '@/lib/stripe-environment';
+import {isLiveSellerStatusEvent,stripeWebhookSecrets} from '@/lib/stripe-environment';
 import {syncWinnerIntent} from '@/lib/live-auction-payment';
 import {syncStorefrontCheckout,syncStorefrontIntent} from '@/lib/storefront-settlement';
 import {storefrontSettlementEnabled} from '@/lib/storefront-preview-policy';
-import {admin,stripe,sellerReady} from '@/lib/server';
+import {admin,stripe,stripeForMode,sellerReady} from '@/lib/server';
 
 export async function POST(request:Request) {
   const body=await request.text();
@@ -32,7 +32,8 @@ export async function POST(request:Request) {
   }
   if(!event) return new Response('Invalid signature',{status:400});
   try {
-    if(event.livemode!==(process.env.STRIPE_MODE==='live')){
+    const liveSellerStatus=isLiveSellerStatusEvent(process.env,event);
+    if(!liveSellerStatus && event.livemode!==(process.env.STRIPE_MODE==='live')){
       if(!event.livemode||event.account)return new Response('Incorrect Stripe mode',{status:400});
       // Continue reconciling previously issued Official sessions even if new checkout is paused.
       await handleOfficialLiveWebhook(event);
@@ -51,7 +52,7 @@ export async function POST(request:Request) {
         return Response.json({received:true});
       }
     }
-    const billing=stripe();
+    const billing=liveSellerStatus?stripeForMode(true):stripe();
     const client=admin();
     if (event.type==='checkout.session.completed' || event.type==='checkout.session.async_payment_succeeded') {
       const session=event.data.object;
