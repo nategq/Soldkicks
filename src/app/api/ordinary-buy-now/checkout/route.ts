@@ -1,6 +1,6 @@
 import {ordinaryBuyNowCapRehearsal} from '@/lib/ordinary-buy-now-cap-rehearsal';
 import {z} from 'zod';
-import {ordinaryBetaShipTo,sameOrdinaryShipTo} from '@/lib/ordinary-beta-shipping';
+import {ordinaryBetaShipTo,ordinaryOregonPilotShipTo,sameOrdinaryShipTo} from '@/lib/ordinary-beta-shipping';
 import {ordinaryCheckoutIntakePaused} from '@/lib/ordinary-buy-now-onboarding';
 import {admin,endpoint,RequestError,requireListingTradeAccess} from '@/lib/server';
 import {ordinaryActor,ordinaryCanList,ordinaryRuntime} from '@/lib/ordinary-buy-now-runtime';
@@ -15,6 +15,8 @@ export const POST=endpoint(async request=>{
   const config=await ordinaryRuntime();
   const capRehearsal=ordinaryBuyNowCapRehearsal();
   const capMode=config.livemode?'live':capRehearsal?'sandbox':null;
+  if(capMode==='live'&&!ordinaryOregonPilotShipTo(destination.data))
+    throw new RequestError('This Buy Now pilot accepts only verified Oregon shipping addresses.',400);
   if(request.headers.get('origin')!==config.origin||(capMode&&new URL(request.url).origin!==config.origin))
     throw new RequestError('Invalid checkout origin.',403);
   const buyer=await ordinaryActor();
@@ -25,7 +27,7 @@ export const POST=endpoint(async request=>{
     throw new RequestError('This pair is unavailable for checkout.',409);
   if(capRehearsal&&config.livemode)throw new RequestError('Beta checkout is unavailable.',503);
   const {data:order,error}=await (capMode==='live'
-    ?db.rpc('reserve_ordinary_buy_now_live_beta',{p_listing:listingId,p_buyer:buyer.id})
+    ?db.rpc('reserve_ordinary_buy_now_live_beta',{p_listing:listingId,p_buyer:buyer.id,p_ship_to:destination.data})
     :capMode==='sandbox'
     ?db.rpc('reserve_ordinary_buy_now_cap_rehearsal',{p_listing:listingId,p_buyer:buyer.id})
     :db.rpc('reserve_ordinary_buy_now',{p_listing:listingId,p_buyer:buyer.id,p_livemode:false})
@@ -38,13 +40,15 @@ export const POST=endpoint(async request=>{
   const verifyBetaReservation=async()=>{
     if(!capMode)return;
     const procedure=capMode==='live'?'ordinary_buy_now_live_beta_authorized':'ordinary_buy_now_cap_rehearsal_authorized';
-    const {data,error}=await db.rpc(procedure,{p_order:o.id,p_buyer:buyer.id});
+    const {data,error}=await db.rpc(procedure,capMode==='live'
+      ?{p_order:o.id,p_buyer:buyer.id,p_ship_to:destination.data}
+      :{p_order:o.id,p_buyer:buyer.id});
     if(error)throw new RequestError('Beta checkout is unavailable.',503);
     if(data!==true)throw new RequestError('This beta checkout is not available.',409);
   };
   await verifyBetaReservation();
   const pinned=ordinaryBetaShipTo.safeParse(o.beta_ship_to);
-  if((o.session_started_at||o.session_id||o.beta_ship_to!=null)&&
+  if((capMode==='live'||o.session_started_at||o.session_id||o.beta_ship_to!=null)&&
     (!pinned.success||!sameOrdinaryShipTo(pinned.data,destination.data)))
     throw new RequestError('This checkout already has a different shipping address. Let it expire before changing the destination.',409);
   const shipTo=pinned.success?pinned.data:destination.data;
@@ -54,9 +58,12 @@ export const POST=endpoint(async request=>{
   if(!o.session_id&&fixedExpiry-Math.floor(Date.now()/1000)<31*60)
     throw new RequestError('This reservation needs reconciliation. Contact support.',409);
   if(!o.session_started_at){
-    const attempt=await db.from('ordinary_buy_now_orders').update({session_started_at:new Date().toISOString(),beta_ship_to:shipTo})
+    const started=db.from('ordinary_buy_now_orders').update({session_started_at:new Date().toISOString(),beta_ship_to:shipTo})
       .eq('id',o.id).eq('buyer_id',buyer.id).eq('livemode',o.livemode).eq('state','reserved')
-      .is('session_started_at',null).is('beta_ship_to',null).select('id').maybeSingle();
+      .is('session_started_at',null);
+    // In live mode the reservation transaction already set the immutable pin.
+    const attempt=await (capMode==='live'?started.not('beta_ship_to','is',null):started.is('beta_ship_to',null))
+      .select('id').maybeSingle();
     if(attempt.error)throw new RequestError('Could not start this checkout safely.',503);
     if(!attempt.data)throw new RequestError('Checkout is already starting. Please retry with the same address.',409);
     // If this is a retry, same pinned Checkout parameters and idempotency key

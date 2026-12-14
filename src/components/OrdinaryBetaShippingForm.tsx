@@ -2,9 +2,9 @@
 
 import {useState,type FormEvent} from 'react';
 import {send} from '@/lib/market';
-import {ordinaryBetaShipTo,ordinaryBetaStates} from '@/lib/ordinary-beta-shipping';
+import {ordinaryBetaShipTo,ordinaryBetaStates,ordinaryOregonPilotShipTo} from '@/lib/ordinary-beta-shipping';
 
-export default function OrdinaryBetaShippingForm({listingId,onCancel}:{listingId:string;onCancel:()=>void}){
+export default function OrdinaryBetaShippingForm({listingId,oregonPilot,onCancel}:{listingId:string;oregonPilot:boolean;onCancel:()=>void}){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   async function proceed(event:FormEvent<HTMLFormElement>){
@@ -16,6 +16,7 @@ export default function OrdinaryBetaShippingForm({listingId,onCancel}:{listingId
         city:fields.get('city'),state:fields.get('state'),postal_code:fields.get('postal_code'),country:'US'},
     });
     if(!shipTo.success){setError('Enter a valid U.S. shipping address and ZIP code. Shipping to New York is unavailable during beta.');return;}
+    if(oregonPilot&&!ordinaryOregonPilotShipTo(shipTo.data)){setError('Use your verified Oregon shipping address.');return;}
     setError('');
     setBusy(true);
     try{
@@ -28,15 +29,15 @@ export default function OrdinaryBetaShippingForm({listingId,onCancel}:{listingId
   }
   return <form className="w-full space-y-3" onSubmit={proceed}>
     <h4>Shipping address</h4>
-    <p className="muted text-sm">U.S. beta: shipping to New York is not available. Confirm your address before continuing to Stripe payment.</p>
+    <p className="muted text-sm">{oregonPilot?'Buy Now pilot: use your verified Oregon shipping address.':'U.S. beta: shipping to New York is not available. Confirm your address before continuing to Stripe payment.'}</p>
     <label className="block">Recipient name<input name="name" autoComplete="shipping name" maxLength={90} required/></label>
     <label className="block">Street address<input name="line1" autoComplete="shipping address-line1" maxLength={160} required/></label>
     <label className="block">Apartment or unit <span className="muted">(optional)</span><input name="line2" autoComplete="shipping address-line2" maxLength={160}/></label>
     <div className="grid gap-3 sm:grid-cols-3">
       <label className="block">City<input name="city" autoComplete="shipping address-level2" maxLength={100} required/></label>
-      <label className="block">State<select name="state" autoComplete="shipping address-level1" defaultValue="" required>
+      <label className="block">State<select name="state" autoComplete="shipping address-level1" defaultValue={oregonPilot?'OR':''} required>
         <option value="" disabled>Select state</option>
-        {ordinaryBetaStates.map(state=><option value={state} key={state}>{state}</option>)}
+        {(oregonPilot?['OR']:ordinaryBetaStates).map(state=><option value={state} key={state}>{state}</option>)}
       </select></label>
       <label className="block">ZIP code<input name="postal_code" autoComplete="shipping postal-code" maxLength={10} required/></label>
     </div>

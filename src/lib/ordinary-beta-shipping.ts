@@ -25,3 +25,9 @@ export function sameOrdinaryShipTo(input:unknown,pinned:unknown){
   const a=ordinaryBetaShipTo.safeParse(input), b=ordinaryBetaShipTo.safeParse(pinned);
   return a.success&&b.success&&JSON.stringify(a.data)===JSON.stringify(b.data);
 }
+
+// Shape filter only. Actual OR deliverability and end-recipient approval
+// come from the private live beta database approval, not these fields alone.
+export function ordinaryOregonPilotShipTo(shipTo:OrdinaryBetaShipTo){
+  return shipTo.address.state==='OR' && /^97\d{3}(?:-\d{4})?$/u.test(shipTo.address.postal_code);
+}

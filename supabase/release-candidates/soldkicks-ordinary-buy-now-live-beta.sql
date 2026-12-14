@@ -30,6 +30,29 @@ create table soldkicks_buy_now_live_beta.invites(
   destination text not null unique check(destination ~ '^acct_[A-Za-z0-9]+$'),
   enabled boolean not null default false
 );
+-- Private operator-reviewed destinations only. One exact recipient/address per
+-- pilot buyer. Approved checkout destinations are not exposed through the API.
+-- The evidence reference points to a private carrier-address verification record;
+-- verifying the actual street address and end recipient is an operator duty.
+create table soldkicks_buy_now_live_beta.buyer_destinations(
+  buyer_id uuid primary key references public.marketplace_profiles(id) on delete cascade,
+  ship_to jsonb not null,
+  evidence_reference uuid not null unique,
+  verified_at timestamptz not null default clock_timestamp(),
+  expires_at timestamptz not null,
+  enabled boolean not null default false,
+  check(expires_at>verified_at and expires_at<=verified_at+interval '30 days'),
+  check(coalesce((
+    jsonb_typeof(ship_to)='object' and octet_length(ship_to::text)<=4096
+    and btrim(ship_to->>'name')<>''
+    and btrim(ship_to#>>'{address,line1}')<>''
+    and btrim(ship_to#>>'{address,city}')<>''
+    and ship_to#>>'{address,country}'='US'
+    and ship_to#>>'{address,state}'='OR'
+    and ship_to#>>'{address,postal_code}' ~ '^97[0-9]{3}(-[0-9]{4})?$'
+  ),false))
+);
+
 create table soldkicks_buy_now_live_beta.reservation_context(
   backend_pid integer not null,
   transaction_id pg_catalog.xid8 not null,
@@ -46,6 +69,7 @@ create table soldkicks_buy_now_live_beta.admissions(
 );
 alter table soldkicks_buy_now_live_beta.controls enable row level security;
 alter table soldkicks_buy_now_live_beta.invites enable row level security;
+alter table soldkicks_buy_now_live_beta.buyer_destinations enable row level security;
 alter table soldkicks_buy_now_live_beta.reservation_context enable row level security;
 alter table soldkicks_buy_now_live_beta.admissions enable row level security;
 revoke all on all tables in schema soldkicks_buy_now_live_beta from public, anon, authenticated, service_role;
@@ -210,13 +234,16 @@ revoke all on function soldkicks_buy_now_live_beta.guard_live_admission() from p
 create trigger ordinary_buy_now_live_beta_guard before insert on public.ordinary_buy_now_orders
 for each row when (new.livemode) execute function soldkicks_buy_now_live_beta.guard_live_admission();
 
-create function public.ordinary_buy_now_live_beta_authorized(p_order uuid,p_buyer uuid)
+create function public.ordinary_buy_now_live_beta_authorized(p_order uuid,p_buyer uuid,p_ship_to jsonb)
 returns boolean language sql security definer set search_path='' as $fn$
   select exists(select from public.ordinary_buy_now_orders o
     join soldkicks_buy_now_live_beta.controls c on c.singleton and c.intake_open
     join soldkicks_buy_now_live_beta.invites i on i.seller_id=o.seller_id
       and i.destination=o.destination and i.enabled
-    where o.id=p_order and o.buyer_id=p_buyer and o.livemode and o.state='reserved'
+    join soldkicks_buy_now_live_beta.buyer_destinations b on b.buyer_id=o.buyer_id
+      and b.ship_to=o.beta_ship_to and b.enabled
+      and b.verified_at<=clock_timestamp() and b.expires_at>clock_timestamp()
+    where o.id=p_order and o.beta_ship_to=p_ship_to and o.buyer_id=p_buyer and o.livemode and o.state='reserved'
       and o.hold_reason is null and o.expires_at>clock_timestamp()
       and o.total_cents between 500 and c.max_order_cents
       and public.ordinary_buy_now_live_beta_attested(o.id)
@@ -230,24 +257,34 @@ returns boolean language sql security definer set search_path='' as $fn$
         where livemode and soldkicks_buy_now_live_beta.counts_against_capacity(id,state,hold_reason,charge_id))<=c.max_platform_open_cents)
 $fn$;
 
-create function public.reserve_ordinary_buy_now_live_beta(p_listing uuid,p_buyer uuid)
+create function public.reserve_ordinary_buy_now_live_beta(p_listing uuid,p_buyer uuid,p_ship_to jsonb)
 returns public.ordinary_buy_now_orders language plpgsql security definer set search_path='' as $fn$
 declare purchase public.ordinary_buy_now_orders;
 begin
+  perform 1 from soldkicks_buy_now_live_beta.buyer_destinations b
+    where b.buyer_id=p_buyer and b.ship_to=p_ship_to and b.enabled
+      and b.verified_at<=clock_timestamp() and b.expires_at>clock_timestamp() for share;
+  if not found then raise exception 'Ordinary live beta checkout is unavailable'; end if;
   insert into soldkicks_buy_now_live_beta.reservation_context(backend_pid,transaction_id,listing_id,buyer_id)
     values(pg_catalog.pg_backend_pid(),pg_catalog.pg_current_xact_id(),p_listing,p_buyer);
   purchase:=public.reserve_ordinary_buy_now(p_listing,p_buyer,true);
   delete from soldkicks_buy_now_live_beta.reservation_context
     where backend_pid=pg_catalog.pg_backend_pid() and transaction_id=pg_catalog.pg_current_xact_id_if_assigned();
-  if not public.ordinary_buy_now_live_beta_authorized(purchase.id,p_buyer) then
+  -- Freeze the admitted address inside the same transaction as the stock
+  -- reservation. A retry may use only that exact address, never re-pin.
+  if purchase.beta_ship_to is null then
+    update public.ordinary_buy_now_orders set beta_ship_to=p_ship_to
+      where id=purchase.id and beta_ship_to is null returning * into purchase;
+  end if;
+  if not public.ordinary_buy_now_live_beta_authorized(purchase.id,p_buyer,p_ship_to) then
     raise exception 'Ordinary live beta checkout is unavailable';
   end if;
   return purchase;
 end $fn$;
 revoke all on function public.ordinary_buy_now_live_beta_attested(uuid),
-  public.ordinary_buy_now_live_beta_authorized(uuid,uuid),public.reserve_ordinary_buy_now_live_beta(uuid,uuid)
+  public.ordinary_buy_now_live_beta_authorized(uuid,uuid,jsonb),public.reserve_ordinary_buy_now_live_beta(uuid,uuid,jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function public.ordinary_buy_now_live_beta_attested(uuid),
-  public.ordinary_buy_now_live_beta_authorized(uuid,uuid),public.reserve_ordinary_buy_now_live_beta(uuid,uuid)
+  public.ordinary_buy_now_live_beta_authorized(uuid,uuid,jsonb),public.reserve_ordinary_buy_now_live_beta(uuid,uuid,jsonb)
   to service_role;
 commit;

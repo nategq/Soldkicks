@@ -1,7 +1,7 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {admin,RequestError} from '@/lib/server';
 import {assertOrdinaryWebhookVerificationIsPreLaunch,ordinaryCarrierSettings} from '@/lib/ordinary-buy-now-runtime';
-import {ordinarySignedDeliveryEvidence} from '@/lib/ordinary-buy-now-delivery-evidence';
+import {ordinarySignedDeliveryEvidence,ordinarySignedHistoricalPickup} from '@/lib/ordinary-buy-now-delivery-evidence';
 import {signedOrdinaryPickup} from '@/lib/ordinary-buy-now-payments';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
 
@@ -45,11 +45,31 @@ export async function POST(request:Request) {
         .eq('id',o.id).eq('tracking_tag',shipment.token).is('hold_reason',null);
       return new Response(null,{status:held.error?503:200});
     }
-    if(config.livemode&&o.hold_reason===null&&o.pickup_at){
-      const delivery=ordinarySignedDeliveryEvidence(bytes,sign,key,{
-        tag:shipment.token,trackingNumber:shipment.trackingNumber,carrierCode:shipment.carrierCode,
-        registeredAt:shipment.registeredAt,pickupAt:Date.parse(o.pickup_at),
-      });
+    if(config.livemode&&o.hold_reason===null){
+      const bound={tag:shipment.token,trackingNumber:shipment.trackingNumber,carrierCode:shipment.carrierCode,
+        registeredAt:shipment.registeredAt};
+      let pickupAt=o.pickup_at?Date.parse(o.pickup_at):null;
+      if(pickupAt===null){
+        const historical=ordinarySignedHistoricalPickup(bytes,sign,key,{...bound,paidAt:shipment.paidAt});
+        if(historical!==null){
+          const admitted=await client.rpc('ordinary_buy_now_live_beta_attested',{p_order:o.id});
+          if(admitted.error)return new Response(null,{status:503});
+          if(admitted.data!==true)return new Response(null,{status:200});
+          // Recover only against the exact paid shipment we just verified.
+          // The column is immutable once set. If another callback won this
+          // race, request retry rather than proving delivery with stale state.
+          const persisted=await client.from('ordinary_buy_now_orders')
+            .update({pickup_at:new Date(historical).toISOString()})
+            .eq('id',o.id).eq('livemode',true).eq('state','paid').is('hold_reason',null)
+            .eq('charge_id',o.charge_id).eq('intent_id',o.intent_id).eq('paid_at',o.paid_at)
+            .eq('registered_at',o.registered_at).eq('tracking_tag',shipment.token)
+            .eq('tracking_number',shipment.trackingNumber).eq('carrier_code',shipment.carrierCode)
+            .is('pickup_at',null).select('pickup_at').maybeSingle();
+          if(persisted.error||!persisted.data?.pickup_at)return new Response(null,{status:503});
+          pickupAt=Date.parse(persisted.data.pickup_at);
+        }
+      }
+      const delivery=ordinarySignedDeliveryEvidence(bytes,sign,key,{...bound,pickupAt});
       if(delivery){
         const result=await client.rpc('ordinary_buy_now_live_beta_delivery',{
           p_order:o.id,p_charge:o.charge_id,p_tag:shipment.token,p_carrier:shipment.carrierCode,
