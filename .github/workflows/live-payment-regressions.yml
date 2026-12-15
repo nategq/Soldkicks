@@ -135,6 +135,7 @@ jobs:
             tests/multi-seller-order-evidence-http.test.mjs
           TERMINAL_MODE=moderated node tests/soldkicks-multi-seller-live-terminal.fixture.mjs
           TERMINAL_MODE=zero node tests/soldkicks-multi-seller-live-terminal.fixture.mjs
+          node tests/soldkicks-multi-seller-live-winner-auth.fixture.mjs --setup-only
       - name: Rehearse composed production settlement with synthetic records
         run: |
           node tests/soldkicks-auction-production-operator.fixture.mjs

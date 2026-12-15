@@ -6,7 +6,8 @@
       "soldkicks/ordinary-production-review": false,
       "soldkicks/ordinary-seller-tracking": false,
       "soldkicks/buy-now-closed-release": false,
-      "soldkicks/dashboard-workflow-review": false
+      "soldkicks/dashboard-workflow-review": false,
+      "soldkicks/ordinary-setup-only-bidding": false
     }
   },
   "redirects": [

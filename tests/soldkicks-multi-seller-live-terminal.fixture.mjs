@@ -235,10 +235,19 @@ try{
   const outcome=mode==='zero'?'zero_capture_fenced':'quarantined';
   assert.equal((await db.query('select outcome from soldkicks_auction_direct.multi_live_disposition')).rows[0].outcome,outcome);
  }
- await db.exec('set role service_role');
+ await db.exec('reset role');
+ for(const file of ['live-proxy-timers','live-seller-payment-notice'])
+   await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-'+file+'.sql'));
+ // Fixture-only browser availability, not a production eligibility change.
+ await db.exec("create or replace function soldkicks_auction_direct.multi_live_browser_enabled() returns boolean language sql stable as 'select true'; set role service_role");
+ const sellerView=actor=>writer('browser_actor',room,actor);
+ assert.equal((await sellerView(one)).sellerPaymentFailure,mode==='zero'?'relist_pending':null);
+ assert.equal((await sellerView(who2)).sellerPaymentFailure,null);
  assert.deepEqual(await releasable(),mode==='zero'?exactWork:[]);
  assert.equal(await release(),mode==='zero'?'released':'review');
  if(mode==='zero'){
+  assert.equal((await sellerView(one)).sellerPaymentFailure,'relist_ready');
+  assert.equal((await sellerView(who2)).sellerPaymentFailure,null);
   assert.equal(await release(),'duplicate');
   assert.equal(await commit(evt),'duplicate');
   assert.equal(await commit('evt_FixtureAfterRelease'),'duplicate');

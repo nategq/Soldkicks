@@ -124,3 +124,12 @@ test('max bid uses only the authenticated buyer, exposes no other cap, and makes
  const sellerView=await fixture({mode:enhancedMode,row:{...capRow,role:'seller'}}).port.view(room);
  assert.equal(sellerView.yourMaxCents,undefined);
 });
+test('definitive failure status is seller-only and cannot appear while payment is pending',async()=>{
+ const read=async(state,sellerPaymentFailure,actor=seller)=>fixture({actor,row:{...snapshot,state,sellerPaymentFailure,
+   role:actor===seller?'seller':'buyer',roundId:state==='idle'?null:round}}).port.view(room);
+ assert.equal((await read('closed','relist_pending')).sellerPaymentFailure,'relist_pending');
+ assert.equal((await read('idle','relist_ready')).sellerPaymentFailure,'relist_ready');
+ assert.equal((await read('closed','relist_pending',buyer)).sellerPaymentFailure,undefined);
+ assert.equal((await read('settling','relist_pending')).sellerPaymentFailure,undefined);
+ assert.equal((await read('closed','relist_ready')).sellerPaymentFailure,undefined);
+});
