@@ -63,7 +63,11 @@ async function readBody(req){
 }
 function publicView(x,roomId,enhancedBidding){
  const timed=validTimer(x.timerMode,x.durationSeconds,x.incrementCents);
+ const failed=x.role==='seller'&&(
+   x.state==='closed'&&x.sellerPaymentFailure==='relist_pending'||
+   x.state==='idle'&&x.sellerPaymentFailure==='relist_ready')?x.sellerPaymentFailure:null;
  const base={roomId,role:x.role,testMode:false,payments:true,
+   ...(failed?{sellerPaymentFailure:failed}:{}),
    ...(enhancedBidding?{enhancedBidding:true}:{}),
    lots:x.role==='seller'&&Array.isArray(x.lots)?x.lots.slice(0,20).filter(y=>uuid(y?.id)&&typeof y.label==='string'&&
      y.label.length>0&&y.label.length<=140).map(y=>({id:y.id,label:y.label})):[]};
