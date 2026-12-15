@@ -133,3 +133,10 @@ test('definitive failure status is seller-only and cannot appear while payment i
  assert.equal((await read('settling','relist_pending')).sellerPaymentFailure,undefined);
  assert.equal((await read('closed','relist_ready')).sellerPaymentFailure,undefined);
 });
+test('seller cannot start or prepare an ended broadcast while viewing failure notice',async()=>{
+ const {port,calls}=fixture({row:{...snapshot,roomLive:false,state:'closed',sellerPaymentFailure:'relist_pending'}});
+ assert.equal((await port.view(room)).sellerPaymentFailure,'relist_pending');
+ assert.equal((await port.handle(req({action:'prepare',listingId:listing,openingCents:500}))).status,404);
+ assert.equal((await port.handle(req({action:'start',roundId:round}))).status,404);
+ assert.equal(calls.some(([name])=>!name.endsWith('assert_scope')&&!name.endsWith('browser_actor')),false);
+});

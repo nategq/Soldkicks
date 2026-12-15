@@ -65,9 +65,15 @@ returns jsonb language sql stable security definer set search_path='' as $f$
  left join soldkicks_auction_direct.multi_live_browser_setup s on s.round_id=a.round_id and s.buyer_id=p_actor and s.account_id=b.account_id
  left join soldkicks_auction_direct.multi_live_buyer_proofs p on p.round_id=a.round_id and p.buyer_id=p_actor and p.seller_account=b.account_id
  left join soldkicks_auction_direct.multi_live_entry_proofs e on e.round_id=a.round_id and e.buyer_id=p_actor
- where r.id=p_room and public.soldkicks_auction_multi_live_browser_room(p_room)
-   and (r.status='live' or (r.status='ended' and (w.state='claimed' or d.outcome='paid') and
-      exists(select 1 from soldkicks_auction_direct.multi_live_claims winner where winner.round_id=a.round_id and winner.buyer_id=p_actor)))
+ where r.id=p_room and (
+   (public.soldkicks_auction_multi_live_browser_room(p_room)
+     and (r.status='live' or (r.status='ended' and (w.state='claimed' or d.outcome='paid') and
+       exists(select 1 from soldkicks_auction_direct.multi_live_claims winner where winner.round_id=a.round_id and winner.buyer_id=p_actor))))
+   -- A naturally ended broadcast may still settle or release inventory. The
+   -- seller may read the failure only; POST writes separately require roomLive.
+   or (r.status='ended' and p_actor=r.seller_id and
+     ((d.outcome='zero_capture_fenced' and d.order_id is null) or prior.release_reason='verified_zero_capture'))
+ )
    and r.moderation_ended_at is null and r.pinned_listing_id is null
    and soldkicks_auction_direct.multi_live_browser_enabled()
    and soldkicks_auction_direct.multi_seller_verified(p_actor)

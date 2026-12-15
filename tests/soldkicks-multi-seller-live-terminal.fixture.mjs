@@ -243,11 +243,21 @@ try{
  const sellerView=actor=>writer('browser_actor',room,actor);
  assert.equal((await sellerView(one)).sellerPaymentFailure,mode==='zero'?'relist_pending':null);
  assert.equal((await sellerView(who2)).sellerPaymentFailure,null);
+ if(mode==='zero'){
+  await db.exec('reset role');
+  await db.query("update public.live_streams set status='ended' where id=$1",[room]);
+  await db.exec('set role service_role');
+  assert.equal((await sellerView(one)).roomLive,false);
+  assert.equal((await sellerView(one)).sellerPaymentFailure,'relist_pending');
+  assert.equal((await sellerView(who2))?.sellerPaymentFailure??null,null);
+  assert.equal(await sellerView(two),null);
+ }
  assert.deepEqual(await releasable(),mode==='zero'?exactWork:[]);
  assert.equal(await release(),mode==='zero'?'released':'review');
  if(mode==='zero'){
   assert.equal((await sellerView(one)).sellerPaymentFailure,'relist_ready');
-  assert.equal((await sellerView(who2)).sellerPaymentFailure,null);
+  assert.equal((await sellerView(who2))?.sellerPaymentFailure??null,null);
+  assert.equal(await sellerView(two),null);
   assert.equal(await release(),'duplicate');
   assert.equal(await commit(evt),'duplicate');
   assert.equal(await commit('evt_FixtureAfterRelease'),'duplicate');
