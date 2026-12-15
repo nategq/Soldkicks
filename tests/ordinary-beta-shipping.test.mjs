@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {ordinaryBetaStates,ordinaryBetaShipTo,sameOrdinaryShipTo} from '../src/lib/ordinary-beta-shipping.ts';
+import {ordinaryBetaStates,ordinaryBetaShipTo,ordinaryOregonPilotShipTo,sameOrdinaryShipTo} from '../src/lib/ordinary-beta-shipping.ts';
 
 const shipTo=(overrides={})=>({name:'Test buyer',address:{line1:'123 Fixture Way',city:'Detroit',
   state:'MI',country:'US',postal_code:'48201',...overrides}});
@@ -17,6 +17,13 @@ test('beta supports 49 state codes and rejects NY addresses even with changed st
   assert.equal(ordinaryBetaShipTo.safeParse(shipTo({state:' mi '})).data.address.state,'MI');
   assert.equal(ordinaryBetaShipTo.safeParse(shipTo({state:'HI',postal_code:'96813'})).success,true);
   assert.equal(ordinaryBetaShipTo.safeParse(shipTo({state:'AK',postal_code:'99501'})).success,true);
+});
+test('live Oregon pilot filters other destinations without altering existing shipping shape',()=>{
+  const valid=ordinaryBetaShipTo.parse(shipTo({state:'OR',postal_code:'97201'}));
+  assert.equal(ordinaryOregonPilotShipTo(valid),true);
+  for(const addr of [shipTo({state:'WA',postal_code:'97201'}),shipTo({state:'OR',postal_code:'48201'}),shipTo()]){
+    assert.equal(ordinaryOregonPilotShipTo(ordinaryBetaShipTo.parse(addr)),false);
+  }
 });
 test('only an exact normalized fulfillment destination matches the reservation',()=>{
   assert.equal(sameOrdinaryShipTo(shipTo({line2:null}),shipTo()),true);
