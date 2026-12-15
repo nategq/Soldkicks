@@ -65,11 +65,12 @@ test('route recovers first delivery exactly once, respects scope and fails close
         select(){return builder;}, eq(k,v){predicates.push(()=>order[k]===v);return builder;},
         is(k,v){return builder.eq(k,v);}, update(p){patch=p;return builder;},
         async maybeSingle(){
-          if(race&&patch){order.hold_reason='refund';}
+          if(race&&patch){Object.assign(order,race===true?{hold_reason:'refund'}:race);}
           if(!predicates.every(f=>f()))return {error:null,data:null};
           if(patch){writes++;Object.assign(order,patch);}
           return {error:null,data:{...order}};
-        }
+        },
+        then(resolve,reject){return builder.maybeSingle().then(resolve,reject);},
       };
       return builder;
     },
@@ -109,6 +110,19 @@ test('route recovers first delivery exactly once, respects scope and fails close
     assert.equal(await run(fixture([provider(carrierCode,[delivered]),provider(444,[pickup])])),200);
     assert.equal(await run(fixture(),'invalid_signature'),400);
     assert.equal(writes,0);assert.deepEqual(rpcs,[]);
+    const direct=fixture();direct.data.track_info.latest_status={status:'InTransit',sub_status:'InTransit_PickedUp'};
+    direct.data.track_info.latest_event=pickup;
+    const exception=fixture();exception.data.track_info.latest_status={status:'Exception'};
+    for(const callback of [direct,exception]){
+      reset({hold_reason:'refund'});
+      assert.equal(await run(callback),200);assert.equal(writes,0);
+      for(const drift of [{hold_reason:'refund'},{state:'refunded'},{carrier_code:444},{charge_id:'ch_other'},{livemode:false}]){
+        reset();race=drift;
+        assert.equal(await run(callback),200);assert.equal(writes,0);
+      }
+      reset();
+      assert.equal(await run(callback),200);assert.equal(writes,1);
+    }
     reset({livemode:false});
     globalThis.__ordinaryCarrierTest.live=false;
     assert.equal(await run(),200);assert.equal(writes,0);assert.deepEqual(rpcs,[]);
