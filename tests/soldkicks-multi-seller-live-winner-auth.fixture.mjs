@@ -26,6 +26,11 @@ try{
  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-auction-writers.sql'));
  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-terminal.sql'));
  await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-winner-auth.sql'));
+ const setupOnly=process.argv.includes('--setup-only');
+ if(setupOnly){
+   for(const lane of ['browser','entry-holds','setup-only-bids','setup-only-bidding'])
+     await db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-'+lane+'.sql'));
+ }
  const rpc=async(n,...args)=>(await db.query('select public.soldkicks_auction_'+n+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') v',args)).rows[0].v;
  const reserve=seller=>rpc('reserve_multi_seller',seller,scope);
  const enrollment=seller=>rpc('read_multi_seller_enrollment',seller);
@@ -106,18 +111,28 @@ try{
  await db.exec("create or replace function public.soldkicks_auction_multi_live_assert_scope(p_platform text,p_purpose text) returns jsonb language sql immutable security definer as $$select jsonb_build_object('state','multi_seller_runtime_verified','databaseRef','aloahvgxogdhyflipppr','purpose',p_purpose)$$;set role service_role");
  assert.equal(await publish(),true);
  assert.equal(await publish(),false);
+ if(setupOnly){
+   await db.exec('reset role');
+   await assert.rejects(db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-setup-only-bidding.sql')), /Drain ordinary rounds/);
+   await db.exec('rollback; set role service_role');
+ }
  assert.equal(await ready(who,auth),false);
  assert.equal((await writer('read_exact_room_round',room,round)).sellerAccount,a1);
  assert.equal(await writer('read_exact_room_round',otherRoom,round),null);
  assert.equal((await writer('acquire_mapped_round',room,round)).outcome,'not_due');
  const entry=(b,stripeMode=true,cap=0,account=a1)=>writer('record_entry',round,b,account,
   'cus_Fixture'+b.slice(-3),'pm_Fixture'+b.slice(-3),'pi_EntryFixture'+b.slice(-3),stripeMode,'usd','canceled',1000,cap);
+ if(setupOnly){
+   assert.equal(await writer('reserve_entry_hold',round,who),null);
+   assert.equal(await writer('write_bid',round,id(111),id(150),1300),false);
+ }else{
  assert.equal(await writer('write_bid',round,who,id(150),1300),false);
  assert.equal(await entry(who,false),false);
  assert.equal(await entry(who,true,1),false);
  assert.equal(await entry(who,true,0,a2),false);
  assert.equal(await entry(who),true);
  assert.equal(await entry(who2),true);
+ }
  assert.equal(await writer('write_bid',round,who,id(150),1300),true);
  assert.equal(await writer('write_bid',round,who,id(150),1300),true);
  assert.equal(await writer('write_bid',round,who2,id(151),1399),false);
@@ -198,5 +213,17 @@ try{
  assert.equal(await observed(),false);
  const result=(await db.query("select (select count(*) from public.orders)::int orders,(select count(*) from soldkicks_auction_direct.multi_live_stock_locks)::int reserved")).rows[0];
  assert.deepEqual(result,{orders:1,reserved:1});
+ if(setupOnly){
+   await db.exec('reset role');
+   await db.query(`insert into soldkicks_auction_direct.multi_live_entry_hold_attempts
+     (round_id,buyer_id,consent_id,seller_account,customer_id,method_id,intent_id,reserved_at,confirm_guard_until)
+     values($1,$2,$3,$4,$5,$6,'pi_FixtureUnclosedLegacy',now()-interval '10 minutes',now()-interval '5 minutes')`,
+     [round,who,auth,a1,'cus_Fixture'+who.slice(-3),'pm_Fixture'+who.slice(-3)]);
+   await assert.rejects(db.exec(sql('../supabase/release-candidates/soldkicks-multi-seller-live-setup-only-bidding.sql')), /Drain ordinary rounds/);
+   await db.exec('rollback; set role authenticated');
+   await assert.rejects(writer('reserve_entry_hold',round,who),/permission denied/);
+   await db.exec('reset role; set role service_role');
+   assert.equal(await writer('reserve_entry_hold',round,who),null);
+ }
  console.log('Independent winner 3DS lease, readback and signed terminal boundary passed.');
 }finally{await db.close();}

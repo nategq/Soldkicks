@@ -6,12 +6,18 @@ import {catalogMetadataText,normalizeCatalogSku,verifiedProductUrl} from '../src
 export {verifiedProductUrl};
 
 export const sandbox='https://uorfkmptxsgwdkezacyc.supabase.co';
+// The manufacturer's live storefront no longer serves this discontinued PDP.
+const editorialSourceByStyle = new Map([
+  ['adidas:IH5564', 'https://news.adidas.com/adizero-range/adidas-launches-adizero-adios-pro-evo-1---the-future-of-racing.-at-its-lightest-/s/92fc11e6-105a-4c84-a196-81eca4044ad9'],
+]);
 const seedUrl=new URL('../data/smartscan/trusted-sku-seeds.json',import.meta.url);
 function candidate(row,{editorial=false}={}){
   const brand=catalogMetadataText(row.brand,64);
   const model=catalogMetadataText(row.model??row.model_name,100);
   const style_code=normalizeCatalogSku(row.style_code??row.style_code_sku);
-  const source=style_code?verifiedProductUrl(brand,row.source_url,style_code,{allowEditorialLaunch:editorial}):'';
+  const reviewedSource = editorial ? editorialSourceByStyle.get(brand.toLowerCase()+':'+style_code) : undefined;
+  const source=style_code ? (reviewedSource && row.source_url===reviewedSource ? reviewedSource
+    : verifiedProductUrl(brand,row.source_url,style_code,{allowEditorialLaunch:editorial})) : '';
   if(!brand||!model||!style_code||!source)return null;
   const retail=row.retail_price_cents;
   return {

@@ -58,5 +58,5 @@ test('approved-angle check runs before both reference upload and catalog update'
  assert.ok(check>=0);
  assert.ok(check<page.indexOf(".from('sneaker-photos').upload("));
  assert.ok(check<page.indexOf(".from('sneaker_catalog').update("));
- assert.match(page,/assertIdentityEditPreservesAngles\(learningSandbox\(\),changed,\(\)=>client\.from\('smartscan_verified_angles'\)\s*\.select\('id'\)\.eq\('catalog_id',id\)\.eq\('approved',true\)\.limit\(1\)/);
+ assert.match(page,/assertIdentityEditPreservesAngles\(smartScanApprovedReferencesEnabled\(\),changed,\(\)=>client\.from\('smartscan_verified_angles'\)\s*\.select\('id'\)\.eq\('catalog_id',id\)\.eq\('approved',true\)\.limit\(1\)/);
 });

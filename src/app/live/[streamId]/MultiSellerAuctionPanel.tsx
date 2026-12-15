@@ -141,6 +141,11 @@ export default function MultiSellerAuctionPanel({roomId,role,quietUnavailable=fa
    <h2 className="text-base font-semibold text-sky-300">Live auction</h2>
    {view.listingLabel&&<p className="wrap-break-word font-medium">{view.listingLabel}</p>}
    <p role="status">{seconds===0?'Time is up. Checking auction status…':labels[view.state]}</p>
+   {view.sellerPaymentFailure&&<p role="alert" className="text-sm text-orange-200">
+     {view.sellerPaymentFailure==='relist_ready'
+       ? 'The winner’s payment did not go through. The item is back in your queue and can be auctioned again.'
+       : 'The winner’s payment did not go through. Wait for the item to return to your queue before auctioning it again.'}
+   </p>}
    {view.timerMode&&view.durationSeconds&&<p className="text-sm">{timerModeLabel[view.timerMode]} · {view.durationSeconds}s{view.incrementCents?` · ${dollars(view.incrementCents)} increments`:''}</p>}
    {seconds!==null&&<p role="timer" aria-label="Time left">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</p>}
    {view.nextCents!==null&&(preparing||seconds!==null&&seconds>0)&&<p>Next bid: {dollars(view.nextCents)}</p>}

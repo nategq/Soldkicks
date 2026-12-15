@@ -118,6 +118,7 @@ jobs:
             tests/soldkicks-phase2-sandbox-browser-transport.test.mjs \
             tests/soldkicks-multi-seller-live-auction-writers.fixture.mjs \
             tests/soldkicks-phase2-live-room-merch.fixture.mjs \
+            tests/soldkicks-phase2-sandbox-room-merch.fixture.mjs \
             tests/soldkicks-multi-seller-live-proxy-timers.fixture.mjs \
             tests/soldkicks-phase2-auction-panel.test.mjs \
             tests/soldkicks-scheduled-live-shows.fixture.mjs \
@@ -134,6 +135,7 @@ jobs:
             tests/multi-seller-order-evidence-http.test.mjs
           TERMINAL_MODE=moderated node tests/soldkicks-multi-seller-live-terminal.fixture.mjs
           TERMINAL_MODE=zero node tests/soldkicks-multi-seller-live-terminal.fixture.mjs
+          node tests/soldkicks-multi-seller-live-winner-auth.fixture.mjs --setup-only
       - name: Rehearse composed production settlement with synthetic records
         run: |
           node tests/soldkicks-auction-production-operator.fixture.mjs

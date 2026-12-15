@@ -3,6 +3,7 @@ import Community from '@/components/Community';
 import {communityEnabled} from '@/lib/community-environment';
 /* Community-only import: end */
 import type {Metadata} from 'next';
+import Image from 'next/image';
 import {appShareTitle,appShareDescription,appShareImage,marketplaceHomeUrl} from '@/lib/app-sharing';
 import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
@@ -10,6 +11,7 @@ import DropWatch from '@/components/DropWatch';
 import Link from 'next/link';
 import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
 import HomeFootwearLibrary,{HomeLibraryShortcut} from '@/components/HomeFootwearLibrary';
+import InstallExperience from './get-app/InstallExperience';
 import LiveFeed from '@/components/LiveFeed';
 import {loadLiveFeed,type LiveFeedPage} from '@/lib/live-feed';
 import HomeSneakers from '@/components/HomeSneakers';
@@ -53,7 +55,11 @@ export default async function Home(){
   const publicAuctions=sellerOnboarding||liveAuctions;
   return <div className="space-y-9">
     <section className="market-hero">
-      <h1>Find your <em>next pair.</em></h1>
+      <div className="mb-4 flex items-center gap-[clamp(0.5rem,2vw,1rem)] sm:mb-5">
+        <Image src="/sold-kicks-mark.webp" alt="" width={540} height={272} className="h-auto w-[clamp(3rem,14vw,7.5rem)] shrink-0" />
+        <span className="text-[length:clamp(1.75rem,6vw,4rem)] font-black leading-none tracking-tight text-[#F58426]">SOLDKICKS</span>
+      </div>
+      <h1 className="text-white">Find your <em className="!text-white">next pair.</em></h1>
       <p>Shop Official Drops, discover new sneakers, and watch live. Sign in to talk kicks and share pickups with the SoldKicks community.</p>
       <div className="flex flex-wrap justify-center gap-2">
         <Link href="/marketplace?shop=official" className="button primary">Shop Drops <span aria-hidden="true" className="ml-3">↗</span></Link>
@@ -63,6 +69,9 @@ export default async function Home(){
         <a href="#dropwatch" className="inline-flex min-h-11 items-center text-sm font-semibold underline decoration-[#F58426]/70 underline-offset-4">New Releases · DropWatch™</a>
         {footwearLibraryEnabled()&&<HomeLibraryShortcut/>}
       </nav>
+      <div aria-label="SoldKicks app" role="group" className="mt-3">
+        <InstallExperience homepage/>
+      </div>
       <details className="mt-3 max-w-lg text-sm text-[#e3eef8]">
         <summary className="w-fit cursor-pointer rounded-sm py-2 font-medium underline decoration-white/40 underline-offset-4 marker:text-[#F58426] hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">
           See what you can do on SoldKicks

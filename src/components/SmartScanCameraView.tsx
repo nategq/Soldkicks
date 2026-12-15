@@ -1,16 +1,21 @@
 'use client';
 
+import Image from 'next/image';
 import type {ReactNode,Ref} from 'react';
 import styles from './SmartScanCameraView.module.css';
 
-export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,onCollapseResult,result,children}:{
-  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;onCollapseResult:()=>void;result?:ReactNode;children?:ReactNode;
+export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,onCollapseResult,result,frozenFrame,tracking,children}:{
+  dialogRef:Ref<HTMLDialogElement>;videoRef:Ref<HTMLVideoElement>;message:string;onClose:()=>void;onCollapseResult:()=>void;result?:ReactNode;frozenFrame?:string;tracking?:'searching'|'steady'|'locked';children?:ReactNode;
 }){
   return <dialog ref={dialogRef} aria-label="SoldKicks SmartScan™ camera" className={`smartscan-camera-view ${styles.camera}`} onCancel={event=>{
     event.preventDefault();
     if(result)onCollapseResult();else onClose();
   }}>
-    <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview"/>
+    <video ref={videoRef} autoPlay muted playsInline aria-label="Live camera preview" aria-hidden={Boolean(frozenFrame)}/>
+    {frozenFrame&&<Image unoptimized width={1024} height={1024} src={frozenFrame} alt="Clearest frame from this scan" className={styles.frozenFrame}/>}
+    {tracking&&!result&&<div className={styles.signal} data-phase={tracking} aria-hidden="true">
+      <i/><i/><i/><i/><i/><i/>
+    </div>}
     <header className={styles.header}>
       <div className={styles.brand}>
         <strong>SoldKicks SmartScan™</strong>
@@ -22,7 +27,7 @@ export default function SmartScanCameraView({dialogRef,videoRef,message,onClose,
       </div>
     </header>
     <div className="smartscan-camera-controls" inert={Boolean(result)} aria-hidden={Boolean(result)}>
-      <p>Center the whole sneaker or boot. Try a well-lit side view, or move closer to the tag.</p>
+      <p>Point at a shoe, boot, or box label.</p>
       {message&&<p role="status">{message}</p>}
       <div className="flex flex-wrap justify-center gap-2">{children}</div>
     </div>

@@ -17,3 +17,13 @@ export function stripeWebhookSecrets(env:Environment) {
     ] : []),
   ];
 }
+
+// Only call after the webhook has verified the endpoint signature and event scope.
+export function isLiveSellerStatusEvent(env:Environment,event:{
+  livemode:boolean; type:string; account?:string|null; data:{object:unknown};
+}) {
+  const object=event.data.object;
+  return env.VERCEL_ENV==='production' && event.livemode && event.type==='account.updated' &&
+    Boolean(event.account) && typeof object==='object' && object!==null &&
+    'id' in object && object.id===event.account;
+}

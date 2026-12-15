@@ -3,8 +3,10 @@
 const clipNeutral=[123,117,104] as const;
 export const clipInputSide=224;
 
-export function isWideFrame(width:number,height:number){
-  return width>0&&height>0&&Math.max(width,height)/Math.min(width,height)>=1.2;
+// Trim less of the long axis so a wide sneaker or upright boot keeps its ends.
+export function smartScanCenterSize(width:number,height:number){
+  const side=Math.min(width,height);
+  return [Math.max(1,width-2*Math.round(side*.08)),Math.max(1,height-2*Math.round(side*.08))] as const;
 }
 
 export function padClipFrame(pixels:Uint8Array|Uint8ClampedArray,width:number,height:number,size=clipInputSide){

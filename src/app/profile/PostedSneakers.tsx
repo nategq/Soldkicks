@@ -15,7 +15,7 @@ import StorefrontBidSettings,{type EndStorefrontBidResult} from './StorefrontBid
 
 const modes={buy_now:'Fixed price',timed_auction:'Timed auction',live_auction:'Queue for live'};
 
-export default function PostedSneakers({listings,suppressedIds=[],variantsEnabled=false}:{listings:ManagedListing[];suppressedIds?:string[];variantsEnabled?:boolean}){
+export default function PostedSneakers({listings,visibleListings=listings,suppressedIds=[],variantsEnabled=false}:{listings:ManagedListing[];visibleListings?:ManagedListing[];suppressedIds?:string[];variantsEnabled?:boolean}){
   const now=useClock();
   const suppressed=new Set(suppressedIds);
   const relisted=new Set(listings.map(item=>item.storefront_relisted_from).filter(Boolean));
@@ -24,9 +24,9 @@ export default function PostedSneakers({listings,suppressedIds=[],variantsEnable
       <h2>My Posted Sneakers</h2>
       <Link href="/sell/post" className="button">Post sneakers</Link>
     </div>
-    {listings.length===0&&<p className="muted">No sneakers posted yet.</p>}
+    {visibleListings.length===0&&<p className="muted">{listings.length===0?'No sneakers posted yet.':'No listings match these filters.'}</p>}
     <ul className="divide-y divide-zinc-800">
-      {listings.map(item=><PostedSneaker key={item.id} item={item} now={now} variantsEnabled={variantsEnabled} suppressed={suppressed.has(item.id)} relisted={relisted.has(item.id)}/>)}
+      {visibleListings.map(item=><PostedSneaker key={item.id} item={item} now={now} variantsEnabled={variantsEnabled} suppressed={suppressed.has(item.id)} relisted={relisted.has(item.id)}/>)}
     </ul>
   </section>;
 }

@@ -80,5 +80,13 @@ export function useSavedItems(userId:string|null){
       return isSavedListing(normalized)&&update([normalized,...current]);
     },
     remove(id:string){return update(read(key).filter(item=>item.id!==id));},
+    restore(entry:SavedListing,index:number){
+      if(!key||!isSavedListing(entry))return false;
+      const current=read(key);
+      if(current.some(item=>item.id===entry.id))return true;
+      const restored=[...current];
+      restored.splice(Math.max(0,Math.min(index,current.length)),0,entry);
+      return update(restored);
+    },
   };
 }

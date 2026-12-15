@@ -2,7 +2,15 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "soldkicks/mobile-photo-validation": false
+      "soldkicks/mobile-photo-validation": false,
+      "soldkicks/ordinary-production-review": false,
+      "soldkicks/ordinary-seller-tracking": false,
+      "soldkicks/buy-now-closed-release": false,
+      "soldkicks/dashboard-workflow-review": false,
+      "soldkicks/ordinary-setup-only-bidding": false,
+      "soldkicks/buy-now-closed-pilot-review": false,
+      "soldkicks/pilot-adoption-review": false,
+      "soldkicks/isolated-launch-rehearsal": false
     }
   },
   "redirects": [

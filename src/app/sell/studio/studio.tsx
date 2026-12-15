@@ -11,6 +11,7 @@ import LiveChat from '@/components/LiveChat';
 import {LiveRoomMerchHost} from '@/components/LiveRoomMerch';
 import DirectAuctionPanel from '@/components/DirectAuctionPanel';
 import MultiSellerAuctionPanel from '../../live/[streamId]/MultiSellerAuctionPanel';
+import RecentAuctionFailureNotice from './RecentAuctionFailureNotice';
 import ListingForm from '../post/form';
 import {browserDb} from '@/lib/browser';
 import {dollars,listingSize,send,type Room} from '@/lib/market';
@@ -175,7 +176,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
   </div>;
 }
 
-export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false,liveMultiSeller=false,liveMerch=false}:{inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean;liveMultiSeller?:boolean;liveMerch?:boolean}){
+export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false,liveMultiSeller=false,liveMerch=false,recentEndedRoomId=null}:{recentEndedRoomId?:string|null;inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean;liveMultiSeller?:boolean;liveMerch?:boolean}){
   const [inventory,setInventory]=useState(initialInventory);
   const [room,setRoom]=useState(initial);
   const [note,setNote]=useState('');
@@ -255,6 +256,8 @@ export default function Studio({inventory:initialInventory,initial,sellerId,dire
         {!hasInventory?'Post Your First Sneaker':'Post Sneakers'}
       </Link>
     </section>
+    {liveMultiSeller&&recentEndedRoomId&&recentEndedRoomId!==room?.id&&
+      <RecentAuctionFailureNotice key={recentEndedRoomId} roomId={recentEndedRoomId}/>}
     {room&&room.status!=='ended'?<><h2>{room.title}</h2>{liveMultiSeller&&room.status==='live'&&<MultiSellerAuctionPanel key={room.id} roomId={room.id} role="seller"/>}{directAuctionPanel&&!liveMultiSeller&&room.status==='live'&&<>
       {queuedDirect.length>0&&<form className="panel grid gap-3" onSubmit={prepareDirectAuction}>
         <h2>Prepare Auction</h2>

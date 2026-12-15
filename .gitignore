@@ -5,3 +5,4 @@ out/
 !.env.example
 *.tsbuildinfo
 next-env.d.ts
+/public/smartscan-models/shoe-presence-v1/

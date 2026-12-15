@@ -37,6 +37,8 @@ import {account,db,viewer,syncSeller} from '@/lib/server';
 import {dollars} from '@/lib/market';
 import {paidOrderStatuses} from '@/lib/orders';
 import {redirect} from 'next/navigation';
+import {ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
+import {ordinarySellerPage} from '@/lib/ordinary-buy-now-onboarding';
 import {independentSellerOnboardingEnabled} from '@/lib/seller-country';
 import ProfileActions,{OrderPayment} from './actions';
 import BuyerDashboardSurface from './BuyerDashboardSurface';
@@ -50,7 +52,7 @@ const views = [
   {key:'notices',label:'Account Notices',href:'/profile?view=notices'},
 ] as const;
 
-export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string;noticePage?:string;page?:string}>}){
+export default async function Profile({searchParams}:{searchParams:Promise<{view?:string;username?:string;bio?:string;delivery?:string;purchaseStatus?:string;noticePage?:string;page?:string}>}){
   const params=await searchParams;
   const user=await viewer();
   if(!user) redirect('/login');
@@ -94,9 +96,9 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       </div>
     </header>}>
     <nav aria-label="Buyer dashboard shortcuts" className="flex flex-wrap gap-2">
-      {accessibleViews.slice(0,enhanced?4:3).map(item=><Link key={item.key} href={item.href}
+      {accessibleViews.filter(item=>item.key!=='seller').map(item=><Link key={item.key} href={item.href}
         aria-current={current.key===item.key?'page':undefined}
-        className={'button min-h-11 '+(current.key===item.key?'border-[#529ad0] bg-[#142c46]':'')}>
+        className={'button min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 '+(current.key===item.key?'border-[#529ad0] bg-[#142c46]':'')}>
         {item.label}
       </Link>)}
     </nav>
@@ -105,9 +107,9 @@ export default async function Profile({searchParams}:{searchParams:Promise<{view
       <Link href="/profile?view=notices" className="underline">Read your account notices</Link>
     </aside>}
     {current.key==='purchases'&&<VaultShortcut/>}
-    {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} enhanced={enhanced}/>}
+    {current.key==='purchases'&&<BuyerPurchases userId={user.id} delivery={params.delivery} purchaseStatus={params.purchaseStatus} enhanced={enhanced}/>}
     {enhanced&&current.key==='favorites'&&<BuyerShops favorites page={page}/>}
-    {current.key==='saved'&&<SavedItems userId={user.id}/>}
+    {current.key==='saved'&&<SavedItems key={user.id} userId={user.id}/>}
     {current.key==='settings'&&<AccountSettings user={user} result={params.username} enhanced={enhanced}/>}
     {!enhanced&&current.key==='seller'&&<LegacySellerAccount user={user}/>}
     {current.key==='notices'&&<ModerationNotices page={params.noticePage}/>}
@@ -120,7 +122,7 @@ async function LegacySellerAccount({user}:{user:User}){
 }
 
 type CurrentBid={amount_cents:number;listing:{id:string;model_name:string}};
-async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery?:string;enhanced:boolean}){
+async function BuyerPurchases({userId,delivery,purchaseStatus,enhanced}:{userId:string;delivery?:string;purchaseStatus?:string;enhanced:boolean}){
   const client=await db();
   const now=new Date().toISOString();
   const [{data:orders,error},{data:wins,error:winError},bidResult,spendResult]=await Promise.all([
@@ -162,7 +164,7 @@ async function BuyerPurchases({userId,delivery,enhanced}:{userId:string;delivery
         {item.model_name} · {dollars(item.high_bid_cents)}<OrderPayment listingId={item.id} label="Pay winning bid"/>
       </li>)}</ul>
     </div>}
-    <Purchases orders={purchases} unavailable={Boolean(error)} delivery={delivery} receiptOrderIds={receiptOrderIds}/>
+    <Purchases orders={purchases} unavailable={Boolean(error)} delivery={delivery} purchaseStatus={purchaseStatus} receiptOrderIds={receiptOrderIds}/>
   </>;
 }
 
@@ -207,10 +209,17 @@ async function AccountSettings({user,result,enhanced}:{user:User;result?:string;
 async function SellerTools({user,separate=false}:{user:User;separate?:boolean}){
   const userId=user.id;
   const onboardingOpen=independentSellerOnboardingEnabled(process.env);
+  const buyNow=ordinarySettings();
   const [seller,client,privateSetup,openSetup]=await Promise.all([onboardingOpen?syncSeller():account(),db(),
     onboardingOpen?false:canShowPrivateSellerSetup(user),canShowOpenSellerSetup(user,true)]);
   const [inventory,suppressed]=await Promise.all([loadInventory(client,userId),loadSuppressedStorefrontStarts(client)]);
   return <>
+    {buyNow?.livemode&&<section className="panel space-y-2">
+      <h2>Sell sneakers with Buy Now</h2>
+      <p className="muted text-sm">Complete U.S. seller verification securely through Stripe Express.</p>
+      {buyNow.onboardingOnly&&<p className="muted text-sm">Seller setup is open. Listings and buyer checkout are not open yet.</p>}
+      <Link href={ordinarySellerPage} className="button primary inline-flex min-h-11 items-center">Set up Buy Now selling</Link>
+    </section>}
     {openSetup&&!privateSetup&&<section className="panel space-y-2">
       <h2>Set up auction selling</h2>
       <Link href={openSellerSetupPath} className="button primary inline-flex min-h-11 items-center">Become a Seller</Link>
