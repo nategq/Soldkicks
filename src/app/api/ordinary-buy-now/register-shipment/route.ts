@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {admin,RequestError} from '@/lib/server';
 import {ordinaryConfig} from '@/lib/ordinary-buy-now-runtime';
 import {readLimitedCarrierBody} from '@/lib/marketplace-preview-carrier';
+import {ordinaryBetaShipTo,ordinaryOregonPilotShipTo,sameOrdinaryShipTo} from '@/lib/ordinary-beta-shipping';
 import {sellerTrackingEnabled} from '@/lib/ordinary-shipment-submission';
 
 function hasRegistrarAccess(request:Request){
@@ -38,11 +39,26 @@ export async function POST(request:Request) {
     if(!hasRegistrarAccess(request))return new Response(null,{status:401});
     const raw=await readLimitedCarrierBody(request,4096);
     if(!raw)return new Response(null,{status:400});
-    const {orderId,trackingNumber,carrierCode}=z.object({
+    const {orderId,trackingNumber,carrierCode,labelShipTo}=z.object({
       orderId:z.uuid(),trackingNumber:z.string().regex(/^[A-Za-z0-9]{4,80}$/).transform(v=>v.toUpperCase()),
       carrierCode:z.number().int().positive().max(2147483647),
+      labelShipTo:z.unknown().optional(),
     }).strict().parse(JSON.parse(raw.toString('utf8')));
     const db=admin();
+    if(config.livemode){
+      // The trusted registrar supplies the actual carrier label address, not a
+      // buyer-supplied tracking event. Address evidence stays out of filter URLs.
+      const label=ordinaryBetaShipTo.safeParse(labelShipTo);
+      if(!label.success||!ordinaryOregonPilotShipTo(label.data))return new Response(null,{status:400});
+      const [order,admission]=await Promise.all([
+        db.from('ordinary_buy_now_orders').select('beta_ship_to,shipping').eq('id',orderId)
+          .eq('livemode',true).eq('state','paid').is('hold_reason',null).maybeSingle(),
+        db.rpc('ordinary_buy_now_live_beta_attested',{p_order:orderId}),
+      ]);
+      if(order.error||admission.error)return new Response(null,{status:503});
+      if(!order.data||admission.data!==true||!sameOrdinaryShipTo(label.data,order.data.beta_ship_to)||
+        !sameOrdinaryShipTo(order.data.shipping,order.data.beta_ship_to))return new Response(null,{status:409});
+    }
     const now=new Date().toISOString();
     const {data,error}=await db.from('ordinary_buy_now_orders').update({
       tracking_number:trackingNumber,carrier_code:carrierCode,tracking_tag:'skord_'+randomBytes(24).toString('hex'),registered_at:now,

@@ -33,7 +33,7 @@ export default async function Layout({children}:{children:React.ReactNode}) {
   const variants=listingVariantBrowsingEnabled();
   const variantTestCheckout=variants&&Boolean(user?.email_confirmed_at&&isOfficialVariantQaBuyer(user.email)&&
     isolatedOfficialVariantQa(process.env,'https://'+(await headers()).get('host')));
-  return <html lang="en"><body><CheckoutAvailabilityProvider value={{variants,variantTestCheckout,official:canBuy(true),ordinary:Boolean(ordinarySettings())&&!ordinaryCheckoutIntakePaused(process.env),independent:canBuy(false),storefrontSettlement:storefrontSettlementEnabled(process.env)}}><BroadcastProvider><AdminModerationProvider value={isAdmin}>
+  return <html lang="en"><body><CheckoutAvailabilityProvider value={{variants,variantTestCheckout,official:canBuy(true),ordinary:Boolean(ordinarySettings())&&!ordinaryCheckoutIntakePaused(process.env),ordinaryOregonPilot:ordinarySettings()?.livemode===true,independent:canBuy(false),storefrontSettlement:storefrontSettlementEnabled(process.env)}}><BroadcastProvider><AdminModerationProvider value={isAdmin}>
     <SiteBack/>
     <header className="site-header z-20 border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0">
       <SiteNavigation signedIn={Boolean(user)} community={communityEnabled()} modelLibrary={footwearLibraryEnabled()}/>
