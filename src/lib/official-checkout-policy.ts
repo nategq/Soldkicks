@@ -1,8 +1,9 @@
+import {officialFirstSaleConfigured} from './official-first-sale.mjs';
 type Env=Record<string,string|undefined>;
 
 export function officialLiveCheckoutEnabled(env:Env){
   return env.VERCEL_ENV==='production' && env.STRIPE_MODE==='test' &&
-    env.OFFICIAL_LIVE_CHECKOUT_ENABLED==='true';
+    env.OFFICIAL_LIVE_CHECKOUT_ENABLED==='true' && officialFirstSaleConfigured(env);
 }
 
 export function checkoutRoute(env:Env,item:{is_official:boolean;listing_type:string}|null,roomId?:string){

@@ -13,7 +13,7 @@ test('no global Stripe flag enables the legacy marketplace or disables the launc
     for (const listing_type of ['buy_now', 'live_auction', 'timed_auction']) {
       assert.equal(checkoutRoute(production, {is_official: false, listing_type}), 'preview');
     }
-    assert.equal(checkoutRoute(production, {is_official: true, listing_type: 'buy_now'}), mode === 'test' ? 'official-live' : 'preview');
+    assert.equal(checkoutRoute(production, {is_official: true, listing_type: 'buy_now'}), 'preview');
   }
   assert.equal(checkoutRoute({VERCEL_ENV: 'preview', STRIPE_MODE: 'live'}, {is_official: false, listing_type: 'buy_now'}), 'preview');
   assert.equal(checkoutRoute({VERCEL_ENV: 'preview', STRIPE_MODE: 'test'}, {is_official: false, listing_type: 'buy_now'}), 'configured');

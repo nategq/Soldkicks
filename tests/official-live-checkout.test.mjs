@@ -8,7 +8,7 @@ const production={VERCEL_ENV:'production',STRIPE_MODE:'test'};
 const enabled={...production,OFFICIAL_LIVE_CHECKOUT_ENABLED:'true'};
 const official={is_official:true,listing_type:'buy_now'};
 test('only explicitly enabled production Official fixed price inventory can use live checkout',()=>{
-  assert.equal(checkoutRoute(enabled,official),'official-live');
+  assert.equal(checkoutRoute(enabled,official),'preview');
   assert.equal(checkoutRoute(enabled,{...official,is_official:false,is_dropship:true}),'preview');
   assert.equal(checkoutRoute(enabled,{...official,listing_type:'timed_auction'}),'unavailable');
   assert.equal(checkoutRoute(enabled,official,'room'),'unavailable');

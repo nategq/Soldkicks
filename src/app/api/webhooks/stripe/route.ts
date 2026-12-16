@@ -57,6 +57,10 @@ export async function POST(request:Request) {
     if (event.type==='checkout.session.completed' || event.type==='checkout.session.async_payment_succeeded') {
       const session=event.data.object;
       if (session.mode==='payment' && session.payment_status==='paid' && session.metadata?.order_id) {
+        if(session.livemode&&session.metadata.official_shipping_digest){
+          await handleOfficialLiveWebhook(event);
+          return Response.json({received:true});
+        }
         const legacy=session as typeof session & {shipping_details?: Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
         const shipping=session.collected_information?.shipping_details ?? legacy.shipping_details ?? null;
         if (session.currency!=='usd') throw new Error('Unexpected order currency');
@@ -72,7 +76,7 @@ export async function POST(request:Request) {
           if(typeof session.payment_intent!=='string') throw new Error('Missing official payment intent');
           const payment=await officialPayment(billing,session.payment_intent);
           if(!payment || payment.orderId!==session.metadata.order_id || payment.intent.livemode!==session.livemode ||
-             payment.intent.status!=='succeeded' || payment.intent.amount_received!==session.amount_total) {
+             payment.intent.status!=='succeeded' || payment.intent.amount_received!==session.amount_total || payment.intent.metadata.official_shipping_digest) {
             throw new Error('Official payment mismatch');
           }
           const completed=await client.rpc('complete_official_checkout',{

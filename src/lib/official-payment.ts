@@ -8,6 +8,8 @@ export async function officialPayment(billing:Stripe,paymentIntent:string) {
   if(!orderId) return null;
   if(intent.transfer_data || intent.application_fee_amount || intent.currency!=='usd') throw new Error('Invalid official payment');
   const charge=typeof intent.latest_charge==='object'?intent.latest_charge:null;
+  if(intent.metadata.official_shipping_digest&&intent.status==='succeeded'&&charge?.payment_method_details?.type!=='card')
+    throw new Error('Official first sale requires card settlement');
   const balance=typeof charge?.balance_transaction==='object'?charge.balance_transaction:null;
   let refunded=0;
   if(charge){

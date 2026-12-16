@@ -25,7 +25,7 @@ test('storefront production opt-in requires this live project and does not cross
     {NEXT_PUBLIC_SUPABASE_URL:sandbox},{VERCEL_ENV:'preview'},{STRIPE_MODE:'live'},
     {LIVE_AUCTION_AUTOPAY_ENABLED:'true'},
   ])assert.equal(productionStorefrontEnabled({...live,...change}),false);
-  assert.equal(checkoutRoute(live,item),'official-live');
+  assert.equal(checkoutRoute(live,item),'preview');
   assert.equal(checkoutRoute(live,{...item,is_official:false}),'preview');
   assert.equal(checkoutRoute(live,{...item,listing_type:'live_auction'}),'unavailable');
   assert.equal(independentSellerOnboardingEnabled(live),false);

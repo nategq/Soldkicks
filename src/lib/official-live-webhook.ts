@@ -1,5 +1,6 @@
 import 'server-only';
 import type Stripe from 'stripe';
+import {officialFirstSaleCardOnly,officialFirstSaleCents,officialFirstSaleListing,officialFirstSaleShippingDigest} from './official-first-sale.mjs';
 import {z} from 'zod';
 import {notifyOrder} from './email';
 import {matchesOfficialLiveOrder} from './official-checkout-policy';
@@ -12,7 +13,7 @@ export async function handleOfficialLiveWebhook(event:Stripe.Event){
   async function lookup(id:string|undefined){
     if(!z.uuid().safeParse(id).success)return null;
     const {data,error}=await client.from('orders')
-      .select('id,is_official,payment_livemode,fee_cents,stripe_account_id,stripe_session_id,amount_cents')
+      .select('id,listing_id,is_official,payment_livemode,fee_cents,stripe_account_id,stripe_session_id,amount_cents')
       .eq('id',id!).maybeSingle();
     if(error)throw error;
     return data&&matchesOfficialLiveOrder(data)?data:null;
@@ -36,7 +37,14 @@ export async function handleOfficialLiveWebhook(event:Stripe.Event){
     if(!payment||payment.orderId!==order.id||!payment.intent.livemode||payment.intent.status!=='succeeded'||
       payment.intent.amount_received!==order.amount_cents) throw new Error('Official payment mismatch');
     const legacy=session as typeof session & {shipping_details?:Stripe.Checkout.Session.CollectedInformation.ShippingDetails};
-    const shipping=session.collected_information?.shipping_details??legacy.shipping_details??null;
+    const collected=session.collected_information?.shipping_details??legacy.shipping_details??null;
+    const pin=session.metadata?.official_shipping_digest;
+    const pinned=payment.intent.shipping;
+    if((pin||payment.intent.metadata.official_shipping_digest)&&
+      (!pin||!/^[a-f0-9]{64}$/.test(pin)||order.listing_id!==officialFirstSaleListing||
+      order.amount_cents!==officialFirstSaleCents||!officialFirstSaleCardOnly(session.payment_method_types)||collected||!pinned||payment.intent.metadata.official_shipping_digest!==pin||
+      officialFirstSaleShippingDigest(pinned)!==pin))throw new Error('Official shipping proof mismatch');
+    const shipping=pin?pinned:collected;
     const result=await client.rpc('complete_official_checkout',{
       p_order:order.id,p_session:session.id,p_amount:order.amount_cents,p_shipping:shipping,
       p_buyer_name:session.customer_details?.name??shipping?.name??null,p_email:session.customer_details?.email??session.customer_email??null,
