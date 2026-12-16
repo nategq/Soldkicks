@@ -4,7 +4,7 @@ import {communityEnabled} from '@/lib/community-environment';
 /* Community-only import: end */
 import type {Metadata} from 'next';
 import Image from 'next/image';
-import {appShareTitle,appShareDescription,appShareImage,marketplaceHomeUrl} from '@/lib/app-sharing';
+import {appShareImage,marketplaceHomeUrl} from '@/lib/app-sharing';
 import {Suspense} from 'react';
 import DropNews from '@/components/DropNews';
 import DropWatch from '@/components/DropWatch';
@@ -23,11 +23,14 @@ import {defaultFeedPreference,loadBuyerFeedPreference} from '@/lib/buyer-feed';
 import {configured,db,viewer} from '@/lib/server';
 import {homepageBrands,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
 
+const homeTitle='Sneaker Marketplace & Independent Sneaker Shops | SoldKicks';
+const homeDescription='Discover new and pre-owned sneakers from independent sellers and boutiques. Browse listings, follow releases and explore the SoldKicks footwear catalog.';
 export const metadata: Metadata = {
-  title:{absolute:appShareTitle},
-  description:appShareDescription,
+  title:{absolute:homeTitle},
+  description:homeDescription,
   alternates:{canonical:marketplaceHomeUrl+'/'},
-  openGraph:{url:marketplaceHomeUrl+'/',siteName:'SoldKicks',type:'website',title:appShareTitle,description:appShareDescription,images:[appShareImage]},
+  twitter:{card:'summary_large_image',title:homeTitle,description:homeDescription,images:[appShareImage]},
+  openGraph:{url:marketplaceHomeUrl+'/',siteName:'SoldKicks',type:'website',title:homeTitle,description:homeDescription,images:[appShareImage]},
 };
 
 export default async function Home(){
@@ -54,6 +57,7 @@ export default async function Home(){
   const {sellerOnboarding,liveAuctions}=await launchStatus;
   const publicAuctions=sellerOnboarding||liveAuctions;
   return <div className="space-y-9">
+    <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"WebSite",name:"SoldKicks",url:marketplaceHomeUrl+"/"})}</script>
     <section className="market-hero">
       <div className="mb-4 flex items-center gap-[clamp(0.5rem,2vw,1rem)] sm:mb-5">
         <Image src="/sold-kicks-mark.webp" alt="" width={540} height={272} className="h-auto w-[clamp(3rem,14vw,7.5rem)] shrink-0" />

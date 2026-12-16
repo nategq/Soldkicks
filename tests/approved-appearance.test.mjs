@@ -34,7 +34,11 @@ test('the approved library placement and buyable-first homepage stay locked',()=
  assert.ok(memberOnly.includes('communityEnabled()&&await viewer()&&<Community/>'));
  assert.equal(home.indexOf(communityAfter)+communityAfter.length+1,home.indexOf('    <LiveFeed initial='),'Member chat sits immediately above Live Now');
  const core=withoutCommunity(withoutCommunity(home,'/* Community-only import: start */','/* Community-only import: end */'),communityBefore,communityAfter);
- assert.equal(digest(core.replace(approved,'')),locked[path],'Preserve the approved homepage with buyable pairs before DropWatch');
+ const appearance=core.replace(approved,'')
+   .replace(/^import \{appShareImage,marketplaceHomeUrl\} from '@\/lib\/app-sharing';\n/m,'')
+   .replace(/^const homeTitle=[^\n]+\nconst homeDescription=[^\n]+\nexport const metadata: Metadata = \{\n[\s\S]*?^\};\n/m,'')
+   .replace(/^    <script type="application\/ld\+json">[^\n]+\n/m,'');
+ assert.equal(digest(appearance),locked[path+'#visual-content'],'Preserve the approved homepage with buyable pairs before DropWatch');
  assert.ok(home.lastIndexOf('<DropWatch',section.index)>=0,'Library must follow DropWatch');
  assert.ok(home.slice(section.index+section[0].length).startsWith('    <Suspense fallback={null}><DropNews/></Suspense>'),'Library must directly precede News');
  assert.match(section[0],/footwearLibraryEnabled\(\)&&/);

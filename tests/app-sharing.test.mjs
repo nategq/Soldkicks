@@ -7,11 +7,11 @@ test('native app share uses canonical production install URL even from a Preview
   let payload;
   const result=await shareAppLink({share: async (value)=>{payload=value;},clipboard:{writeText(){assert.fail('unexpected copy');}}});
   assert.equal(result,'shared');
-  assert.equal(payload.title,'Buy, Sell & Bid in Live Auctions on Sneakers | SoldKicks');
+  assert.equal(payload.title,'Sneaker Marketplace & Independent Sneaker Shops | SoldKicks');
   assert.equal(payload.url,'https://soldkicks.com/get-app');
   assert.equal(payload.text,appShareInvitation);
-  assert.match(payload.text,/bid in Live Auctions on authentic sneakers/);
-  assert.match(payload.text,/Home Screen—no app store download needed: Sneaker Marketplace: https:\/\/soldkicks\.com$/);
+  assert.doesNotMatch(payload.text,/bid in Live Auctions/i);
+  assert.match(payload.text,/Home Screen: https:\/\/soldkicks\.com$/);
 });
 
 test('dismissed share menu does not copy; unsupported sharing uses clipboard or manual copy',async()=>{
@@ -140,13 +140,13 @@ test('footer places the single share button directly before Follow and above pol
   assert.doesNotMatch(install,/<footer/);
 });
 
-test('SoldKicks pages specify auction-forward OG titles and their own canonical URLs',()=>{
+test('SoldKicks pages specify truthful OG titles and their own canonical URLs',()=>{
   const paths=['page.tsx','marketplace/layout.tsx','get-app/content.tsx'];
   for(const path of paths){
     const page=readFileSync(new URL('../src/app/'+path,import.meta.url),'utf8');
-    assert.match(page,/title:\{absolute:appShareTitle\}/);
-    assert.match(page,/openGraph:\{[^\n]+title:appShareTitle[^\n]+images:\[appShareImage\]/);
+    assert.match(page,/title:\{absolute:(?:appShareTitle|homeTitle)\}/);
+    assert.match(page,/openGraph:\{[^\n]+title:(?:appShareTitle|homeTitle)[^\n]+images:\[appShareImage\]/);
     assert.match(page,/alternates:\{canonical:/);
   }
-  assert.equal(appShareTitle,'Buy, Sell & Bid in Live Auctions on Sneakers | SoldKicks');
+  assert.equal(appShareTitle,'Sneaker Marketplace & Independent Sneaker Shops | SoldKicks');
 });

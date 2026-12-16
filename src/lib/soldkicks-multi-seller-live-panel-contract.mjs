@@ -53,7 +53,10 @@ export function readMultiSellerLivePanel(input,{roomId,role,verification=false})
  const canBid=role==='buyer'&&input.payments===true&&input.canBid===true;
  const canCancel=role==='seller'&&input.payments===true&&Boolean(roundId)&&
   (state==='preparing'||state==='closed'&&input.startsAt===null);
- return {roomId,role,state,roundId,payments:input.payments,clock,end,nextCents,readyCount,lots,canBid,
+ const sellerPaymentFailure=role==='seller'&&!verification&&(
+   state==='closed'&&input.sellerPaymentFailure==='relist_pending'||
+   state==='idle'&&input.sellerPaymentFailure==='relist_ready')?input.sellerPaymentFailure:null;
+ return {roomId,role,state,roundId,sellerPaymentFailure,payments:input.payments,clock,end,nextCents,readyCount,lots,canBid,
   enhancedBidding,timerMode:durationSeconds?timerMode:null,durationSeconds,incrementCents,
   yourMaxCents:canBid&&enhancedBidding&&validCents(input.yourMaxCents)?input.yourMaxCents:null,
   leading:canBid&&enhancedBidding&&input.leading===true,

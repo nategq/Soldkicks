@@ -17,7 +17,7 @@ import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
 import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
 import {storefrontPreviewNotice,storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {stripeHostedTestCheckoutUrl} from '@/lib/storefront-preview-policy';
-import {boxLabels,conditionLabels,dollars,send,type Listing} from '@/lib/market';
+import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
 
 export function useClock(){
   const [now,setNow]=useState<number|null>(null);
@@ -95,7 +95,7 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
     }catch(error){setNote((error as Error).message);setBusy(false);}
   }
   return <article className={compact?'rounded-xl bg-zinc-950/85 p-4 backdrop-blur-md':'panel p-0 overflow-hidden'}>
-    {compact&&item.photo_urls[0]&&<Image unoptimized width={80} height={80} src={item.photo_urls[0]} alt={item.brand+' '+item.model_name} className="mb-2 size-20 rounded-lg object-cover"/>}
+    {compact&&item.photo_urls[0]&&<Image unoptimized width={80} height={80} src={item.photo_urls[0]} alt={[item.brand,item.model_name,item.main_color,listingSize(item)].filter(Boolean).join(' · ')} className="mb-2 size-20 rounded-lg object-cover"/>}
     {!compact&&<ListingPhotoGallery key={item.id} photos={item.photo_urls} title={item.brand+' '+item.model_name}/>}
     <div className={compact?'space-y-2':'space-y-2 p-5'}>
       <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">{item.brand} · {item.product_category==='streetwear'?'Streetwear':'Sneakers'}</p>

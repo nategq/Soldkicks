@@ -1,3 +1,4 @@
+import {appShareImage} from '@/lib/app-sharing';
 import type {Metadata} from 'next';
 import InnerBrandSurface from '@/components/InnerBrandSurface';
 import PublicScanner from './scanner';
@@ -6,9 +7,13 @@ import {hasSoldKicksAdminAccess} from '@/lib/soldkicks-admin-access.mjs';
 import {footwearLibraryEnabled} from '@/lib/footwear-library-rollout';
 import {smartScanApprovedReferencesEnabled} from '@/lib/smartscan-reference-scope';
 
+const scanTitle='Free Sneaker Scanner & Shoe Identifier';
+const scanDescription='Identify sneakers by appearance, barcode, label or style code with SmartScan. No account needed. Identification does not authenticate a pair.';
 export const metadata:Metadata={
-  title:'SoldKicks SmartScan™ | Scan Sneakers Free',
-  description:'Use the SoldKicks SmartScan camera to automatically look up footwear by appearance or by an optional label, barcode, or style code. No account needed.',
+  title:scanTitle,
+  description:scanDescription,
+  openGraph:{title:scanTitle,description:scanDescription,url:'/scan',siteName:'SoldKicks',images:[appShareImage]},
+  twitter:{card:'summary_large_image',title:scanTitle,description:scanDescription,images:[appShareImage]},
   alternates:{canonical:'/scan'},
 };
 

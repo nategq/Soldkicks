@@ -3,6 +3,7 @@ import {db,origin,validRequestOrigin} from '@/lib/server';
 import {authRedirect,finishEmailLink,linkHeaders} from '@/lib/auth-link-response';
 import {inviteSessionMatches,privateSellerSetupDestination} from '@/lib/seller-invite-landing.mjs';
 import {studioLandingPath} from '@/lib/studio-signin';
+import {sellerSignupDestination} from '@/lib/seller-entry.mjs';
 import {ordinarySellerEntry,ordinarySellerVerifiedEmailDestination} from '@/lib/ordinary-seller-signin';
 import {ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
 
@@ -71,5 +72,7 @@ export async function POST(request:Request) {
       data.user.email_confirmed_at,Boolean(ordinarySettings()));
     if(destination)return authRedirect(destination);
   }
+  const sellerDestination=sellerSignupDestination(type,data.user,data.session.user);
+  if(sellerDestination)return authRedirect(sellerDestination);
   return finishEmailLink(auth,data.session,data.user,type==='recovery');
 }

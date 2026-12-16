@@ -27,9 +27,10 @@ export async function proxy(request: NextRequest) {
       path:listingIntentPath,httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'||request.nextUrl.protocol==='https:',
       maxAge:listingIntentTtlSeconds,
     });
-    if(process.env.VERCEL_ENV==='production'&&pathname===auctionSellerSetupPath&&request.method==='GET'&&
+    const sellerIntent=pathname===auctionSellerSetupPath?'1':pathname==='/profile'&&request.nextUrl.searchParams.get('view')==='seller'?'profile':null;
+    if(process.env.VERCEL_ENV==='production'&&sellerIntent&&request.method==='GET'&&
        request.headers.get('sec-fetch-mode')==='navigate'){
-      redirect.cookies.set(auctionSellerIntentCookie,'1',{path:studioLandingPath,httpOnly:true,sameSite:'lax',secure:true,maxAge:1800});
+      redirect.cookies.set(auctionSellerIntentCookie,sellerIntent,{path:studioLandingPath,httpOnly:true,sameSite:'lax',secure:true,maxAge:1800});
     }
     return finish(redirect);
   };

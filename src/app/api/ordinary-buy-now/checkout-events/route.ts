@@ -113,7 +113,7 @@ export async function POST(request:Request) {
         .eq('charge_id',chargeId).eq('intent_id',intentId).maybeSingle();
       if(seen.error||!seen.data||!ordinaryFinancialReviewAlreadyHeld(reason,seen.data.hold_reason))return new Response(null,{status:503});
       if(local.livemode&&event.type==='charge.refunded'&&seen.data.hold_reason==='refund-review'&&charge.refunded===true){
-        await reconcileOrdinaryVerifiedFullRefund(event,{
+        const reconciliation=await reconcileOrdinaryVerifiedFullRefund(event,{
           id:orderId,accountId:stripeAccount,chargeId,intentId,totalCents:seen.data.total_cents,
           livemode:true,state:seen.data.state,holdReason:seen.data.hold_reason,
         },stripe,async proof=>{
@@ -124,6 +124,8 @@ export async function POST(request:Request) {
           if(result.error)throw new RequestError('Refund evidence unavailable.',503);
           return result.data===true;
         },true);
+        // Keep the provider delivery retryable while exact refund proof is unavailable.
+        if(reconciliation==='review_required')return new Response(null,{status:503});
       }
       return new Response(null,{status:204});
     }

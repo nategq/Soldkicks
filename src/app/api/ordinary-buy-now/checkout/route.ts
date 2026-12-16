@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {ordinaryBuyNowCapRehearsal} from '@/lib/ordinary-buy-now-cap-rehearsal';
 import {z} from 'zod';
 import {ordinaryBetaShipTo,sameOrdinaryShipTo} from '@/lib/ordinary-beta-shipping';
@@ -25,7 +26,8 @@ export const POST=endpoint(async request=>{
     throw new RequestError('This pair is unavailable for checkout.',409);
   if(capRehearsal&&config.livemode)throw new RequestError('Beta checkout is unavailable.',503);
   const {data:order,error}=await (capMode==='live'
-    ?db.rpc('reserve_ordinary_buy_now_live_beta',{p_listing:listingId,p_buyer:buyer.id})
+    ?db.rpc('reserve_ordinary_buy_now_live_beta',{p_listing:listingId,p_buyer:buyer.id,
+      p_ship_to_sha256:createHash('sha256').update(JSON.stringify(destination.data),'utf8').digest('hex')})
     :capMode==='sandbox'
     ?db.rpc('reserve_ordinary_buy_now_cap_rehearsal',{p_listing:listingId,p_buyer:buyer.id})
     :db.rpc('reserve_ordinary_buy_now',{p_listing:listingId,p_buyer:buyer.id,p_livemode:false})

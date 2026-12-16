@@ -1,3 +1,5 @@
+import {appShareImage} from '@/lib/app-sharing';
+import type {Metadata} from 'next';
 import UpcomingShows from '@/components/UpcomingShows';
 import {loadUpcomingShows} from '@/lib/scheduled-live-shows';
 import Link from 'next/link';
@@ -5,6 +7,8 @@ import LiveFeed from '@/components/LiveFeed';
 import {communityEnabled} from '@/lib/community-environment';
 import {liveDirectoryPageSize,loadLiveFeed} from '@/lib/live-feed';
 import {configured,db} from '@/lib/server';
+
+export const metadata:Metadata={title:'Live Sneaker Shows & Seller Rooms',description:'Find sneaker shows and upcoming livestreams. Browse seller rooms and check individual show status for availability.',alternates:{canonical:'/live-rooms'},openGraph:{title:'Live Sneaker Shows & Seller Rooms',description:'Find sneaker shows and upcoming livestreams. Browse seller rooms and check individual show status for availability.',url:'/live-rooms',siteName:'SoldKicks',images:[appShareImage]},twitter:{card:'summary_large_image',title:'Live Sneaker Shows & Seller Rooms',description:'Find sneaker shows and upcoming livestreams. Browse seller rooms and check individual show status for availability.',images:[appShareImage]}};
 
 export default async function LiveRooms(){
   const enabled=configured();

@@ -20,7 +20,9 @@ export async function GET(request:NextRequest) {
   const releaseId=releaseIntentId(rawIntent);
   const drop=releaseId?await findPublicDrop(client,releaseId).catch(()=>null):null;
   const sellerIntent=request.cookies.get(auctionSellerIntentCookie)?.value;
-  const sellerSetup=process.env.VERCEL_ENV==='production'&&sellerIntent==='1'?auctionSellerSetupPath:null;
+  const sellerSetup=process.env.VERCEL_ENV==='production'
+    ?sellerIntent==='1'?auctionSellerSetupPath:sellerIntent==='profile'?'/profile?view=seller':null
+    :null;
   const response=redirect(sellerSetup??releaseListingResume(access,drop?.id)??privateSellerSetupDestination(process.env,data.user)??studioDestination(access));
   if(sellerIntent!==undefined)response.cookies.set(auctionSellerIntentCookie,'',{
     path:studioLandingPath,httpOnly:true,sameSite:'lax',secure:true,maxAge:0,

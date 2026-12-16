@@ -1,3 +1,4 @@
+import {appShareImage} from '@/lib/app-sharing';
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
@@ -12,10 +13,13 @@ import ReturnToResult from './ReturnToResult';
 const categories=[['sneakers','Sneakers'],['boots','Boots'],['dress_shoes','Dress shoes'],['casual','Casual footwear'],['designer','Designer footwear'],['other','Other']];
 export const dynamic='force-dynamic';
 export async function generateMetadata({searchParams}:{searchParams:Promise<LibraryParams>}):Promise<Metadata>{
+ const title='Sneaker & Footwear Library: Models, Colorways and Style Codes';
+ const description='Look up sneaker and footwear models by brand, colorway or style code. Browse catalog details and see matching listings when available.';
  const filters=footwearLibraryQuery(parseFootwearLibraryFilters(await searchParams));
  return {
-  title:'SoldKicks Footwear Library™',
-  description:'Search verified footwear by brand, style, colorway or SKU. Discover real footwear and find available pairs. Free, no account needed.',
+  title,description,
+  openGraph:{title,description,url:footwearLibraryPath,siteName:'SoldKicks',images:[appShareImage]},
+  twitter:{card:'summary_large_image',title,description,images:[appShareImage]},
   alternates:{canonical:'https://soldkicks.com/footwear-library'},
   ...(!footwearLibraryIndexable()||filters?{robots:{index:false,follow:false}}:{}),
  };

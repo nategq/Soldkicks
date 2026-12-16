@@ -1,3 +1,4 @@
+import {marketSeo} from '@/lib/sneaker-search-metadata';
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {sellerShopHandle} from '@/lib/storefront-boutique';
@@ -13,6 +14,8 @@ import {liveDirectoryPageSize,loadLiveFeed,marketplaceLivePreviewSize,type LiveF
 import {footwearBrowseCategory,loadMarketplaceCards,marketplaceHref,parseMarketplaceParams,type BrowseItem,type MarketplaceParams} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
 import {configured,db} from '@/lib/server';
+
+export async function generateMetadata({searchParams}:{searchParams:Promise<MarketplaceParams>}){return marketSeo(await searchParams);}
 
 export default async function Browse({searchParams}:{searchParams:Promise<MarketplaceParams>}){
   const params=await searchParams;

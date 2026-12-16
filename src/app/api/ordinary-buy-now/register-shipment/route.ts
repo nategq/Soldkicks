@@ -19,13 +19,25 @@ export async function GET(request:Request){
     const config=ordinaryConfig();
     if(!sellerTrackingEnabled()||new URL(request.url).origin!==config.origin)return new Response(null,{status:404});
     if(!hasRegistrarAccess(request))return new Response(null,{status:401});
-    const {data,error}=await admin().from('ordinary_buy_now_orders')
-      .select('id,seller_tracking_number,seller_tracking_carrier,seller_tracking_submitted_at')
-      .eq('livemode',config.livemode).eq('state','paid').is('hold_reason',null)
-      .not('shipping','is',null).is('registered_at',null).not('seller_tracking_submitted_at','is',null)
-      .order('seller_tracking_submitted_at',{ascending:true}).order('id',{ascending:true}).limit(50);
-    if(error)return new Response(null,{status:503});
-    return Response.json({pending:data},{headers:{'Cache-Control':'private, no-store'}});
+    const db=admin();
+    const [pending,reconciliation]=await Promise.all([
+      db.from('ordinary_buy_now_orders')
+        .select('id,seller_tracking_number,seller_tracking_carrier,seller_tracking_submitted_at')
+        .eq('livemode',config.livemode).eq('state','paid').is('hold_reason',null)
+        .not('shipping','is',null).is('registered_at',null).not('seller_tracking_submitted_at','is',null)
+        .order('seller_tracking_submitted_at',{ascending:true}).order('id',{ascending:true}).limit(50),
+      // Binding precedes 17TRACK acceptance. Until a signed pickup is recorded,
+      // keep the exact bound pair visible for an operator to verify or resume.
+      // A row here does not claim that the provider rejected or accepted it.
+      db.from('ordinary_buy_now_orders')
+        .select('id,tracking_number,carrier_code,registered_at')
+        .eq('livemode',config.livemode).eq('state','paid').is('hold_reason',null)
+        .not('shipping','is',null).not('registered_at','is',null).is('pickup_at',null)
+        .not('tracking_number','is',null).not('carrier_code','is',null).not('tracking_tag','is',null)
+        .order('registered_at',{ascending:true}).order('id',{ascending:true}).limit(50),
+    ]);
+    if(pending.error||reconciliation.error)return new Response(null,{status:503});
+    return Response.json({pending:pending.data,reconciliation:reconciliation.data},{headers:{'Cache-Control':'private, no-store'}});
   }catch(error){return new Response(null,{status:error instanceof RequestError?error.status:503});}
 }
 

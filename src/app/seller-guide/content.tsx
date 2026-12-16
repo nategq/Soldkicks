@@ -1,7 +1,12 @@
+import {appShareImage} from '@/lib/app-sharing';
 import Link from 'next/link';
 import {sellerSetupPath,sellerSetupSteps} from '@/lib/seller-entry.mjs';
 
-export const metadata={title:'SoldKicks Seller Guide',description:'Learn about upcoming seller onboarding, listing authentic sneakers, going live, and fulfilling orders on SoldKicks.'};
+const sellerTitle='How to Sell Sneakers Online: Seller Guide';
+const sellerDescription='Learn how SoldKicks seller setup, sneaker listings and boutique storefronts work. Check enrollment availability and review planned fees and shipping steps.';
+export const metadata={title:sellerTitle,description:sellerDescription,alternates:{canonical:'/seller-guide'},
+  openGraph:{title:sellerTitle,description:sellerDescription,url:'/seller-guide',siteName:'SoldKicks',images:[appShareImage]},
+  twitter:{card:'summary_large_image' as const,title:sellerTitle,description:sellerDescription,images:[appShareImage]}};
 
 export default function SellerGuide({inDrawer=false}:{inDrawer?:boolean}) {
   return <article className="mx-auto max-w-3xl space-y-5">
@@ -9,7 +14,8 @@ export default function SellerGuide({inDrawer=false}:{inDrawer?:boolean}) {
     <section className="panel space-y-3 leading-relaxed" aria-label="Getting started">
       <h2>Set up to sell</h2>
       <p>Public independent seller setup, checkout, and payouts are not enabled yet. You can sign in with your existing SoldKicks account to check your seller status. Test setup does not enable real payments or payouts.</p>
-      <Link className="button primary inline-flex min-h-11 items-center font-bold" href={sellerSetupPath}>Check my Seller Setup</Link>
+      <a className="button primary inline-flex min-h-11 items-center font-bold" href={sellerSetupPath}>Check my Seller Setup</a>
+      <p>New to SoldKicks? <Link className="underline" href="/signup">Create an account</Link>. Seller approval is separate from account registration.</p>
       <ol className="list-inside list-decimal space-y-1 text-sm" aria-label="Seller setup steps">{sellerSetupSteps.map(step=><li key={step}>{step}</li>)}</ol>
       <p>For future U.S. independent seller sales, the planned SoldKicks marketplace fee is <strong>7% per sale</strong>. Stripe processing is separate: <a className="underline" href="https://stripe.com/pricing">Stripe’s standard U.S. estimate</a> is <strong>2.9% + $0.30</strong> per successful domestic card payment. Actual rates may vary, and payout timing is not guaranteed. Independent listings marked <strong>Preview</strong> don’t take real payments; eligible <Link className="underline" href="/faq#official-drops-checkout">Official Drops</Link> use a separate checkout.</p>
     </section>

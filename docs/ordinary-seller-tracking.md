@@ -18,6 +18,10 @@ that validation. This change does not create labels or change any payout schedul
    using the authorized account. Record provider acceptance. After a transient
    failure retry only the same existing binding. Do not create a second
    registration or assume a duplicate from the provider is the expected tag.
+   The registrar GET includes a separate reconciliation queue for bound paid
+   shipments without signed pickup. A row in this queue does not imply that
+   17TRACK rejected it. Read back the exact pair and tag before retrying;
+   retrieve the same local tag with the existing exact-pair POST if necessary.
 4. Verify that a matching signed 17TRACK webhook records carrier pickup; label
    creation is not pickup. A signed status for an unbound/wrong tag, number or
    carrier must not mark pickup. Buyer sees only the bound tracking number.

@@ -1,8 +1,8 @@
 export const marketplaceHomeUrl = 'https://soldkicks.com';
 export const appInstallUrl = marketplaceHomeUrl + '/get-app';
-export const appShareTitle = 'Buy, Sell & Bid in Live Auctions on Sneakers | SoldKicks';
-export const appShareDescription = 'Buy, sell, and bid in live auctions on authentic sneakers. Browse right away or add the free SoldKicks app to your Home Screen—no app store download needed.';
-export const appShareInvitation = 'Join me on SoldKicks to buy, sell, and bid in Live Auctions on authentic sneakers. Browse right away or add the free app to your Home Screen—no app store download needed: Sneaker Marketplace: ' + marketplaceHomeUrl;
+export const appShareTitle = 'Sneaker Marketplace & Independent Sneaker Shops | SoldKicks';
+export const appShareDescription = 'Browse sneaker listings from independent sellers and boutiques, follow releases, and find your next pair on SoldKicks.';
+export const appShareInvitation = 'Explore sneaker listings and independent shops on SoldKicks. Browse the marketplace or add SoldKicks to your Home Screen: ' + marketplaceHomeUrl;
 export const appShareImage = {
   url: marketplaceHomeUrl + '/app-icons/soldkicks-app-share.png?v=live-auctions',
   width: 1200, height: 630, alt: 'SoldKicks: Buy, Sell & Bid in Live Auctions on Sneakers',

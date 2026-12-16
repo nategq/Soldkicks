@@ -15,6 +15,14 @@ export function sellerEntry(signedIn,sellerVerified){
     :{href:sellerSetupPath,label:'Become a Seller'};
 }
 
+// A confirmed signup choice can only select this fixed navigation destination.
+// User-editable metadata is never used to grant seller eligibility.
+export function sellerSignupDestination(flow,user,sessionUser){
+  return flow==='signup'&&typeof user?.id==='string'&&user.id!==''&&user.id===sessionUser?.id&&
+    user.is_anonymous!==true&&typeof user.email_confirmed_at==='string'&&user.email_confirmed_at!==''&&
+    user.user_metadata?.signup_intent==='seller'?sellerSetupPath:null;
+}
+
 export const sellerSetupSteps=[
   'Confirm your SoldKicks seller profile.',
   'Verify your identity securely on Stripe.',

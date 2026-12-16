@@ -1,6 +1,9 @@
+import {sellerSeo} from '@/lib/sneaker-search-metadata';
 import {notFound} from 'next/navigation';
 import {configured,db} from '@/lib/server';
 import SellerStorefront,{type StorefrontSearch} from '@/app/sellers/[id]/SellerStorefront';
+
+export async function generateMetadata({params,searchParams}:{params:Promise<{handle:string}>;searchParams:Promise<StorefrontSearch>}){return sellerSeo(await params,await searchParams);}
 
 export default async function StorefrontByHandle({params,searchParams}:{
   params:Promise<{handle:string}>;

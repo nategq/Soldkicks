@@ -7,7 +7,7 @@ import HomeLink from './HomeLink';
 import SignOut from './SignOut';
 import PrivateAccountMenuIdentity from './PrivateAccountMenuIdentity';
 import styles from './SiteNavigation.module.css';
-import {sellerNavigationPath} from '@/lib/seller-entry.mjs';
+import {sellerNavigationPath,sellerSetupPath} from '@/lib/seller-entry.mjs';
 
 type Destination={label:string;href:string;install?:true;info?:true};
 type Group='shop'|'live'|'sell'|'news'|'bids'|'notifications'|'profile';
@@ -22,7 +22,7 @@ const groups={
     {label:'All Auctions',href:'/auctions'}]},
   sell:{label:'Sell',items:[
     {label:'List a Sneaker',href:'/sell/post'},{label:'Seller Dashboard',href:'/sell'},
-    {label:'Go Live',href:'/sell/studio'},{label:'Stripe Seller Setup',href:'/profile?view=seller'},
+    {label:'Go Live',href:'/sell/studio'},{label:'Stripe Seller Setup',href:sellerSetupPath},
     {label:'AI Agents & Code Bots',href:'/seller-tools'},{label:'Seller Guide',href:'/seller-guide',info:true}]},
   news:{label:'News & Releases',items:[
     {label:'Release Calendar',href:'/releases'},{label:'Sneaker News Feed',href:'/#drop-news'},
@@ -102,8 +102,10 @@ export default function SiteNavigation({signedIn,community,modelLibrary}:{signed
       {open===key&&<div id={id} className={styles.flyout} role="region" aria-labelledby={id+'-button'}>
         <p className={styles.menuTitle}>{group.label}</p>
         {key==='profile'&&signedIn&&<PrivateAccountMenuIdentity/>}
-        <ul>{items.map(item=><li key={item.href}><Link href={item.href} className={styles.item} aria-haspopup={item.info?'dialog':undefined}
-          data-install-app={item.install||undefined} prefetch={false} onNavigate={()=>setOpen(null)}>{item.label}</Link></li>)}</ul>
+        <ul>{items.map(item=><li key={item.href}>{!signedIn&&item.href===sellerSetupPath
+          ?<a href={item.href} className={styles.item}>{item.label}</a>
+          :<Link href={item.href} className={styles.item} aria-haspopup={item.info?'dialog':undefined}
+          data-install-app={item.install||undefined} prefetch={false} onNavigate={()=>setOpen(null)}>{item.label}</Link>}</li>)}</ul>
         {key==='profile'&&signedIn&&<div className={styles.accountActions}><SignOut switchAccount/><SignOut/></div>}
       </div>}
     </div>;
