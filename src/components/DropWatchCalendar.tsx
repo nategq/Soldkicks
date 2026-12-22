@@ -6,6 +6,8 @@ import {findPublicDrop,listForwardCalendar,listForwardCalendarMonths,listPublicD
 import {configured,db} from '@/lib/server';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 import DropWatchReportedReleases from './DropWatchReportedReleases';
+import reportedReleases from '@/data/dropwatch-reported-releases.json';
+import {selectReportedRoadmap} from '@/lib/dropwatch-reported-calendar';
 
 const pill='inline-flex min-h-10 items-center shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426] ';
 const activePill=pill+'border-[#F58426] bg-[#3b2516] text-[#ffac63]';
@@ -27,8 +29,7 @@ async function featuredDrop(brand:CalendarBrand,featured:string|undefined,year:n
     if(!drop||drop.brand.trim().toLowerCase()!==brand.key)return null;
     if(!drop.release_date||
       (homepageReleaseHasLaunched(drop,now)&&(!explicitPeriod||drop.status!=='confirmed'))||
-      !drop.release_date.startsWith(String(year)+(month?'-'+String(month).padStart(2,'0'):'-'))||
-      (!drop.imageUrl&&!drop.rssPhotoUrl))return null;
+      !drop.release_date.startsWith(String(year)+(month?'-'+String(month).padStart(2,'0'):'-')))return null;
     return drop;
   } catch (error) {
     console.error('DropWatch selected release lookup failed',error);
@@ -44,6 +45,11 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
     const currentMonth=new Set([easternCalendarDay(now).slice(0,7)]);
     return {months:currentMonth,upcomingMonths:currentMonth};
   });
+  // A source-backed reported month remains navigable even before a confirmed
+  // calendar ID exists; reported records are still labeled separately below.
+  for(const row of selectReportedRoadmap(reportedReleases,easternCalendarDay(now),[],brand?.key)){
+    if(row.reportedDate)availableMonths.add(row.reportedDate.slice(0,7));
+  }
   const {current:{year,month},periods,previous,next,page}=forwardCalendarSelection(params,now,availableMonths,true,upcomingMonths);
   const explicitPeriod=typeof params.year==='string'&&params.year===String(year)
     &&typeof params.month==='string'&&/^\d{1,2}$/.test(params.month)&&Number(params.month)===month;
@@ -80,7 +86,7 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
     <header className="space-y-3 rounded-2xl border border-[#006BB6] bg-gradient-to-br from-[#081c31] via-[#103e64] to-[#006BB6] p-5 sm:p-8">
       <p className="text-xs font-black uppercase tracking-[0.2em] text-[#ffac63]">SoldKicks DropWatch™</p>
       <h1 id="brand-calendar-heading" className="text-3xl sm:text-5xl">{brand?.label??'Sneaker'} Release Calendar</h1>
-      <p className="max-w-xl text-sm text-blue-50 sm:text-base">Choose a month to see U.S. releases with approved photos, including released cards from this month and the previous three calendar months. Future months with approved releases remain available. Unconfirmed dates may change.</p>
+      <p className="max-w-xl text-sm text-blue-50 sm:text-base">Choose a month to see published U.S. release facts, including released cards from this month and the previous three calendar months. All future months with published facts remain available. Photos appear only when approved; unconfirmed dates may change.</p>
       <Link href="/releases/alerts" className="button">My Drop Alerts</Link>
     </header>
     <BrandPills selected={brand} year={year} month={month}/>
@@ -94,21 +100,21 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
     {showRecent&&<DropWatchCalendarRefresh initialDay={easternCalendarDay(now)} nextLaunchAt={nextGraceExpiry}/>}
     {recent.length>0&&<section className="space-y-3" aria-labelledby="calendar-recent-heading">
       <h2 id="calendar-recent-heading">Just Released</h2>
-      <ReleaseGrid drops={recent.map(drop=>({...drop,homepageReleaseLabel:'Released'}))} compact requirePhoto postReleaseGrace/>
+      <ReleaseGrid drops={recent.map(drop=>({...drop,homepageReleaseLabel:'Released'}))} compact postReleaseGrace/>
     </section>}
     {feature&&<section aria-labelledby="selected-release-heading" className="space-y-3">
       <h2 id="selected-release-heading">Selected sneaker</h2>
-      <ReleaseGrid drops={[withArchiveLabel(feature)]} requirePhoto/>
+      <ReleaseGrid drops={[withArchiveLabel(feature)]}/>
     </section>}
     {error?<p role="status" className="panel">The release calendar is temporarily unavailable.</p>
       :byMonth.size===0?<div className="panel space-y-2">
-        <p>{page>1?'No more releases on this page.':feature?'No other releases with verified photos are listed for this period.':explicitPeriod?'No releases with approved photos are listed for this period.':'New releases will appear when we have an approved product photo.'}</p>
+        <p>{page>1?'No more releases on this page.':feature?'No other published releases are listed for this period.':explicitPeriod?'No published releases are listed for this period.':'New releases will appear as verified release facts are added. A photo may still be pending.'}</p>
         {brand?<Link className="underline" href={'/releases?year='+year+'&month='+month}>See all brands for this period</Link>:
           <Link className="underline" href="/releases">Back to the current month</Link>}
       </div>
       :Array.from(byMonth,([number,rows])=><section key={number} className="space-y-3" aria-labelledby={'brand-month-'+number}>
         <h2 id={'brand-month-'+number}>{months[number-1]} {year}</h2>
-        <ReleaseGrid drops={rows.map(withArchiveLabel)} requirePhoto/>
+        <ReleaseGrid drops={rows.map(withArchiveLabel)}/>
       </section>)}
     {page===1&&<DropWatchReportedReleases today={easternCalendarDay(now)} brandKey={brand?.key} visibleSkus={[...drops,...recent,...(feature?[feature]:[])].map(drop=>drop.style_code_sku)}/>}
     {(page>1||more)&&<nav aria-label="Brand calendar pagination" className="flex flex-wrap items-center gap-3">

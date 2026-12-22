@@ -4,7 +4,7 @@ import {
   calendarBrandBySlug,calendarBrandForName,calendarBrands,calendarDateRange,calendarFilters,
   calendarYear,shiftCalendarMonth,featuredReleaseHref,homeDrops,officialBrandRelease,groupUpcomingDrops,upcomingGridState,
   easternCalendarDay,nextEasternCalendarDay,selectMonthlyHomepageDrops,selectPublishedHomepageDrops,
-  activeDropWatchCapacity,activeDropWatchExpiry,dropwatchLaunchExpiry,selectActiveDropWatch,forwardCalendarSelection,selectDropWatchGraceReleases,
+  activeDropWatchCapacity,activeDropWatchExpiry,dropwatchLaunchExpiry,selectActiveDropWatch,forwardCalendarSelection,selectDropWatchGraceReleases,sortHomepageChronological,dropwatchUpcomingWindow,
 } from '../src/lib/dropwatch-calendar.ts';
 
 test('nine supported brands resolve to their own calendar paths',()=>{
@@ -174,7 +174,7 @@ test('the eight-card homepage shelf favors four Jordans, two Nikes and two other
   assert.equal(sparse.filter(r=>r.brand==='Jordan').length,1);
 });
 
-test('an exact launch stays for 24 hours then refills from the cleared local cache',()=>{
+test('an exact launch stays for 24 hours then refills from published local facts',()=>{
   const launch='2026-12-05T22:00:00Z';
   const now=new Date(launch);
   const candidates=[
@@ -193,8 +193,9 @@ test('an exact launch stays for 24 hours then refills from the cleared local cac
   assert.deepEqual(selectActiveDropWatch(candidates,now,3).map(row=>row.id),['launch','fallback-adidas','fallback-nike']);
   assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-06T21:59:59.999Z'),1).map(row=>row.id),['launch']);
   assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-06T22:00:00Z'),1).map(row=>row.id),['same-day-date-only']);
-  assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-07T05:00:00Z'),1).map(row=>row.id),['fallback-nike']);
-  assert.deepEqual(selectActiveDropWatch(candidates.filter(row=>['rumor','past','unlicensed','no-date'].includes(row.id)),now),[]);
+  assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-07T05:00:00Z'),1).map(row=>row.id),['unlicensed']);
+  assert.deepEqual(selectActiveDropWatch(candidates.filter(row=>['rumor','past','unlicensed','no-date'].includes(row.id)),now).map(row=>row.id),['unlicensed']);
+  assert.deepEqual(selectActiveDropWatch([activeFixture('far','Jordan',{release_date:'2028-06-01',imageUrl:null})],now).map(row=>row.id),['far']);
   assert.deepEqual(selectActiveDropWatch(candidates.filter(row=>row.brand!=='Jordan'&&row.brand!=='Nike'),now,1).map(row=>row.id),['fallback-adidas']);
 });
 
@@ -217,6 +218,23 @@ test('the default calendar grace crosses a month boundary for an 11 p.m. Eastern
   const drop=activeFixture('month-end','Nike',{release_date:'2026-12-31',release_at:'2027-01-01T04:00:00Z'});
   const yesterday=activeFixture('older','Jordan',{release_date:'2026-12-30',release_at:'2026-12-31T04:00:00Z'});
   const pool=[drop,yesterday,{...drop,id:'rumor',status:'rumored'},{...drop,id:'missing',imageUrl:null}];
-  assert.deepEqual(selectDropWatchGraceReleases(pool,new Date('2027-01-01T05:00:00Z')).map(row=>row.id),['month-end']);
+  assert.deepEqual(selectDropWatchGraceReleases(pool,new Date('2027-01-01T05:00:00Z')).map(row=>row.id),['month-end','missing']);
   assert.deepEqual(selectDropWatchGraceReleases(pool,new Date('2027-01-02T04:00:00Z')),[]);
+});
+
+test('current and next two months remain navigable even before data; verified months two years away are not hidden',()=>{
+  const now=new Date('2026-12-22T17:00:00Z');
+  const selection=forwardCalendarSelection({year:'2028',month:'11'},now,new Set(['2027-02','2028-11']),true,new Set(['2027-02','2028-11']));
+  assert.deepEqual(selection.current,{year:2028,month:11});
+  for(const p of [{year:2026,month:12},{year:2027,month:1},{year:2027,month:2},{year:2028,month:11}])assert.ok(selection.periods.some(x=>x.year===p.year&&x.month===p.month));
+  assert.deepEqual(dropwatchUpcomingWindow(now),{start:'2026-12-22',through:'2099-12-31',end:'2100-01-01'});
+  const all=Array.from({length:20},(_,i)=>activeFixture('release-'+i,'Nike',{release_date:'2028-06-01',imageUrl:null}));
+  assert.equal(selectPublishedHomepageDrops(all,now).flatMap(x=>x.drops).length,20);
+});
+test('featured mix stays weighted but displayed dates can be chronological and other lanes prefer nearest date',()=>{
+  const now=new Date('2026-12-22T17:00:00Z');
+  const rows=[activeFixture('j-later','Jordan',{release_date:'2027-01-02'}),activeFixture('n-near','Nike',{release_date:'2026-12-24'}),
+    activeFixture('other-later','Adidas',{release_date:'2027-01-03'}),activeFixture('other-near','ASICS',{release_date:'2026-12-23'})];
+  const selected=selectActiveDropWatch(rows,now,3,{jordan:50,nike:25,other:25});
+  assert.deepEqual(sortHomepageChronological(selected).map(x=>x.id),['other-near','n-near','j-later']);
 });

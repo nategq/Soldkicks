@@ -4,10 +4,11 @@ import {readFileSync} from 'node:fs';
 import {radarPhotoReference} from '../src/lib/dropwatch-radar-photo-policy.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const rows=JSON.parse(read('src/data/dropwatch-reported-releases.json'));
-test('reported records are photo-free, reference two domains and have unique style codes',()=>{
-  assert.equal(new Set(rows.map(x=>x.sku)).size,rows.length);
-  assert.deepEqual([...new Set(rows.map(x=>x.reportedDate.slice(0,7)))],['2027-01','2027-02','2027-03']);
-  for(const row of rows){
+test('reported records remain photo-free and independently sourced; official incomplete windows never invent SKUs',()=>{
+  const reported=rows.filter(x=>!x.official),official=rows.filter(x=>x.official);
+  assert.equal(new Set(reported.map(x=>x.sku)).size,reported.length);
+  assert.deepEqual([...new Set(reported.map(x=>x.reportedDate.slice(0,7)))],['2027-01','2027-02','2027-03']);
+  for(const row of reported){
     assert.deepEqual(Object.keys(row).sort(),['brand','colorway','name','reportedDate','retailUsd','sku','sources']);
     assert.match(row.reportedDate,/^\d{4}-\d{2}(?:-\d{2})?$/);
     assert.match(row.sku,/^[A-Z0-9]+-[A-Z0-9]+$/);
@@ -16,14 +17,21 @@ test('reported records are photo-free, reference two domains and have unique sty
     assert(links.every(u=>u.protocol==='https:'&&!u.username&&!u.password&&!u.hash));
     assert(new Set(links.map(u=>u.hostname)).size>=2);
   }
+  assert.equal(official.length,4);
+  for(const row of official){
+    assert.equal(row.sku,null);assert.ok(!('imageUrl' in row));
+    assert.ok(row.reportedDate? /^\d{4}-\d{2}(?:-\d{2})?$/.test(row.reportedDate):row.windowYear&&row.windowLabel);
+    assert.ok(row.retailUsd===null||Number.isInteger(row.retailUsd)&&row.retailUsd>0);
+    for(const [,url] of row.sources){const u=new URL(url);assert.equal(u.protocol,'https:');assert.ok(['www.reebok.com','corp.asics.com','about.nike.com'].includes(u.hostname));}
+  }
   assert.equal(rows.find(x=>x.sku==='IX0206-001').reportedDate,'2027-01');
 });
 test('reported cards can show artwork or approved photos without a buy button or alert',()=>{
   const src=read('src/components/DropWatchReportedReleases.tsx');
-  assert.match(src,/separate from the confirmed calendar/);
+  assert.match(src,/separate from confirmed calendar cards/);
   assert.match(src,/day to be confirmed/);
-  assert.match(src,/!inCalendar\.has\(row\.sku\)/);
-  assert.match(src,/listRadarPhotoUrls\(rows\)/);
+  assert.match(src,/selectReportedRoadmap/);
+  assert.match(src,/listRadarPhotoUrls\(rows\.flatMap\(row=>row\.sku\?/);
   assert.match(src,/<DropWatchRadarVisual\b/);
   assert.doesNotMatch(src,/<button\b|create.*[Aa]lert|Buy Now|fetch\(/);
   const visual=read('src/components/DropWatchRadarVisual.tsx');

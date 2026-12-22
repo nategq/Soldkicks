@@ -23,5 +23,67 @@
     "brand": "Jordan", "name": "Air Jordan 6 Retro “Carmine”", "sku": "CT8529-109",
     "colorway": "White / Carmine / Black", "reportedDate": "2027-03-13", "retailUsd": 215,
     "sources": [["Clientele NYC release page", "https://clientelenyc.com/pages/release-drop/release-drop-ct8529-109"], ["Sneaker News reporting", "https://sneakernews.com/2026/11/12/air-jordan-6-carmine-ct8529-109/"]]
+  },
+  {
+    "brand": "Reebok",
+    "name": "Reebok x G-Unit G6",
+    "sku": null,
+    "colorway": "White/Red",
+    "reportedDate": "2026-12-24",
+    "retailUsd": 130,
+    "official": true,
+    "sources": [
+      [
+        "Reebok official release page",
+        "https://www.reebok.com/products/reebok-reebok-x-g-unit-g6-shoes-white-red-189186"
+      ]
+    ]
+  },
+  {
+    "brand": "ASICS",
+    "name": "GEL-CUMULUS 29",
+    "sku": null,
+    "colorway": null,
+    "reportedDate": "2027-01-01",
+    "retailUsd": 140,
+    "official": true,
+    "sources": [
+      [
+        "ASICS official announcement",
+        "https://corp.asics.com//en/press/article/introducing-a-new-generation-of-comfort-asics-launches-the-new-gel-cumulustm-29-shoe"
+      ]
+    ]
+  },
+  {
+    "brand": "Nike",
+    "name": "Nike Apex",
+    "sku": null,
+    "colorway": null,
+    "reportedDate": "2027-01",
+    "retailUsd": null,
+    "official": true,
+    "sources": [
+      [
+        "Nike official race-day footwear announcement",
+        "https://about.nike.com/en/newsroom/releases/nike-debuts-a-race-day-system-of-speed-designed-for-every-runner"
+      ]
+    ]
+  },
+  {
+    "brand": "Nike",
+    "name": "Nike Vaporfly 5",
+    "sku": null,
+    "colorway": null,
+    "reportedDate": null,
+    "windowLabel": "Fall 2027",
+    "windowYear": 2027,
+    "retailUsd": null,
+    "official": true,
+    "sources": [
+      [
+        "Nike official race-day footwear announcement",
+        "https://about.nike.com/en/newsroom/releases/nike-debuts-a-race-day-system-of-speed-designed-for-every-runner"
+      ]
+    ]
   }
 ]

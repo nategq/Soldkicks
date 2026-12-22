@@ -50,3 +50,16 @@ test('adapts result list pagination, server-only headers and the gateway quota h
   response=new Response(JSON.stringify({count:1,results:[row]}),{headers:{'x-rapidapi-mock-response':'true'}});
   await assert.rejects(fetchRapidApiPage({...range,apiKey:'test-only'}),/mock response/);
 });
+
+test('bounded upcoming provider pages retain genuine future rows beyond the old sixty-day horizon',async t=>{
+  const {dropwatchUpcomingWindow}=await import('../src/lib/dropwatch-calendar.ts');
+  const window=dropwatchUpcomingWindow(new Date('2026-12-22T17:00:00Z'));
+  const future={...row,sku:'CT8000 456',releaseDate:'2028-04-15T00:00:00.000Z'};
+  const opts={brand:'Jordan',start:window.start,end:window.end,page:1};
+  assert.equal(rapidApiPageUrl(opts).searchParams.get('releaseDate'),'gte:2026-12-22');
+  assert.equal(rapidApiPageUrl(opts).searchParams.get('sort'),'releaseDate:asc');
+  const mock=t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({count:300,results:[future]})));
+  const result=await fetchRapidApiPage({...opts,apiKey:'fixture-only'});
+  assert.equal(mock.mock.calls.length,1);assert.equal(result.products[0].release_date,'2028-04-15');assert.equal(result.hasMore,true);
+  assert.equal(normalizeRapidApiProduct({...future,releaseDate:'2100-01-01'},opts),null);
+});

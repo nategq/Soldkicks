@@ -3,11 +3,12 @@ import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {dollars} from '@/lib/market';
 import {formatLaunch,listHomepageDrops,type DisplayDrop,type PublicDrop} from '@/lib/dropwatch-public';
-import {activeDropWatchExpiry,dropwatchLaunchExpiry,easternCalendarDay,groupPublishedHomepageDrops,homepageReleaseHasLaunched,illustratedHomepageDrops,recentHomepagePhotoReplacements,releaseModelTitle,selectActiveDropWatch,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
+import {activeDropWatchExpiry,dropwatchLaunchExpiry,easternCalendarDay,groupPublishedHomepageDrops,homepageReleaseHasLaunched,releaseModelTitle,sortHomepageChronological,selectActiveDropWatch,selectPublishedHomepageDrops} from '@/lib/dropwatch-calendar';
 import DropWatchCountdown from './DropWatchCountdown';
 import DropWatchUpcomingGrid from './DropWatchUpcomingGrid';
 import DropWatchCalendarRefresh from './DropWatchCalendarRefresh';
 import DropWatchDisclosure from './DropWatchDisclosure';
+import DropWatchReportedReleases from './DropWatchReportedReleases';
 import DropWatchReleaseActions from './DropWatchReleaseActions';
 import calendarPhotoStyles from './DropWatchCalendarPhotos.module.css';
 import FootwearCommunityFeedback from './FootwearCommunityFeedback';
@@ -65,9 +66,11 @@ function CompactReleaseCard({drop,keepLaunchDay=false,square=false}:{drop:Releas
       {drop.sharedSizing&&<p className="text-xs font-semibold text-blue-200">Men’s / Women’s</p>}
       {drop.colorway&&<p className="truncate text-xs text-zinc-300">{drop.colorway}</p>}
       <div className="flex flex-wrap justify-between gap-x-2 text-xs text-blue-100">
-        <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
+        <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
         {price&&<span>{price}</span>}
       </div>
+      {drop.style_code_sku&&<p className="text-[11px] text-zinc-300 wrap-break-word">Style {drop.style_code_sku}</p>}
+      {drop.release_changed_at&&<p className="text-[11px] font-semibold text-[#ffac63]">Release date updated</p>}
       {drop.homepageReleaseLabel?<p className="text-[11px] font-semibold text-blue-200">{drop.homepageReleaseLabel}</p>:
         drop.status==='confirmed'&&drop.release_at&&<DropWatchCountdown launch={drop.release_at} compact releasedLabel={keepLaunchDay?'Released today':undefined}/>}
     </div>
@@ -95,7 +98,8 @@ export function ReleaseGrid({drops,compact=false,refreshOnExpire=false,keepLaunc
             {drop.colorway&&<p className="mt-1 text-sm text-zinc-300 wrap-break-word">{drop.colorway}</p>}
           </div>
           <ReleaseTiming drop={drop} releasedLabel={drop.homepageReleaseLabel} retail={drop.retail_price_cents!==null?<span className="text-xs text-blue-100">{dollars(drop.retail_price_cents)} US retail</span>:null}/>
-          {drop.style_code_sku&&<p className="text-xs text-zinc-300 wrap-break-word">{drop.style_code_sku}</p>}
+          {drop.style_code_sku&&<p className="text-xs text-zinc-300 wrap-break-word">Style {drop.style_code_sku}</p>}
+          {drop.release_changed_at&&<p className="text-xs font-semibold text-[#ffac63]">Release date updated</p>}
         </div>
       </Link>
       <DropWatchReleaseActions drop={drop} released={drop.status==='confirmed'&&homepageReleaseHasLaunched(drop,new Date())}/>
@@ -109,16 +113,15 @@ export default async function DropWatch(){
   const now=new Date();
   const {drops:published,error}=await listHomepageDrops(now);
   const today=easternCalendarDay(now);
-  const groups=selectPublishedHomepageDrops(illustratedHomepageDrops(published),now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
-  const active=selectActiveDropWatch(groupPublishedHomepageDrops(illustratedHomepageDrops(published)).flatMap(group=>group.drops),now,homepageShelfCapacity,homepageFeaturedMix);
+  const groups=selectPublishedHomepageDrops(published,now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
+  const active=sortHomepageChronological(selectActiveDropWatch(groupPublishedHomepageDrops(published).flatMap(group=>group.drops),now,homepageShelfCapacity,homepageFeaturedMix));
   const activeIds=new Set(active.map(drop=>drop.id));
   const nowMs=now.getTime();
   const nextLaunchAt=[
     ...groups.flatMap(group=>group.drops.map(dropwatchLaunchExpiry)),
     ...active.map(activeDropWatchExpiry),
   ].reduce<number|null>((next,expiry)=>expiry!==null&&expiry>nowMs&&(next===null||expiry<next)?expiry:next,null);
-  const recent=[...groups.flatMap(group=>group.drops.filter(drop=>homepageReleaseHasLaunched(drop,now))),
-    ...recentHomepagePhotoReplacements(published,now,groups)].filter(drop=>!activeIds.has(drop.id));
+  const recent=groups.flatMap(group=>group.drops.filter(drop=>homepageReleaseHasLaunched(drop,now))).filter(drop=>!activeIds.has(drop.id));
   const releasedLabel=(drop:ReleaseCardDrop)=>({...drop,homepageReleaseLabel:drop.release_date===today?'Released today':'Released'});
   return <section aria-labelledby="dropwatch-heading" className="space-y-3 border-t border-[#006BB6] pt-5 sm:pt-6">
     <DropWatchCalendarRefresh initialDay={today} nextLaunchAt={nextLaunchAt}/>
@@ -129,7 +132,7 @@ export default async function DropWatch(){
           <h3 className="text-base font-extrabold sm:text-lg">Up Next</h3>
           <Link className={shelfLinkClass} href="/releases">View Full Calendar <span aria-hidden="true">→</span></Link>
         </div>
-        <ReleaseGrid drops={active.map(drop=>homepageReleaseHasLaunched(drop,now)?releasedLabel(drop):drop)} compact requirePhoto postReleaseGrace shelfLabel="Swipe or scroll through featured upcoming releases"/>
+        <ReleaseGrid drops={active.map(drop=>homepageReleaseHasLaunched(drop,now)?releasedLabel(drop):drop)} compact postReleaseGrace shelfLabel="Swipe or scroll through featured upcoming releases"/>
       </section>}
       {groups.map(group=>({...group,drops:group.drops.filter(drop=>!activeIds.has(drop.id)&&!homepageReleaseHasLaunched(drop,now))}))
         .filter(group=>group.drops.length>0).map(group=><section key={group.slug||group.label} className="space-y-2" aria-label={group.label+' New Releases'}>
@@ -137,20 +140,21 @@ export default async function DropWatch(){
           <h3 className="text-base font-extrabold sm:text-lg">{group.label} New Releases</h3>
           <Link className={shelfLinkClass} href={group.slug?'/releases/'+group.slug:'/releases'}>View All {group.slug?group.label:'Releases'} <span aria-hidden="true">→</span></Link>
         </div>
-        <ReleaseGrid drops={group.drops.slice(0,homepageShelfCapacity)} compact requirePhoto shelfLabel={group.label+' releases, swipe or scroll'}/>
+        <ReleaseGrid drops={group.drops} compact shelfLabel={group.label+' releases, swipe or scroll'}/>
       </section>)}
       {recent.length>0&&<section className="space-y-2" aria-label="Recent Releases">
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-base font-extrabold sm:text-lg">Recent Releases</h3>
           <Link className={shelfLinkClass} href={'/releases?year='+today.slice(0,4)+'&month='+Number(today.slice(5,7))}>View Release Archive <span aria-hidden="true">→</span></Link>
         </div>
-        <ReleaseGrid drops={recent.slice(0,homepageShelfCapacity).map(releasedLabel)}
-          compact keepLaunchDay requirePhoto shelfLabel="Swipe or scroll through recent releases"/>
+        <ReleaseGrid drops={sortHomepageChronological(recent).reverse().map(releasedLabel)}
+          compact keepLaunchDay shelfLabel="Swipe or scroll through recent releases"/>
       </section>}
       {!active.length&&!groups.some(group=>group.drops.length)&&!recent.length&&
-        <p className="text-sm text-zinc-300">No releases with photos to show. Check the full calendar.</p>}
+        <p className="text-sm text-zinc-300">No published dated releases are available at this time. Check the full calendar and the separately labeled reported releases.</p>}
       {error&&<p className="text-sm text-zinc-300">Some releases could not load. Try the full release calendar.</p>}
     </div>:<p className="panel text-sm text-zinc-300">Release previews are temporarily unavailable.</p>}
+      <DropWatchReportedReleases today={today} visibleSkus={published.map(drop=>drop.style_code_sku)} compact/>
     </DropWatchDisclosure>
   </section>;
 }

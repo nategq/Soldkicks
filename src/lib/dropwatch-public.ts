@@ -1,6 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {configured,db} from '@/lib/server';
 import {rapidApiPhotosLicensed,licensedRssPublishers,stockXPhotosLicensed} from './dropwatch-photo-rights';
+import {withHomepageLookup} from './dropwatch-homepage-lookup';
 import {calendarDateRange,dropwatchRecentArchiveStart,easternCalendarDay,homepageRecentStart,homepageReleaseHasLaunched,sharedReleaseSizing,type CalendarBrand} from './dropwatch-calendar';
 
 export type PublicDrop={
@@ -48,7 +49,7 @@ async function withOptionalPhoto<T extends {error:{code?:string}|null}>(query:(f
   return missing(previous)?await query(columns):previous;
 }
 
-export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey='',includeRecentReleases=false,now=new Date()}={}){
+export async function listPublicDrops({past=false,featuredFirst=false,offset=0,limit=48,brandKey='',includeRecentReleases=false,now=new Date(),homepageRead=false}={}){
   if(!configured())return {drops:[],error:false,more:false};
   try {
     const client=await db();
@@ -57,16 +58,19 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
     const dates=past
       ? 'release_at.lte.'+iso+',and(release_at.is.null,release_date.lt.'+date+')'
       : (includeRecentReleases?'release_date.gte.'+homepageRecentStart(now)+',':'')+'release_at.gt.'+iso+',and(release_at.is.null,or(release_date.gte.'+date+',release_date.is.null))';
-    const {data,error}=await withOptionalPhoto(fields=>{
-      const query=client.from('releases').select(fields).eq('published',true).or(dates);
-      if(brandKey)query.eq('brand_key',brandKey);
-      if(featuredFirst)query.order('featured',{ascending:false});
-      return query.order('release_date',{ascending:!past,nullsFirst:false})
-        .order('release_at',{ascending:!past,nullsFirst:false}).order('id')
-        .range(offset,offset+limit).abortSignal(AbortSignal.timeout(3000));
-    });
-    if(error)throw error;
-    const rows=(data??[]) as unknown as PublicDrop[];
+    const read=async(signal:AbortSignal)=>{
+      const {data,error}=await withOptionalPhoto(fields=>{
+        const query=client.from('releases').select(fields).eq('published',true).or(dates);
+        if(brandKey)query.eq('brand_key',brandKey);
+        if(featuredFirst)query.order('featured',{ascending:false});
+        return query.order('release_date',{ascending:!past,nullsFirst:false})
+          .order('release_at',{ascending:!past,nullsFirst:false}).order('id')
+          .range(offset,offset+limit).abortSignal(signal);
+      });
+      if(error)throw error;
+      return (data??[]) as unknown as PublicDrop[];
+    };
+    const rows=homepageRead?await withHomepageLookup(read,offset===0):await read(AbortSignal.timeout(3000));
     return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)),error:false,more:rows.length>limit};
   }catch(error){
     console.error('DropWatch calendar lookup failed',error);
@@ -74,13 +78,12 @@ export async function listPublicDrops({past=false,featuredFirst=false,offset=0,l
   }
 }
 
-// Page through published releases including candidates to fill quiet brands
-// or truncating the homepage by month or by the number of approved photos.
+// Page through all published releases, without a month or photo-based cap.
 export async function listHomepageDrops(now:Date){
   const pageSize=100;
   const drops:DisplayDrop[]=[];
   for(let offset=0;;offset+=pageSize){
-    const page=await listPublicDrops({includeRecentReleases:true,offset,limit:pageSize,now});
+    const page=await listPublicDrops({includeRecentReleases:true,offset,limit:pageSize,now,homepageRead:true});
     if(page.error)return {drops,error:true};
     drops.push(...page.drops);
     if(!page.more)return {drops,error:false};
@@ -138,7 +141,7 @@ export async function listForwardCalendar({brand,year,month,offset,limit,exclude
     const firstAllowed=includeRecentArchive?dropwatchRecentArchiveStart(now):today;
     const {data,error}=await withOptionalPhoto(fields=>{
       const query=client.from('releases').select(fields).eq('published',true)
-        .gte('release_date',start>firstAllowed?start:firstAllowed).lt('release_date',end).or(forwardPhotoPredicate(fields));
+        .gte('release_date',start>firstAllowed?start:firstAllowed).lt('release_date',end);
       query.or(calendarTimingPredicate(now,today,includeRecentArchive));
       if(brand)query.eq('brand_key',brand.key);
       if(excludeId)query.neq('id',excludeId);
@@ -147,7 +150,7 @@ export async function listForwardCalendar({brand,year,month,offset,limit,exclude
     });
     if(error)throw error;
     const rows=(data??[]) as unknown as PublicDrop[];
-    return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)).filter(drop=>drop.imageUrl||drop.rssPhotoUrl),
+    return {drops:rows.slice(0,limit).map(drop=>asDisplayDrop(client,drop)),
       error:false,more:rows.length>limit};
   }catch(error){
     console.error('DropWatch upcoming calendar lookup failed',error);
@@ -163,22 +166,6 @@ function calendarTimingPredicate(now:Date,today:string,includeRecentArchive:bool
   return upcoming+(includeRecentArchive?',status.eq.confirmed':'');
 }
 
-function forwardPhotoPredicate(fields:string){
-  const fieldNames=new Set(fields.split(','));
-  const photos=['image_path.not.is.null'];
-  if(fieldNames.has('image_url'))photos.push('image_url.not.is.null');
-  if(fieldNames.has('stockx_image_url')&&stockXPhotosLicensed())photos.push('stockx_image_url.not.is.null');
-  if(fieldNames.has('sneakerdb_image_url')&&rapidApiPhotosLicensed())photos.push('sneakerdb_image_url.not.is.null');
-  const publishers=licensedRssPublishers();
-  if(fieldNames.has('rss_auto_image_url')&&fieldNames.has('rss_auto_publisher')){
-    for(const publisher of publishers){
-      const safe=publisher.replace(/["\\]/g,'\\$&');
-      photos.push('and(rss_auto_image_url.not.is.null,rss_auto_publisher.eq."'+safe+'")');
-    }
-  }
-  return photos.join(',');
-}
-
 // Only read the approved release cache. Calendar browsing never calls a paid provider.
 export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,now:Date,includeRecentArchive=false){
   const months=new Set<string>();
@@ -191,7 +178,7 @@ export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,no
   for(let offset=0;;offset+=pageSize){
     const {data,error}=await withOptionalPhoto(fields=>{
       const query=client.from('releases').select(fields)
-        .eq('published',true).gte('release_date',firstAllowed).or(forwardPhotoPredicate(fields));
+        .eq('published',true).gte('release_date',firstAllowed);
       query.or(calendarTimingPredicate(now,today,includeRecentArchive));
       if(brand)query.eq('brand_key',brand.key);
       return query.order('release_date').order('id').range(offset,offset+pageSize-1).abortSignal(AbortSignal.timeout(4000));
@@ -199,8 +186,7 @@ export async function listForwardCalendarMonths(brand:CalendarBrand|undefined,no
     if(error)throw error;
     const rows=(data??[]) as unknown as PublicDrop[];
     for(const row of rows){
-      const {imageUrl,rssPhotoUrl}=asDisplayDrop(client,row);
-      if(row.release_date&&(imageUrl||rssPhotoUrl)){
+      if(row.release_date){
         const month=row.release_date.slice(0,7);
         months.add(month);
         if(!homepageReleaseHasLaunched(row,now))upcomingMonths.add(month);

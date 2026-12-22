@@ -493,5 +493,137 @@
     "source_url": "https://www.timberland.com/en-us/p/timberland-x-peanuts-121456/mens-timberland-x-peanuts-6-inch-waterproof-boot-TB0A5RNWEKW",
     "release_at": null,
     "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Rift 2 Suede (Women's)",
+    "colorway": "Red Stardust and Pacific Moss",
+    "style_code_sku": "IV7715-600",
+    "retail_price_cents": 12500,
+    "release_date": "2026-12-22",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/women-s-rift-2-suede-red-stardust-and-pacific-moss",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Rift 2 Suede (Women's)",
+    "colorway": "Armory Navy",
+    "style_code_sku": "IV7715-400",
+    "retail_price_cents": 12500,
+    "release_date": "2026-12-22",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/women-s-rift-2-suede-armory-navy",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Air More Uptempo ’96",
+    "colorway": "Black",
+    "style_code_sku": "IX8627-010",
+    "retail_price_cents": 18000,
+    "release_date": "2026-12-23",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/air-more-uptempo-96-black",
+    "revision": 1
+  },
+  {
+    "brand": "Jordan",
+    "model_name": "Air Jordan 8",
+    "colorway": "Racer Blue and Safety Orange",
+    "style_code_sku": "IX8479-010",
+    "retail_price_cents": 21500,
+    "release_date": "2026-12-24",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/air-jordan-8-racer-blue-and-safety-orange",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Kobe 6 Protro",
+    "colorway": "Black and Venom Green",
+    "style_code_sku": "IO6261-001",
+    "retail_price_cents": 19000,
+    "release_date": "2026-12-25",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/kobe-6-protro-black-and-venom-green",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Air Force 1 ’01 x A Few Good Kids",
+    "colorway": "Galactic Jade and University Gold",
+    "style_code_sku": "JJ9852-300",
+    "retail_price_cents": 15000,
+    "release_date": "2026-12-26",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/air-force-1-01-a-few-good-kids-galactic-jade-and-university-gold",
+    "revision": 1
+  },
+  {
+    "brand": "Jordan",
+    "model_name": "Air Jordan 4 Bin 23",
+    "colorway": "Wild Wild West",
+    "style_code_sku": "JA3588-200",
+    "retail_price_cents": 35500,
+    "release_date": "2026-12-26",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/air-jordan-4-bin-23-wild-wild-west",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "KD 6 Christmas",
+    "colorway": "Light Crimson and Green Glow",
+    "style_code_sku": "IQ0145-600",
+    "retail_price_cents": 13500,
+    "release_date": "2026-12-26",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/kd-6-christmas-light-crimson-and-green-glow",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Shox R419 x Corteiz",
+    "colorway": "Black and University Red",
+    "style_code_sku": "IQ9951-002",
+    "retail_price_cents": 19000,
+    "release_date": "2026-12-30",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/shox-r419-corteiz-black-and-university-red",
+    "revision": 1
+  },
+  {
+    "brand": "New Balance",
+    "model_name": "Made in USA 990v3 x JJJJound",
+    "colorway": null,
+    "style_code_sku": "U9904D8",
+    "retail_price_cents": 21999,
+    "release_date": "2026-12-22",
+    "release_at": null,
+    "source_url": "https://www.newbalance.com/pd/made-in-usa-990v3-x-jjjjound/U990V3-53077.html",
+    "revision": 1
+  },
+  {
+    "brand": "ASICS",
+    "model_name": "PERKS AND MINI x GEL-STRATUS MC",
+    "colorway": "Black/Black",
+    "style_code_sku": "1203B168-002",
+    "retail_price_cents": 13000,
+    "release_date": "2026-12-28",
+    "release_at": null,
+    "source_url": "https://www.asics.com/us/en-us/perks-and-mini-x-gel-stratus-mc/p/ANA_1203B168-002.html",
+    "revision": 1
+  },
+  {
+    "brand": "New Balance",
+    "model_name": "Made in UK 991V1 Luxe Leather",
+    "colorway": null,
+    "style_code_sku": "M991LK1",
+    "retail_price_cents": 26999,
+    "release_date": "2027-01-05",
+    "release_at": null,
+    "source_url": "https://www.newbalance.com/pd/made-in-uk-991v1-luxe-leather/M991V1_LI-FTW-834103.html",
+    "revision": 1
   }
 ]

@@ -30,23 +30,28 @@ test('calendar turns the year at Eastern midnight rather than UTC midnight',()=>
   assert.deepEqual(forwardCalendarSelection({},new Date('2027-01-01T05:00:00Z')).current,{year:2027,month:1});
 });
 
-test('only illustrated months are selectable and arrows skip empty months',()=>{
+test('minimum near-term months and all known future months are selectable without a photo requirement',()=>{
   const months=new Set(['2026-12','2027-03','2027-06']);
   const dec=forwardCalendarSelection({},december,months);
-  assert.deepEqual(dec.periods,[{year:2026,month:12},{year:2027,month:3},{year:2027,month:6},{year:2027,month:0}]);
-  assert.deepEqual(dec.next,{year:2027,month:3});
+  assert.deepEqual(dec.periods,[{year:2026,month:12},{year:2027,month:1},{year:2027,month:2},{year:2027,month:3},{year:2027,month:6},{year:2027,month:0}]);
+  assert.deepEqual(dec.next,{year:2027,month:1});
   const june=forwardCalendarSelection({year:'2027',month:'6'},december,months);
   assert.deepEqual(june.previous,{year:2027,month:3});
   assert.equal(june.next,null);
-  const old=forwardCalendarSelection({year:'2027',month:'2',page:'3'},december,months);
-  assert.deepEqual(old.current,{year:2026,month:12});
-  assert.equal(old.page,1);
+  const near=forwardCalendarSelection({year:'2027',month:'2',page:'3'},december,months);
+  assert.deepEqual(near.current,{year:2027,month:2});
+  assert.deepEqual(near.next,{year:2027,month:3});
+  assert.equal(near.page,3);
+  const absent=forwardCalendarSelection({year:'2027',month:'4',page:'3'},december,months);
+  assert.deepEqual(absent.current,{year:2026,month:12});
+  assert.equal(absent.page,1);
 });
-test('full-year is hidden if the year has no illustrated releases',()=>{
+test('full-year requires actual known records, while empty near months remain navigable',()=>{
   const result=forwardCalendarSelection({year:'2027',month:'0'},december,new Set(['2026-12']));
-  assert.deepEqual(result.periods,[{year:2026,month:12}]);
-  assert.equal(result.next,null);
-  assert.deepEqual(forwardCalendarSelection({},december,new Set()).periods,[]);
+  assert.deepEqual(result.periods,[{year:2026,month:12},{year:2027,month:1},{year:2027,month:2}]);
+  assert.deepEqual(result.current,{year:2026,month:12});
+  assert.deepEqual(result.next,{year:2027,month:1});
+  assert.deepEqual(forwardCalendarSelection({},december,new Set()).periods,result.periods);
 });
 
 test('recent archive starts three Eastern calendar months before the current month',()=>{
@@ -54,13 +59,13 @@ test('recent archive starts three Eastern calendar months before the current mon
   assert.equal(dropwatchRecentArchiveStart(new Date('2027-01-01T05:00:00Z')),'2026-10-01');
 });
 
-test('public options include only populated recent, current and future months while default remains current',()=>{
+test('public options retain recent known months, near-term placeholders and distant known months while default remains current',()=>{
   const cached=new Set(['2026-08','2026-09','2026-11','2026-12','2029-05','invalid']);
   const view=forwardCalendarSelection({},december,cached,true);
   assert.deepEqual(view.current,{year:2026,month:12});
   assert.deepEqual(view.previous,{year:2026,month:11});
-  assert.deepEqual(view.next,{year:2029,month:5});
-  assert.deepEqual(view.periods,[{year:2026,month:9},{year:2026,month:11},{year:2026,month:12},{year:2029,month:5},{year:2029,month:0}]);
+  assert.deepEqual(view.next,{year:2027,month:1});
+  assert.deepEqual(view.periods,[{year:2026,month:9},{year:2026,month:11},{year:2026,month:12},{year:2027,month:1},{year:2027,month:2},{year:2029,month:5},{year:2029,month:0}]);
   const archive=forwardCalendarSelection({year:'2026',month:'09',page:'2'},december,cached,true);
   assert.deepEqual(archive.current,{year:2026,month:9});
   assert.equal(archive.page,2);
@@ -72,7 +77,7 @@ test('a past-only approved cache does not silently turn the default view into an
   const view=forwardCalendarSelection({},december,new Set(['2026-09','2026-11']),true);
   assert.deepEqual(view.current,{year:2026,month:12});
   assert.deepEqual(view.previous,{year:2026,month:11});
-  assert.equal(view.next,null);
+  assert.deepEqual(view.next,{year:2027,month:1});
 });
 
 test('an archived-only current month stays selectable but default skips to the next month with upcoming releases',()=>{
@@ -80,6 +85,6 @@ test('an archived-only current month stays selectable but default skips to the n
   const upcoming=new Set(['2027-10']);
   const view=forwardCalendarSelection({},december,populated,true,upcoming);
   assert.deepEqual(view.current,{year:2027,month:10});
-  assert.deepEqual(view.previous,{year:2027,month:1});
+  assert.deepEqual(view.previous,{year:2027,month:2});
   assert.deepEqual(forwardCalendarSelection({year:'2026',month:'12'},december,populated,true,upcoming).current,{year:2026,month:12});
 });

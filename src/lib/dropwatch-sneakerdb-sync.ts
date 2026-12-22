@@ -31,6 +31,7 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
   const rows=new Map<string,RapidApiRelease>();
   let errors=0;
   let pages=0;
+  const incompleteBrands:string[]=[];
   const add=(products:RapidApiRelease[])=>{
     for(const row of products){
       const key=row.brand.toLowerCase()+'|'+row.style_code_sku;
@@ -38,8 +39,9 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
     }
   };
   // A fixed maximum of twelve calls per day, inside the rolling 38-call ceiling.
-  // Only fetch upcoming pages. Skip page 2 unless page 1 indicates that more
-  // in-window results may exist. Jordan remains first in the existing rotation.
+  // Only fetch the earliest upcoming pages, accepting all genuine dates in
+  // those pages. Skip page 2 unless indicated and never exceed the existing
+  // reservation. Jordan remains first in the existing rotation.
   let nextStart=Date.now();
   let stopUpstream=false;
   const page=async (range:Parameters<typeof fetchRapidApiPage>[0])=>{
@@ -59,18 +61,22 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
   // Serialize calls: the current response controls whether another request is
   // safe. Launching two parallel brand queries could spend the buffer first.
   for(const brand of tg4Brands){
-    if(stopUpstream)break;
+    if(stopUpstream){incompleteBrands.push(brand.label);continue;}
     const range={apiKey,brand:brand.label,start:today,end:upcomingEnd};
     try{
       const first=await page({...range,page:1});
       add(first.products);
       pages++;
-      if(first.hasMore&&!stopUpstream){
-        const second=await page({...range,page:2});
-        add(second.products);
-        pages++;
+      if(first.hasMore){
+        if(stopUpstream)incompleteBrands.push(brand.label);
+        else{
+          const second=await page({...range,page:2});
+          add(second.products);
+          pages++;
+          if(second.hasMore)incompleteBrands.push(brand.label);
+        }
       }
-    }catch{errors++;}
+    }catch{errors++;incompleteBrands.push(brand.label);}
   }
   const authorized=rapidApiPhotosLicensed();
   const list=[...rows.values()].map(row=>authorized?row:{...row,image_url:null});
@@ -82,5 +88,5 @@ export async function syncSneakerDb(client:ReturnType<typeof admin>,now=new Date
     return Number(data??0);
   }));
   const imported=written.reduce((sum,count)=>sum+count,0);
-  return {status:errors?(pages?'partial':'upstream-unavailable'):'ok',pages,errors,imported};
+  return {status:errors?(pages?'partial':'upstream-unavailable'):incompleteBrands.length?'partial':'ok',pages,errors,imported,incompleteBrands};
 }

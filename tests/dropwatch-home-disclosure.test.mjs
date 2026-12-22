@@ -28,7 +28,7 @@ test('homepage loads every published release page and includes recent release ca
   const publicFeed=source('src/lib/dropwatch-public.ts');
   assert.match(publicFeed,/\.eq\('published',true\)/);
   assert.match(publicFeed,/includeRecentReleases\?'release_date\.gte\.'/);
-  assert.match(publicFeed,/listPublicDrops\(\{includeRecentReleases:true,offset,limit:pageSize,now\}\)/);
+  assert.match(publicFeed,/listPublicDrops\(\{includeRecentReleases:true,offset,limit:pageSize,now,homepageRead:true\}\)/);
   const section=source('src/components/DropWatch.tsx');
   assert.match(section,/listHomepageDrops\(now\)/);
   assert.match(section,/compact keepLaunchDay/);
@@ -46,7 +46,7 @@ test('release pages keep separate guest email consent and account follows',()=>{
   assert.match(source('src/app/api/dropwatch/email-link/route.ts'),/validEmailLink/);
 });
 
-test('homepage rotates the photo-cleared cache and never duplicates active and recently released cards',()=>{
+test('homepage rotates published release facts and never duplicates active and recently released cards',()=>{
   const board=source('src/components/DropWatch.tsx');
   assert.match(board,/selectActiveDropWatch\(groupPublishedHomepageDrops/);
   assert.match(board,/!activeIds\.has\(drop\.id\)&&!homepageReleaseHasLaunched/);
@@ -65,13 +65,15 @@ test('public all-brands calendar queries its full selected month without the 60-
   const calendar=source('src/components/DropWatchCalendar.tsx');
   const listing=source('src/lib/dropwatch-public.ts');
   assert.match(calendar,/listForwardCalendar\(\{brand,year,month,offset/);
-  const query=listing.slice(listing.indexOf('export async function listForwardCalendar('),listing.indexOf('function forwardPhotoPredicate'));
+  const query=listing.slice(listing.indexOf('export async function listForwardCalendar('),listing.indexOf('function calendarTimingPredicate'));
   assert.match(query,/calendarDateRange\(year,month\)/);
-  assert.match(query,/\.lt\('release_date',end\)\.or\(forwardPhotoPredicate\(fields\)\)/);
+  assert.match(query,/\.lt\('release_date',end\)/);
+  assert.match(query,/\.eq\('published',true\)/);
+  assert.doesNotMatch(query,/forwardPhotoPredicate|filter\(drop=>drop\.imageUrl\|\|drop\.rssPhotoUrl\)/);
   assert.doesNotMatch(query,/dropwatchUpcomingWindow|syncStockX|syncSneakerDb/);
 });
 
-test('default calendar keeps cleared late launches in a separate grace row and does not change archive pagination',()=>{
+test('default calendar keeps published late launches in a separate grace row and does not change archive pagination',()=>{
   const calendar=source('src/components/DropWatchCalendar.tsx');
   const listing=source('src/lib/dropwatch-public.ts');
   assert.match(calendar,/showRecent=!brand&&Object.keys\(params\).length===0/);
@@ -79,7 +81,9 @@ test('default calendar keeps cleared late launches in a separate grace row and d
   assert.match(calendar,/if\(recentIds\.has\(drop\.id\)\)continue/);
   assert.match(calendar,/calendar-recent-heading">Just Released/);
   const months=listing.slice(listing.indexOf('export async function listForwardCalendarMonths'));
-  assert.match(months,/\.gte\('release_date',firstAllowed\)\.or\(forwardPhotoPredicate\(fields\)\)/);
+  assert.match(months,/\.gte\('release_date',firstAllowed\)/);
+  assert.match(months,/\.eq\('published',true\)/);
+  assert.doesNotMatch(months,/forwardPhotoPredicate|\(imageUrl\|\|rssPhotoUrl\)/);
   assert.match(months,/\.range\(offset,offset\+pageSize-1\)/);
   assert.doesNotMatch(months,/\.lt\('release_date',/);
 });
@@ -100,7 +104,7 @@ test('month archive is explicit, cache-only, and never replaces the default grac
 });
 
 
-test('homepage offers buyable pairs first and compact, capped release shelves with full calendar links',()=>{
+test('homepage offers buyable pairs first, weighted featured shelf and uncapped compact brand shelves with calendar links',()=>{
   const page=source('src/app/page.tsx');
   const home=source('src/components/DropWatch.tsx');
   const shelf=source('src/components/DropWatchShelf.module.css');
@@ -108,7 +112,9 @@ test('homepage offers buyable pairs first and compact, capped release shelves wi
   assert.ok(page.indexOf('<HomeSneakers initial={official}')<page.indexOf('<DropWatch/>'));
   assert.ok(page.indexOf('<HomeSneakers initial={listings}')<page.indexOf('<DropWatch/>'));
   assert.match(home,/homepageShelfCapacity=8/);
-  assert.match(home,/group\.drops\.slice\(0,homepageShelfCapacity\)/);
+  assert.match(home,/homepageFeaturedMix=\{jordan:50,nike:25,other:25\}/);
+  assert.match(home,/drops=\{group\.drops\} compact shelfLabel=/);
+  assert.doesNotMatch(home,/group\.drops\.slice\(0,homepageShelfCapacity\)/);
   assert.match(home,/\.filter\(group=>group\.drops\.length>0\)\.map\(/);
   assert.match(home,/href="\/releases">View Full Calendar/);
   assert.match(home,/href=\{group\.slug\?'\/releases\/'\+group\.slug:'\/releases'\}>View All/);

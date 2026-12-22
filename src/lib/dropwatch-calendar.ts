@@ -67,15 +67,16 @@ export function forwardCalendarSelection(params:{year?:string|string[];month?:st
   const currentKey=easternCalendarDay(now).slice(0,7);
   const currentYear=Number(currentKey.slice(0,4));
   const earliestKey=includeRecentArchive?dropwatchRecentArchiveStart(now).slice(0,7):currentKey;
-  const cachedMonths=availableMonths?[...availableMonths]
+  const nearMonths=allPeriods.filter(period=>period.month!==0).slice(0,3).map(periodKey);
+  const cachedMonths=availableMonths?[...new Set([...availableMonths,...nearMonths])]
     .filter(key=>/^\d{4}-(0[1-9]|1[0-2])$/.test(key)&&key>=earliestKey&&Number(key.slice(0,4))<=maxCalendarYear)
     .sort()
     .map(key=>({year:Number(key.slice(0,4)),month:Number(key.slice(5,7))})):null;
   const periods=cachedMonths?cachedMonths.flatMap((period,index)=>[
-    period,...(period.year>currentYear&&cachedMonths[index+1]?.year!==period.year?[{year:period.year,month:0}]:[]),
+    period,...(period.year>currentYear&&cachedMonths[index+1]?.year!==period.year&&cachedMonths.some(candidate=>candidate.year===period.year&&availableMonths?.has(periodKey(candidate)))?[{year:period.year,month:0}]:[]),
   ]):allPeriods;
   const first=periods.find(period=>period.month!==0&&periodKey(period)>=currentKey
-    &&(!upcomingMonths||upcomingMonths.has(periodKey(period))))??allPeriods[0];
+    &&(!upcomingMonths?(!availableMonths||availableMonths.has(periodKey(period))):upcomingMonths.has(periodKey(period))))??allPeriods[0];
   const requested=calendarFilters(params,first.year);
   const hasPeriod=typeof params.year==='string'||typeof params.month==='string';
   const index=hasPeriod?periods.findIndex(period=>period.year===requested.year&&period.month===requested.month):-1;
@@ -181,9 +182,11 @@ export function easternCalendarDay(now:Date){
 // Eastern calendar date so daylight-saving changes do not change the range.
 export function dropwatchUpcomingWindow(now=new Date()){
   const start=easternCalendarDay(now);
-  const first=Date.parse(start+'T00:00:00Z');
-  const fromDay=(offset:number)=>new Date(first+offset*86400000).toISOString().slice(0,10);
-  return {start,through:fromDay(60),end:fromDay(61)};
+  // TG4 already requests releaseDate >= today sorted ascending, with no
+  // upstream end-date filter. The existing two-page/brand and request-budget
+  // limits bound actual discovery; do not discard genuine farther-dated rows.
+  // The only ceiling here is the supported calendar/date-parser maximum year.
+  return {start,through:maxCalendarYear+'-12-31',end:(maxCalendarYear+1)+'-01-01'};
 }
 
 export function nextEasternCalendarDay(now:number){
@@ -294,21 +297,20 @@ export function activeDropWatchExpiry(drop:ReleaseSizeIdentity){
 export function selectDropWatchGraceReleases<T extends HomepageDrop&{status:'confirmed'|'rumored'}>(
   past:readonly T[],now:Date,
 ){
-  return illustratedHomepageDrops(past).filter(drop=>drop.status==='confirmed'
+  return past.filter(drop=>drop.status==='confirmed'
     &&homepageReleaseHasLaunched(drop,now)&&(activeDropWatchExpiry(drop)??0)>now.getTime()).slice(0,activeDropWatchCapacity);
 }
 
 const activeMix=['jordan','nike','other'] as const;
 const activeMixWeight={jordan:38,nike:28,other:34};
 
-/** Rotate only published, photo-cleared records already in the local releases cache. */
+/** Rotate published confirmed facts already cached; photos are optional and separately rights-gated. */
 export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored';featured:boolean}>(
   published:readonly T[],now:Date,limit=activeDropWatchCapacity,mix:Readonly<typeof activeMixWeight>=activeMixWeight,
 ){
-  const {end}=dropwatchUpcomingWindow(now);
   const seen=new Set<string>();
-  const eligible=illustratedHomepageDrops(published).filter(drop=>{
-    if(seen.has(drop.id)||drop.status!=='confirmed'||!drop.release_date||drop.release_date>=end)return false;
+  const eligible=published.filter(drop=>{
+    if(seen.has(drop.id)||drop.status!=='confirmed'||!drop.release_date)return false;
     const expiry=activeDropWatchExpiry(drop);
     if(expiry===null||expiry<=now.getTime())return false;
     seen.add(drop.id);
@@ -325,6 +327,8 @@ export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;statu
     buckets[bucket].push(drop);
   }
   for(const bucket of activeMix)buckets[bucket].sort((a,b)=>
+    (a.release_date??'').localeCompare(b.release_date??'')||
+    (dropwatchLaunchExpiry(a)??Infinity)-(dropwatchLaunchExpiry(b)??Infinity)||
     (bucket==='other'?(homepageBrandRanks.get(calendarBrandForName(a.brand)?.slug??'')??100)
       -(homepageBrandRanks.get(calendarBrandForName(b.brand)?.slug??'')??100):0)||withinBrand(a,b));
   const used={jordan:0,nike:0,other:0};
@@ -338,6 +342,11 @@ export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;statu
     selected.push(buckets[bucket][used[bucket]++]);
   }
   return selected;
+}
+
+export function sortHomepageChronological<T extends ReleaseSizeIdentity>(drops:readonly T[]){
+  return [...drops].sort((a,b)=>(a.release_date??'9999-12-31').localeCompare(b.release_date??'9999-12-31')
+    ||(dropwatchLaunchExpiry(a)??Infinity)-(dropwatchLaunchExpiry(b)??Infinity));
 }
 
 export function selectMonthlyHomepageDrops<T extends HomepageDrop>(drops:readonly T[],now:Date=new Date()){

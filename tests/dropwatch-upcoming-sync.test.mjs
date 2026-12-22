@@ -18,25 +18,28 @@ let syncSneakerDb,tg4RequestBudget;
 try{({syncSneakerDb,tg4RequestBudget}=await import('../src/lib/dropwatch-sneakerdb-sync.ts'));}
 finally{hooks.deregister();}
 
-test('Eastern today through day 60 includes February and does not drift across DST',()=>{
+test('Eastern today is stable across DST; accepted future facts extend through supported calendar rather than arbitrary 60-day truncation',()=>{
   assert.deepEqual(dropwatchUpcomingWindow(new Date('2026-12-07T04:59:59Z')),
-    {start:'2026-12-06',through:'2027-02-04',end:'2027-02-05'});
+    {start:'2026-12-06',through:'2099-12-31',end:'2100-01-01'});
   assert.deepEqual(dropwatchUpcomingWindow(new Date('2026-12-07T05:00:00Z')),
-    {start:'2026-12-07',through:'2027-02-05',end:'2027-02-06'});
+    {start:'2026-12-07',through:'2099-12-31',end:'2100-01-01'});
   assert.deepEqual(dropwatchUpcomingWindow(new Date('2027-03-14T07:00:00Z')),
-    {start:'2027-03-14',through:'2027-05-13',end:'2027-05-14'});
+    {start:'2027-03-14',through:'2099-12-31',end:'2100-01-01'});
 });
 
-test('the next cached photo-cleared month becomes visible without an edit or a calendar gap',()=>{
+test('near-term months remain navigable and distant cached facts appear without requiring a photo or date-window edit',()=>{
   const now=new Date('2026-12-06T12:00:00Z');
   const current=forwardCalendarSelection({},now,new Set(['2026-12']));
-  assert.equal(current.next,null);
+  assert.deepEqual(current.next,{year:2027,month:1});
   const next=forwardCalendarSelection({},now,new Set(['2026-12','2027-02']));
-  assert.deepEqual(next.next,{year:2027,month:2});
+  assert.deepEqual(next.next,{year:2027,month:1});
+  assert.ok(next.periods.some(p=>p.year===2027&&p.month===2));
+  const far=forwardCalendarSelection({year:'2029',month:'5'},now,new Set(['2026-12','2029-05']));
+  assert.deepEqual(far.current,{year:2029,month:5});
   assert.deepEqual(forwardCalendarSelection({},now,new Set(['2026-12','2027-01','2027-02'])).next,{year:2027,month:1});
 });
 
-test('TG4 queries the Eastern future only, skips unnecessary pages and never imports yesterday',async t=>{
+test('TG4 queries ascending Eastern future facts, imports distant returned dates and never imports yesterday or extra pages',async t=>{
   const values={
     RAPIDAPI_KEY:'mock-credential',DROPWATCH_RAPIDAPI_KEY_ROTATED:'verified',DROPWATCH_TG4_FREE_HARD_CAP_VERIFIED:'verified',RAPIDAPI_MONTHLY_REQUEST_BUDGET:'30',
   };
@@ -51,8 +54,8 @@ test('TG4 queries the Eastern future only, skips unnecessary pages and never imp
     return Response.json({count:4,results:[
       {brand,name:'Past',sku:'DW01',releaseDate:'2026-12-05'},
       {brand,name:'January',sku:'DW02',releaseDate:'2027-01-04'},
-      {brand,name:'Last day',sku:'DW03',releaseDate:'2027-02-04'},
-      {brand,name:'Out of window',sku:'DW04',releaseDate:'2027-02-05'},
+      {brand,name:'Former cutoff day',sku:'DW03',releaseDate:'2027-02-04'},
+      {brand,name:'Future beyond former cutoff',sku:'DW04',releaseDate:'2028-04-05'},
     ]},{headers:freeQuota()});
   });
   const client={rpc:(name,args)=>({
@@ -70,7 +73,8 @@ test('TG4 queries the Eastern future only, skips unnecessary pages and never imp
   assert.equal(result.pages,6);
   assert.equal(calls[0].searchParams.get('brand'),'jordan');
   assert.ok(calls.every(url=>url.searchParams.get('releaseDate')==='gte:2026-12-06'&&url.searchParams.get('page')==='1'));
-  assert.deepEqual([...new Set(written.map(row=>row.release_date))],['2027-01-04','2027-02-04']);
+  assert.deepEqual([...new Set(written.map(row=>row.release_date))],['2027-01-04','2027-02-04','2028-04-05']);
+  assert.equal(result.status,'ok');assert.deepEqual(result.incompleteBrands,[]);
 });
 
 test('TG4 can never be configured to claim a local budget above 38',()=>{
@@ -105,7 +109,8 @@ test('TG4 never contacts the provider without separate plan confirmation, and st
   assert.equal((await syncSneakerDb(client,now)).status,'budget-not-configured');
   assert.equal(fetch.mock.callCount(),0);
   process.env.RAPIDAPI_MONTHLY_REQUEST_BUDGET='38';
-  assert.equal((await syncSneakerDb(client,now)).pages,1);
+  const stopped=await syncSneakerDb(client,now);
+  assert.equal(stopped.pages,1);assert.equal(stopped.status,'partial');assert.equal(stopped.incompleteBrands.length,5);
   assert.equal(fetch.mock.callCount(),1);
   const insufficient=[
     {'x-ratelimit-requests-remaining':'30'},
