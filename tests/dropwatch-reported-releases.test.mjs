@@ -9,7 +9,7 @@ test('reported records remain photo-free and independently sourced; official inc
   assert.equal(new Set(reported.map(x=>x.sku)).size,reported.length);
   assert.deepEqual([...new Set(reported.map(x=>x.reportedDate.slice(0,7)))],['2027-01','2027-02','2027-03']);
   for(const row of reported){
-    assert.deepEqual(Object.keys(row).sort(),['brand','colorway','name','reportedDate','retailUsd','sku','sources']);
+    assert.deepEqual(Object.keys(row).sort(),['brand','colorway','name','reportedDate','retailUsd','sku','sources','voteId']);
     assert.match(row.reportedDate,/^\d{4}-\d{2}(?:-\d{2})?$/);
     assert.match(row.sku,/^[A-Z0-9]+-[A-Z0-9]+$/);
     assert(Number.isInteger(row.retailUsd)&&row.retailUsd>0);
@@ -30,6 +30,9 @@ test('reported cards can show artwork or approved photos without a buy button or
   const src=read('src/components/DropWatchReportedReleases.tsx');
   assert.match(src,/separate from confirmed calendar cards/);
   assert.match(src,/day to be confirmed/);
+  assert.equal(new Set(rows.map(r=>r.voteId)).size,rows.length);
+  assert.ok(rows.every(r=>/^[a-f0-9-]{36}$/.test(r.voteId)));
+  assert.match(src,/FootwearCommunityFeedback kind="reported"/);
   assert.match(src,/selectReportedRoadmap/);
   assert.match(src,/listRadarPhotoUrls\(rows\.flatMap\(row=>row\.sku\?/);
   assert.match(src,/<DropWatchRadarVisual\b/);

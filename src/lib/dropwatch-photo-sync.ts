@@ -1,13 +1,15 @@
 import {admin} from '@/lib/server';
 import {getDropwatchRssPhotoCandidates} from './dropwatch-rss-photos';
 import {licensedRssPublishers} from './dropwatch-photo-rights';
-import {dropwatchUpcomingWindow} from './dropwatch-calendar';
+import {easternCalendarDay} from './dropwatch-calendar';
+import {readDropPhoto} from './dropwatch-photo-response';
+import {isDropwatchRssPhotoUrl} from './dropwatch-rss-photos';
 
 export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>,date=new Date()){
-  const {start,through}=dropwatchUpcomingWindow(date);
+  const start=easternCalendarDay(date);
   const {data,error}=await client.from('releases').select('id,brand,brand_key,style_key,model_name,colorway')
-    .eq('published',true).is('image_path',null).is('image_url',null).not('release_date','is',null)
-    .gte('release_date',start).lte('release_date',through)
+    .eq('published',true).is('image_path',null).is('image_url',null).is('rss_auto_image_url',null).not('release_date','is',null)
+    .gte('release_date',start)
     .or('release_at.is.null,release_at.gt.'+date.toISOString())
     .order('release_date').order('id').limit(1000)
     .abortSignal(AbortSignal.timeout(5000));
@@ -37,12 +39,20 @@ export async function discoverDropwatchPhotos(client:ReturnType<typeof admin>,da
   const {error:writeError}=await client.from('dropwatch_rss_photo_candidates')
     .upsert(candidates,{onConflict:'release_id'}).abortSignal(AbortSignal.timeout(5000));
   if(writeError)throw writeError;
-  const selected=discovery.filter(row=>row.evidence==='image-sku'&&permitted.includes(row.candidate.publisher))
-    .map(({candidate:{release_id,image_url,article_url,publisher}})=>({release_id,image_url,article_url,publisher}));
+  const licensed=discovery.filter(row=>row.evidence==='image-sku'&&permitted.includes(row.candidate.publisher)&&isDropwatchRssPhotoUrl(row.candidate.image_url));
+  // Only a verified, permitted image can be published. Keep broken or unlicensed
+  // candidates private for future review. Bound each day's network work; this
+  // does not limit catalog visibility, and already present photos are untouched.
+  const selected: {release_id:string;image_url:string;article_url:string;publisher:string}[]=[];
+  for(let offset=0;offset<licensed.length&&offset<24;offset+=6){
+    const verified=await Promise.all(licensed.slice(offset,offset+6).map(async ({candidate:{release_id,image_url,article_url,publisher}})=>
+      await readDropPhoto(image_url).catch(()=>null)?{release_id,image_url,article_url,publisher}:null));
+    selected.push(...verified.filter((r):r is NonNullable<typeof r>=>r!==null));
+  }
   if(selected.length){
-    // Bind exact image/article evidence to the saved candidate and recheck monthly
-    // rank in the same SQL statement. Never fall back to the release-ID RPC.
-    const {error:permissionError}=await client.rpc('dropwatch_auto_rss_exact_photos',{selected,permitted})
+    // Bind exact image/article evidence to the saved candidate. Never fall back
+    // to any less restrictive or monthly-limited publication function.
+    const {error:permissionError}=await client.rpc('dropwatch_auto_rss_verified_photos',{selected,permitted})
       .abortSignal(AbortSignal.timeout(5000));
     if(permissionError&&permissionError.code!=='42883'&&permissionError.code!=='PGRST202')throw permissionError;
   }

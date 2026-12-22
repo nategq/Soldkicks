@@ -3,13 +3,13 @@
 import Image from 'next/image';
 import {useState} from 'react';
 
-export default function DropWatchRadarVisual({photoUrl,name}:{photoUrl?:string;name:string}){
+export default function DropWatchRadarVisual({photoUrl,name,square=false}:{photoUrl?:string;name:string;square?:boolean}){
   const [loaded,setLoaded]=useState(false);
   const [failed,setFailed]=useState(false);
   const showingPhoto=Boolean(photoUrl&&loaded&&!failed);
-  return <figure className="relative isolate aspect-[16/9] overflow-hidden rounded-lg border border-[#006BB6] bg-[#081c31]">
+  return <figure className={'relative isolate w-full overflow-hidden bg-[#081c31] '+(square?'aspect-square':'aspect-[4/3]')}>
     {photoUrl&&!failed&&<Image src={photoUrl} unoptimized fill sizes="(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw"
-      className={'object-contain '+(showingPhoto?'opacity-100':'opacity-0')} alt={showingPhoto?name:''}
+      className={'object-contain p-1.5 '+(showingPhoto?'opacity-100':'opacity-0')} alt={showingPhoto?name:''}
       onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)}/>}
     {!showingPhoto&&<>
       <svg viewBox="0 0 320 180" aria-hidden="true" focusable="false" className="absolute inset-0 size-full">
@@ -21,8 +21,8 @@ export default function DropWatchRadarVisual({photoUrl,name}:{photoUrl?:string;n
         <path d="M67 122h197M136 87l13 4m-2-14 14 5m1-10 14 7" fill="none" stroke="#ffac63" strokeWidth="2" strokeLinecap="round"/>
         <circle cx="239" cy="45" r="4" fill="#ffac63"/>
       </svg>
-      <figcaption className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-x-2 bg-[#081c31]/95 px-2 py-1.5 text-xs text-blue-100">
-        <span className="font-bold text-[#ffac63]">SoldKicks DropWatch™</span><span>Illustration, not product photo</span>
+      <figcaption className="absolute inset-x-0 bottom-0 space-y-0.5 bg-[#081c31]/95 px-2 py-1.5 text-center text-[11px] leading-tight text-blue-100">
+        <p className="font-bold uppercase tracking-wide text-blue-200">Photo pending</p><p>Illustration, not product photo</p>
       </figcaption>
     </>}
   </figure>;

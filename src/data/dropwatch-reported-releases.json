@@ -1,28 +1,98 @@
 [
   {
-    "brand": "Jordan", "name": "Air Jordan 8 Retro “Hornets”", "sku": "JF9225-001",
-    "colorway": "Black / New Emerald / Tour Yellow", "reportedDate": "2027-01-02", "retailUsd": 215,
-    "sources": [["StockX catalog", "https://stockx.com/air-jordan-8-retro-hornets"], ["Nice Kicks reporting", "https://www.nicekicks.com/shoes/air-jordan-8-new-orleans-hornets-jf9225-001/"]]
+    "brand": "Jordan",
+    "name": "Air Jordan 8 Retro “Hornets”",
+    "sku": "JF9225-001",
+    "colorway": "Black / New Emerald / Tour Yellow",
+    "reportedDate": "2027-01-02",
+    "retailUsd": 215,
+    "sources": [
+      [
+        "StockX catalog",
+        "https://stockx.com/air-jordan-8-retro-hornets"
+      ],
+      [
+        "Nice Kicks reporting",
+        "https://www.nicekicks.com/shoes/air-jordan-8-new-orleans-hornets-jf9225-001/"
+      ]
+    ],
+    "voteId": "0ad2de64-45dd-4378-95ae-1c4cf125f599"
   },
   {
-    "brand": "Jordan", "name": "Air Jordan 14 Retro “Chartreuse”", "sku": "IX0206-001",
-    "colorway": "Light Graphite / Chartreuse / Black / Metallic Silver", "reportedDate": "2027-01", "retailUsd": 215,
-    "sources": [["Nice Kicks reporting", "https://www.nicekicks.com/shoes/air-jordan-14-chartreuse-ix0206-001/"], ["Sneaker News reporting", "https://sneakernews.com/2026/11/11/air-jordan-14-chartreuse-ix0206-001/"]]
+    "brand": "Jordan",
+    "name": "Air Jordan 14 Retro “Chartreuse”",
+    "sku": "IX0206-001",
+    "colorway": "Light Graphite / Chartreuse / Black / Metallic Silver",
+    "reportedDate": "2027-01",
+    "retailUsd": 215,
+    "sources": [
+      [
+        "Nice Kicks reporting",
+        "https://www.nicekicks.com/shoes/air-jordan-14-chartreuse-ix0206-001/"
+      ],
+      [
+        "Sneaker News reporting",
+        "https://sneakernews.com/2026/11/11/air-jordan-14-chartreuse-ix0206-001/"
+      ]
+    ],
+    "voteId": "562225a1-28d9-4eb2-89c3-5724b0d16f64"
   },
   {
-    "brand": "Nike", "name": "Nike Air Tech Challenge II “Light Liquid Lime”", "sku": "JF4634-100",
-    "colorway": "White / Light Liquid Lime / Mean Green", "reportedDate": "2027-01-17", "retailUsd": 155,
-    "sources": [["Clientele NYC release page", "https://clientelenyc.com/pages/release-drop/release-drop-jf4634-100"], ["Nice Kicks reporting", "https://www.nicekicks.com/shoes/nike-air-tech-challenge-ii-light-liquid-lime-jf4634-100/"]]
+    "brand": "Nike",
+    "name": "Nike Air Tech Challenge II “Light Liquid Lime”",
+    "sku": "JF4634-100",
+    "colorway": "White / Light Liquid Lime / Mean Green",
+    "reportedDate": "2027-01-17",
+    "retailUsd": 155,
+    "sources": [
+      [
+        "Clientele NYC release page",
+        "https://clientelenyc.com/pages/release-drop/release-drop-jf4634-100"
+      ],
+      [
+        "Nice Kicks reporting",
+        "https://www.nicekicks.com/shoes/nike-air-tech-challenge-ii-light-liquid-lime-jf4634-100/"
+      ]
+    ],
+    "voteId": "7aaa3cb2-82d3-4b5b-bffe-ee3bd50f6023"
   },
   {
-    "brand": "Jordan", "name": "Air Jordan 9 Retro “Super Freak”", "sku": "JK1415-100",
-    "colorway": "White / Multi-Color", "reportedDate": "2027-02-13", "retailUsd": 215,
-    "sources": [["StockX catalog", "https://stockx.com/air-jordan-9-retro-super-freak"], ["SneakerFiles reporting", "https://www.sneakerfiles.com/air-jordan-9-super-freak/"]]
+    "brand": "Jordan",
+    "name": "Air Jordan 9 Retro “Super Freak”",
+    "sku": "JK1415-100",
+    "colorway": "White / Multi-Color",
+    "reportedDate": "2027-02-13",
+    "retailUsd": 215,
+    "sources": [
+      [
+        "StockX catalog",
+        "https://stockx.com/air-jordan-9-retro-super-freak"
+      ],
+      [
+        "SneakerFiles reporting",
+        "https://www.sneakerfiles.com/air-jordan-9-super-freak/"
+      ]
+    ],
+    "voteId": "876b565e-3e05-4a32-80a8-37205f70689a"
   },
   {
-    "brand": "Jordan", "name": "Air Jordan 6 Retro “Carmine”", "sku": "CT8529-109",
-    "colorway": "White / Carmine / Black", "reportedDate": "2027-03-13", "retailUsd": 215,
-    "sources": [["Clientele NYC release page", "https://clientelenyc.com/pages/release-drop/release-drop-ct8529-109"], ["Sneaker News reporting", "https://sneakernews.com/2026/11/12/air-jordan-6-carmine-ct8529-109/"]]
+    "brand": "Jordan",
+    "name": "Air Jordan 6 Retro “Carmine”",
+    "sku": "CT8529-109",
+    "colorway": "White / Carmine / Black",
+    "reportedDate": "2027-03-13",
+    "retailUsd": 215,
+    "sources": [
+      [
+        "Clientele NYC release page",
+        "https://clientelenyc.com/pages/release-drop/release-drop-ct8529-109"
+      ],
+      [
+        "Sneaker News reporting",
+        "https://sneakernews.com/2026/11/12/air-jordan-6-carmine-ct8529-109/"
+      ]
+    ],
+    "voteId": "5623bc0d-edae-491e-ad48-a50cd74a46d1"
   },
   {
     "brand": "Reebok",
@@ -37,7 +107,8 @@
         "Reebok official release page",
         "https://www.reebok.com/products/reebok-reebok-x-g-unit-g6-shoes-white-red-189186"
       ]
-    ]
+    ],
+    "voteId": "5d7281f7-e94a-445b-8f1d-20ca3d4be0d8"
   },
   {
     "brand": "ASICS",
@@ -52,7 +123,8 @@
         "ASICS official announcement",
         "https://corp.asics.com//en/press/article/introducing-a-new-generation-of-comfort-asics-launches-the-new-gel-cumulustm-29-shoe"
       ]
-    ]
+    ],
+    "voteId": "e2256916-01e6-4907-b48e-9de3d3941977"
   },
   {
     "brand": "Nike",
@@ -67,7 +139,8 @@
         "Nike official race-day footwear announcement",
         "https://about.nike.com/en/newsroom/releases/nike-debuts-a-race-day-system-of-speed-designed-for-every-runner"
       ]
-    ]
+    ],
+    "voteId": "ae3432a2-fa68-4dcf-a6c4-2338edf1bb01"
   },
   {
     "brand": "Nike",
@@ -84,6 +157,7 @@
         "Nike official race-day footwear announcement",
         "https://about.nike.com/en/newsroom/releases/nike-debuts-a-race-day-system-of-speed-designed-for-every-runner"
       ]
-    ]
+    ],
+    "voteId": "5b3ac53e-99ef-46ed-ae95-c04629fc8e10"
   }
 ]

@@ -13,6 +13,7 @@ import DropWatchReleaseActions from './DropWatchReleaseActions';
 import calendarPhotoStyles from './DropWatchCalendarPhotos.module.css';
 import FootwearCommunityFeedback from './FootwearCommunityFeedback';
 import {footwearCommunityEnabled} from '@/lib/footwear-community-environment';
+import {listRadarPhotoUrls} from '@/lib/dropwatch-radar-photos';
 
 const homepageShelfCapacity=8;
 const homepageFeaturedMix={jordan:50,nike:25,other:25}; // Four, two, and two when all eight slots can be filled.
@@ -21,7 +22,7 @@ const shelfLinkClass='shrink-0 text-right text-xs font-semibold text-[#ffac63] h
 export function ReleasePhoto({drop,showcase=false,square=false}:{drop:DisplayDrop;showcase?:boolean;square?:boolean}){
   return <div className={'flex w-full items-center justify-center overflow-hidden bg-[#081c31] '+(square?'aspect-square':showcase?'aspect-square sm:aspect-[5/4]':'aspect-[4/3]')}>
     <DropWatchProductImage width={640} height={480} src={drop.imageUrl??drop.rssPhotoUrl} alternateSrc={drop.imageUrl?drop.rssPhotoUrl:null} alt={[drop.brand,drop.model_name,drop.colorway].filter(Boolean).join(' ')}
-      className="h-full w-full object-contain" fallback={<div data-dropwatch-photo-missing="" className="space-y-2 p-6 text-center">
+      className="h-full w-full object-contain p-1.5" fallback={<div data-dropwatch-photo-missing="" className="space-y-2 p-6 text-center">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="mx-auto size-10 text-[#ffac63]">
             <path strokeLinecap="round" strokeLinejoin="round" d="m2.5 15.5 1.8-3 4 1 2.7-6 3 1.5 3 4.5 4 1.3.5 3.2H2.5zm9.8-5.2-2 .7m3.3 1.3-2.1.7M3 16.3h18"/>
           </svg>
@@ -57,17 +58,17 @@ function CompactReleaseCard({drop,keepLaunchDay=false,square=false}:{drop:Releas
   return <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#006BB6] bg-[#0b233b] transition-colors hover:border-[#F58426]">
   <Link href={'/releases/'+drop.id} className="flex min-w-0 flex-1 flex-col">
     <ReleasePhoto drop={drop} showcase square={square}/>
-    <div className="min-w-0 space-y-1 px-2 py-2 sm:p-3">
+    <div className="min-w-0 space-y-2 px-2 py-2 sm:p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold leading-tight">
         <span className="uppercase tracking-wide text-blue-100">{drop.brand}</span>
         <span className={drop.status==='confirmed'?'text-blue-200':'text-[#ffac63]'}>{drop.status==='confirmed'?'Confirmed':'Unconfirmed'}</span>
       </div>
-      <h3 className="line-clamp-2 text-sm font-extrabold leading-snug wrap-break-word">{drop.sharedSizing?releaseModelTitle(drop.model_name):drop.model_name}</h3>
+      <h3 className="text-sm font-extrabold leading-snug wrap-break-word">{drop.sharedSizing?releaseModelTitle(drop.model_name):drop.model_name}</h3>
       {drop.sharedSizing&&<p className="text-xs font-semibold text-blue-200">Men’s / Women’s</p>}
-      {drop.colorway&&<p className="truncate text-xs text-zinc-300">{drop.colorway}</p>}
-      <div className="flex flex-wrap justify-between gap-x-2 text-xs text-blue-100">
-        <time dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(drop.release_date)):'Date TBD'}</time>
-        {price&&<span>{price}</span>}
+      <p className="text-xs leading-snug text-zinc-300 wrap-break-word">{drop.colorway||'Colorway details pending'}</p>
+      <div className="flex flex-col items-start gap-1 text-xs text-blue-100">
+        <time className="font-semibold" dateTime={drop.release_date??undefined}>{drop.release_date?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(drop.release_date)):'Release date pending'}</time>
+        <span>{price?<>{price} <span className="text-zinc-300">US retail</span></>:'Retail price pending'}</span>
       </div>
       {drop.style_code_sku&&<p className="text-[11px] text-zinc-300 wrap-break-word">Style {drop.style_code_sku}</p>}
       {drop.release_changed_at&&<p className="text-[11px] font-semibold text-[#ffac63]">Release date updated</p>}
@@ -111,7 +112,13 @@ export function ReleaseGrid({drops,compact=false,refreshOnExpire=false,keepLaunc
 
 export default async function DropWatch(){
   const now=new Date();
-  const {drops:published,error}=await listHomepageDrops(now);
+  const {drops,error}=await listHomepageDrops(now);
+  // Reuse only exact brand/SKU photos that were already attested for public
+  // DropWatch display. Product facts and card count do not depend on imagery.
+  const missing=drops.filter(drop=>!drop.imageUrl&&!drop.rssPhotoUrl);
+  const approvedPhotos=await listRadarPhotoUrls(missing.map(drop=>({brand:drop.brand,sku:drop.style_code_sku}))).catch(()=>new Map<string,string>());
+  const published=drops.map(drop=>!drop.imageUrl&&!drop.rssPhotoUrl&&approvedPhotos.has(drop.brand+'|'+drop.style_code_sku)?
+    {...drop,imageUrl:approvedPhotos.get(drop.brand+'|'+drop.style_code_sku)!}:drop);
   const today=easternCalendarDay(now);
   const groups=selectPublishedHomepageDrops(published,now).filter(group=>group.drops.length>0||!['puma','timberland'].includes(group.slug));
   const active=sortHomepageChronological(selectActiveDropWatch(groupPublishedHomepageDrops(published).flatMap(group=>group.drops),now,homepageShelfCapacity,homepageFeaturedMix));

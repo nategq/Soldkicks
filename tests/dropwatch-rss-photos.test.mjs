@@ -118,12 +118,13 @@ test('discovery stores all viable candidates but only sends exact images to the 
     },
   };
   globalThis[key]={getDropwatchRssPhotoCandidates:async()=>new Map(rows.map((row,i)=>[row.style_key,matches[i]]).filter(([,match])=>match)),
-    licensedRssPublishers:()=>['Sneaker News']};
+    licensedRssPublishers:()=>['Sneaker News'],readDropPhoto:async()=>({data:new Uint8Array(12),mime:'image/jpeg'})};
   const wire=name=>makeUrl('export const { '+name+' }=globalThis[Symbol.for("soldkicks.dropwatch.rss-sync-test")];');
   const hooks=registerHooks({resolve(specifier,ctx,next){
     if(specifier==='@/lib/server')return {shortCircuit:true,url:makeUrl('export function admin() {}')};
-    if(specifier==='./dropwatch-rss-photos')return {shortCircuit:true,url:wire('getDropwatchRssPhotoCandidates')};
+    if(specifier==='./dropwatch-rss-photos')return {shortCircuit:true,url:makeUrl('export const {getDropwatchRssPhotoCandidates}=globalThis[Symbol.for("soldkicks.dropwatch.rss-sync-test")];export const isDropwatchRssPhotoUrl=()=>true;')};
     if(specifier==='./dropwatch-photo-rights')return {shortCircuit:true,url:wire('licensedRssPublishers')};
+    if(specifier==='./dropwatch-photo-response')return {shortCircuit:true,url:wire('readDropPhoto')};
     if(specifier==='./dropwatch-calendar')return {shortCircuit:true,url:new URL('../src/lib/dropwatch-calendar.ts',import.meta.url).href};
     return next(specifier,ctx);
   }});
@@ -133,10 +134,11 @@ test('discovery stores all viable candidates but only sends exact images to the 
     assert.equal(await discover(client),4);
     assert.equal(requests[0].data.length,4);
     assert.ok(requests[0].data.every(candidate=>!Object.hasOwn(candidate,'evidence')));
-    assert.deepEqual(calls,[{name:'dropwatch_auto_rss_exact_photos',args:{
+    assert.deepEqual(calls,[{name:'dropwatch_auto_rss_verified_photos',args:{
       selected:[{release_id:'id-0',image_url:matches[0].imageUrl,article_url:matches[0].articleUrl,publisher:'Sneaker News'}],
       permitted:['Sneaker News'],
     }}]);
+    globalThis[key].readDropPhoto=async()=>null;
     matches[0].evidence='article-sku';
     calls=[];
     assert.equal(await discover(client),4);

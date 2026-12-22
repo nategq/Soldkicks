@@ -4,6 +4,10 @@ import { syncStockX, syncStockXBackfill, syncStockXScheduled } from '@/lib/dropw
 import { syncSneakerDb } from '@/lib/dropwatch-sneakerdb-sync';
 import { discoverDropwatchPhotos } from '@/lib/dropwatch-photo-sync';
 import approvedReleases from '@/data/dropwatch-approved.json';
+import reportedReleases from '@/data/dropwatch-reported-releases.json';
+import {reportedVotePayload} from '@/lib/dropwatch-reported-calendar';
+import {easternCalendarDay} from '@/lib/dropwatch-calendar';
+import {footwearCommunityEnabled} from '@/lib/footwear-community-environment';
 
 import {dispatchDropwatchSocial} from '@/lib/dropwatch-social';
 
@@ -34,6 +38,12 @@ export async function GET(request: Request) {
     const client = admin();
     const { data, error } = await client.rpc('dropwatch_import_approved', { payload: approvedReleases });
     if (error) throw error;
+    let reportedVotes:number|null=null;
+    if(footwearCommunityEnabled())try {
+      const payload=reportedVotePayload(reportedReleases,easternCalendarDay(new Date()),approvedReleases.map(row=>row.style_code_sku));
+      const {data,error}=await client.rpc('footwear_community_sync_reported',{p_payload:payload}).abortSignal(AbortSignal.timeout(4000));
+      if(error)throw error; reportedVotes=Number(data??0);
+    }catch{console.error('DropWatch reported voting registry sync unavailable');}
     let sneakerDb:Awaited<ReturnType<typeof syncSneakerDb>>={status:'unavailable'};
     try { sneakerDb=manual?{status:'skipped-one-off'}:await syncSneakerDb(client); }
     catch { console.error('DropWatch Sneaker Database sync unavailable'); }
@@ -47,7 +57,7 @@ export async function GET(request: Request) {
     let photoCandidates:number|null=null;
     try { photoCandidates=await discoverDropwatchPhotos(client); }
     catch { console.error('DropWatch RSS photo discovery unavailable'); }
-    return Response.json({ updated: data, sneakerDb, stockX, photoCandidates });
+    return Response.json({ updated: data, sneakerDb, stockX, photoCandidates, reportedVotes });
   } catch {
     console.error('DropWatch approved release sync failed');
     return Response.json({ error: 'Release sync failed' }, { status: 500 });

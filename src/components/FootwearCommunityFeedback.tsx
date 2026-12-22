@@ -16,7 +16,7 @@ type Snapshot={
 };
 type Act={action:'vote';choice:VoteChoice}|{action:'fit';choice:FitChoice;note?:string}|{action:'remove-note'};
 
-export default function FootwearCommunityFeedback({id,kind,compact=false}:{id:string;kind:'release'|'catalog';compact?:boolean}){
+export default function FootwearCommunityFeedback({id,kind,compact=false}:{id:string;kind:'release'|'catalog'|'reported';compact?:boolean}){
   const mount=useRef<HTMLDivElement>(null);
   const [visible,setVisible]=useState(!compact);
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
@@ -62,7 +62,7 @@ export default function FootwearCommunityFeedback({id,kind,compact=false}:{id:st
     };
     schedule();
     const client=browserDb();
-    const topics=[...new Set([kind==='release'?'release:'+id:null,fitTopic].filter((x):x is string=>x!==null))];
+    const topics=[...new Set([kind==='release'||kind==='reported'?kind+':'+id:null,fitTopic].filter((x):x is string=>x!==null))];
     const channels=topics.map(topic=>client.channel('footwear-feedback:'+topic+':'+crypto.randomUUID())
       .on('postgres_changes',{event:'*',schema:'public',table:'footwear_community_revisions',filter:'topic=eq.'+topic},schedule)
       .subscribe(status=>{if(status==='SUBSCRIBED')schedule();}));
@@ -94,18 +94,18 @@ export default function FootwearCommunityFeedback({id,kind,compact=false}:{id:st
     event.preventDefault();
     if(selected)void act({action:'fit',choice:selected,note:note.trim()||undefined});
   }
-  if(gone)return null;
-  const button='button min-h-10 px-2 text-xs';
+  if(gone&&!compact)return null;
+  const button='button min-h-10 min-w-0 px-1 text-xs text-center whitespace-normal';
   return <div ref={mount} id={compact?undefined:'community-fit'} className={compact?'px-2 pb-2 sm:px-3':'panel space-y-3'} aria-label={compact?'Cop or Drop':'Footwear community feedback'}>
     {!compact&&<h2>Community fit & sizing</h2>}
-    {snapshot?.vote&&<div className="flex flex-wrap items-center gap-1.5" aria-label="Cop or Drop voting">
+    {snapshot?.vote&&<div className="grid grid-cols-2 gap-1.5" aria-label="Cop or Drop voting">
       {(Object.keys(voteOptions) as VoteChoice[]).map(choice=>snapshot?.mayPost?
         <button key={choice} type="button" className={button} aria-pressed={snapshot.vote?.mine===choice}
           disabled={busy} onClick={()=>void act({action:'vote',choice})}>{voteOptions[choice]} · {snapshot.vote?.[choice]??0}</button>:
         !snapshot.signedIn?<Link key={choice} href="/login" title="Log in to vote" className={button}>{voteOptions[choice]} · {snapshot.vote?.[choice]??0}</Link>:
         <span key={choice} className="px-2 py-1 text-xs">{voteOptions[choice]} · {snapshot.vote?.[choice]??0}</span>)}
     </div>}
-    {compact&&<Link href={'/releases/'+id+'#community-fit'} className="inline-flex min-h-9 items-center text-xs underline underline-offset-2">Fit &amp; sizing</Link>}
+    {compact&&kind==='release'&&<Link href={'/releases/'+id+'#community-fit'} className="inline-flex min-h-9 items-center text-xs underline underline-offset-2">Fit &amp; sizing</Link>}
     {!compact&&snapshot?.fit&&<>
       <p className="text-sm muted">Member opinions, not a size guarantee.</p>
       <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
@@ -132,7 +132,11 @@ export default function FootwearCommunityFeedback({id,kind,compact=false}:{id:st
         {snapshot.fit.myNoteStatus==='rejected'&&<p className="text-sm muted">Your note isn’t published. You can replace or remove it.</p>}
       </form>:!snapshot.signedIn?<Link href="/login" className="underline">Log in to share fit feedback</Link>:null}
     </>}
-    {!snapshot&&!message&&<p className="text-xs muted">{compact?'Cop or Drop?':'Loading fit feedback…'}</p>}
+    {compact&&!snapshot&&<div className="grid grid-cols-2 gap-1.5" aria-label="Cop or Drop voting">
+      {(Object.keys(voteOptions) as VoteChoice[]).map(choice=><button key={choice} type="button" className={button} disabled title={gone||message?'Voting temporarily unavailable':'Loading voting'}>{voteOptions[choice]} · —</button>)}
+    </div>}
+    {compact&&gone&&<p className="text-xs muted">Voting temporarily unavailable.</p>}
+    {!compact&&!snapshot&&!message&&<p className="text-xs muted">Loading fit feedback…</p>}
     {message&&<p role="status" className="text-xs muted">{message}</p>}
   </div>;
 }

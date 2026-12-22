@@ -4,7 +4,7 @@ import {communityJson} from '@/lib/community-server';
 import {footwearCommunityEnabled} from '@/lib/footwear-community-environment';
 import {db,RequestError,validRequestOrigin} from '@/lib/server';
 
-const subject=z.object({kind:z.enum(['release','catalog']),id:z.uuid()});
+const subject=z.object({kind:z.enum(['release','catalog','reported']),id:z.uuid()});
 const write=z.discriminatedUnion('action',[
   subject.extend({action:z.literal('vote'),choice:z.enum(['cop','drop'])}).strict(),
   subject.extend({action:z.literal('fit'),choice:z.enum(['small','true','large']),note:z.string().trim().max(160).optional()}).strict(),

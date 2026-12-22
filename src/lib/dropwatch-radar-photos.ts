@@ -2,7 +2,7 @@ import 'server-only';
 import {admin,db,configured} from '@/lib/server';
 import {radarPhotoReference,type RadarIdentity,type RadarPhotoCandidate} from './dropwatch-radar-photo-policy';
 
-const supportedSku=/^[A-Z0-9]+-[A-Z0-9]+$/;
+const supportedSku=/^[A-Z0-9][A-Z0-9 -]{1,62}[A-Z0-9]$/;
 type ReleasePhoto={brand:string;style_code_sku:string;image_path:string|null};
 type CatalogPhoto={brand:string;style_code:string;reference_photo_path:string|null};
 
@@ -32,10 +32,15 @@ export async function listRadarPhotoUrls(identities:readonly RadarIdentity[]){
     origin=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL??'');
     if(origin.protocol!=='https:'||origin.username||origin.password)return urls;
   }catch{return urls;}
-  const [releases,catalog]=await Promise.all([releasePhotos(skus).catch(()=>[]),catalogPhotos(skus).catch(()=>[])]);
-  for(const row of identities){
-    const photo=radarPhotoReference(row,[...releases,...catalog]);
-    if(photo)urls.set(row.sku,origin.origin+'/storage/v1/object/public/'+photo.bucket+'/'+photo.path);
+  // Work in small batches and fail closed on ambiguous/truncated results.
+  for(let offset=0;offset<skus.length;offset+=24){
+    const batch=skus.slice(offset,offset+24);
+    const [releases,catalog]=await Promise.all([releasePhotos(batch).catch(()=>[]),catalogPhotos(batch).catch(()=>[])]);
+    if(releases.length>=48||catalog.length>=48)continue;
+    for(const row of identities.filter(row=>batch.includes(row.sku))){
+      const photo=radarPhotoReference(row,[...releases,...catalog]);
+      if(photo)urls.set(row.brand+'|'+row.sku,origin.origin+'/storage/v1/object/public/'+photo.bucket+'/'+photo.path);
+    }
   }
   return urls;
 }

@@ -9,6 +9,6 @@ export default function DropWatchProductImage({src,alt,width,height,className,si
   const [failed,setFailed]=useState<readonly string[]>([]);
   const image=[src,alternateSrc].find((candidate):candidate is string=>Boolean(candidate)&&!failed.includes(candidate!));
   if(!image)return fallback;
-  return <Image unoptimized src={image} alt={alt} width={width} height={height} className={className} sizes={sizes}
+  return <Image unoptimized loading="lazy" src={image} alt={alt} width={width} height={height} className={className} sizes={sizes}
     onError={()=>setFailed(previous=>[...previous,image])} />;
 }

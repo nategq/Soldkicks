@@ -1,6 +1,6 @@
 export type RoadmapRelease={
   brand:string;name:string;sku:string|null;colorway:string|null;reportedDate:string|null;retailUsd:number|null;
-  official?:boolean;windowLabel?:string;windowYear?:number;sources:readonly (readonly string[])[];
+  voteId?:string;official?:boolean;windowLabel?:string;windowYear?:number;sources:readonly (readonly string[])[];
 };
 const normalizeSku=(s:string)=>s.trim().toUpperCase();
 const key=(r:RoadmapRelease)=>r.brand.trim().toLowerCase()+'|'+(r.sku?normalizeSku(r.sku):r.name.trim().toLowerCase());
@@ -25,5 +25,15 @@ export function selectReportedRoadmap(rows:readonly RoadmapRelease[],today:strin
     if(a.reportedDate&&b.reportedDate)return a.reportedDate.localeCompare(b.reportedDate)||a.name.localeCompare(b.name);
     if(a.reportedDate)return -1;if(b.reportedDate)return 1;
     return (a.windowYear??Infinity)-(b.windowYear??Infinity)||a.name.localeCompare(b.name);
+  });
+}
+
+/** Stable internal voting identity independent of any tentative date or missing SKU. */
+export function reportedVotePayload(rows:readonly RoadmapRelease[],today:string,confirmedSkus:readonly string[]){
+  return selectReportedRoadmap(rows,today,confirmedSkus).map(row=>{
+    if(!row.voteId||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.voteId))throw new Error('Missing permanent reported vote ID');
+    const d=row.reportedDate;
+    const expires_on=d?.length===10?d:d?d+'-'+String(new Date(Date.UTC(Number(d.slice(0,4)),Number(d.slice(5,7)),0)).getUTCDate()).padStart(2,'0'):`${row.windowYear}-12-31`;
+    return {id:row.voteId,brand:row.brand,sku:row.sku,expires_on};
   });
 }
