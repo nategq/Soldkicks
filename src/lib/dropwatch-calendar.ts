@@ -302,7 +302,7 @@ export function selectDropWatchGraceReleases<T extends HomepageDrop&{status:'con
 }
 
 const activeMix=['jordan','nike','other'] as const;
-const activeMixWeight={jordan:38,nike:28,other:34};
+const activeMixWeight={jordan:50,nike:25,other:25};
 
 /** Rotate published confirmed facts already cached; photos are optional and separately rights-gated. */
 export function selectActiveDropWatch<T extends HomepageDrop&{brand:string;status:'confirmed'|'rumored';featured:boolean}>(

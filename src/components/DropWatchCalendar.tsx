@@ -64,10 +64,14 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
   const feature=brand?await featuredDrop(brand,selectedRelease,year,month,now,explicitPeriod):null;
   const limit=48;
   const showRecent=!brand&&Object.keys(params).length===0;
-  const [{drops,error,more},{drops:released}]=await Promise.all([
+  const [{drops,error,more},{drops:released},{drops:nextDrops}]=await Promise.all([
     periods.length?listForwardCalendar({brand,year,month,offset:(page-1)*limit,limit,excludeId:feature?.id,now,includeRecentArchive:explicitPeriod})
       :{drops:[],error:false,more:false},
     showRecent?listPublicDrops({past:true,now,limit}):{drops:[]},
+    // Default view also populates the next month with confirmed releases so
+    // upcoming drops are visible without changing the month selector.
+    showRecent&&next?listForwardCalendar({year:next.year,month:next.month,offset:0,limit,now})
+      :{drops:[]},
   ]);
   const recent=selectDropWatchGraceReleases(released,now);
   const recentIds=new Set(recent.map(drop=>drop.id));
@@ -107,7 +111,7 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
       <ReleaseGrid drops={[withArchiveLabel(feature)]}/>
     </section>}
     {error?<p role="status" className="panel">The release calendar is temporarily unavailable.</p>
-      :byMonth.size===0?<div className="panel space-y-2">
+      :byMonth.size===0&&nextDrops.length===0?<div className="panel space-y-2">
         <p>{page>1?'No more releases on this page.':feature?'No other published releases are listed for this period.':explicitPeriod?'No published releases are listed for this period.':'New releases will appear as verified release facts are added. A photo may still be pending.'}</p>
         {brand?<Link className="underline" href={'/releases?year='+year+'&month='+month}>See all brands for this period</Link>:
           <Link className="underline" href="/releases">Back to the current month</Link>}
@@ -116,7 +120,11 @@ export async function BrandReleaseCalendar({brand,params}:{brand?:CalendarBrand;
         <h2 id={'brand-month-'+number}>{months[number-1]} {year}</h2>
         <ReleaseGrid drops={rows.map(withArchiveLabel)}/>
       </section>)}
-    {page===1&&<DropWatchReportedReleases today={easternCalendarDay(now)} brandKey={brand?.key} visibleSkus={[...drops,...recent,...(feature?[feature]:[])].map(drop=>drop.style_code_sku)}/>}
+    {!error&&showRecent&&next&&nextDrops.length>0&&<section className="space-y-3" aria-labelledby={'brand-month-'+next.month+'-'+next.year}>
+      <h2 id={'brand-month-'+next.month+'-'+next.year}>{months[next.month-1]} {next.year}</h2>
+      <ReleaseGrid drops={nextDrops}/>
+    </section>}
+    {page===1&&<DropWatchReportedReleases today={easternCalendarDay(now)} brandKey={brand?.key} visibleSkus={[...drops,...nextDrops,...recent,...(feature?[feature]:[])].map(drop=>drop.style_code_sku)}/>}
     {(page>1||more)&&<nav aria-label="Brand calendar pagination" className="flex flex-wrap items-center gap-3">
       {page>1&&<Link className="button" href={href(year,month,page-1,feature?.id)}>Previous page</Link>}
       <span className="text-sm text-zinc-300">Page {page}</span>

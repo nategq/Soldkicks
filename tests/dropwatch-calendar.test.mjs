@@ -154,9 +154,9 @@ test('the active homepage mix uses the existing six-card row and published cache
     Array.from({length:50},(_,index)=>activeFixture(brand+'-'+String(index).padStart(2,'0'),brand)));
   const now=new Date('2026-12-05T22:00:00Z');
   assert.equal(activeDropWatchCapacity,6);
-  assert.deepEqual(selectActiveDropWatch(candidates,now).map(row=>row.brand),['Jordan','Adidas','Nike','Jordan','Adidas','Nike']);
+  assert.deepEqual(selectActiveDropWatch(candidates,now).map(row=>row.brand),['Jordan','Nike','Adidas','Jordan','Jordan','Nike']);
   const mix=selectActiveDropWatch(candidates,now,100);
-  assert.deepEqual(['Jordan','Nike','Adidas'].map(brand=>mix.filter(row=>row.brand===brand).length),[38,28,34]);
+  assert.deepEqual(['Jordan','Nike','Adidas'].map(brand=>mix.filter(row=>row.brand===brand).length),[50,25,25]);
   assert.deepEqual(selectActiveDropWatch(candidates.toReversed(),now).map(row=>row.id),
     selectActiveDropWatch(candidates,now).map(row=>row.id));
 });
@@ -190,7 +190,7 @@ test('an exact launch stays for 24 hours then refills from published local facts
     activeFixture('no-date','Jordan',{release_date:null}),
   ];
   assert.deepEqual(selectActiveDropWatch(candidates,new Date(now.getTime()-1),1).map(row=>row.id),['launch']);
-  assert.deepEqual(selectActiveDropWatch(candidates,now,3).map(row=>row.id),['launch','fallback-adidas','fallback-nike']);
+  assert.deepEqual(selectActiveDropWatch(candidates,now,3).map(row=>row.id),['launch','fallback-nike','fallback-adidas']);
   assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-06T21:59:59.999Z'),1).map(row=>row.id),['launch']);
   assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-06T22:00:00Z'),1).map(row=>row.id),['same-day-date-only']);
   assert.deepEqual(selectActiveDropWatch(candidates,new Date('2026-12-07T05:00:00Z'),1).map(row=>row.id),['unlicensed']);
