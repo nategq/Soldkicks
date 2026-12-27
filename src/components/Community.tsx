@@ -8,6 +8,8 @@ import {
   COMMUNITY_ROOMS,DEFAULT_COMMUNITY_ROOM,filterRoomMessages,latestMessageId,
   toggleId,unreadRoomCount,type CommunityRoomId,
 } from '@/lib/community-rooms.mjs';
+import CommunityPhase12 from '@/components/CommunityPhase12';
+import {muteAuthorPayload,muteRoomPayload,phase12Gates,pinPayload,type Phase12Gates} from '@/lib/community-dm.mjs';
 
 type Role='buyer'|'seller'|'admin';
 type Listing={id:string;photoUrl:string|null;brand:string;model:string;size:string;condition:string;priceCents:number;listingUrl:string;shopUrl:string|null;available:boolean};
@@ -16,7 +18,9 @@ type Listing={id:string;photoUrl:string|null;brand:string;model:string;size:stri
 // candidate; until then tabs filter the loaded page and sends carry `room`
 // (default Lounge) for the contract, which the current route ignores safely.
 type Message={id:string;hasPhoto?:boolean;body:string;createdAt:string;author:{id:string;username:string;role:Role};replyTo:string|null;reactions:Record<string,number>;myReactions:string[];listing:Listing|null;room?:string;pinned?:boolean};
-type ChatResponse={photoEnabled?:boolean;messages:Message[];nextCursor:string|null;viewerId:string;viewerRole?:Role;presenceCount?:number};
+// `phase12` carries the server-reported Phase 12 feature gates; a legacy
+// response omits it and every gated extra stays off (see CommunityPhase12).
+type ChatResponse={photoEnabled?:boolean;messages:Message[];nextCursor:string|null;viewerId:string;viewerRole?:Role;presenceCount?:number;phase12?:unknown};
 type ListingChoice={id:string;brand:string;model:string;size:string};
 const reactions=['👍','❤️','🔥','👟','😂','🙌'] as const;
 const roles={buyer:'text-sky-200',seller:'text-orange-200',admin:'text-amber-200'};
@@ -108,6 +112,7 @@ export default function Community(){
   const [room,setRoom]=useState<CommunityRoomId>(DEFAULT_COMMUNITY_ROOM);
   const [query,setQuery]=useState('');
   const [presenceCount,setPresenceCount]=useState<number>();
+  const [phase12,setPhase12]=useState<Phase12Gates>(()=>phase12Gates(undefined));
   // Pins, author mutes, room-alert mutes, and last-read markers are local to
   // this device until the gated Phase 12 server actions are enabled; they
   // never affect what other members see.
@@ -128,6 +133,7 @@ export default function Community(){
       setViewer({id:data.viewerId,role:data.viewerRole});
       setPresenceCount(typeof data.presenceCount==='number'&&Number.isFinite(data.presenceCount)?data.presenceCount:undefined);
       setPhotoEnabled(data.photoEnabled===true);
+      setPhase12(phase12Gates(data.phase12));
       setNext(historyLimit.current>=100?null:data.nextCursor);
       setMessages(data.messages);
     }catch(e){if(force&&mounted.current&&current===generation.current)setNotice(e instanceof Error?e.message:'Could not load messages.');}
@@ -292,24 +298,30 @@ export default function Community(){
           </button>;
         })}
       </div>
+      <CommunityPhase12 gates={phase12} room={room} viewerId={viewer?.id}/>
       <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-1">Search loaded messages
+        {!phase12.search&&<label className="min-w-0 flex-1">Search loaded messages
           <input className="w-full" value={query} maxLength={80} onChange={event=>setQuery(event.currentTarget.value)}
-            placeholder="Search this room's loaded messages"/></label>
+            placeholder="Search this room's loaded messages"/></label>}
         <button type="button" className="min-h-11" aria-pressed={mutedRooms.includes(room)}
-          onClick={()=>setMutedRooms(list=>toggleId(list,room,COMMUNITY_ROOMS.length))}>
+          onClick={()=>{
+            const active=!mutedRooms.includes(room);
+            const payload=phase12.mute?muteRoomPayload(room,active):null;
+            if(payload){void act(payload).then(ok=>{if(ok)setMutedRooms(list=>toggleId(list,room,COMMUNITY_ROOMS.length));});}
+            else setMutedRooms(list=>toggleId(list,room,COMMUNITY_ROOMS.length));
+          }}>
           {mutedRooms.includes(room)?'Unmute room alerts':'Mute room alerts'}
         </button>
       </div>
       {presenceCount!==undefined&&<p className="muted text-sm">{presenceCount} {presenceCount===1?'member':'members'} here now</p>}
-      {pinned.length>0&&<section aria-label="Pinned messages" className="space-y-1 rounded-lg border border-orange-800 bg-zinc-950/70 p-2">
+      {!phase12.pins&&pinned.length>0&&<section aria-label="Pinned messages" className="space-y-1 rounded-lg border border-orange-800 bg-zinc-950/70 p-2">
         <h3 className="text-sm font-semibold text-orange-100">Pinned in {COMMUNITY_ROOMS.find(entry=>entry.id===room)?.label}</h3>
         {pinned.map(m=><p key={'pin-'+m.id} className="break-words text-sm">
           <span className="font-semibold">@{m.author.username}</span> {m.body||'Shared a listing or photo.'}
           <button type="button" className="ml-2 min-h-10 p-1 text-xs" onClick={()=>setPinnedIds(list=>toggleId(list,m.id))}>Unpin</button>
         </p>)}
       </section>}
-      {mutedAuthorNames.length>0&&<p className="muted text-sm">Muted on this device: {mutedAuthorNames.map(([authorId,username])=>
+      {!phase12.mute&&mutedAuthorNames.length>0&&<p className="muted text-sm">Muted on this device: {mutedAuthorNames.map(([authorId,username])=>
         <button key={authorId} type="button" className="min-h-10 p-1 text-xs underline"
           onClick={()=>setMutedAuthors(list=>toggleId(list,authorId))}>Unmute @{username}</button>)}</p>}
       <div ref={feed} tabIndex={0} aria-label="Community messages" className="max-h-[min(44dvh,26rem)] space-y-2 overflow-auto overscroll-contain rounded-lg border border-zinc-700 bg-zinc-950/70 p-2">
@@ -332,11 +344,19 @@ export default function Community(){
               {reactions.map(emoji=><button key={emoji} type="button" disabled={pending} aria-label={'React '+emoji} aria-pressed={m.myReactions.includes(emoji)}
                 className="min-h-10 min-w-10 p-1 text-xs" onClick={()=>void act({action:'react',messageId:m.id,emoji,active:!m.myReactions.includes(emoji)})}>{emoji}{m.reactions[emoji]? ' '+m.reactions[emoji]:''}</button>)}
               <button type="button" className="min-h-10 p-1 text-xs" onClick={()=>{setReply(m);composer.current?.focus({preventScroll:true});}}>Reply</button>
-              <button type="button" className="min-h-10 p-1 text-xs" aria-pressed={pinnedIds.includes(m.id)}
-                onClick={()=>setPinnedIds(list=>toggleId(list,m.id))}>{pinnedIds.includes(m.id)?'Unpin':'Pin'}</button>
+              <button type="button" className="min-h-10 p-1 text-xs" aria-pressed={phase12.pins?Boolean(m.pinned):pinnedIds.includes(m.id)}
+                onClick={()=>{
+                  const payload=phase12.pins?pinPayload(m.id,!m.pinned):null;
+                  if(payload)void act(payload);
+                  else setPinnedIds(list=>toggleId(list,m.id));
+                }}>{(phase12.pins?m.pinned:pinnedIds.includes(m.id))?'Unpin':'Pin'}</button>
               {viewer?.id!==m.author.id&&<>
                 <button type="button" className="min-h-10 p-1 text-xs" aria-pressed={mutedAuthors.includes(m.author.id)}
-                  onClick={()=>setMutedAuthors(list=>toggleId(list,m.author.id))}>Mute</button>
+                  onClick={()=>{
+                    const payload=phase12.mute?muteAuthorPayload(m.author.id,!mutedAuthors.includes(m.author.id)):null;
+                    if(payload)void act(payload).then(ok=>{if(ok)setMutedAuthors(list=>toggleId(list,m.author.id));});
+                    else setMutedAuthors(list=>toggleId(list,m.author.id));
+                  }}>Mute</button>
                 <button type="button" className="min-h-10 p-1 text-xs" onClick={()=>{setReport(m);setReason('');}}>Report</button>
                 <button type="button" className="min-h-10 p-1 text-xs" disabled={pending} onClick={()=>void act({action:'block',userId:m.author.id,active:true}).then(ok=>{if(ok){setLastBlocked(m.author);setMessages(list=>list.filter(item=>item.author.id!==m.author.id));setNotice('Member blocked.');}})}>Block</button>
               </>}

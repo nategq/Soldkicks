@@ -365,6 +365,33 @@ begin
   return true;
 end $$;
 
+-- The viewer's own pins in one room, newest message first. Same visibility
+-- rules as community_room_messages: 30-day window, removed messages gone,
+-- blocked and author-muted authors filtered out. Empty while pins are off.
+create or replace function public.community_room_pins(
+  p_room text default 'lounge', p_limit integer default 25)
+returns table(id bigint, body text, author_id uuid, username text, room text,
+  created_at timestamptz, listing_id uuid)
+language sql stable security definer set search_path = '' as $$
+  select m.id, m.body, m.author_id,
+    case when p.username ~ '^[A-Za-z0-9_]{3,32}$' then p.username
+      else 'kicks_' || left(replace(p.id::text, '-', ''), 8) end,
+    m.room, m.created_at, m.listing_id
+  from soldkicks_phase12_private.pins pin
+  join soldkicks_community_private.messages m on m.id = pin.message_id
+  join public.marketplace_profiles p on p.id = m.author_id
+  where pin.user_id = (select auth.uid())
+    and soldkicks_phase12_private.enabled('pins')
+    and soldkicks_community_private.allowed((select auth.uid()), false)
+    and p_room in ('lounge','jordan','nike','brands','releases','legit-check')
+    and m.room = p_room and m.removed_at is null
+    and m.created_at > statement_timestamp() - interval '30 days'
+    and not soldkicks_phase12_private.community_blocked((select auth.uid()), m.author_id)
+    and not exists (select from soldkicks_phase12_private.author_mutes am
+      where am.actor = (select auth.uid()) and am.target = m.author_id)
+  order by m.id desc limit least(greatest(coalesce(p_limit, 25), 1), 100)
+$$;
+
 create or replace function public.community_mute_room(p_room text, p_active boolean)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare me uuid := auth.uid();
@@ -402,6 +429,35 @@ begin
   end if;
   return true;
 end $$;
+
+-- The viewer's own mute list only: muted room ids plus muted authors.
+-- Blocked authors stay listed so a mute never becomes invisible and
+-- unremovable; blocking already hides them everywhere else. Empty lists
+-- while mute is off, matching community_unread_counts returning zeroes.
+create or replace function public.community_mutes()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select case
+    when not soldkicks_phase12_private.enabled('mute')
+      or not soldkicks_community_private.allowed((select auth.uid()), false)
+      then jsonb_build_object('rooms', '[]'::jsonb, 'authors', '[]'::jsonb)
+    else jsonb_build_object(
+      'rooms', coalesce((
+        select jsonb_agg(rm.room order by rm.room)
+        from soldkicks_phase12_private.room_mutes rm
+        where rm.user_id = (select auth.uid())
+      ), '[]'::jsonb),
+      'authors', coalesce((
+        select jsonb_agg(jsonb_build_object('id', p.id, 'username',
+            case when p.username ~ '^[A-Za-z0-9_]{3,32}$' then p.username
+              else 'kicks_' || left(replace(p.id::text, '-', ''), 8) end)
+          order by p.id)
+        from soldkicks_phase12_private.author_mutes am
+        join public.marketplace_profiles p on p.id = am.target
+        where am.actor = (select auth.uid())
+      ), '[]'::jsonb)
+    )
+  end
+$$;
 
 create or replace function public.community_search_messages(
   p_room text default 'lounge', p_query text default null, p_limit integer default 25)
@@ -620,6 +676,47 @@ begin
   return true;
 end $$;
 
+-- DM inbox: the viewer's threads of whichever context is enabled (general
+-- needs direct_messages, buyer-seller needs buyer_seller, matching
+-- community_dm_open/send/messages). Blocked threads stay listed and flagged
+-- so the UI can show them as blocked, but their preview is blanked and
+-- unread forced to zero; opening/sending stays refused by the RPCs above.
+create or replace function public.community_dm_inbox(p_limit integer default 50)
+returns table(thread_id uuid, other_id uuid, other_username text,
+  listing_id uuid, context_type text, last_body text,
+  last_message_at timestamptz, unread_count bigint, blocked boolean)
+language sql stable security definer set search_path = '' as $$
+  select t.id, other.id,
+    case when other.username ~ '^[A-Za-z0-9_]{3,32}$' then other.username
+      else 'kicks_' || left(replace(other.id::text, '-', ''), 8) end,
+    t.listing_id, t.context_type,
+    case when soldkicks_phase12_private.community_blocked((select auth.uid()), other.id)
+      then '' else coalesce(last.body, '') end,
+    coalesce(last.created_at, t.updated_at),
+    case when soldkicks_phase12_private.community_blocked((select auth.uid()), other.id)
+      then 0
+      else (select count(*) from soldkicks_phase12_private.dm_messages dm
+        where dm.thread_id = t.id and dm.author_id <> (select auth.uid())
+          and dm.id > coalesce((select dr.last_read_message_id
+            from soldkicks_phase12_private.dm_reads dr
+            where dr.user_id = (select auth.uid()) and dr.thread_id = t.id), 0))
+    end,
+    soldkicks_phase12_private.community_blocked((select auth.uid()), other.id)
+  from soldkicks_phase12_private.dm_threads t
+  join public.marketplace_profiles other
+    on other.id = case when t.buyer_id = (select auth.uid()) then t.seller_id else t.buyer_id end
+  left join lateral (
+    select dm.body, dm.created_at from soldkicks_phase12_private.dm_messages dm
+    where dm.thread_id = t.id order by dm.id desc limit 1
+  ) last on true
+  where soldkicks_community_private.allowed((select auth.uid()), false)
+    and (select auth.uid()) in (t.buyer_id, t.seller_id)
+    and soldkicks_phase12_private.enabled(
+          case when t.context_type = 'general' then 'direct_messages' else 'buyer_seller' end)
+  order by coalesce(last.created_at, t.updated_at) desc, t.id
+  limit least(greatest(coalesce(p_limit, 50), 1), 100)
+$$;
+
 -- Live-chat report / block / host moderation --------------------------------
 
 create or replace function public.phase12_live_chat_report(
@@ -763,6 +860,8 @@ revoke all on function
   public.community_room_messages(text,bigint,integer),
   public.community_send_room_message(text,text,bigint,uuid),
   public.community_room_pin(bigint,boolean),
+  public.community_room_pins(text,integer),
+  public.community_mutes(),
   public.community_mute_room(text,boolean),
   public.community_mute_author(uuid,boolean),
   public.community_search_messages(text,text,integer),
@@ -773,6 +872,7 @@ revoke all on function
   public.community_dm_send(uuid,text),
   public.community_dm_messages(uuid,bigint,integer),
   public.community_dm_mark_read(uuid,bigint),
+  public.community_dm_inbox(integer),
   public.phase12_live_chat_report(uuid,bigint,text),
   public.phase12_live_chat_block(uuid,boolean),
   public.phase12_live_chat_host_act(uuid,text,bigint,uuid,text),
@@ -782,6 +882,8 @@ grant execute on function
   public.community_room_messages(text,bigint,integer),
   public.community_send_room_message(text,text,bigint,uuid),
   public.community_room_pin(bigint,boolean),
+  public.community_room_pins(text,integer),
+  public.community_mutes(),
   public.community_mute_room(text,boolean),
   public.community_mute_author(uuid,boolean),
   public.community_search_messages(text,text,integer),
@@ -792,6 +894,7 @@ grant execute on function
   public.community_dm_send(uuid,text),
   public.community_dm_messages(uuid,bigint,integer),
   public.community_dm_mark_read(uuid,bigint),
+  public.community_dm_inbox(integer),
   public.phase12_live_chat_report(uuid,bigint,text),
   public.phase12_live_chat_block(uuid,boolean),
   public.phase12_live_chat_host_act(uuid,text,bigint,uuid,text),

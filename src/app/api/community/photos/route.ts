@@ -1,11 +1,16 @@
 import {z} from 'zod';
 import {RequestError} from '@/lib/server';
-import {communityId,communityTextAllowed} from '@/lib/community-contract';
+import {communityId,communityPhase12FeatureEnabled,communityRoom,communityTextAllowed,DEFAULT_COMMUNITY_ROOM} from '@/lib/community-contract';
 import {communityError,communityHandler,communityJson} from '@/lib/community-server';
 import {communityPhotoWriter,normalizeCommunityPhoto,photoInputLimit} from '@/lib/community-photo';
 
 const maxBase64=Math.ceil(photoInputLimit/3)*4;
-const input=z.object({body:z.string().trim().max(500),replyTo:communityId.optional(),image:z.string().min(16).max(maxBase64)}).strict();
+// Room is validated like the text route (unknown rooms are a 400, omission
+// defaults to Lounge), but there is no room-aware photo RPC yet: neither the
+// live community_send_photo nor the Phase 12 release candidate stamps a
+// room. So with the rooms gate on, a non-Lounge photo is refused rather
+// than silently misfiled into Lounge; flag off, behavior is unchanged.
+const input=z.object({body:z.string().trim().max(500),replyTo:communityId.optional(),room:communityRoom.default(DEFAULT_COMMUNITY_ROOM),image:z.string().min(16).max(maxBase64)}).strict();
 export const runtime='nodejs';
 export const POST=(request:Request)=>communityHandler(request,async(client,user)=>{
   const writer=communityPhotoWriter();
@@ -15,6 +20,8 @@ export const POST=(request:Request)=>communityHandler(request,async(client,user)
   if(access.data!==true)throw new RequestError('This action is not available for this account.',403);
   const data=input.parse(await communityJson(request,maxBase64+4096));
   if(!communityTextAllowed(data.body))throw new RequestError('Do not include links or private contact details.',400);
+  if(data.room!==DEFAULT_COMMUNITY_ROOM&&communityPhase12FeatureEnabled('rooms'))
+    throw new RequestError('Photo sharing is not available in this room yet.',409);
   const permit=await client.rpc('community_photo_attempt');
   communityError(permit.error);
   const normalized=await normalizeCommunityPhoto(data.image);
