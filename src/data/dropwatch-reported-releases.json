@@ -19,25 +19,6 @@
     "voteId": "0ad2de64-45dd-4378-95ae-1c4cf125f599"
   },
   {
-    "brand": "Jordan",
-    "name": "Air Jordan 14 Retro “Chartreuse”",
-    "sku": "IX0206-001",
-    "colorway": "Light Graphite / Chartreuse / Black / Metallic Silver",
-    "reportedDate": "2027-01",
-    "retailUsd": 215,
-    "sources": [
-      [
-        "Nice Kicks reporting",
-        "https://www.nicekicks.com/shoes/air-jordan-14-chartreuse-ix0206-001/"
-      ],
-      [
-        "Sneaker News reporting",
-        "https://sneakernews.com/2026/11/11/air-jordan-14-chartreuse-ix0206-001/"
-      ]
-    ],
-    "voteId": "562225a1-28d9-4eb2-89c3-5724b0d16f64"
-  },
-  {
     "brand": "Nike",
     "name": "Nike Air Tech Challenge II “Light Liquid Lime”",
     "sku": "JF4634-100",
@@ -159,5 +140,62 @@
       ]
     ],
     "voteId": "5b3ac53e-99ef-46ed-ae95-c04629fc8e10"
+  },
+  {
+    "brand": "Jordan",
+    "name": "Air Jordan 4 Retro “Spotlight” (Women’s)",
+    "sku": "HV0823-002",
+    "colorway": "Black / Metallic Silver",
+    "reportedDate": "2027-01-15",
+    "retailUsd": 220,
+    "sources": [
+      [
+        "Sneaker Bar Detroit reporting",
+        "https://sneakerbardetroit.com/air-jordan-4-spotlight/"
+      ],
+      [
+        "Hypebeast reporting",
+        "https://hypebeast.com/2026/12/air-jordan-4-retro-spotlight-hv0823-002-release-info"
+      ]
+    ],
+    "voteId": "457d3d31-2fb9-4bcd-b76e-dc21807299ea"
+  },
+  {
+    "brand": "Jordan",
+    "name": "Air Jordan 3 “Utility”",
+    "sku": "IX0198-001",
+    "colorway": "Black / Fire Red",
+    "reportedDate": "2027-01-16",
+    "retailUsd": 215,
+    "sources": [
+      [
+        "Sneaker News reporting",
+        "https://sneakernews.com/2026/10/08/air-jordan-3-utility-black-fire-red-ix0198-001/"
+      ],
+      [
+        "Sneaker Bar Detroit reporting",
+        "https://sneakerbardetroit.com/air-jordan-3-utility-black-fire-red/"
+      ]
+    ],
+    "voteId": "7bb72214-a0ef-4cc4-8696-30ba626ab11f"
+  },
+  {
+    "brand": "Jordan",
+    "name": "Air Jordan 12 Retro OG “Obsidian”",
+    "sku": "CT8013-401",
+    "colorway": "Obsidian / White / French Blue / University Blue",
+    "reportedDate": "2027-01-23",
+    "retailUsd": 215,
+    "sources": [
+      [
+        "Sneaker News reporting",
+        "https://sneakernews.com/2026/10/07/air-jordan-12-obsidian-ct8013-401/"
+      ],
+      [
+        "Clientele NYC release page",
+        "https://clientelenyc.com/blogs/guides/air-jordan-12-retro-og-obsidian-ct8013-401"
+      ]
+    ],
+    "voteId": "3dd340f5-aa3a-42d6-ba38-3ca4b8d9a0f4"
   }
 ]

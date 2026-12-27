@@ -434,10 +434,10 @@
     "colorway": "Raven with Chipmunk",
     "style_code_sku": "M991HT1",
     "retail_price_cents": 27999,
-    "release_date": "2026-12-21",
-    "release_at": "2026-12-21T15:00:00Z",
+    "release_date": "2026-12-30",
+    "release_at": "2026-12-30T15:00:00Z",
     "source_url": "https://www.newbalance.com/pd/made-in-uk-991v1-tweed-luxe-leather/M991V1_LI-FTW-834477.html",
-    "revision": 1
+    "revision": 2
   },
   {
     "brand": "PUMA",
@@ -624,6 +624,83 @@
     "release_date": "2027-01-05",
     "release_at": null,
     "source_url": "https://www.newbalance.com/pd/made-in-uk-991v1-luxe-leather/M991V1_LI-FTW-834103.html",
+    "revision": 1
+  },
+  {
+    "brand": "New Balance",
+    "model_name": "983",
+    "colorway": "Bright Sky with Concrete",
+    "style_code_sku": "U9837DI",
+    "retail_price_cents": 15999,
+    "release_date": "2027-01-01",
+    "release_at": null,
+    "source_url": "https://www.newbalance.com/pd/983/U9837DI-D-05.html",
+    "revision": 1
+  },
+  {
+    "brand": "PUMA",
+    "model_name": "All-Pro NITRO 2.5 Seasonal",
+    "colorway": "Puma Silver-Fizzy Yellow-Feather Gray-PUMA White",
+    "style_code_sku": "314809_01",
+    "retail_price_cents": 13500,
+    "release_date": "2027-01-01",
+    "release_at": null,
+    "source_url": "https://us.puma.com/us/en/pd/all-pro-nitro-25-seasonal-mens-basketball-shoes/314809",
+    "revision": 1
+  },
+  {
+    "brand": "PUMA",
+    "model_name": "All-Pro NITRO 2.5 Neon",
+    "colorway": "Neon Citrus-Poppy Glow-PUMA Black",
+    "style_code_sku": "314764_01",
+    "retail_price_cents": 13500,
+    "release_date": "2027-01-01",
+    "release_at": null,
+    "source_url": "https://us.puma.com/us/en/pd/all-pro-nitro-25-neon-mens-basketball-shoes/314764",
+    "revision": 1
+  },
+  {
+    "brand": "PUMA",
+    "model_name": "Speedcat Year of the Goat",
+    "colorway": "Aubergine-Alpine Snow",
+    "style_code_sku": "410366_01",
+    "retail_price_cents": 11000,
+    "release_date": "2027-01-01",
+    "release_at": null,
+    "source_url": "https://us.puma.com/us/en/pd/speedcat-year-of-the-goat-unisex-sneakers/410366",
+    "revision": 1
+  },
+  {
+    "brand": "Nike",
+    "model_name": "Blazy Canvas",
+    "colorway": "Baroque Brown and Gum Medium Brown",
+    "style_code_sku": "IZ5398-200",
+    "retail_price_cents": 10500,
+    "release_date": "2027-01-08",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/blazy-canvas-baroque-brown-and-gum-medium-brown",
+    "revision": 1
+  },
+  {
+    "brand": "Jordan",
+    "model_name": "Air Jordan 14 Retro",
+    "colorway": "Chartreuse",
+    "style_code_sku": "IX0206-001",
+    "retail_price_cents": 21500,
+    "release_date": "2027-01-09",
+    "release_at": null,
+    "source_url": "https://www.nike.com/launch/t/air-jordan-14-chartreuse",
+    "revision": 1
+  },
+  {
+    "brand": "PUMA",
+    "model_name": "PUMA x ANOTHER COTTON LAB Deviate Pure NITRO",
+    "colorway": "Alpine Snow-Passionfruit",
+    "style_code_sku": "315058_01",
+    "retail_price_cents": 16000,
+    "release_date": "2027-01-29",
+    "release_at": null,
+    "source_url": "https://us.puma.com/us/en/pd/puma-x-another-cotton-lab-deviate-pure-nitro-mens-running-shoes/315058",
     "revision": 1
   }
 ]

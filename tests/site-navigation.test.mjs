@@ -31,6 +31,6 @@ test('dropdown titles are noninteractive full-width SoldKicks orange strips',()=
   const navigation=read('src/components/SiteNavigation.tsx');
   const css=read('src/components/SiteNavigation.module.css');
   assert.match(navigation,/<p className=\{styles\.menuTitle\}>\{group\.label\}<\/p>/);
-  assert.match(navigation,/<ul>\{items\.map\(item=><li key=\{item\.href\}><Link href=\{item\.href\}/);
+  assert.match(navigation,/<ul>\{items\.map\(item=><li key=\{item\.href\}>\{!signedIn&&item\.href===sellerSetupPath/);
   assert.match(css,/\.menuTitle\{margin:-\.45rem -\.45rem[^}]+background:#F58426;[^}]+cursor:default/);
 });

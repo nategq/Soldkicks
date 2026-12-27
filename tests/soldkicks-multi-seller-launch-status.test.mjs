@@ -44,6 +44,6 @@ test('home and onboarding expose the correct signed-in destinations',()=>{
   assert.match(setup,/if\(!production\)notFound\(\)/);
   assert.match(setup,/<OpenSellerSetup email=\{user.email/);
   const landing=source('src/app/auth/studio/route.ts');
-  assert.match(landing,/sellerIntent==='1'\?auctionSellerSetupPath:null/);
+  assert.match(landing,/sellerIntent==='1'\?auctionSellerSetupPath:sellerIntent==='profile'\?'\/profile\?view=seller':null/);
   assert.match(landing,/cookies\.set\(auctionSellerIntentCookie,'',/);
 });

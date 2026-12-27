@@ -24,7 +24,7 @@ test('reported records remain photo-free and independently sourced; official inc
     assert.ok(row.retailUsd===null||Number.isInteger(row.retailUsd)&&row.retailUsd>0);
     for(const [,url] of row.sources){const u=new URL(url);assert.equal(u.protocol,'https:');assert.ok(['www.reebok.com','corp.asics.com','about.nike.com'].includes(u.hostname));}
   }
-  assert.equal(rows.find(x=>x.sku==='IX0206-001').reportedDate,'2027-01');
+  assert.equal(rows.find(x=>x.sku==='IX0206-001'),undefined); // promoted to confirmed feed 2026-12-26
 });
 test('reported cards can show artwork or approved photos without a buy button or alert',()=>{
   const src=read('src/components/DropWatchReportedReleases.tsx');
