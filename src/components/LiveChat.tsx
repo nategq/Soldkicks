@@ -58,7 +58,7 @@ export default function LiveChat({room,userId,phase12ModerationEnabled=false}:{
 
   useEffect(()=>{
     addSystemLine(room.status==='live'?'chat-open':'chat-closed');
-  },[room.id,room.status]);
+  },[room.id,room.status,addSystemLine]);
 
   useEffect(()=>{
     const client=browserDb();
