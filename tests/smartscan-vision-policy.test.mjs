@@ -48,10 +48,12 @@ test('no frame request before consent, unverified provider results carry no SKU,
   assert.doesNotMatch(route,/\.insert\(|\.upsert\(|console\./);
 });
 
-test('a printed Puma swatch can find the canonical catalog code',async()=>{
+test('printed style-code separator variants can find the canonical catalog code',async()=>{
   const {scanStyleAliases}=await import('../src/lib/smartscan.ts');
-  assert.deepEqual(scanStyleAliases('398846_01'),['398846_01','398846-01']);
-  assert.deepEqual(scanStyleAliases('DD1391-100'),['DD1391-100']);
+  assert.deepEqual(scanStyleAliases('398846_01').slice(0,2),['398846_01','398846-01']);
+  assert.deepEqual(scanStyleAliases('DD1391-100'),
+    ['DD1391-100','DD1391_100','DD1391 100','DD1391.100','DD1391/100','DD1391100']);
+  assert.ok(scanStyleAliases('dd1391.100').includes('dd1391-100'));
 });
 
 test('provider retries a single availability error and stops at a 429',async()=>{
