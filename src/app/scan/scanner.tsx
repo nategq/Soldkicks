@@ -21,6 +21,8 @@ import {readScanJson} from './scan-http';
 import ReferencePhotoCredit from '@/components/ReferencePhotoCredit';
 import {referencePhotoCredit} from '@/lib/reference-photo-credit';
 import {CrowdCatalogForm,crowdReviewLabel,submitCrowdFrame} from './crowd-catalog-form';
+import {categoryLabel,releaseDateLabel,confidenceReason,nextScanAngle} from '@/lib/smartscan-camera-first.mjs';
+import {marketValueDisplay} from '@/lib/smartscan-market-value.mjs';
 
 type Confidence='exact'|'possible'|null;
 type Selected={match:Match;confidence:Confidence;token?:string};
@@ -729,12 +731,20 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
             <dd className="wrap-break-word font-semibold">{current.styleCode??'Not available'}</dd></div>
           <div className="min-w-0"><dt className="text-xs text-[#e1edf8]">Colorway</dt>
             <dd className="wrap-break-word font-semibold">{current.colorway??'Not available'}</dd></div>
+          <div className="min-w-0"><dt className="text-xs text-[#e1edf8]">Category</dt>
+            <dd className="wrap-break-word font-semibold">{categoryLabel(current.category)}</dd></div>
+          <div className="min-w-0"><dt className="text-xs text-[#e1edf8]">Release date</dt>
+            <dd className="wrap-break-word font-semibold">{releaseDateLabel(current.releaseDate,current.releaseId?'DropWatch':undefined)}</dd></div>
           <div className="col-span-2 rounded-md bg-zinc-900 p-2">
             <dt className="text-xs text-[#e1edf8]">Original U.S. retail (MSRP)</dt>
             <dd className="font-bold tabular-nums text-[#F58426]">{current.source==='catalog'&&typeof current.retailPrice==='number'&&Number.isFinite(current.retailPrice)&&current.retailPrice>0
               ?dollars.format(current.retailPrice):'Retail price unverified'}</dd>
           </div>
         </dl>
+        <p className="text-xs text-[#e1edf8]">{confidenceReason({method:current.source==='catalog'?'visual':undefined,confidence:selected?.confidence,alternatives:closest.length})}</p>
+        <p className="text-xs text-[#e1edf8]">{marketValueDisplay([]).label}. Market value appears only from SoldKicks completed sales, labelled with source and date — never from retail price.</p>
+        {selected?.confidence!=='exact'&&nextScanAngle({confidence:selected?.confidence})&&
+          <p className="text-xs text-[#e1edf8]">{nextScanAngle({confidence:selected?.confidence})?.prompt}</p>}
         {reviewUnmatched&&<p className="text-xs text-[#e1edf8]">Identifies the model. Does not verify authenticity.</p>}
         {libraryLinks&&current.source==='catalog'&&/^[a-f0-9-]{36}$/i.test(current.id)&&
           <nav aria-label="Matched sneaker actions" className="flex flex-wrap gap-2">
