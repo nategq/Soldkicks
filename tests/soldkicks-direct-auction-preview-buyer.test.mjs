@@ -8,7 +8,7 @@ const scope=readAuctionPreviewScope({VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:
   NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',STRIPE_MODE:'test',
   SOLDKICKS_DIRECT_AUCTION_HOSTED_QA:'enabled',SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_STRIPE_KEY:'rk_test_'+'A'.repeat(20)});
 const u=i=>'97000000-0000-4000-8000-00000000000'+i;
-const [room,round,consent,bid,attempt]=[1,2,3,4,5].map(u);
+const [room,round,consent,bid]=[1,2,3,4,5].map(u);
 const actor=scope.buyerIds[0], seller=scope.sellerAccountId;
 const input={actorId:actor,hostId:scope.hostId,sellerAccountId:seller,roomId:room,roundId:round};
 const ack='soldkicks-direct-auction-card-v1';
