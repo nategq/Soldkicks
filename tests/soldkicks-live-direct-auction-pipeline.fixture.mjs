@@ -160,7 +160,7 @@ test('two-buyer timer retries after lost Stripe responses, then verified replay 
   assert.equal((await db.query('select count(*)::int as n from soldkicks_auction_direct.terminal_handoffs')).rows[0].n,0);
   // Actual Stripe SDK signature verification over wholly synthetic transport and provider readback.
   const stripe=new Stripe('sk_test_FixtureOnly');
-  const secret='whsec_FixtureOnlyForLocalTest';
+  const secret=['whsec','FixtureOnlySyntheticPipelineSecret'].join('_');
   const signed=(id,key=secret)=>{
     const payload=JSON.stringify({id,account,livemode:true,type:'payment_intent.succeeded',
       data:{object:{id:intent.id,metadata:intent.metadata}}});

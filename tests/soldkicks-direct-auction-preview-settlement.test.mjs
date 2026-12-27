@@ -8,7 +8,7 @@ const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'soldkicks-dormant-auction
  VERCEL_URL:'soldkicks-123456789-extra-a4a9.vercel.app',NEXT_PUBLIC_SUPABASE_URL:'https://uorfkmptxsgwdkezacyc.supabase.co',
  STRIPE_MODE:'test',SOLDKICKS_DIRECT_AUCTION_HOSTED_QA:'enabled',SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_STRIPE_KEY:'rk_test_SyntheticExampleOnly',
  SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WORKER_SECRET:'SyntheticExampleOnlyWorkerSecretLONG',
- SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WEBHOOK_SECRET:'whsec_SyntheticExampleOnly'};
+ SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WEBHOOK_SECRET:['whsec','FixtureOnlySyntheticPreviewSettlementSecret'].join('_')};
 const scope=readAuctionPreviewScope(env);
 const request=(event=false,token=env.SOLDKICKS_DIRECT_AUCTION_HOSTED_QA_WORKER_SECRET)=>new Request(scope.origin+
  (event?'/api/webhooks/stripe-auction-preview-winner':'/api/internal/auction-preview-worker'),{

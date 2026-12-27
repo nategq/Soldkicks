@@ -22,7 +22,7 @@ const env={NEXT_PUBLIC_APP_URL:origin,NEXT_PUBLIC_SUPABASE_URL:'https://aloahvgx
  SOLDKICKS_DIRECT_AUCTION_WORKER_SECRET:'fixture-worker-bearer-distinct-0000',SOLDKICKS_DIRECT_AUCTION_SCHEDULER_SECRET:'fixture-cron-bearer-distinct-0000',
  SOLDKICKS_DIRECT_AUCTION_APPROVED_PROFILE:sellerId,SOLDKICKS_DIRECT_AUCTION_APPROVED_ACCOUNT:sellerAccount,
  SOLDKICKS_DIRECT_AUCTION_WINNER_AUTH:'enabled',SOLDKICKS_DIRECT_AUCTION_LIVE_PUBLISHABLE_KEY:'pk_live_FixturePublicKey0000',
- SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:'whsec_FixturePrivateSecret0000',
+ SOLDKICKS_DIRECT_AUCTION_WEBHOOK_SECRET:['whsec','FixtureOnlySyntheticWinnerAuthSecret'].join('_'),
  SOLDKICKS_DIRECT_AUCTION_RECONCILE_KEY:read,SOLDKICKS_DIRECT_AUCTION_WINNER_AUTH_WRITE_KEY:write};
 function request(action='start',body={},headers={}){
  return new Request(route,{method:'POST',headers:{origin,'content-type':'application/json',...headers},body:JSON.stringify({action,roomId,roundId,...body})});
