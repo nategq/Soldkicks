@@ -50,22 +50,21 @@ test('winner charge is created unconfirmed, automatic capture, metadata from bir
     stripe_account_id:'acct_seller',buyer_customer:'cus_buyer',
     buyer_payment_method:'pm_buyer',
     shipping:{name:'Buyer',address:{line1:'1 Main',city:'Albany',state:'NY',postal_code:'12207',country:'US'}}};
-  const params=winnerChargeCreateParams(claim,'listing-1');
+  const params=winnerChargeCreateParams(claim,'listing-1','pm_cloned');
   assert.equal(params.amount,6000);
   assert.equal(params.capture_method,'automatic');
   assert.equal(params.application_fee_amount,420);
-  assert.equal(params.customer,'cus_buyer');
-  assert.equal(params.payment_method,'pm_buyer');
+  // Direct charge (owner decision 2026-12-26): cloned PM, no platform
+  // customer, no transfer_data, Stripe-Account header = seller.
+  assert.equal(params.customer,undefined);
+  assert.equal(params.payment_method,'pm_cloned');
+  assert.equal(params.transfer_data,undefined);
   assert.deepEqual(params.metadata,{soldkicks_auto_order_id:'order-1',soldkicks_live_listing:'listing-1'});
-  // Provisional charge type pending owner comparison: destination today,
-  // single switch in the policy module, no Stripe-Account header.
-  assert.equal(liveWinnerChargeType,'destination');
-  assert.deepEqual(params.transfer_data,{destination:'acct_seller'});
-  assert.equal(winnerChargeStripeAccount('acct_seller'),undefined);
+  assert.equal(liveWinnerChargeType,'direct');
+  assert.equal(winnerChargeStripeAccount('acct_seller'),'acct_seller');
   const policy=read('src/lib/live-auction-payment-policy.ts');
-  assert.match(policy,/PROVISIONAL charge type, pending the owner's destination-vs-direct/);
-  assert.match(policy,/not a final owner-approved model/i);
-  assert.match(policy,/Clone the buyer's saved payment method/);
+  assert.match(policy,/Direct Charges \(owner decision 2026-12-26/);
+  assert.match(policy,/clones the/);
   assert.match(policy,/Connect-scoped webhook/);
 });
 

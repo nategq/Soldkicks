@@ -42,8 +42,8 @@ export const POST=endpoint(async request=>{
     if(!id||!['declined','needs_action','canceled'].includes(automatic.data.live_auction_payments[0]?.state))
       throw new RequestError('Payment is still processing. Do not restart yet.',409);
     const billing=stripe();
-    // Provisional charge type: direct charges would need the seller's
-    // Stripe-Account header here (see liveWinnerChargeType).
+    // Direct charge: winner intent lives on the seller's connected
+    // account, so retrieve/cancel under its Stripe-Account header.
     const stripeAccount=winnerChargeStripeAccount(automatic.data.stripe_account_id??'');
     const intentOptions=stripeAccount?{stripeAccount}:{};
     let intent=await billing.paymentIntents.retrieve(id,{},intentOptions);

@@ -1,7 +1,7 @@
 import {officialFirstSaleCardOnly,officialFirstSaleCents,officialFirstSaleShipping,officialFirstSaleShippingDigest} from '@/lib/official-first-sale.mjs';
 import {z} from 'zod';
 import {buyerCard} from '@/lib/buyer-card';
-import {checkoutPaymentData} from '@/lib/checkout-routing';
+import {checkoutPaymentData,checkoutStripeAccount} from '@/lib/checkout-routing';
 import {productionStorefrontEnabled} from '../../../lib/storefront-production-rollout.mjs';
 import {listingVariantSandbox} from '@/lib/listing-variant-rollout';
 import {checkoutRoute,matchesOfficialLiveOrder} from '@/lib/official-checkout-policy';
@@ -62,10 +62,15 @@ export const POST=endpoint(async request=>{
     }
   }
   const billing=officialLive?stripeForMode(true):stripe();
-  const session=purchase.stripe_session_id ? await billing.checkout.sessions.retrieve(purchase.stripe_session_id) :
+  // Direct charge: independent-seller session lives on the seller's
+  // connected account. The buyer's platform customer cannot be attached
+  // there, so hosted Checkout collects the card on the seller account;
+  // buyerCard above remains the saved-card eligibility check.
+  const stripeAccount=checkoutStripeAccount(purchase);
+  const sessionOptions=stripeAccount?{stripeAccount}:{};
+  const session=purchase.stripe_session_id ? await billing.checkout.sessions.retrieve(purchase.stripe_session_id,{},sessionOptions) :
     await billing.checkout.sessions.create({
-      mode:'payment',
-      ...(!officialLive?{customer:customer!}:{}), allowed_payment_method_types:['card'],
+      mode:'payment', allowed_payment_method_types:['card'],
       line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:purchase.amount_cents,product_data:{name:title,...(shippingCopy?{description:shippingCopy}:{})}}}],
       ...(!shipping?{shipping_address_collection:{allowed_countries:['US'] as ['US']}}:{}),
       payment_intent_data:purchase.is_official?{
@@ -76,7 +81,7 @@ export const POST=endpoint(async request=>{
       },
       metadata:{order_id:purchase.id,...(shippingDigest?{official_shipping_digest:shippingDigest}:{})}, expires_at:Math.floor(Date.parse(purchase.checkout_expires_at)/1000),
       success_url:origin()+'/profile?checkout=complete',cancel_url:origin()+'/profile?checkout=cancelled',
-    },{idempotencyKey:'order-'+purchase.id});
+    },{...sessionOptions,idempotencyKey:'order-'+purchase.id});
   if(session.livemode!==livemode || session.metadata?.order_id!==purchase.id ||
     (officialLive&&(!officialFirstSaleCardOnly(session.payment_method_types)||session.metadata?.official_shipping_digest!==shippingDigest||session.amount_total!==officialFirstSaleCents||session.shipping_address_collection))) throw new Error('Checkout session mismatch');
   const binding=client.from('orders').update({stripe_session_id:session.id}).eq('id',purchase.id)

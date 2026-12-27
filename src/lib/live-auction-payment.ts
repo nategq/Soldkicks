@@ -2,7 +2,7 @@ import Stripe from 'stripe';
 import {z} from 'zod';
 import {admin,origin,RequestError,stripe} from '@/lib/server';
 import {notifyOrder} from '@/lib/email';
-import {intentLiveState,liveBidConsentVersion,liveBidSetupRequired,liveWinnerChargeType,winnerChargeCreateParams,winnerChargeStripeAccount,type LivePaymentState} from '@/lib/live-auction-payment-policy';
+import {intentLiveState,liveBidConsentVersion,liveBidSetupRequired,winnerChargeCreateParams,winnerChargeStripeAccount,type LivePaymentState} from '@/lib/live-auction-payment-policy';
 
 export const auctionPayEnabled=()=>process.env.LIVE_AUCTION_AUTOPAY_ENABLED==='true';
 export const stripeLiveMode=()=>process.env.STRIPE_MODE==='live';
@@ -169,15 +169,16 @@ export async function syncWinnerIntent(intent:Stripe.PaymentIntent, claim?:Claim
       intent.metadata.soldkicks_auto_order_id!==orderId))
     throw new Error('Unexpected auction payment');
   if(claim){
-    const destinationOk=legacyHold||liveWinnerChargeType!=='destination'||
-      stripeId(intent.transfer_data?.destination)===claim.stripe_account_id;
+    // Direct charge: intent lives on the seller account, carries the
+    // cloned payment method and no platform customer; amount/fee/metadata
+    // pinning plus retrieval under the seller header are the match proof.
+    // Legacy manual-capture holds drain with their transfer_data intact.
+    const directOk=legacyHold||!intent.transfer_data;
     const method=stripeId(intent.payment_method);
     if(claim.order_id!==orderId||claim.amount_cents!==intent.amount||
-      intent.id!==claim.intent_id||!destinationOk||
-      stripeId(intent.customer)!==claim.buyer_customer||
+      intent.id!==claim.intent_id||!directOk||
       intent.application_fee_amount!==claim.fee_cents||
-      (method!==undefined&&method!==claim.buyer_payment_method)||
-      (intent.status==='succeeded'&&method!==claim.buyer_payment_method))
+      (intent.status==='succeeded'&&!method))
       throw new Error('Auction payment does not match its claim');
   }
   const state=intentLiveState(intent);
@@ -212,8 +213,9 @@ export async function syncWinnerIntent(intent:Stripe.PaymentIntent, claim?:Claim
 // a second charge for the order is impossible. Settlement drains even when
 // the bidding flag is off; only new rounds/bids are gated (env flag plus
 // the default-closed DB controls checked inside the claim/bid RPCs).
-// Charge type is provisional pending the owner comparison: see
-// liveWinnerChargeType in live-auction-payment-policy.ts.
+// Direct Charges (owner decision 2026-12-26): intent on the seller's
+// connected account, 7% application fee, buyer's saved card cloned onto
+// the seller account at settlement. See live-auction-payment-policy.ts.
 export async function processLiveWinner(listingId:string):Promise<LivePaymentState|null>{
   const client=admin(),billing=stripe();
   const result=await client.rpc('claim_live_winner_settlement',{p_listing:listingId,p_mode:stripeLiveMode()}).maybeSingle();
@@ -228,14 +230,24 @@ export async function processLiveWinner(listingId:string):Promise<LivePaymentSta
     let bound=claim;
     let intent:Stripe.PaymentIntent;
     if(!claim.intent_id){
+      // Clone the buyer's platform payment method onto the seller account;
+      // platform customer/PM ids do not work under a Stripe-Account header.
+      // Idempotency key is per order, so retries replay the same clone.
+      let clonedPaymentMethod:string|undefined;
+      if(stripeAccount){
+        const clone=await billing.paymentMethods.create(
+          {customer:claim.buyer_customer,payment_method:claim.buyer_payment_method},
+          {...intentOptions,idempotencyKey:'live-winner-pm-clone-'+claim.order_id});
+        if(clone.type!=='card')throw new Error('Unexpected cloned payment method');
+        clonedPaymentMethod=clone.id;
+      }
       intent=await billing.paymentIntents.create(
-        winnerChargeCreateParams(claim,listingId) as Stripe.PaymentIntentCreateParams,
+        winnerChargeCreateParams(claim,listingId,clonedPaymentMethod) as Stripe.PaymentIntentCreateParams,
         {...intentOptions,idempotencyKey:'live-winner-charge-'+claim.order_id});
       if(intent.livemode!==stripeLiveMode()||intent.capture_method!=='automatic'||
         intent.amount!==claim.amount_cents||intent.application_fee_amount!==claim.fee_cents||
         intent.metadata.soldkicks_auto_order_id!==claim.order_id||
-        (liveWinnerChargeType==='destination'&&
-          stripeId(intent.transfer_data?.destination)!==claim.stripe_account_id))
+        Boolean(intent.transfer_data))
         throw new Error('Unexpected winner charge');
       const bind=await client.rpc('bind_live_winner_intent',{p_order:claim.order_id,p_intent:intent.id});
       if(bind.error)throw bind.error;
@@ -247,7 +259,7 @@ export async function processLiveWinner(listingId:string):Promise<LivePaymentSta
     if(state!=='processing'||intent.status!=='requires_confirmation')return state;
     try{
       intent=await billing.paymentIntents.confirm(intent.id,
-        {off_session:true,payment_method:claim.buyer_payment_method},
+        {off_session:true,payment_method:stripeId(intent.payment_method)??claim.buyer_payment_method},
         {...intentOptions,idempotencyKey:'live-winner-confirm-'+claim.order_id});
     }catch(error){
       // An explicit issuer outcome (decline / authentication required) is

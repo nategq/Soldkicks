@@ -23,8 +23,19 @@ export async function POST(request:Request) {
       const signed=Stripe.webhooks.constructEvent(body,signature,secret);
       if(signed.livemode!==live || Boolean(signed.account)!==connect)
         return new Response('Incorrect Stripe scope or mode',{status:400});
+      // Direct Charges: independent-seller checkout/winner/refund/dispute
+      // events arrive Connect-scoped (event.account = seller). Accept only
+      // the types this route reconciles, and only with SoldKicks order
+      // metadata where the object carries it; everything else is rejected.
+      const connectObject=signed.data.object as {metadata?:Record<string,string>|null};
+      const connectOrderEvent=[
+        'checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired',
+        'payment_intent.succeeded','payment_intent.payment_failed','payment_intent.processing','payment_intent.canceled',
+        'refund.created','refund.updated','refund.failed','charge.refunded','charge.dispute.created','charge.dispute.closed',
+      ].includes(signed.type)&&Boolean(connectObject.metadata?.order_id||connectObject.metadata?.soldkicks_auto_order_id||connectObject.metadata?.soldkicks_order_id);
       if(connect && !(signed.type==='account.updated' && signed.account===signed.data.object.id ||
-          !live && (signed.type==='payout.paid' || signed.type==='payout.failed')))
+          connectOrderEvent ||
+          (signed.type==='payout.paid' || signed.type==='payout.failed')))
         return new Response('Incorrect Connect event',{status:400});
       event=signed;
       break;
@@ -93,7 +104,8 @@ export async function POST(request:Request) {
     }
     if((event.type==='payment_intent.succeeded'||event.type==='payment_intent.payment_failed'||event.type==='payment_intent.processing'||event.type==='payment_intent.canceled')
       &&event.data.object.metadata?.soldkicks_auto_order_id){
-      const intent=await billing.paymentIntents.retrieve(event.data.object.id);
+      const intent=await billing.paymentIntents.retrieve(event.data.object.id,{},
+        event.account?{stripeAccount:event.account}:undefined);
       await syncWinnerIntent(intent);
       return Response.json({received:true});
     }
@@ -104,7 +116,8 @@ export async function POST(request:Request) {
         const order=await client.from('orders').select('stripe_session_id').eq('id',orderId).maybeSingle();
         if(order.error) throw order.error;
         if(order.data?.stripe_session_id){
-          const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id,{expand:['payment_intent']});
+          const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id,{expand:['payment_intent']},
+            event.account?{stripeAccount:event.account}:undefined);
           const current=session.payment_intent;
           if(session.mode==='payment' && session.livemode===event.livemode && session.payment_status==='unpaid' &&
              session.metadata?.order_id===orderId && typeof current==='object' && current?.id===intent.id &&
@@ -135,7 +148,8 @@ export async function POST(request:Request) {
       }
     }
     if (event.type==='refund.updated' || event.type==='refund.failed' || event.type==='refund.created') {
-      const refund=await billing.refunds.retrieve(event.data.object.id);
+      const refund=await billing.refunds.retrieve(event.data.object.id,{},
+        event.account?{stripeAccount:event.account}:undefined);
       const id=refund.metadata?.order_id;
       if (id) {
         const linked=await client.from('refund_cases').select('order_id').eq('order_id',id).eq('refund_id',refund.id).maybeSingle();
