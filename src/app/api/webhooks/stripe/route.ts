@@ -91,7 +91,7 @@ export async function POST(request:Request) {
         }
       }
     }
-    if((event.type==='payment_intent.succeeded'||event.type==='payment_intent.payment_failed'||event.type==='payment_intent.processing')
+    if((event.type==='payment_intent.succeeded'||event.type==='payment_intent.payment_failed'||event.type==='payment_intent.processing'||event.type==='payment_intent.canceled')
       &&event.data.object.metadata?.soldkicks_auto_order_id){
       const intent=await billing.paymentIntents.retrieve(event.data.object.id);
       await syncWinnerIntent(intent);

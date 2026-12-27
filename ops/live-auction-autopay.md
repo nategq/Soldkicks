@@ -1,15 +1,116 @@
-# Funded live auction rollout
+# Ordinary live autopay — setup-only free bidding (Phase 11)
 
-Fixed-price purchases, Official Drops, and existing auction rounds are unchanged. A funded bid uses a temporary Stripe authorisation for the exact displayed amount, not a purchase. Only the highest accepted bid at the server's deadline can be captured. The app requests cancellation immediately on accepting an outbid or observing a close. An unattended timer is reconciled on the next worker tick; the worker also retries cancellation failures. Stripe must confirm closure before the same buyer can get another hold for that listing. The issuer controls when available funds return. A bid is not accepted if the issuer declines, requires verification, if another bidder changed the quote, or if approval misses the deadline.
+Status: **gated off everywhere.** `LIVE_AUCTION_AUTOPAY_ENABLED` defaults off,
+the release-candidate SQL
+(`supabase/release-candidates/ordinary-live-autopay-setup-only.sql`) is
+**not applied to production**, and its DB controls
+(`public.live_auction_controls`) default `false/false`. Nothing in this
+document authorizes applying SQL, flipping a gate, or moving real money.
 
-## Sandbox validation before enablement
+Charge type is **provisional pending the owner's destination-vs-direct-charge
+comparison** (2026-12-26) and is not a final owner-approved model. The code
+currently creates the winner PaymentIntent as a destination charge (platform
+intent, `transfer_data.destination` = seller, `application_fee_amount` =
+7% / 700bps). It is a single switch — `liveWinnerChargeType` in
+`src/lib/live-auction-payment-policy.ts` — with the direct-charge flip steps
+(Stripe-Account header, payment-method cloning, Connect webhook scope,
+refund/receipt rework) documented at that switch. The SQL is charge-type
+agnostic, so flipping needs no SQL change. Do not present the destination
+charge as the decided model in launch material until the owner comparison
+lands.
 
-1. Apply `20261204120000_live_winner_autopay.sql` and `20261204124200_live_hold_release_boundary.sql` to an isolated SoldKicks database. Deploy this branch with `STRIPE_MODE=test`, only sandbox credentials and webhook secrets, and `LIVE_AUCTION_AUTOPAY_ENABLED=true`. Do not reuse production Supabase or live credentials.
-2. Configure Stripe to deliver `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`, and `payment_intent.processing` to the existing signed webhook. Configure the scheduled worker for the sandbox URL and Vault secret; it retries unused-hold cancellation and winner capture even if all browsers close.
-3. Use two verified test buyers, a test Connect seller, and Stripe's successful, insufficient-funds, and authentication-required card fixtures. Check that declines never insert a bid, stale quotes don't bid at a higher amount, and Stripe confirms no funds are captured during bidding.
-4. Try simultaneous bids at one price and bids before and after the timer expires. Only one bid accepts a given amount; the server clock decides the deadline. A pending issuer response at zero isn't accepted. Verify the losing holds are canceled and the winner's original intent is captured once, including duplicate requests and interrupted responses.
-5. Verify 7% commission, seller payout destination, receipts, shipping privacy, refunds, and webhook replay protections. No real card should be entered or charged. For a failed capture, verify the item remains unsold and the seller can restart only after Stripe confirms the failed attempt cannot be charged. An uncertain capture must remain pending, not be relisted.
+## Model
 
-## Live rollout
+- **Eligibility is setup-only.** A verified account saves a card (Stripe
+  Checkout `mode:'setup'`, off-session) plus U.S. shipping under consent
+  `live-winner-charge-v3`: "Bidding is free — no hold is placed on your card.
+  If you win, SoldKicks charges your saved card the winning amount
+  automatically. If you don't win, you are never charged." Earlier consent
+  versions do not carry over; buyers re-run setup once.
+- **Bidding moves no money.** `placeEligibleLiveBid` re-verifies the saved
+  card, then `place_eligible_live_bid` validates controls, room/round/exact
+  amount, and a verified seller destination in one transaction and records
+  the bid + payment snapshot. No PaymentIntent, no hold, no funds check.
+  An outbid buyer can re-bid immediately. Each tap carries a client request
+  UUID; a retry of the same tap returns the original bid, reuse with
+  different parameters is a 409 conflict. Simultaneous bids serialize on the
+  listing lock; the loser gets "The bid price changed…" and re-taps.
+- **Only the winner is charged, once.** At close, settlement claims one
+  order (7% fee and seller account pinned), creates the PaymentIntent
+  unconfirmed with automatic capture and order metadata from birth, binds
+  it to the order (bind-once), then confirms off-session. Per-order Stripe
+  idempotency keys (`live-winner-charge-<order>`,
+  `live-winner-confirm-<order>`) make crash/retry replay the same intent; a
+  second charge for an order is impossible by construction.
+- **Five-state feedback, immediate.** Seller and buyer see paid ("Paid ·
+  Sold"), processing ("Payment processing · Do not ship yet" — pending is
+  never shown as success), declined, needs_action ("Buyer approval required
+  · Not sold"), or canceled ("Payment canceled · Not sold") via the
+  end-flash response, 1.8s status poll, webhook
+  (`payment_intent.succeeded|payment_failed|processing|canceled`, always
+  re-retrieved, never trusting the payload), and the 15s worker.
+- **Restart/relist on definitive failure only.** Declined, needs_action, or
+  canceled — after Stripe confirms the intent is canceled with
+  `amount_received=0` — enables one-click Restart Auction / Relist: same
+  listing, photos, and price; new 30s round if the room is live, otherwise
+  back to the queue. Processing can never restart. Old bids cannot be
+  re-claimed (round fence).
+- **Drain rule.** Turning the bidding flag or DB controls off stops new
+  rounds, new bids, and new settlement claims, but settlement sync,
+  restart, and legacy hold release keep running so in-flight money always
+  resolves. Legacy pre-conversion holds/intents drain through the existing
+  release lane and restart path; no new hold can be created (the hold RPCs
+  are fail-closed stubs in the release candidate).
 
-Keep the flag off until the sandbox flow passes, live Stripe Connect supports SoldKicks' marketplace routing, and the restricted key supports reading, creating, confirming, capturing and canceling intents. Apply the additive migration before deploying this revision. Verify signed webhook subscriptions and that the worker reaches the intended environment before enabling funded rounds. To pause, stop opening new funded rounds and reconcile all active intents and orders before disabling the worker or switching Stripe mode. Never replace an unresolved intent with a new charge.
+## Gates and sequencing
+
+Two independent gates, both default closed:
+
+1. App: `LIVE_AUCTION_AUTOPAY_ENABLED=true` (anything else = off). Gates
+   card setup, starting automatic rounds, and autopay bids.
+2. DB: `live_auction_controls.bidding_enabled` /
+   `settlement_enabled` (default `false/false`, service_role can only read;
+   flipping requires a deliberate privileged SQL action — no app route).
+
+Known conflict: `productionStorefrontEnabled()` requires
+`LIVE_AUCTION_AUTOPAY_ENABLED!=='true'`, so enabling autopay in production
+silently disables the storefront test-mode rollout, and while that rollout
+is on, live card setup is refused. Enabling this lane in production is an
+explicit sequencing decision for the owner, separate from this conversion.
+Rehearsal runs in Preview/sandbox where the storefront rollout is off.
+
+Deployment sequence (each step separately authorized):
+
+1. Drain legacy holds/processing payments with the old code (the release
+   candidate's guard refuses to install otherwise; it never cancels a hold
+   itself).
+2. Apply the release-candidate SQL to the target database only after
+   backup/restore verification. Controls stay `false/false`.
+3. Deploy the Phase 11 app code. Before the SQL exists, bids fail closed
+   with "This auction is temporarily paused" and settlement is a no-op;
+   there is no fallback to the hold path.
+4. Run the hosted test-mode rehearsal
+   (`ops/live-auction-autopay-rehearsal.md`) in Preview + isolated Supabase
+   + Stripe test mode. Record evidence.
+5. Only on owner go: flip controls, then the env flag, in the rehearsed
+   environment. Production enablement additionally needs the storefront
+   sequencing decision and the charge-type decision.
+
+To pause: flip controls and/or the flag off. New rounds/bids/claims stop;
+in-flight settlement, restart, and legacy release drain. Never replace an
+unresolved intent with a new charge, and never disable the worker while a
+payment is processing.
+
+Rollback: gates off, then re-apply the prior function definitions listed in
+the release candidate header. New tables are additive; never drop
+`live_bid_requests`/`live_auction_controls` as an operational rollback once
+used. v3 consents remain valid setup records.
+
+## Worker
+
+`ops/schedule-live-auction-autopay.sql` schedules the 15s pg_cron probe
+(`list_due_automatic_live_winners` / `list_releasable_live_bid_holds`) into
+`GET /api/cron/live-auction-auto` (CRON_SECRET bearer). The endpoint drains
+settlement/release even when bidding is gated off. Webhook subscriptions
+must include `payment_intent.canceled` in addition to
+`succeeded|payment_failed|processing` and the setup/payment-method events.

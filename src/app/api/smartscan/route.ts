@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {findDropWatchRelease} from '@/lib/dropwatch-matches';
 import {account,admin,endpoint,RequestError} from '@/lib/server';
 import {maxScanImageBytes,scanImageTypes,styleCodePattern,type SmartScanResult} from '@/lib/smartscan';
+import {legacyGeminiKey,legacySmartScanEnabled} from '@/lib/smartscan-legacy-policy.mjs';
 
 const imageInput=z.object({
   mimeType:z.enum(scanImageTypes),
@@ -69,6 +70,9 @@ async function visualMatch(client:ReturnType<typeof admin>, image:z.infer<typeof
 }
 
 export const POST=endpoint(async request=>{
+  // G4: closed by default. A configured Gemini key alone never opens
+  // this unbounded-spend legacy route; see smartscan-legacy-policy.mjs.
+  if(!legacySmartScanEnabled()) throw new RequestError('Legacy SmartScan is disabled. Use the public scanner.',503);
   const seller=await account();
   if(!seller.seller_verified) throw new RequestError('Complete seller verification to use SmartScan.',403);
   const raw=await request.text();
@@ -103,7 +107,7 @@ export const POST=endpoint(async request=>{
       if(row)return matched(catalogDetails(row));
     }catch{console.warn('SmartScan visual lookup unavailable');}
   }
-  const key=process.env.GEMINI_API_KEY;
+  const key=legacyGeminiKey();
   if(key){
     try{
       const result=await recognize(payload,key);

@@ -318,7 +318,7 @@ test('a gentle center crop is first for live visual scans and full-frame retries
  const lookup=readFileSync(new URL('../src/app/scan/live-lookup.ts',import.meta.url),'utf8');
  assert.match(lookup,/clipEmbedding\(photo,signal,candidate.label\?'center':false\)[\s\S]*?!result\?\.matches\.length&&!signal\.aborted&&takeFullFramePass\?\.\(\)[\s\S]*?clipEmbedding\(photo,signal,true\)/);
  const library=readFileSync(new URL('../src/components/CatalogReferenceInput.tsx',import.meta.url),'utf8');
- assert.match(library,/clipEmbedding\(photo\)/);
+ assert.match(library,/clipEmbeddingWithPreprocess\(photo,undefined,'center'\)/); // G8: catalog refs use center crop
  const global=readFileSync(new URL('../src/app/globals.css',import.meta.url),'utf8');
  assert.match(global,/\.smartscan-camera-view video\s*\{[^}]*object-fit: contain/);
 });

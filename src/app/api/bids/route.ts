@@ -1,7 +1,7 @@
 import {isCanonicalMultiSellerPaidAuctionRoom} from '@/lib/soldkicks-multi-seller-auction-live-browser-runtime';
 import {z} from 'zod';
 import {buyerCard} from '@/lib/buyer-card';
-import {auctionPayEnabled,placeFundedLiveBid} from '@/lib/live-auction-payment';
+import {auctionPayEnabled,placeEligibleLiveBid} from '@/lib/live-auction-payment';
 import {account,admin,endpoint,RequestError,requireListingTradeAccess} from '@/lib/server';
 import {storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {storefrontSettlementEnabled} from '@/lib/storefront-preview-policy';
@@ -10,8 +10,8 @@ import {verifyStorefrontBidSetup} from '@/lib/storefront-settlement';
 
 export const POST=endpoint(async request=>{
   const buyer=await account();
-  const {listingId,roomId,amountCents,roundStartedAt,setupSessionId,consent}=z.object({listingId:z.uuid(),roomId:z.uuid().optional(),
-    amountCents:z.number().int().min(500).max(1000000).optional(),roundStartedAt:z.string().max(64).optional(),
+  const {listingId,roomId,amountCents,roundStartedAt,requestId,setupSessionId,consent}=z.object({listingId:z.uuid(),roomId:z.uuid().optional(),
+    amountCents:z.number().int().min(500).max(1000000).optional(),roundStartedAt:z.string().max(64).optional(),requestId:z.uuid().optional(),
     setupSessionId:z.string().regex(/^cs_test_[A-Za-z0-9_]{1,200}$/).optional(),consent:z.literal(true).optional()}).parse(await request.json());
   const client=admin();
   const listing=await client.from('sneaker_listings').select('listing_type,seller_id,moderated_at,live_auto_payment,storefront_starts_at,storefront_duration_seconds,ends_at').eq('id',listingId).maybeSingle();
@@ -48,9 +48,9 @@ export const POST=endpoint(async request=>{
       throw new RequestError('Bid from the live room’s auction panel.',409);
     if(listing.data?.listing_type==='live_auction'&&listing.data.live_auto_payment){
       if(!auctionPayEnabled())throw new RequestError('This auction is temporarily paused',503);
-      if(!amountCents||!roundStartedAt||!Number.isFinite(Date.parse(roundStartedAt)))
+      if(!amountCents||!roundStartedAt||!Number.isFinite(Date.parse(roundStartedAt))||!requestId)
         throw new RequestError('Refresh the live auction to see the current bid amount',409);
-      return await placeFundedLiveBid(buyer,listingId,roomId,roundStartedAt,amountCents);
+      return await placeEligibleLiveBid(buyer,listingId,roomId,roundStartedAt,amountCents,requestId);
     }
     if(listing.data?.listing_type==='live_auction' && !await buyerCard(buyer)){
       throw new RequestError('Save a card in your profile before bidding live',409);

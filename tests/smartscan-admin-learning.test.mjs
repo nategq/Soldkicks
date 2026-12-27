@@ -27,7 +27,7 @@ test('new admin write paths are gated and duplicate staging has no existing cata
  const sql=read('../supabase/sandbox-migrations/20261205110000_smartscan_admin_merge_drafts.sql');
  assert.match(page,/await authorize\(\);\s+if\(!learningSandbox\(\)\)/);
  assert.match(page,/verified_identity/);
- assert.match(page,/Permanent deletion is disabled/);
+ assert.match(read('../src/lib/smartscan-catalog-admin-policy.mjs'),/Permanent deletion is disabled/);
  assert.match(sql,/insert into public\.smartscan_catalog_merge_drafts/i);
  assert.match(sql,/canonical_row\.review_status<>'approved'/i);
  assert.match(sql,/revoke all.*from public,anon,authenticated/i);

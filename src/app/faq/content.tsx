@@ -1,6 +1,6 @@
 import HomeLink from '@/components/HomeLink';
 import Link from 'next/link';
-import {liveBidHoldNotice} from '@/lib/live-auction-payment-policy';
+import {liveBidFreeNotice} from '@/lib/live-auction-payment-policy';
 import {soldKicksMailForwarding,soldKicksMailLimits,soldKicksMailRules} from '@/lib/soldkicks-mail-setup-copy';
 
 export const metadata = { title: 'Frequently asked questions' };
@@ -76,9 +76,9 @@ const questions: { question: string; answer: React.ReactNode; id?: string }[] = 
   },
   {
     id: 'auction-holds',
-    question: 'Why do I see a pending hold when I bid live?',
-    answer: <div className="space-y-2"><p>{liveBidHoldNotice}</p>
-      <p>For live auctions that show a card-hold notice, your bank must approve the full bid amount before your bid counts. If it declines, no bid is placed. In a timed auction, only the highest approved bid before zero wins. See the <Link className="underline" href="/auction-rules">Auction Rules</Link>.</p>
+    question: 'Is there a hold on my card when I bid live?',
+    answer: <div className="space-y-2"><p>{liveBidFreeNotice}</p>
+      <p>Save a card and shipping details before bidding so the winning bid can be charged automatically. In a timed auction, only the highest accepted bid before zero wins. See the <Link className="underline" href="/auction-rules">Auction Rules</Link>.</p>
     </div>,
   },
   {

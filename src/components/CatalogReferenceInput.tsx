@@ -1,18 +1,20 @@
 'use client';
 
 import {useRef,useState} from 'react';
-import {clipEmbedding} from '@/lib/smartscan-local';
+import {clipEmbeddingWithPreprocess} from '@/lib/smartscan-local';
+import {CATALOG_REFERENCE_PREPROCESS} from '@/lib/smartscan-seed-policy.mjs';
 
 export default function CatalogReferenceInput(){
  const [note,setNote]=useState('');
  const [vector,setVector]=useState('');
+ const [preprocess,setPreprocess]=useState('');
  const attempt=useRef(0);
  return <div className="grid gap-1">
   <label>Reference photo (authorized images only)<input name="reference_photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
     const input=e.currentTarget;
     const version=++attempt.current;
     const file=input.files?.[0];
-    setVector('');
+    setVector('');setPreprocess('');
     input.setCustomValidity('');
     if(!file){setNote('');return;}
     input.setCustomValidity('Wait for the reference photo to finish processing.');
@@ -38,11 +40,11 @@ export default function CatalogReferenceInput(){
       const transfer=new DataTransfer();transfer.items.add(photo);input.files=transfer.files;
       setNote('Preparing visual matching on this device…');
       const result=await Promise.race([
-        clipEmbedding(photo),new Promise<undefined>(resolve=>{deadline=window.setTimeout(resolve,30_000);}),
+        clipEmbeddingWithPreprocess(photo,undefined,'center'),new Promise<undefined>(resolve=>{deadline=window.setTimeout(resolve,30_000);}),
       ]);
       if(version!==attempt.current)return;
       if(result){
-        setVector(JSON.stringify(result));setNote('Ready for visual matching after you save and approve.');
+        setVector(JSON.stringify(result.vector));setPreprocess(result.preprocess);setNote('Ready for visual matching after you save and approve.');
       }else setNote('Reference photo is ready, but visual indexing did not finish. You can save the photo or try uploading it again.');
     }catch(error){
       if(version===attempt.current){input.value='';setNote(error instanceof Error?error.message:'Reference photo processing failed.');}
@@ -52,6 +54,7 @@ export default function CatalogReferenceInput(){
     }
   }}/></label>
   <input type="hidden" name="reference_vector" value={vector}/>
+  <input type="hidden" name="reference_preprocess" value={preprocess||CATALOG_REFERENCE_PREPROCESS}/>
   <span role="status" className="muted text-xs">{note}</span>
  </div>;
 }

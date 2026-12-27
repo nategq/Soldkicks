@@ -1,11 +1,13 @@
 import {timingSafeEqual} from 'node:crypto';
 import {admin} from '@/lib/server';
-import {auctionPayEnabled,processLiveWinner,releaseUnusedLiveBidHolds,stripeLiveMode} from '@/lib/live-auction-payment';
+import {processLiveWinner,releaseUnusedLiveBidHolds,stripeLiveMode} from '@/lib/live-auction-payment';
 
 export const maxDuration=60;
 export async function GET(request:Request){
   const secret=process.env.CRON_SECRET;
-  if(!secret||!auctionPayEnabled())return new Response(null,{status:404});
+  // Settlement/release drain even when new bidding is gated off; the
+  // bidding flag and DB controls gate new rounds, bids, and claim creation.
+  if(!secret)return new Response(null,{status:404});
   const provided=Buffer.from(request.headers.get('authorization')??'');
   const wanted=Buffer.from('Bearer '+secret);
   if(provided.length!==wanted.length||!timingSafeEqual(provided,wanted))return new Response(null,{status:401});

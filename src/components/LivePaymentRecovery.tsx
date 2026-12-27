@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {send} from '@/lib/market';
 
-type Decline={id:string;listingId:string;title:string;needsAction?:boolean};
+type Decline={id:string;listingId:string;title:string;needsAction?:boolean;state?:string};
 
 export default function LivePaymentRecovery({roomId,exceptListingId,emptyMessage,onRestart}:{roomId?:string;exceptListingId?:string;emptyMessage?:string;onRestart?:()=>void}){
   const [declines,setDeclines]=useState<Decline[]>([]);
@@ -46,7 +46,7 @@ export default function LivePaymentRecovery({roomId,exceptListingId,emptyMessage
   if(!visible.length&&!notice) return emptyMessage?<p className="muted text-sm">{emptyMessage}</p>:null;
   return <section className="space-y-2" aria-label="Live auction payment alerts">
     {visible.map(item=><div key={item.id} className="rounded-xl border border-orange-500/60 p-3">
-      <p role="alert"><strong>{item.needsAction?'Buyer approval required · Not sold':'Payment declined · Not sold'}</strong> · {item.title}</p>
+      <p role="alert"><strong>{item.state==='canceled'?'Payment canceled · Not sold':item.needsAction?'Buyer approval required · Not sold':'Payment declined · Not sold'}</strong> · {item.title}</p>
       <button className="mt-2" disabled={busy!==null} onClick={()=>void restart(item.id)}>
         {busy===item.id?'Closing unpaid checkout…':'Restart Auction / Relist'}
       </button>

@@ -1,4 +1,5 @@
 import {clipInputSide,padClipFrame,smartScanCenterSize} from './smartscan-full-frame';
+import {preprocessVersionForMode} from './smartscan-seed-policy.mjs';
 
 // Load the quantized vision-only model lazily, with one inference at a time.
 type VisualFrameMode=boolean|'center';
@@ -48,4 +49,10 @@ export async function clipEmbedding(file:File,signal?:AbortSignal,fullFrame:Visu
     return vector?.length===512&&vector.every(Number.isFinite)?vector:undefined;
   }catch{return undefined;}
   finally{busy=false;}
+}
+
+/** G8: vector plus the preprocessing version that produced it. */
+export async function clipEmbeddingWithPreprocess(file:File,signal?:AbortSignal,fullFrame:VisualFrameMode=false){
+  const vector=await clipEmbedding(file,signal,fullFrame);
+  return vector?{vector,preprocess:preprocessVersionForMode(fullFrame)}:undefined;
 }
