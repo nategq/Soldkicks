@@ -6,6 +6,7 @@ import {readScanJson} from './scan-http';
 export type ScanMatch={
   id:string;brand:string|null;model:string|null;colorway:string|null;styleCode:string|null;retailPrice:number|null;
   description:string|null;referencePhotoUrl?:string;releaseId?:string;source:string;verificationToken?:string;
+  category?:string|null;releaseDate?:string|null;
 };
 export type PendingScanMatch={id:string;brand:string;model:string;colorway:string|null;sku:string|null;approvals:number};
 export type ScanLookup={
