@@ -28,6 +28,13 @@ async function enter({user={id:'seller-1'},access='verified',onboarding=true,row
     '@/lib/market':{dollars:cents=>'$'+(cents/100).toFixed(2)},
     '@/lib/orders':{paidOrderStatuses:['paid'],orderStatusLabel:()=> 'Awaiting shipment'},
     '@/lib/order-receipt-evidence':{sellerOrderBreakdown:async(...scope)=>{reads.push(scope);return evidence;}},
+    '@/lib/seller-fees':{
+      sellerEarningsBreakdown:({grossCents,recordedFeeCents=null,recordedRefundCents=null})=>({
+        saleCents:grossCents,commissionCents:recordedFeeCents??Math.round(grossCents*0.07),
+        estimatedProcessingCents:94,recordedRefundCents,
+        estimatedNetProceedsCents:grossCents-(recordedFeeCents??Math.round(grossCents*0.07))-94}),
+      sellerPayoutStatus:()=>({payment:'Payment successful',payout:'Payout pending — available after shipment and Stripe settlement'}),
+    },
     './PayoutButton':asDefault(()=>React.createElement('button',{},'Manage Payouts')),
   });
   const Page=load('../src/app/sell/page.tsx',{
@@ -63,7 +70,10 @@ test('Seller Studio payout workspace reads one authenticated seller and existing
   assert.match(result.html,/Stripe is the source for pending and available balances/);
   assert.match(result.html,/Manage Payouts/);
   assert.match(result.html,/Recorded sale: Jordan 1/);
-  assert.match(result.html,/Recorded marketplace fee<\/dt><dd>\$1.54/);
+  assert.match(result.html,/SoldKicks commission \(7%\)<\/dt><dd>−\$1.54/);
+  assert.match(result.html,/Estimated net proceeds/);
+  assert.match(result.html,/Payment successful/);
+  assert.match(result.html,/Payout pending/);
   assert.match(result.html,/Recorded buyer refund<\/dt><dd>Not confirmed/);
   assert.match(result.html,/aria-current="true"/);
 });
