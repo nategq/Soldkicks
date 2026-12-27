@@ -4,11 +4,19 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {browserDb} from '@/lib/browser';
+import {
+  COMMUNITY_ROOMS,DEFAULT_COMMUNITY_ROOM,filterRoomMessages,latestMessageId,
+  toggleId,unreadRoomCount,type CommunityRoomId,
+} from '@/lib/community-rooms.mjs';
 
 type Role='buyer'|'seller'|'admin';
 type Listing={id:string;photoUrl:string|null;brand:string;model:string;size:string;condition:string;priceCents:number;listingUrl:string;shopUrl:string|null;available:boolean};
-type Message={id:string;hasPhoto?:boolean;body:string;createdAt:string;author:{id:string;username:string;role:Role};replyTo:string|null;reactions:Record<string,number>;myReactions:string[];listing:Listing|null};
-type ChatResponse={photoEnabled?:boolean;messages:Message[];nextCursor:string|null;viewerId:string;viewerRole?:Role};
+// `room`/`pinned` are optional: legacy responses omit them and those messages
+// belong to Lounge. Server-side room filtering arrives with the Phase 12 SQL
+// candidate; until then tabs filter the loaded page and sends carry `room`
+// (default Lounge) for the contract, which the current route ignores safely.
+type Message={id:string;hasPhoto?:boolean;body:string;createdAt:string;author:{id:string;username:string;role:Role};replyTo:string|null;reactions:Record<string,number>;myReactions:string[];listing:Listing|null;room?:string;pinned?:boolean};
+type ChatResponse={photoEnabled?:boolean;messages:Message[];nextCursor:string|null;viewerId:string;viewerRole?:Role;presenceCount?:number};
 type ListingChoice={id:string;brand:string;model:string;size:string};
 const reactions=['👍','❤️','🔥','👟','😂','🙌'] as const;
 const roles={buyer:'text-sky-200',seller:'text-orange-200',admin:'text-amber-200'};
@@ -97,6 +105,17 @@ export default function Community(){
   const [lastBlocked,setLastBlocked]=useState<Message['author']>();
   const [listing,setListing]=useState('');
   const [choices,setChoices]=useState<ListingChoice[]|null>(null);
+  const [room,setRoom]=useState<CommunityRoomId>(DEFAULT_COMMUNITY_ROOM);
+  const [query,setQuery]=useState('');
+  const [presenceCount,setPresenceCount]=useState<number>();
+  // Pins, author mutes, room-alert mutes, and last-read markers are local to
+  // this device until the gated Phase 12 server actions are enabled; they
+  // never affect what other members see.
+  const [pinnedIds,setPinnedIds]=useState<string[]>([]);
+  const [mutedAuthors,setMutedAuthors]=useState<string[]>([]);
+  const [mutedRooms,setMutedRooms]=useState<string[]>([]);
+  const [lastRead,setLastRead]=useState<Record<string,string>>({});
+  const localLoadedFor=useRef<string|undefined>(undefined);
 
   const refresh=useCallback(async function updateFeed(force=false){
     if(!mounted.current||(!force&&document.hidden))return;
@@ -107,6 +126,7 @@ export default function Community(){
       const data=await communityRequest<ChatResponse>('/api/community?limit='+historyLimit.current);
       if(!mounted.current||current!==generation.current)return;
       setViewer({id:data.viewerId,role:data.viewerRole});
+      setPresenceCount(typeof data.presenceCount==='number'&&Number.isFinite(data.presenceCount)?data.presenceCount:undefined);
       setPhotoEnabled(data.photoEnabled===true);
       setNext(historyLimit.current>=100?null:data.nextCursor);
       setMessages(data.messages);
@@ -137,6 +157,47 @@ export default function Community(){
     }catch{/* The visibility-aware bounded poll remains available. */}
     return ()=>{mounted.current=false;clearTimeout(timer);clearInterval(poll);document.removeEventListener('visibilitychange',schedule);subscription?.();};
   },[open,refresh,id]);
+
+  // Load this member's local pins/mutes/last-read once their id is known.
+  useEffect(()=>{
+    if(!viewer?.id||localLoadedFor.current===viewer.id)return;
+    localLoadedFor.current=viewer.id;
+    try{
+      const raw=window.localStorage.getItem('soldkicks-community-local:'+viewer.id);
+      const saved=raw?JSON.parse(raw) as {pinnedIds?:unknown;mutedAuthors?:unknown;mutedRooms?:unknown;lastRead?:unknown}:null;
+      const strings=(value:unknown)=>Array.isArray(value)?value.filter((entry):entry is string=>typeof entry==='string').slice(0,100):[];
+      queueMicrotask(()=>{
+        setPinnedIds(strings(saved?.pinnedIds));
+        setMutedAuthors(strings(saved?.mutedAuthors));
+        setMutedRooms(strings(saved?.mutedRooms));
+        setLastRead(saved?.lastRead&&typeof saved.lastRead==='object'
+          ?Object.fromEntries(Object.entries(saved.lastRead as Record<string,unknown>).filter(([,v])=>typeof v==='string')) as Record<string,string>
+          :{});
+      });
+    }catch{/* Local preferences are optional; chat works without them. */}
+  },[viewer?.id]);
+
+  useEffect(()=>{
+    if(!viewer?.id||localLoadedFor.current!==viewer.id)return;
+    try{
+      window.localStorage.setItem('soldkicks-community-local:'+viewer.id,
+        JSON.stringify({pinnedIds,mutedAuthors,mutedRooms,lastRead}));
+    }catch{/* Storage may be unavailable or full. */}
+  },[viewer?.id,pinnedIds,mutedAuthors,mutedRooms,lastRead]);
+
+  // The open room is read up to its newest loaded message. Other rooms keep
+  // their marker so their tab can show an unread count from loaded messages.
+  useEffect(()=>{
+    const latest=latestMessageId(filterRoomMessages(messages,room));
+    if(!latest)return;
+    queueMicrotask(()=>setLastRead(current=>current[room]===latest?current:{...current,[room]:latest}));
+  },[messages,room]);
+
+  function chooseRoom(nextRoom:CommunityRoomId){
+    setRoom(nextRoom);
+    setReply(undefined);
+    setReport(undefined);
+  }
 
   async function older(){
     if(!next||loading)return;
@@ -178,6 +239,9 @@ export default function Community(){
     }
     if(typed&&!uuid.test(listingId)){setNotice('Choose a published listing or paste its SoldKicks listing link.');return;}
     if(photo&&photoEnabled){
+      // The photo route has no room field yet; never file a room photo into
+      // Lounge by accident.
+      if(room!==DEFAULT_COMMUNITY_ROOM){setNotice('Photo sharing is available in Lounge for now.');return;}
       if(pending)return;
       setPending(true);setNotice('');
       try{
@@ -191,7 +255,7 @@ export default function Community(){
       return;
     }
     if(!body.trim()&&!listingId)return;
-    void act({action:'send',body:body.trim(),...(reply?{replyTo:reply.id}:{}),...(listingId?{listingId}:{})}).then(ok=>{
+    void act({action:'send',body:body.trim(),room,...(reply?{replyTo:reply.id}:{}),...(listingId?{listingId}:{})}).then(ok=>{
       if(ok){setBody('');setReply(undefined);setListing('');setShare(false);setNotice('Message sent.');feed.current?.scrollTo({top:0});}
     });
   }
@@ -203,7 +267,10 @@ export default function Community(){
   }
 
   const sorted=[...messages].sort((a,b)=>b.id.length-a.id.length||b.id.localeCompare(a.id));
+  const visible=filterRoomMessages(sorted,room,{query,mutedAuthorIds:mutedAuthors});
+  const pinned=visible.filter(m=>m.pinned||pinnedIds.includes(m.id));
   const byId=new Map(messages.map(item=>[item.id,item]));
+  const mutedAuthorNames=[...new Map(messages.filter(m=>mutedAuthors.includes(m.author.id)).map(m=>[m.author.id,m.author.username]))];
   return <details ref={panel} className="panel space-y-3 border-sky-800" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-orange-300">
       <span className="font-semibold">SoldKicks Community™ <span className="muted text-sm">· Live Chat</span></span>
@@ -214,9 +281,40 @@ export default function Community(){
         <p className="muted text-sm">Talk kicks, share pickups, and post your SoldKicks listings. Newest first. Use @username to mention someone. Never share personal or payment details.</p>
         <button type="button" className="min-h-11" onClick={close}>Close chat</button>
       </div>
+      <div role="tablist" aria-label="Community rooms" className="flex flex-wrap gap-1">
+        {COMMUNITY_ROOMS.map(entry=>{
+          const unread=entry.id===room||mutedRooms.includes(entry.id)?0:unreadRoomCount(messages,entry.id,lastRead[entry.id]);
+          return <button key={entry.id} type="button" role="tab" aria-selected={room===entry.id}
+            title={entry.description}
+            className={'min-h-11 rounded-md border px-3 text-sm '+(room===entry.id?'border-orange-300 text-orange-100':'border-zinc-700 text-sky-100')}
+            onClick={()=>chooseRoom(entry.id)}>
+            {entry.label}{mutedRooms.includes(entry.id)?' (muted)':''}{unread>0?' · '+unread+' unread':''}
+          </button>;
+        })}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1">Search loaded messages
+          <input className="w-full" value={query} maxLength={80} onChange={event=>setQuery(event.currentTarget.value)}
+            placeholder="Search this room's loaded messages"/></label>
+        <button type="button" className="min-h-11" aria-pressed={mutedRooms.includes(room)}
+          onClick={()=>setMutedRooms(list=>toggleId(list,room,COMMUNITY_ROOMS.length))}>
+          {mutedRooms.includes(room)?'Unmute room alerts':'Mute room alerts'}
+        </button>
+      </div>
+      {presenceCount!==undefined&&<p className="muted text-sm">{presenceCount} {presenceCount===1?'member':'members'} here now</p>}
+      {pinned.length>0&&<section aria-label="Pinned messages" className="space-y-1 rounded-lg border border-orange-800 bg-zinc-950/70 p-2">
+        <h3 className="text-sm font-semibold text-orange-100">Pinned in {COMMUNITY_ROOMS.find(entry=>entry.id===room)?.label}</h3>
+        {pinned.map(m=><p key={'pin-'+m.id} className="break-words text-sm">
+          <span className="font-semibold">@{m.author.username}</span> {m.body||'Shared a listing or photo.'}
+          <button type="button" className="ml-2 min-h-10 p-1 text-xs" onClick={()=>setPinnedIds(list=>toggleId(list,m.id))}>Unpin</button>
+        </p>)}
+      </section>}
+      {mutedAuthorNames.length>0&&<p className="muted text-sm">Muted on this device: {mutedAuthorNames.map(([authorId,username])=>
+        <button key={authorId} type="button" className="min-h-10 p-1 text-xs underline"
+          onClick={()=>setMutedAuthors(list=>toggleId(list,authorId))}>Unmute @{username}</button>)}</p>}
       <div ref={feed} tabIndex={0} aria-label="Community messages" className="max-h-[min(44dvh,26rem)] space-y-2 overflow-auto overscroll-contain rounded-lg border border-zinc-700 bg-zinc-950/70 p-2">
-        {!sorted.length&&<p className="muted text-sm">{viewer?'No messages yet. Start the conversation.':'Loading messages…'}</p>}
-        {sorted.map(m=>{
+        {!visible.length&&<p className="muted text-sm">{!viewer?'Loading messages…':query.trim()?'No loaded messages match your search.':'No messages in this room yet. Start the conversation.'}</p>}
+        {visible.map(m=>{
           const quoted=m.replyTo?byId.get(m.replyTo):undefined;
           return <article key={m.id} className="min-w-0 border-b border-zinc-800 p-1 pb-2">
             <header className="flex flex-wrap items-center gap-x-2">
@@ -234,7 +332,11 @@ export default function Community(){
               {reactions.map(emoji=><button key={emoji} type="button" disabled={pending} aria-label={'React '+emoji} aria-pressed={m.myReactions.includes(emoji)}
                 className="min-h-10 min-w-10 p-1 text-xs" onClick={()=>void act({action:'react',messageId:m.id,emoji,active:!m.myReactions.includes(emoji)})}>{emoji}{m.reactions[emoji]? ' '+m.reactions[emoji]:''}</button>)}
               <button type="button" className="min-h-10 p-1 text-xs" onClick={()=>{setReply(m);composer.current?.focus({preventScroll:true});}}>Reply</button>
+              <button type="button" className="min-h-10 p-1 text-xs" aria-pressed={pinnedIds.includes(m.id)}
+                onClick={()=>setPinnedIds(list=>toggleId(list,m.id))}>{pinnedIds.includes(m.id)?'Unpin':'Pin'}</button>
               {viewer?.id!==m.author.id&&<>
+                <button type="button" className="min-h-10 p-1 text-xs" aria-pressed={mutedAuthors.includes(m.author.id)}
+                  onClick={()=>setMutedAuthors(list=>toggleId(list,m.author.id))}>Mute</button>
                 <button type="button" className="min-h-10 p-1 text-xs" onClick={()=>{setReport(m);setReason('');}}>Report</button>
                 <button type="button" className="min-h-10 p-1 text-xs" disabled={pending} onClick={()=>void act({action:'block',userId:m.author.id,active:true}).then(ok=>{if(ok){setLastBlocked(m.author);setMessages(list=>list.filter(item=>item.author.id!==m.author.id));setNotice('Member blocked.');}})}>Block</button>
               </>}
@@ -251,7 +353,7 @@ export default function Community(){
       </form>}
       <form onSubmit={sending} className="space-y-2">
         {reply&&<p className="text-sm">Replying to @{reply.author.username} <button type="button" className="min-h-10" onClick={()=>setReply(undefined)}>Cancel reply</button></p>}
-        <label className="block" htmlFor={id+'-message'}>Message</label>
+        <label className="block" htmlFor={id+'-message'}>Message in {COMMUNITY_ROOMS.find(entry=>entry.id===room)?.label}</label>
         <textarea ref={composer} id={id+'-message'} className="w-full resize-y" rows={2} maxLength={500} value={body} onChange={event=>setBody(event.currentTarget.value)} />
         {share&&(choices?.length
           ?<label className="block">Your published listing<select className="w-full" value={listing} onChange={e=>setListing(e.currentTarget.value)}>
