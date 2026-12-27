@@ -11,6 +11,7 @@ import AdminTimedRestrictions from './AdminTimedRestrictions';
 import type {RestrictionState} from '@/lib/moderation-notice-policy';
 import AdminRemoveListing from '@/components/AdminListingModeration';
 import {orderStripeMode} from '@/lib/official-checkout-policy';
+import {checkoutStripeAccount,directFirst} from '@/lib/checkout-routing';
 import LegacyAdminAnchor from './LegacyAdminAnchor';
 import {fulfillmentCounts,fulfillmentLabels,fulfillmentView,fulfillmentViews,matchesFulfillmentView} from './admin-fulfillment-queue';
 import DropWatchPhotoApprovals from './DropWatchPhotoApprovals';
@@ -87,7 +88,7 @@ async function MarketplaceOrders({params,adminId}:{params:Params;adminId:string}
  const client=admin();
  const [metrics,orders,profiles,items]=await Promise.all([
    client.rpc('admin_metrics'),
-   client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,payment_livemode,created_at,shipping,is_dropship').order('created_at',{ascending:false}).limit(100),
+   client.from('orders').select('id,buyer_id,seller_id,listing_id,amount_cents,status,stripe_session_id,payment_livemode,created_at,shipping,is_dropship,is_official,stripe_account_id').order('created_at',{ascending:false}).limit(100),
    client.from('marketplace_profiles').select('id,username').limit(10000),
    client.from('sneaker_listings').select('id,model_name').limit(10000),
  ]);
@@ -122,7 +123,12 @@ async function MarketplaceOrders({params,adminId}:{params:Params;adminId:string}
  const query=params.q?.toLowerCase();
  const rows=fulfillmentRows.filter(o=>(!selectedFulfillment||matchesFulfillmentView(o,selectedFulfillment))&&(!params.status||o.status===params.status)&&(!query||[o.id,names.get(o.buyer_id),names.get(o.seller_id),products.get(o.listing_id)].join(' ').toLowerCase().includes(query)));
  const supplierRecords=await loadSupplierOrders(adminId,true,rows.filter(o=>o.is_dropship).map(o=>o.id));
- const stripeStatuses=await Promise.all(rows.slice(0,25).map(async o=>{try{return o.stripe_session_id?(await stripeForMode(orderStripeMode(o)).checkout.sessions.retrieve(o.stripe_session_id)).payment_status:'Not created'}catch{return 'Unavailable'}}));
+ const stripeStatuses=await Promise.all(rows.slice(0,25).map(async o=>{try{if(!o.stripe_session_id)return 'Not created';
+   // Direct-charge sessions live on the seller account; official/legacy fall back to platform.
+   const billing=stripeForMode(orderStripeMode(o));
+   const {value}=await directFirst(checkoutStripeAccount({is_official:o.is_official,stripe_account_id:o.stripe_account_id??''}),
+     options=>billing.checkout.sessions.retrieve(o.stripe_session_id!,{},options));
+   return value.payment_status;}catch{return 'Unavailable'}}));
  return <div className="space-y-3">
    <div className="panel flex flex-wrap gap-4"><Link href="/marketplace">View Marketplace</Link><Link href="/admin/official-drops">Official Drops Management</Link><Link href="/admin/dropship-suppliers">Dropship Suppliers</Link><Link href="/admin/catalog">SmartScan™ Catalog Management</Link>{footwearLibraryEnabled()&&<><Link href={footwearLibraryPath}>Footwear Library™</Link><Link href="/admin/catalog#footwear-library-admin">Manage Footwear Library™</Link></>}</div>
    {shippingFeedback&&<p role="status">{shippingFeedback}</p>}

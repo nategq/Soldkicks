@@ -2,6 +2,7 @@ import {z} from 'zod';
 import Stripe from 'stripe';
 import {auctionTerminalDrainScope,readDirectWinnerStripeReceipt} from '../../../../lib/soldkicks-live-direct-auction-terminal-entry.mjs';
 import {admin, stripeForMode, viewer} from '@/lib/server';
+import {checkoutStripeAccount,directFirst} from '@/lib/checkout-routing';
 import {orderStripeMode} from '@/lib/official-checkout-policy';
 import {paidOrderStatuses} from '@/lib/orders';
 import {soldKicksBuyerReceiptPdf,soldKicksReceiptRecord} from '@/lib/soldkicks-buyer-receipt.mjs';
@@ -17,7 +18,7 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
   if(new URL(request.url).searchParams.get('format')==='pdf')return downloadReceipt(id,user.id,headers);
 
   try {
-    const {data, error} = await admin().from('orders').select('stripe_session_id,stripe_payment_intent_id,payment_livemode,amount_cents')
+    const {data, error} = await admin().from('orders').select('stripe_session_id,stripe_payment_intent_id,payment_livemode,amount_cents,is_official,stripe_account_id')
       .eq('id', id).eq('buyer_id', user.id).in('status', paidOrderStatuses).maybeSingle();
     if (error) throw error;
     if(!data)return new Response(null,{status:404,headers});
@@ -46,8 +47,13 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
     }
     const mode=orderStripeMode(data);
     const billing=stripeForMode(mode);
+    // Direct charge: independent-seller intents/sessions live on the
+    // seller's connected account; official/legacy orders fall back to
+    // the platform context (resource_missing only).
+    const sellerAccount=checkoutStripeAccount({is_official:data.is_official,stripe_account_id:data.stripe_account_id??''});
     if(data.stripe_payment_intent_id){
-      const intent=await billing.paymentIntents.retrieve(data.stripe_payment_intent_id,{expand:['latest_charge']});
+      const {value:intent}=await directFirst(sellerAccount,
+        options=>billing.paymentIntents.retrieve(data.stripe_payment_intent_id!,{expand:['latest_charge']},options));
       const charge=intent.latest_charge;
       if(intent.metadata.soldkicks_auto_order_id===id&&intent.status==='succeeded'&&intent.livemode===data.payment_livemode&&
         intent.amount_received===data.amount_cents&&charge&&typeof charge==='object'&&charge.receipt_url)
@@ -56,9 +62,10 @@ export async function GET(request: Request, {params}: {params: Promise<{id: stri
     }
     if (!data?.stripe_session_id) return new Response(null, {status: 404, headers});
 
-    const session = await billing.checkout.sessions.retrieve(data.stripe_session_id, {
-      expand: ['payment_intent.latest_charge'],
-    });
+    const {value:session} = await directFirst(sellerAccount,
+      options=>billing.checkout.sessions.retrieve(data.stripe_session_id!, {
+        expand: ['payment_intent.latest_charge'],
+      }, options));
     const intent = session.payment_intent;
     const charge = typeof intent === 'object' ? intent?.latest_charge : null;
     if (session.livemode === mode && session.mode === 'payment' && session.currency === 'usd' && session.metadata?.order_id === id && session.payment_status === 'paid' &&
