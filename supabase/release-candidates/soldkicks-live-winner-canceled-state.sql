@@ -1,0 +1,25 @@
+-- Review candidate only. Do not apply to production without explicit owner
+-- authorization and a verified backup/restore drill.
+--
+-- Purpose: let the ordinary live-auction winner-payment ledger store the
+-- distinct seller-facing 'canceled' payment state (owner requirement
+-- 2026-12-26: successful / declined / authentication required / pending /
+-- canceled, pending never shown as successful), and let one-click
+-- Restart Auction / Relist proceed after a definitively canceled winner
+-- payment, exactly as it already does after a decline.
+--
+-- Until this is applied, application code stores 'canceled' as 'declined'
+-- in the ledger (restart/relist still works) and reports 'canceled' to the
+-- seller from the Stripe intent state.
+--
+-- Apply by re-creating public.set_live_winner_payment and
+-- public.restart_automatic_live_bid from
+-- supabase/migrations/20261204120000_live_winner_autopay.sql with only
+-- these changes:
+--   1. set_live_winner_payment: allow p_state in
+--      ('processing','paid','declined','needs_action','canceled').
+--   2. restart_automatic_live_bid: allow lp.state in
+--      ('declined','needs_action','canceled').
+-- No other behavior changes. Verify with hosted test-mode rehearsal:
+-- decline, authentication-required, pending, canceled, and restart/relist
+-- preserving the listing, with duplicate charge/order prevention intact.

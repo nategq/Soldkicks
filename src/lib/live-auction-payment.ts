@@ -214,8 +214,15 @@ export async function syncWinnerIntent(intent:Stripe.PaymentIntent, claim?:Claim
     const u=await client.auth.admin.getUserById(o.data.buyer_id);
     email=u.data?.user?.email??null;
   }
-  const result=await client.rpc('set_live_winner_payment',{p_order:orderId,p_intent:intent.id,p_amount:intent.amount,
+  let result=await client.rpc('set_live_winner_payment',{p_order:orderId,p_intent:intent.id,p_amount:intent.amount,
     p_mode:intent.livemode,p_state:state,p_buyer_email:email});
+  // Older database revisions do not accept the distinct 'canceled' state yet
+  // (see supabase/release-candidates/soldkicks-live-winner-canceled-state.sql).
+  // Store it as the definitive-failure 'declined' state there so restart/relist
+  // still works, while the seller-facing state returned here stays 'canceled'.
+  if(result.error&&state==='canceled')
+    result=await client.rpc('set_live_winner_payment',{p_order:orderId,p_intent:intent.id,p_amount:intent.amount,
+      p_mode:intent.livemode,p_state:'declined',p_buyer_email:email});
   if(result.error)throw result.error;
   if(state==='paid')await notifyOrder(orderId,'purchase');
   return state;
