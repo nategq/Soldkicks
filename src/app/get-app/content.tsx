@@ -16,7 +16,7 @@ export default function GetApp(){
   return <article className="mx-auto max-w-2xl space-y-5">
     <section aria-labelledby="app-welcome-title" className="panel space-y-4">
       <header className="flex flex-wrap items-center gap-3">
-        <Image unoptimized src="/sold-kicks-mark.webp" alt="SoldKicks" width={108} height={54}/>
+        <Image src="/sold-kicks-mark.webp" alt="SoldKicks" width={108} height={54}/>
         <div>
           <h1 id="app-welcome-title">Get the SoldKicks app</h1>
           <p className="font-semibold">Buy, sell &amp; bid in Live Auctions</p>

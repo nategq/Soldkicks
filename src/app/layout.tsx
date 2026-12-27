@@ -5,6 +5,7 @@ import type {Metadata,Viewport} from 'next';
 import Link from 'next/link';
 import {viewer} from '@/lib/server';
 import './globals.css';
+import './accessibility.css';
 import BroadcastProvider from '@/components/BroadcastContext';
 import {AdminModerationProvider} from '@/components/AdminListingModeration';
 import {ordinarySettings} from '@/lib/ordinary-buy-now-runtime';
