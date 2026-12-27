@@ -49,13 +49,17 @@ test('wrong seller metadata, disabled mode, or identity mismatch keeps normal si
   for(const overrides of [
     {enabled:false},
     {user:{...seller,user_metadata:{seller_entry:'//untrusted.test'}}},
-    {user:{...seller,user_metadata:{signup_intent:'seller'}}},
     {user:{...seller,email_confirmed_at:null}},
     {session:{user:{id:'not-the-seller'}}},
   ]){
     setup(overrides);
     assert.equal(await destination(redeem('signup')),origin+'/auth/studio');
   }
+});
+
+test('general seller signup intent lands on the seller setup profile',async()=>{
+  setup({user:{...seller,user_metadata:{signup_intent:'seller'}}});
+  assert.equal(await destination(redeem('signup')),origin+'/profile?view=seller');
 });
 
 test('magic-link and recovery landings remain unchanged; invalid requests never redirect to seller',async()=>{

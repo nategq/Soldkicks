@@ -34,6 +34,11 @@ export async function GET(request: Request) {
   if (!manual&&!equals('Bearer '+secret)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  // Secondary 9:30 a.m. ET check (30 14 * * * UTC): cheap, idempotent work
+  // only — approved-feed import, reported-vote sync and RSS photo discovery.
+  // It never calls the RapidAPI providers, so it cannot double-spend the
+  // daily/rolling provider budgets claimed by the primary 4 a.m. ET run.
+  const secondary=new URL(request.url).searchParams.get('check')==='secondary';
   try {
     const client = admin();
     const { data, error } = await client.rpc('dropwatch_import_approved', { payload: approvedReleases });
@@ -45,11 +50,12 @@ export async function GET(request: Request) {
       if(error)throw error; reportedVotes=Number(data??0);
     }catch{console.error('DropWatch reported voting registry sync unavailable');}
     let sneakerDb:Awaited<ReturnType<typeof syncSneakerDb>>={status:'unavailable'};
-    try { sneakerDb=manual?{status:'skipped-one-off'}:await syncSneakerDb(client); }
+    try { sneakerDb=manual?{status:'skipped-one-off'}:secondary?{status:'skipped-secondary-check'}:await syncSneakerDb(client); }
     catch { console.error('DropWatch Sneaker Database sync unavailable'); }
     let stockX:Awaited<ReturnType<typeof syncStockX>>|Awaited<ReturnType<typeof syncStockXBackfill>>|Awaited<ReturnType<typeof syncStockXScheduled>>={status:'unavailable'};
     try {
-      stockX=manual&&request.headers.get('x-dropwatch-backfill')==='1'
+      stockX=secondary?{status:'skipped-secondary-check'}
+        :manual&&request.headers.get('x-dropwatch-backfill')==='1'
         ?await syncStockXBackfill(client)
         :manual?await syncStockX(client,new Date(),true):await syncStockXScheduled(client);
     }
@@ -57,7 +63,7 @@ export async function GET(request: Request) {
     let photoCandidates:number|null=null;
     try { photoCandidates=await discoverDropwatchPhotos(client); }
     catch { console.error('DropWatch RSS photo discovery unavailable'); }
-    return Response.json({ updated: data, sneakerDb, stockX, photoCandidates, reportedVotes });
+    return Response.json({ check: secondary?'secondary':'primary', updated: data, sneakerDb, stockX, photoCandidates, reportedVotes });
   } catch {
     console.error('DropWatch approved release sync failed');
     return Response.json({ error: 'Release sync failed' }, { status: 500 });
