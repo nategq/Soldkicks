@@ -14,7 +14,7 @@ test('distinguishes an issuer approval from a decline',()=>{
   assert.equal(intentLiveState({status:'requires_action'}),'needs_action');
   assert.equal(intentLiveState({status:'requires_payment_method',last_payment_error:{code:'authentication_required'}}),'needs_action');
   assert.equal(intentLiveState({status:'requires_payment_method',last_payment_error:{decline_code:'insufficient_funds'}}),'declined');
-  assert.equal(intentLiveState({status:'canceled'}),'declined');
+  assert.equal(intentLiveState({status:'canceled'}),'canceled');
 });
 test('automatic payment notices are live only and require a paid order',()=>{
   const order={stripe_session_id:null,stripe_payment_intent_id:'pi_automaticfixture',payment_livemode:true,status:'awaiting_shipment'};

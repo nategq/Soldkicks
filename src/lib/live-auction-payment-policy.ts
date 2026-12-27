@@ -1,12 +1,13 @@
-export const liveBidConsentVersion='live-winner-payment-hold-v2';
+export const liveBidConsentVersion='live-winner-payment-setup-only-v3';
 export const liveBidSetupRequired='Save your card and shipping details before bidding live';
 
-export type LivePaymentState='processing'|'paid'|'declined'|'needs_action'|'restarted';
+export type LivePaymentState='processing'|'paid'|'declined'|'needs_action'|'canceled'|'restarted';
 export function intentLiveState(intent:{status:string;last_payment_error?:{code?:string|null;decline_code?:string|null}|null}):LivePaymentState {
   if(intent.status==='succeeded')return 'paid';
   if(intent.status==='requires_action'||intent.last_payment_error?.code==='authentication_required'||
     intent.last_payment_error?.decline_code==='authentication_required')return 'needs_action';
-  if(intent.status==='canceled'||intent.status==='requires_payment_method'&&intent.last_payment_error)return 'declined';
+  if(intent.status==='canceled')return 'canceled';
+  if(intent.status==='requires_payment_method'&&intent.last_payment_error)return 'declined';
   return 'processing';
 }
 
@@ -24,4 +25,4 @@ export function winningCaptureParams(orderId:string,amountCents:number){
   return {amount_to_capture:amountCents,metadata:{soldkicks_auto_order_id:orderId}};
 }
 
-export const liveBidHoldNotice='Temporary card check only—you’re only charged if you win. We ask Stripe to release outbid holds immediately (bank pending times vary).';
+export const liveBidHoldNotice='Free bidding—no authorization hold. Save a card and shipping details to bid; only the winning bidder is charged.';

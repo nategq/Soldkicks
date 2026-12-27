@@ -214,7 +214,7 @@ export default function DirectAuctionPanel({roomId,role,showSandboxReceipt=false
       :<div key={view.roundId} className="space-y-2">
         <label className="flex items-start gap-2">
           <input type="checkbox" checked={consent} onChange={e=>setConsentedRound(e.target.checked?view.roundId:null)}/>
-          <span>I agree to save my card, to a temporary $10 authorization before bidding, and to pay my final bid if I win. The authorization is released after verification. Losing bids are not charged.</span>
+          <span>I agree to save my card and shipping details and to pay my final bid if I win. Bidding is free—no authorization hold. Losing bidders are not charged.</span>
         </label>
         <div className="flex flex-wrap gap-2">
           <button className="primary min-h-11" type="button" onClick={()=>void card('setup')} disabled={busy||!consent}>Continue to Stripe</button>
