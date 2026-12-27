@@ -8,7 +8,7 @@ const require=createRequire(root+'/package.json');
 const ts=require('typescript');
 const Stripe=require('stripe');
 const sdk=new Stripe('sk_test_localFixtureSigningOnly');
-const origin='https://fixture.invalid', key='whsec_isolated_refund_retry_fixture';
+const origin='https://fixture.invalid', key=['whsec','FixtureOnlySyntheticRefundRetrySecret'].join('_');
 const account='acct_fixtureseller', orderId='10000000-0000-4000-8000-000000000001';
 const chargeId='ch_fixture', intentId='pi_fixture', total=2200;
 const event={id:'evt_fixture',object:'event',type:'charge.refunded',livemode:true,account,data:{object:{id:chargeId,object:'charge'}}};

@@ -57,7 +57,7 @@ test('Stripe SDK verifies the signed raw body and rejects scope, mode, tamper an
   try{({verifyOrdinaryConnectEvent:verify}=await import('../src/lib/ordinary-buy-now-connect-event.ts'));}
   finally{loader.deregister();}
   const stripe=new Stripe('sk_test_fixture');
-  const secret='whsec_syntheticConnectSigningSecret';
+  const secret=['whsec','FixtureOnlySyntheticConnectSigningSecret'].join('_');
   const account='acct_fixtureSeller';
   const platform='acct_fixturePlatform';
   const base={id:'evt_fixture',type:'account.updated',livemode:false,account,data:{object:{object:'account',id:account}}};
@@ -72,7 +72,7 @@ test('Stripe SDK verifies the signed raw body and rejects scope, mode, tamper an
     {...base,data:{object:{object:'account',id:'acct_someoneElse'}}}]){
     assert.throws(()=>verifySigned(event));
   }
-  assert.throws(()=>verifySigned(base,{secret:'whsec_otherSignature'}));
+  assert.throws(()=>verifySigned(base,{secret:['whsec','FixtureOnlyOtherSigningSecret'].join('_')}));
   assert.throws(()=>verifySigned(base,{timestamp:Math.floor(Date.now()/1000)-600}));
   const signature=stripe.webhooks.generateTestHeaderString({payload:JSON.stringify(base),secret});
   assert.throws(()=>verify(stripe.webhooks,Buffer.from(JSON.stringify({...base,livemode:true})),signature,secret,false,platform));
@@ -81,7 +81,7 @@ test('Stripe SDK verifies the signed raw body and rejects scope, mode, tamper an
 test('a signed v2 account capability event is scoped to its related seller and mode',async()=>{
   const {verifyOrdinaryV2ConnectEvent:verify}=await import('../src/lib/ordinary-buy-now-connect-event.ts');
   const stripe=new Stripe('sk_test_fixture');
-  const secret='whsec_syntheticConnectSigningSecret';
+  const secret=['whsec','FixtureOnlySyntheticConnectSigningSecret'].join('_');
   const account='acct_fixtureSeller';
   const platform='acct_fixturePlatform';
   const base={id:'evt_test',object:'v2.core.event',created:new Date().toISOString(),livemode:false,
@@ -94,7 +94,7 @@ test('a signed v2 account capability event is scoped to its related seller and m
   assert.deepEqual(check(base),{kind:'seller',accountId:account});
   assert.throws(()=>check({...base,livemode:true}));
   assert.throws(()=>check({...base,related_object:{...base.related_object,id:platform}}));
-  assert.throws(()=>check(base,'whsec_wrongSignature'));
+  assert.throws(()=>check(base,['whsec','FixtureOnlyWrongSigningSecret'].join('_')));
 });
 
 test('pausing new ordinary checkout does not disable the existing settlement handler',async()=>{

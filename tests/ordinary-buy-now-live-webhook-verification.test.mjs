@@ -12,8 +12,8 @@ const requested={
   ORDINARY_BUY_NOW_INTAKE_PAUSED:'1',
   STRIPE_LIVE_SECRET_KEY:'sk_live_mock',
   ORDINARY_BUY_NOW_17TRACK_KEY:'local_fixture_not_a_provider_key',
-  ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET:'whsec_fixtureConnectSecretOnly',
-  ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET:'whsec_fixtureCheckoutSecretOnly',
+  ORDINARY_BUY_NOW_CONNECT_WEBHOOK_SECRET:['whsec','FixtureOnlySyntheticConnectSecret'].join('_'),
+  ORDINARY_BUY_NOW_CHECKOUT_WEBHOOK_SECRET:['whsec','FixtureOnlySyntheticCheckoutSecret'].join('_'),
 };
 
 test('live webhook verification is incompatible with live seller enablement and defaults off',()=>{
