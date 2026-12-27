@@ -2,6 +2,10 @@
 
 Baseline audited: `c80d91a`. This document does not change Production configuration, payment modes, connected accounts, or seller balances. Preserve the independent seller's existing direct charge, 7% fee, no entry hold, and signed winner-only settlement, as well as fixed-price checkout and Official Drops.
 
+## Owner payment policy (2026-12-26)
+
+Free bidding: no $10 first-bid authorization hold for any bidder, in any lane. Bidding requires a verified account, an eligible saved payment method, and shipping details. Only the winning bidder is charged, automatically, through the signed winner-only settlement; non-winners are never authorized or charged. At auction end the seller gets immediate payment feedback — successful, declined, authentication required, pending, or canceled — and pending is never represented as successful. On definitive winner-payment failure the seller gets one-click Restart Auction / Relist Item preserving the listing, after outstanding payment attempts are resolved/canceled, with duplicate charge/order/sale prevention. Seller views show sale amount, 7% commission, processing fees, proceeds, and payout status, distinguishing customer payment success from payout availability. Launch gates stay closed until security, backup, payment, and compliance work is complete. Legacy entry-hold cleanup code remains only to release any pre-policy holds; no new holds are created. Setup-only SQL candidates: `soldkicks-multi-seller-live-setup-only-bidding.sql`, `soldkicks-live-direct-auction-setup-only-bidding.sql` (review-only, not applied to production).
+
 ## What already exists
 
 | Feature | Current implementation | Remaining work |

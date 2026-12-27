@@ -5,14 +5,14 @@ import {placeCanonicalAuctionBid} from './soldkicks-live-direct-auction-pipeline
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
 const stripeId=(x,p)=>typeof x==='string'&&new RegExp('^'+p+'_[A-Za-z0-9]{4,120}$').test(x);
 const privatePort='soldkicks_auction_preview_';
-const bidRpcs=new Set(['read_bid_retry','read_exact_room_round','reserve_entry','record_released_entry','write_verified_bid']);
+const bidRpcs=new Set(['read_bid_retry','read_exact_room_round','write_verified_bid']);
 const unavailable={state:'unavailable'};
 
 // Called only after the browser wrapper verifies the signed actor and its
 // separate, test-mode database attestation. No service DB parameters from UI.
 export function buildHostedAuctionPreviewBuyerAdapters({scope,provider,rpc}){
   if(!isAuctionPreviewScope(scope)||typeof rpc!=='function'||
-     ![provider?.reserveCustomer,provider?.authorizeAndRelease,provider?.createSetupSession,provider?.readSession]
+     ![provider?.reserveCustomer,provider?.createSetupSession,provider?.readSession]
        .every(f=>typeof f==='function'))throw Error('Hosted auction Sandbox is unavailable');
   const seller=scope.sellerAccountId;
   const allowed=x=>scope.buyerIds.includes(x?.actorId)&&x.hostId===scope.hostId&&
@@ -63,7 +63,6 @@ export function buildHostedAuctionPreviewBuyerAdapters({scope,provider,rpc}){
             sellerAccount:seller,acceptedPaymentTerms:true,consentId:r.consentId,customerId:r.customerId,
             paymentMethodId:r.paymentMethodId}:null;
         },
-        holdProvider:provider,
       });
     }
   };

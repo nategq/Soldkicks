@@ -28,7 +28,6 @@ function create(overrides={}){
       assert.fail('unexpected RPC: '+name);
     },
     loadBuyerConsent(){assert.fail('must not load card twice for an accepted bid');},
-    holdProvider:{authorizeAndRelease(){assert.fail('unexpected hold');}},
     settlementStore:{openProviderAttempt(){assert.fail('unexpected winner attempt');},bindIntent(){assert.fail('unexpected bind');}},
     provider:{
       createIntent(){assert.fail('unexpected create');},
@@ -118,7 +117,7 @@ test('fresh canonical bid uses trusted consent and forwards only a verified buye
         case 'soldkicks_auction_read_exact_room_round': return {roomId,roundId,state:'open',
           sellerId:'10000000-0000-0000-0000-000000000008',sellerAccount:scope,nextCents:1000,
           openedAt:'2026-12-07T01:00:00Z',closesAt:'2026-12-07T01:30:00Z',serverNow:'2026-12-07T01:20:00Z'};
-        case 'soldkicks_auction_reserve_entry': return {outcome:'released'};
+        case 'soldkicks_auction_reserve_entry': assert.fail('setup-only bidding must not reserve an entry');
         case 'soldkicks_auction_write_verified_bid': return {outcome:'accepted',bidId,amountCents:1100};
         default: assert.fail(name);
       }
@@ -132,6 +131,10 @@ test('fresh canonical bid uses trusted consent and forwards only a verified buye
   const checks=[];
   assert.deepEqual(await (await entry.bid(make('bid',bid))).json(),{state:'accepted'});
   assert.deepEqual(calls,['viewer',['access',{buyerId,roomId,roundId}]]);
+  // No hold provider is bound at all: consent validation goes straight to
+  // the bid writer.
+  assert.deepEqual(checks.map(c=>c[0]),['soldkicks_auction_read_bid_retry',
+    'soldkicks_auction_read_exact_room_round','consent','soldkicks_auction_write_verified_bid']);
   assert.deepEqual(checks[2],['consent',{roundId,buyerId,sellerAccount:scope}]);
   assert.deepEqual(checks.at(-1),['soldkicks_auction_write_verified_bid',
     {p_round:roundId,p_buyer:buyerId,p_bid:bidId,p_amount:1100}]);

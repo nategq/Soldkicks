@@ -8,7 +8,7 @@ import {buildLiveAuctionBuyerStripeProvider} from './soldkicks-direct-auction-pr
 const allowed=new Set([
   'assert_pilot_browser_ready','pilot_admission_open','prepare_pilot_room','list_pilot_lots','get_pilot_host_room','queue_pilot_inventory','is_pilot_room','pilot_host','enroll_pilot_buyer',
   'read_actor_view','save_actor_shipping','get_buyer_setup','reserve_buyer_setup','bind_buyer_setup','mark_buyer_setup_ready',
-  'read_bid_retry','read_exact_room_round','reserve_entry','bind_entry_hold_intent','record_released_entry','write_verified_bid',
+  'read_bid_retry','read_exact_room_round','write_verified_bid',
 ]);
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const noRoom=()=>Response.json({state:'unavailable'},{status:404,headers:{'Cache-Control':'private, no-store'}});
@@ -37,9 +37,7 @@ export async function isLivePilotAuctionRoom(roomId:string){
 export function hostedLiveAuctionBrowser(){
   const scope=readLiveAuctionBrowserScope();
   if(!scope||typeof scope.stripeKey!=='string')return buildDirectAuctionBrowserEntry(undefined);
-  const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:new Stripe(scope.stripeKey,{timeout:7000,maxNetworkRetries:0}),
-    bindLiveHoldIntent:(input:Record<string,unknown>)=>rpc('soldkicks_auction_bind_entry_hold_intent',input),
-  });
+  const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:new Stripe(scope.stripeKey,{timeout:7000,maxNetworkRetries:0})});
   return buildLiveAuctionBrowser({scope,provider,rpc,
     async viewVerifiedSession(){
       const u=await viewer();
@@ -98,7 +96,7 @@ export async function prepareHostedLivePilotRoom(request:Request){
     const body=JSON.parse(raw+decoder.decode()),title=typeof body?.title==='string'?body.title.trim():'';
     if(!body||Object.keys(body).join(',')!=='title'||!title||title.length>100||/[\x00-\x1f\x7f]/.test(title))return noRoom();
     await requireMarketplaceAccess(user.id,true);
-    const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:new Stripe(scope.stripeKey,{timeout:7000,maxNetworkRetries:0}),bindLiveHoldIntent:undefined});
+    const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:new Stripe(scope.stripeKey,{timeout:7000,maxNetworkRetries:0})});
     if(!await provider.requireSeller())return noRoom();
     const r=await rpc('soldkicks_auction_prepare_pilot_room',{p_seller:user.id,p_account:scope.sellerAccountId,p_title:title});
     if(!uuid.test(r?.roomId??'')||!['preparing','live'].includes(r.state))return noRoom();
@@ -117,7 +115,7 @@ async function pilotQueueRole(user:SignedPilotUser,delegated:boolean){
   try{
     if(await gate(scope)!==true)return null;
     await requireMarketplaceAccess(user.id,true);
-    const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:new Stripe(scope.stripeKey,{timeout:7000,maxNetworkRetries:0}),bindLiveHoldIntent:undefined});
+    const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:new Stripe(scope.stripeKey,{timeout:7000,maxNetworkRetries:0})});
     return await provider.requireSeller()?{scope,actorId:user.id}:null;
   }catch{return null;}
 }

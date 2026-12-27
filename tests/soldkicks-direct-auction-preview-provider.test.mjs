@@ -13,7 +13,6 @@ const buyer=scope.buyerIds[0];
 const round='12345678-1234-4234-8234-000000000001';
 const consent='12345678-1234-4234-8234-000000000002';
 const room='12345678-1234-4234-8234-000000000003';
-const attempt='12345678-1234-4234-8234-000000000004';
 
 function fixture(){
   let intent, wrongPlatform=false, fakeMode=false, captured=0;
@@ -52,9 +51,6 @@ function fixture(){
   return {provider:buildAuctionPreviewStripeProvider({scope,stripe}),calls,
     failPlatform:()=>{wrongPlatform=true;},liveResult:()=>{fakeMode=true;},capture:()=>{captured=1000;}};
 }
-const hold=()=>({roundId:round,buyerId:buyer,consentId:consent,sellerAccount:seller,customerId:'cus_SandboxBuyer',
-  paymentMethodId:'pm_SandboxCard',amountCents:1000,currency:'usd',replayUntil:new Date(Date.now()+60000).toISOString(),
-  idempotencyKey:'sk-entry-v1-'+attempt});
 
 test('hosted scope pins the exact project, protected deployment, branch, three actors and test key',()=>{
   for(const overrides of [{VERCEL_ENV:'production'},{VERCEL_GIT_COMMIT_REF:'main'},{VERCEL_GIT_COMMIT_SHA:'bad'},
@@ -83,24 +79,11 @@ test('provider starts card-only Checkout scoped to the dedicated buyer and retur
   assert.equal(x.calls.filter(v=>v==='createSession').length,1);
 });
 
-test('verified manual $10 hold is canceled once, and a retry reads the same zero-capture authorization',async()=>{
-  const x=fixture(); const h=hold();
-  const first=await x.provider.authorizeAndRelease(h);
-  const again=await x.provider.authorizeAndRelease(h);
-  assert.equal(first.intentId,again.intentId);
-  assert.deepEqual([again.status,again.liveMode,again.releasedCents,again.capturedCents],['canceled',false,1000,0]);
-  assert.equal(x.calls.filter(s=>s==='cancel').length,1);
-});
-
-test('wrong platform, customer, live mode, expired replay, or captured money never authorizes a release',async()=>{
-  const h=hold();
-  const a=fixture();a.failPlatform();await assert.rejects(()=>a.provider.authorizeAndRelease(h));assert.deepEqual(a.calls,[]);
-  const b=fixture();b.liveResult();await assert.rejects(()=>b.provider.authorizeAndRelease(h));assert.deepEqual(b.calls,['readCustomer']);
-  const c=fixture();await assert.rejects(()=>c.provider.authorizeAndRelease({...h,buyerId:scope.buyerIds[1]}));
-  assert.deepEqual(c.calls,['readCustomer']);
-  const d=fixture();d.capture();await assert.rejects(()=>d.provider.authorizeAndRelease(h));assert.ok(!d.calls.includes('cancel'));
-  const e=fixture();await assert.rejects(()=>e.provider.authorizeAndRelease({...h,replayUntil:'2000-01-01'}));
-  assert.deepEqual(e.calls,[]);
+test('provider is setup-only: no hold authorization is exposed or attempted',async()=>{
+  const x=fixture();
+  assert.equal(x.provider.authorizeAndRelease,undefined);
+  assert.equal(await x.provider.reserveCustomer({buyerId:buyer,sellerAccount:seller}),'cus_SandboxBuyer');
+  assert.equal(x.calls.some(c=>['idempotentCreate','readIntent','cancel','readPaymentMethod'].includes(c)),false);
 });
 
 test('only a branded Sandbox lifecycle plus Sandbox store reaches canonical card setup',async()=>{

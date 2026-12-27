@@ -1,3 +1,7 @@
+// Legacy entry-hold cleanup only. Bidding is setup-only (verified account,
+// saved card via SetupIntent, shipping); no new $10 entry holds are created
+// here or anywhere in the multi-seller bid path. This module only releases
+// and finishes historical bound holds so none can linger authorized.
 const prefix='soldkicks_auction_multi_live_';
 const platform='acct_1UhWcfL3kS8Xmdg8';
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
@@ -60,35 +64,4 @@ export async function processMultiSellerEntryHoldCleanup({stripe,rpc}){
    }));
    return {state:result.every(x=>x.status==='fulfilled'&&x.value===true)?'complete':'review'};
  }catch{return {state:'review'};}
-}
-
-export async function releaseMultiSellerEntryBeforeBid({stripe,rpc,roundId,buyerId,sellerAccount,now=Date.now}){
- // Caller already validated the seller's live Connect identity and capabilities.
- const r=await rpc(prefix+'reserve_entry_hold',{p_round:roundId,p_buyer:buyerId});
- if(!good(r)||r.roundId!==roundId||r.buyerId!==buyerId||r.sellerAccount!==sellerAccount)return false;
- const account={stripeAccount:sellerAccount};
- const key=seed(r), active=()=>!r.entryExpired&&now()<Date.parse(r.confirmUntil);
- const bind=()=>rpc(prefix+'bind_entry_hold',{p_round:roundId,p_buyer:buyerId,p_attempt:r.attemptKey,p_intent:r.intentId});
- if(r.intentId===null){
-   if(!active())return false;
-   const created=await stripe.paymentIntents.create({
-     amount:1000,currency:'usd',customer:r.customerId,payment_method:r.paymentMethodId,allowed_payment_method_types:['card'],
-     capture_method:'manual',confirm:false,metadata:meta(r),
-   },{...account,idempotencyKey:key+'-create'});
-   if(!id(created?.id,'pi')||created.livemode!==true)return false;
-   r.intentId=created.id;
-   if(await bind()!==true)return false; // An unbound object is never confirmed.
- }
- const port=recover(stripe,r);
- let state=await port.read();
- if(state==='unconfirmed'&&active()&&await bind()===true){
-   try{await stripe.paymentIntents.confirm(r.intentId,{off_session:true},{...account,idempotencyKey:key+'-confirm'});}catch{/* Never assume the request failed. */}
-   state=await port.read();
- }
- if(state==='held'||state==='unconfirmed'&&!active())state=await port.release();
- if(!finished(state))return false;
- if(await rpc(prefix+'finish_entry_hold_cleanup',{p_attempt:r.attemptKey,p_intent:r.intentId})!==true||state!=='released')return false;
- return await rpc(prefix+'record_entry',{p_round:roundId,p_buyer:buyerId,p_account:sellerAccount,
-   p_customer:r.customerId,p_method:r.paymentMethodId,p_intent:r.intentId,p_mode:true,p_currency:'usd',
-   p_status:'canceled',p_authorized:1000,p_captured:0})===true;
 }

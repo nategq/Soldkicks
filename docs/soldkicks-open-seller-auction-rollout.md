@@ -69,7 +69,7 @@ production destination.
 | --- | --- |
 | Seller onboarding | Seller A and Seller B resume their own enrollment; a repeated request creates no additional account. |
 | Account isolation | The same two buyers bid in both sellers' rooms; Stripe reports a distinct connected account for each winning payment; neither seller can read or settle the other round. |
-| Settlement | Record one captured winner charge per round, no losing captures, released entry holds, exact 7% application fee, one linked paid order and a working receipt. |
+| Settlement | Record one captured winner charge per round, no losing captures or authorizations (free bidding, no entry hold), exact 7% application fee, one linked paid order and a working receipt. |
 | Authentication | Force a winner challenge in Stripe Sandbox and complete the same PaymentIntent; an abandoned or declined challenge must not produce a paid order. |
 | Replay and exceptions | Observe successful signed webhook delivery and replay the genuine event; confirm one order, one charge, and the expected refund/review state without another payment write. |
 | Production isolation | Confirm paid admission is still closed, existing pilot/legacy paths are unchanged, and Official Drops are unaffected. |

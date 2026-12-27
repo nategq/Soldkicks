@@ -1,7 +1,7 @@
 # Independent multi-seller live-writer candidate
 
 The separate ledger records frozen buyer/card/consent/shipping evidence,
-private admission, the canceled $10 entry proof, ordered bids, an immutable
+private admission, ordered bids (no entry hold: verified account, saved payment method and shipping only; only the winner is charged), an immutable
 winner, and a durable original-Intent reservation. It selects the 7% fee
 on the exact final bid. It does not write a public orders row, send money,
 process a terminal event, start a broadcast, or mount an endpoint.
