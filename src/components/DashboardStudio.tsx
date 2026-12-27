@@ -68,12 +68,12 @@ function Workspace({initial,heading,children}:{initial:StudioState;heading:React
       <div className={'absolute inset-0 '+(activeImage?'bg-zinc-950/85':'bg-zinc-950/50')}/>
     </div>}
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-[1] overflow-hidden">
-      <Image src="/sold-kicks-mark.webp" alt="" width={260} height={260} unoptimized
+      <Image src="/sold-kicks-mark.webp" alt="" width={260} height={260}
         className="absolute right-1 top-3 h-auto w-32 opacity-[.09] grayscale sm:right-6 sm:w-64"/>
     </div>
     <div className="relative min-w-0 space-y-2">
       <div className="flex min-w-0 items-center gap-2">
-        <Image src="/sold-kicks-mark.webp" alt="SoldKicks" width={38} height={38} unoptimized
+        <Image src="/sold-kicks-mark.webp" alt="SoldKicks" width={38} height={38}
           className="size-9 object-contain grayscale"/>
         <p className="text-xs font-semibold uppercase tracking-widest text-zinc-300">{kind==='seller'?'Seller Studio':'Buyer Studio'}</p>
       </div>

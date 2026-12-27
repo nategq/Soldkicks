@@ -2,9 +2,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 
-export default function ProductPreviewCard({href,title,photo,metadata,details,status,price,secondary=false,timed=false}:{
+export default function ProductPreviewCard({href,title,photo,metadata,details,status,price,secondary=false,timed=false,badges}:{
   href:string;title:string;photo?:string|null;metadata:ReactNode;details?:string;status:ReactNode;
-  price:string;secondary?:boolean;timed?:boolean;
+  price:string;secondary?:boolean;timed?:boolean;badges?:ReactNode;
 }){
   return <article className={'relative grid min-w-0 overflow-hidden rounded-xl border border-[#006BB6]/60 bg-zinc-950/90 transition-colors hover:border-[#F58426] focus-within:border-[#F58426] '+(secondary?'grid-cols-[minmax(4.75rem,28%)_minmax(0,1fr)]':'grow grid-rows-[auto_1fr]')}>
     <div className="relative aspect-square min-w-0 overflow-hidden bg-zinc-900">
@@ -18,6 +18,7 @@ export default function ProductPreviewCard({href,title,photo,metadata,details,st
         <Link href={href} prefetch={false} className="after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58426]">{title}</Link>
       </h3>
       <p className="muted truncate text-xs" title={details}>{metadata}</p>
+      {badges}
       <p className="truncate font-black tabular-nums text-[#F58426]">{price}</p>
     </div>
   </article>;

@@ -112,7 +112,7 @@ export default function SiteNavigation({signedIn,community,modelLibrary}:{signed
   }
 
   return <div className={`shell ${styles.navigation}`} ref={navigation}>
-    <HomeLink className={styles.brand}><Image unoptimized src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home"/></HomeLink>
+    <HomeLink className={styles.brand}><Image src="/sold-kicks-mark.webp" width="108" height="54" alt="SoldKicks home"/></HomeLink>
     <nav className={styles.destinations} aria-label="Primary navigation">
       {renderGroup('shop')}{renderGroup('live')}
       <Link href="/scan" prefetch={false} className={styles.navButton} aria-label="SmartScan™" onNavigate={()=>setOpen(null)}>
