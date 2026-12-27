@@ -13,6 +13,7 @@ import MarketplaceGrid from '@/components/MarketplaceGrid';
 import {liveDirectoryPageSize,loadLiveFeed,marketplaceLivePreviewSize,type LiveFeedPage} from '@/lib/live-feed';
 import {footwearBrowseCategory,loadMarketplaceCards,marketplaceHref,parseMarketplaceParams,type BrowseItem,type MarketplaceParams} from '@/lib/marketplace-browse';
 import {productionStorefrontEnabled} from '@/lib/storefront-production-rollout.mjs';
+import {marketplaceServerSearchEnabled} from '@/lib/homepage-brand-links.mjs';
 import {configured,db} from '@/lib/server';
 
 export async function generateMetadata({searchParams}:{searchParams:Promise<MarketplaceParams>}){return marketSeo(await searchParams);}
@@ -36,10 +37,13 @@ export default async function Browse({searchParams}:{searchParams:Promise<Market
     if(footwear!=='all')search.set('footwear',footwear);
     redirect(storefrontHref(publicSeller)+(search.size?'?'+search:''));
   }
-  if(z.uuid().safeParse(params.listing).success||params.shop==='official'||homepageBrand(params.brand)||params.budget==='under-150'){
+  const serverSearch=marketplaceServerSearchEnabled();
+  // With server search on, homepage brand links carry tab=sneakers and go
+  // through full-catalog search; every other shape keeps the legacy view.
+  if(z.uuid().safeParse(params.listing).success||params.shop==='official'||(homepageBrand(params.brand)&&!(serverSearch&&params.tab==='sneakers'))||params.budget==='under-150'){
     return <div data-browse-page="marketplace"><MarketplaceBrowse params={params} view="shop"/></div>;
   }
-  const options=parseMarketplaceParams(params,productionStorefrontEnabled());
+  const options={...parseMarketplaceParams(params,productionStorefrontEnabled()),...(serverSearch?{serverSearch:true}:{})};
   const showLive=options.tab!=='sneakers';
   const showListings=options.tab!=='live';
   const enabled=configured();

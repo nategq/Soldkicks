@@ -1,9 +1,25 @@
 # Phase12-C order-group checkout
 
-**Status: design + pure logic + dormant SQL candidate. Gates closed, no real
-money, nothing applied, no API route.** Owner-approved scope for this slice
-was the planner/state logic, its tests, the release-candidate SQL, and this
-doc. Live checkout remains unauthorized.
+**Status: design + pure logic + dormant SQL candidates + test-mode-only
+reservation/webhook/progress prerequisites. Gates closed, no real money,
+nothing applied, no API route.** Live checkout remains unauthorized.
+
+Integration continuation §4 added, all behind the same closed gate:
+`src/lib/order-group-reservation.mjs` (atomic short-TTL reservation book,
+gated reservation-RPC wiring, per-child direct-charge Checkout params),
+`src/lib/order-group-webhook.mjs` (allowlisted Connect fan-in, provider-event
+idempotency, reconciliation flagging, gated outcome writer),
+`src/lib/order-group-progress.mjs` + `src/components/OrderGroupProgress.tsx`
+(partial-failure progress, disclosure verbatim, processing never shown as
+paid, renders nothing unless enabled from the gate), and
+`supabase/release-candidates/soldkicks-phase12-order-group-rpcs.sql`
+(reserve + apply-outcome RPC candidates, no grants, not applied).
+`tests/integration-order-group.test.mjs` covers the state transitions,
+webhook idempotency, partial failure, NY refusal, per-child fee math, and a
+disposable-PGlite rehearsal of both SQL candidates. Still missing before any
+route: durable FKs to buyer/seller/listing tables, service-role grants and
+schema exposure for the RPCs, seller-readiness checks, signature-verified
+webhook route wiring, and the sales-tax decision below.
 
 ## Problem
 

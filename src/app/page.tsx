@@ -22,6 +22,7 @@ import {buyerDashboardPreview} from '@/lib/buyer-dashboard-rollout';
 import {defaultFeedPreference,loadBuyerFeedPreference} from '@/lib/buyer-feed';
 import {configured,db,viewer} from '@/lib/server';
 import {homepageBrands,homePageSize,homeSneakers,type HomeSneaker} from '@/lib/inventory-feed';
+import {homepageBrandHref,homepageBudgetHref,marketplaceServerSearchEnabled} from '@/lib/homepage-brand-links.mjs';
 
 const homeTitle='Sneaker Marketplace & Independent Sneaker Shops | SoldKicks';
 const homeDescription='Discover new and pre-owned sneakers from independent sellers and boutiques. Browse listings, follow releases and explore the SoldKicks footwear catalog.';
@@ -55,6 +56,7 @@ export default async function Home(){
     error=[items,drops,live].some(result=>result.status==='rejected');
   }
   const {sellerOnboarding,liveAuctions}=await launchStatus;
+  const serverSearch=marketplaceServerSearchEnabled();
   const publicAuctions=sellerOnboarding||liveAuctions;
   return <div className="space-y-9">
     <script type="application/ld+json">{JSON.stringify({"@context":"https://schema.org","@type":"WebSite",name:"SoldKicks",url:marketplaceHomeUrl+"/"})}</script>
@@ -101,8 +103,8 @@ export default async function Home(){
     <nav id="browse-by-brand" aria-label="Browse by brand or price" className="min-w-0 space-y-2">
       <h2>Find your favorites</h2>
       <div className="flex max-w-full gap-2 overflow-x-auto p-1 pb-2 sm:flex-wrap" tabIndex={0}>
-        {homepageBrands.map(brand=><Link key={brand} href={'/marketplace?brand='+encodeURIComponent(brand)} className="button min-h-11 shrink-0 whitespace-nowrap">{brand}</Link>)}
-        <Link href="/marketplace?budget=under-150" className="button min-h-11 shrink-0 whitespace-nowrap">Under $150</Link>
+        {homepageBrands.map(brand=><Link key={brand} href={homepageBrandHref(brand,serverSearch)} className="button min-h-11 shrink-0 whitespace-nowrap">{brand}</Link>)}
+        <Link href={homepageBudgetHref(serverSearch)} className="button min-h-11 shrink-0 whitespace-nowrap">Under $150</Link>
         <Link href="/auctions?sort=ending" className="button min-h-11 shrink-0 whitespace-nowrap">Ending Soon</Link>
       </div>
     </nav>
