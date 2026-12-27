@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {marketValueDisplay} from '../src/lib/smartscan-market-value.mjs';
 import {normalizeFootwearCategory,categoryLabel,releaseDateLabel,confidenceReason,nextScanAngle,combineAngleScores,seedQueueReadiness} from '../src/lib/smartscan-camera-first.mjs';
+import {readFileSync} from 'node:fs';
 
 const now=Date.parse('2026-12-26T00:00:00Z');
 test('market value: own completed sales only, labelled, median',()=>{
@@ -42,4 +43,12 @@ test('seed queue readiness: attested+rights only, held reasons',()=>{
     {id:'3',styleCode:'Y',verified:true,attestedPhoto:true,rights:['catalog_display','derived_embedding'],alreadyIndexed:true},
   ]);
   assert.equal(q.readyCount,1); assert.equal(q.heldCount,2);
+});
+test('catalog select includes taxonomy columns now live in production',()=>{
+  const src=readFileSync(new URL('../src/lib/public-smartscan-entry.ts',import.meta.url),'utf8');
+  const fields=src.match(/scanCatalogFields='([^']+)'/)?.[1].split(',')??[];
+  assert.ok(fields.includes('footwear_category'));
+  assert.ok(fields.includes('release_date'));
+  assert.match(src,/category:row\.footwear_category\?\?null/);
+  assert.match(src,/releaseDate:row\.release_date\?\?null/);
 });

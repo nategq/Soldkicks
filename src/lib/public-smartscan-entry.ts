@@ -1,7 +1,7 @@
 import type {admin} from './server';
 import {safeReferencePath} from './public-smartscan';
 
-export const scanCatalogFields='id,brand,model,colorway,style_code,retail_price_cents,description,reference_photo_path';
+export const scanCatalogFields='id,brand,model,colorway,style_code,retail_price_cents,description,reference_photo_path,footwear_category,release_date';
 export type Entry={id:string;brand:string;model:string;colorway:string|null;style_code:string;retail_price_cents:number|null;description:string|null;reference_photo_path:string|null;footwear_category?:string|null;release_date?:string|null};
 
 export const showScanEntry=(client:ReturnType<typeof admin>,row:Entry)=>({id:row.id,brand:row.brand,model:row.model,colorway:row.colorway,styleCode:/^SKG-[a-f0-9]{32}$/i.test(row.style_code)?null:row.style_code,
