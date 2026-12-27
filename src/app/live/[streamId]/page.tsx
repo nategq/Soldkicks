@@ -15,6 +15,11 @@ import {canReadLiveAuctionVerification,isLiveAuctionVerificationRoom,liveAuction
 import Link from 'next/link';
 import MultiSellerAuctionPanel from './MultiSellerAuctionPanel';
 
+export async function generateMetadata({params}:{params:Promise<{streamId:string}>}){
+  const {streamId}=await params;
+  return {title:'Live Sneaker Show',description:'Watch a live sneaker show and auction room on SoldKicks.',alternates:{canonical:'/live/'+encodeURIComponent(streamId)}};
+}
+
 export default async function RoomPage({params}:{params:Promise<{streamId:string}>}){
   const {streamId}=await params;
   if(isLiveAuctionVerificationRoom(streamId)){

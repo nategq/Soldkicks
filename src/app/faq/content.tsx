@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {liveBidFreeNotice} from '@/lib/live-auction-payment-policy';
 import {soldKicksMailForwarding,soldKicksMailLimits,soldKicksMailRules} from '@/lib/soldkicks-mail-setup-copy';
 
-export const metadata = { title: 'Frequently asked questions' };
+export const metadata = { title: 'Frequently asked questions', alternates: { canonical: '/faq' } };
 
 const questions: { question: string; answer: React.ReactNode; id?: string }[] = [
   {

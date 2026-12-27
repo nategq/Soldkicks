@@ -1,6 +1,12 @@
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {db} from '@/lib/server';
+import type {Metadata} from 'next';
+
+export async function generateMetadata({params}:{params:Promise<{username:string}>}):Promise<Metadata>{
+  const {username}=await params;
+  return {title:'@'+username+' Reviews',description:'Buyer reviews for @'+username+' on SoldKicks.',alternates:{canonical:'/members/'+encodeURIComponent(username)}};
+}
 
 export default async function Member({params,searchParams}:{params:Promise<{username:string}>;searchParams:Promise<{page?:string}>}) {
   const {username}=await params;

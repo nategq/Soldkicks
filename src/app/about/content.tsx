@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export const metadata={title:'About SoldKicks',description:'Get to know SoldKicks, the independent sneaker marketplace and release tracker.'};
+export const metadata={title:'About SoldKicks',description:'Get to know SoldKicks, the independent sneaker marketplace and release tracker.',alternates:{canonical:'/about'}};
 
 export default function About() {
   return <article className="mx-auto max-w-3xl space-y-5">

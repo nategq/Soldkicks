@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import {db} from '@/lib/server';
 
+export const metadata={title:'Members',description:'Find SoldKicks members and seller storefronts.',alternates:{canonical:'/members'}};
+
 export default async function Members({searchParams}:{searchParams:Promise<{q?:string;page?:string}>}) {
   const params=await searchParams;
   const q=(params.q??'').trim().replace(/^@/,'').slice(0,100);

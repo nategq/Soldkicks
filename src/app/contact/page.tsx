@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export const metadata={title:'Contact SoldKicks'};
+export const metadata={title:'Contact SoldKicks',alternates:{canonical:'/contact'}};
 
 export default function Contact(){
   return <article className="mx-auto max-w-3xl space-y-5">
