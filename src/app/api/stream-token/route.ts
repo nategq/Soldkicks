@@ -2,6 +2,7 @@ import {readHostedLivePilotCameraRole} from '@/lib/soldkicks-live-direct-auction
 import {z} from 'zod';
 import {admin,endpoint,RequestError,video,viewer} from '@/lib/server';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
+import {publicBroadcastEntryActive} from '../../../lib/broadcast-host-entry.mjs';
 
 export const POST=endpoint(async request=>{
   const {spectator,roomId}=z.object({spectator:z.boolean().optional(),roomId:z.uuid().optional()}).strict().parse(await request.json());
@@ -16,7 +17,13 @@ export const POST=endpoint(async request=>{
   const user=await viewer();
   if(!user)throw new RequestError('Log in to broadcast',401);
   await assertMarketplaceCanBroadcast(user.id);
-  const pilot=await readHostedLivePilotCameraRole(roomId,user);
+  // Public gate open (or emergency stop): eligibility + own-room ownership
+  // decide the camera token; pilot pinning no longer does. Gate closed:
+  // the pilot camera role below is unchanged.
+  const publicHost=publicBroadcastEntryActive(process.env)
+    ?await (await import('../../../lib/broadcast-host-server')).assertPublicBroadcastHost(user)
+    :false;
+  const pilot=publicHost?'legacy':await readHostedLivePilotCameraRole(roomId,user);
   if(pilot==='denied')throw new RequestError('This Live Room cannot broadcast.',403);
   if(pilot==='legacy'){
     const {data,error}=await admin().from('live_streams').select('id')

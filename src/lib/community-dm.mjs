@@ -61,6 +61,12 @@ export function dmSendPayload(threadId, body) {
   return {action: 'dm-send', threadId, body: trimmed};
 }
 
+/** Block/unblock the other member (legacy community block action). */
+export function dmBlockPayload(userId, active) {
+  if (!isCommunityUuid(userId) || typeof active !== 'boolean') return null;
+  return {action: 'block', userId, active};
+}
+
 export function dmReadPayload(threadId, messageId) {
   if (!isCommunityUuid(threadId)) return null;
   if (messageId != null && !numericId.test(String(messageId))) return null;
@@ -132,8 +138,12 @@ export function normalizeDmThreads(raw) {
       blocked: entry?.blocked === true,
     });
   }
+  // Unread conversations first, blocked last, then most recent: the inbox
+  // should surface what needs a reply without hiding blocked threads.
   return threads.sort((a, b) =>
-    String(b.lastMessageAt ?? '').localeCompare(String(a.lastMessageAt ?? ''))
+    Number(a.blocked) - Number(b.blocked)
+    || Number(b.unreadCount > 0) - Number(a.unreadCount > 0)
+    || String(b.lastMessageAt ?? '').localeCompare(String(a.lastMessageAt ?? ''))
     || a.id.localeCompare(b.id));
 }
 

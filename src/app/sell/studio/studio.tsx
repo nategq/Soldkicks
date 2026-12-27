@@ -176,7 +176,7 @@ function Broadcast({room,inventory,onStatus,onRefresh,sellerId,directAuctionPane
   </div>;
 }
 
-export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false,liveMultiSeller=false,liveMerch=false,recentEndedRoomId=null}:{recentEndedRoomId?:string|null;inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean;liveMultiSeller?:boolean;liveMerch?:boolean}){
+export default function Studio({inventory:initialInventory,initial,sellerId,directAuctionPanel=false,liveMultiSeller=false,liveMerch=false,liveModerationEnabled=false,recentEndedRoomId=null}:{recentEndedRoomId?:string|null;inventory:InventoryItem[];initial:Room|null;sellerId:string;directAuctionPanel?:boolean;liveMultiSeller?:boolean;liveMerch?:boolean;liveModerationEnabled?:boolean}){
   const [inventory,setInventory]=useState(initialInventory);
   const [room,setRoom]=useState(initial);
   const [note,setNote]=useState('');
@@ -274,7 +274,7 @@ export default function Studio({inventory:initialInventory,initial,sellerId,dire
     </>}<Broadcast key={room.id} directAuctionPanel={directAuctionPanel||liveMultiSeller} liveMultiSeller={liveMultiSeller} sellerId={sellerId} room={room} inventory={inventory} onRefresh={()=>refreshAfterAction.current()} onStatus={status=>{
       if(status==='ended')window.location.reload();
       else setRoom(current=>current?{...current,status}:current);
-    }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">
+    }}/>{room.status==='live'&&<aside className="panel"><LiveChat room={room} userId={sellerId} phase12ModerationEnabled={liveModerationEnabled}/></aside>}</>:<form onSubmit={prepare} className="panel grid gap-4">
       <label>Room title<input name="title" maxLength={100} required/></label><button className="primary" disabled={busy}>Prepare room</button><p role="status">{note}</p>
     </form>}
     {liveMerch&&room&&room.status!=='ended'&&<LiveRoomMerchHost key={room.id} roomId={room.id}/>}

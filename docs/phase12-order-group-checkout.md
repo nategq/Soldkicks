@@ -122,7 +122,21 @@ contradictory flag fails closed with named reasons. The SQL controls row
 mirrors this: `intake_open` defaults false and `livemode_allowed` is
 forbidden by check constraint.
 
-## Why no API route in this slice
+## API route (WS4, gated)
+
+`POST /api/order-group/checkout` now exists behind the same closed gate:
+gate closed (including all production/live postures) is a 404 before body
+parsing, DB or Stripe I/O. In the non-production test posture it loads
+prices/sellers/destinations server-side (active non-official Buy Now
+listings, ready test-mode ordinary sellers), refuses NY and quantity>1,
+reserves through `phase12_order_group_reserve` (unmounted SQL or
+`controls.intake_open=false` fails before any Stripe object exists), then
+creates only the first child's direct-charge Checkout session under the
+separate-payments disclosure. Same group id + items retries idempotently.
+Still missing before any gate flip: per-child next-session sequencing and
+a durable status read, webhook fan-in wiring, and the SQL mount itself.
+
+## Why no API route in the original slice
 
 Ordinary buy-now is safe because a durable single-order reservation, the
 seller-context direct charge, and signature-verified webhook attestation

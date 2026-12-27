@@ -20,8 +20,11 @@ type SystemLine={key:number;event:string};
  * - Block is local-first (hides the member on this device immediately).
  * - Report and host moderation call Phase 12 RPCs from the release-candidate
  *   SQL, which is NOT applied yet, so they stay behind
- *   `phase12ModerationEnabled` (default false) until the parent integration
- *   applies the SQL, turns on its database flags, and passes this prop.
+ *   `phase12ModerationEnabled` (default false). The live-room and studio
+ *   pages pass it from the SOLDKICKS_COMMUNITY_PHASE12 +
+ *   SOLDKICKS_LIVE_PHASE12_MODERATION double gate; both stay off until the
+ *   SQL is applied and its database flags are turned on. Block works
+ *   local-first either way.
  * - System messages are allowlisted templates; they never carry usernames,
  *   amounts, order, or payment details.
  */
@@ -214,17 +217,17 @@ export default function LiveChat({room,userId,phase12ModerationEnabled=false}:{
         <b className={m.author_id===hostId?'text-emerald-400':'text-sky-400'}>@{displayName(m)} <span className="text-xs">{m.author_id===hostId?'HOST':'VIEWER'}</span></b>{' '}
         <span className="text-white">{maskPrivatePaymentData(m.body)}</span>
         {userId&&m.author_id!==userId&&<span className="ml-2 inline-flex flex-wrap gap-1">
-          {phase12ModerationEnabled&&<button type="button" className="min-h-10 p-1 text-xs" disabled={busy}
+          {phase12ModerationEnabled&&<button type="button" className="min-h-11 px-2 text-xs" disabled={busy}
             onClick={()=>{setReportTarget(m);setReportReason('');}}>Report</button>}
-          <button type="button" className="min-h-10 p-1 text-xs" disabled={busy} onClick={()=>void blockMember(m)}>Block</button>
+          <button type="button" className="min-h-11 px-2 text-xs" disabled={busy} onClick={()=>void blockMember(m)}>Block</button>
         </span>}
         {phase12ModerationEnabled&&isHost&&<span className="ml-2 inline-flex flex-wrap gap-1">
-          <button type="button" className="min-h-10 p-1 text-xs" disabled={busy}
+          <button type="button" className="min-h-11 px-2 text-xs" disabled={busy}
             onClick={()=>void hostAct('remove-message',m)}>Remove</button>
           {m.author_id!==hostId&&<>
-            <button type="button" className="min-h-10 p-1 text-xs" disabled={busy}
+            <button type="button" className="min-h-11 px-2 text-xs" disabled={busy}
               onClick={()=>void hostAct('mute-author',m)}>Mute author</button>
-            <button type="button" className="min-h-10 p-1 text-xs" disabled={busy}
+            <button type="button" className="min-h-11 px-2 text-xs" disabled={busy}
               onClick={()=>void hostAct('unmute-author',m)}>Unmute author</button>
           </>}
         </span>}

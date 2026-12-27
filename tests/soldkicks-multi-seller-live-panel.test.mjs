@@ -62,7 +62,7 @@ test('independent Stripe verification only unlocks Studio, broadcasts, and in-ha
  const load=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
  assert.match(load('src/app/sell/studio/page.tsx'),/!seller.seller_verified&&seller.id===user.id&&await approvedMultiSellerCanHost\(user\)/);
  assert.match(load('src/app/sell/studio/studio.tsx'),/liveMultiSeller&&room.status==='live'&&<MultiSellerAuctionPanel/);
- assert.match(load('src/app/api/rooms/route.ts'),/independentCandidate=!seller.seller_verified&&\(payload.action==='prepare'\|\|payload.action==='start'\)/);
+ assert.match(load('src/app/api/rooms/route.ts'),/independentCandidate=!publicHost&&!seller.seller_verified&&\(payload.action==='prepare'\|\|payload.action==='start'\)/);
  assert.match(load('src/app/api/listings/route.ts'),/\(pilotQueueOnly\|\|independentQueueOnly\)&&\(payload.listing_type!=='live_auction'\|\|payload.dropship\|\|payload.variants/);
  assert.doesNotMatch(load('src/app/api/listings/route.ts'),/seller_verified\s*:\s*true/);
  assert.match(load('src/app/sell/auction-onboarding/setup.tsx'),/live&&state==='stripe_ready'&&<Link[^>]+href="\/sell\/studio"/);

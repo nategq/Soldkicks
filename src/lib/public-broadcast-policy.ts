@@ -111,3 +111,4 @@ export function biddingEligibility(input:{
   }
   return {eligible:true,reason:'Free bidding — only the winning bidder is charged.'};
 }
+

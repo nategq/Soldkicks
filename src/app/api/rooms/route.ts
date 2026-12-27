@@ -6,6 +6,7 @@ import {z} from 'zod';
 import {auctionPayEnabled,processLiveWinner,releaseNow} from '@/lib/live-auction-payment';
 import {assertMarketplaceCanBroadcast} from '@/lib/marketplace-moderation';
 import {account,admin,endpoint,RequestError,requireMarketplaceAccess,video,viewer} from '@/lib/server';
+import {publicBroadcastEntryActive} from '../../../lib/broadcast-host-entry.mjs';
 
 const schema=z.discriminatedUnion('action',[
   z.object({action:z.literal('prepare'),title:z.string().trim().min(1).max(100)}),
@@ -21,11 +22,20 @@ export const POST=endpoint(async request=>{
   const payload=schema.parse(await request.json());
   if(payload.action!=='end')await assertMarketplaceCanBroadcast(seller.id);
   if(payload.action==='start_flash')await requireMarketplaceAccess(seller.id,true);
+  // Public broadcast entry: once the owner opens the public gate (or pulls
+  // the emergency stop), broadcastEligibility -- not pilot pinning or the
+  // legacy seller flag -- decides who may prepare/start their own room.
+  // Gate closed (default), this is false and the legacy path is unchanged.
+  // Flash bids stay on the legacy verified-seller payment lane either way.
+  const publicHost=(payload.action==='prepare'||payload.action==='start')
+    &&publicBroadcastEntryActive(process.env)
+    ?await (await import('../../../lib/broadcast-host-server')).assertPublicBroadcastHost(await viewer()??{id:seller.id},seller)
+    :false;
   // Independent auction permission grants broadcast access only. It does
   // not set the old seller flag or unlock the legacy flash/payment lane.
-  const independentCandidate=!seller.seller_verified&&(payload.action==='prepare'||payload.action==='start')?await viewer():null;
+  const independentCandidate=!publicHost&&!seller.seller_verified&&(payload.action==='prepare'||payload.action==='start')?await viewer():null;
   const independent=independentCandidate?.id===seller.id&&await approvedMultiSellerCanHost(independentCandidate);
-  if (!seller.seller_verified&&!independent&&payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
+  if (!seller.seller_verified&&!independent&&!publicHost&&payload.action!=='end') throw new RequestError('Complete seller verification in your profile',403);
   const client=admin();
   if(payload.action!=='prepare'&&!await legacyLiveRoomMutationAllowed(payload.roomId))
     throw new RequestError('Use Live Auction Studio to manage this pilot room.',409);

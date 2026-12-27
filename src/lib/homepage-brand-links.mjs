@@ -10,8 +10,24 @@
 // `marketplace_search_items` RPC is applied (see marketplace-browse.ts);
 // turning it on early would send shoppers to a search that cannot run.
 
+// Double gate, like the Phase 12 community features: the feature flag AND
+// an explicit acknowledgement that the candidate search SQL is mounted.
+// Flipping the feature flag alone (before
+// supabase/release-candidates/soldkicks-phase12-marketplace-search.sql is
+// applied and verified) must not send shoppers to an RPC that cannot run.
+export function marketplaceServerSearchReadiness(env = process.env) {
+  const reasons = [];
+  if (env?.SOLDKICKS_MARKETPLACE_SERVER_SEARCH !== 'enabled') {
+    reasons.push('server_search_not_enabled');
+  }
+  if (env?.SOLDKICKS_MARKETPLACE_SEARCH_SQL !== 'applied') {
+    reasons.push('search_sql_not_mounted');
+  }
+  return Object.freeze({enabled: reasons.length === 0, reasons: Object.freeze(reasons)});
+}
+
 export function marketplaceServerSearchEnabled(env = process.env) {
-  return env?.SOLDKICKS_MARKETPLACE_SERVER_SEARCH === 'enabled';
+  return marketplaceServerSearchReadiness(env).enabled;
 }
 
 export function homepageBrandHref(brand, serverSearch = false) {

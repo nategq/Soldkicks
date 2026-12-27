@@ -26,7 +26,13 @@ test('server-search gate is off unless exactly enabled', () => {
   assert.equal(marketplaceServerSearchEnabled({}), false);
   assert.equal(marketplaceServerSearchEnabled({SOLDKICKS_MARKETPLACE_SERVER_SEARCH: 'true'}), false);
   assert.equal(marketplaceServerSearchEnabled({SOLDKICKS_MARKETPLACE_SERVER_SEARCH: '1'}), false);
-  assert.equal(marketplaceServerSearchEnabled({SOLDKICKS_MARKETPLACE_SERVER_SEARCH: 'enabled'}), true);
+  // Double gate: the feature flag alone must not enable search before the
+  // candidate SQL is mounted and acknowledged.
+  assert.equal(marketplaceServerSearchEnabled({SOLDKICKS_MARKETPLACE_SERVER_SEARCH: 'enabled'}), false);
+  assert.equal(marketplaceServerSearchEnabled({
+    SOLDKICKS_MARKETPLACE_SERVER_SEARCH: 'enabled',
+    SOLDKICKS_MARKETPLACE_SEARCH_SQL: 'applied',
+  }), true);
 });
 
 test('gate off: homepage brand and budget hrefs are byte-identical to legacy', () => {
@@ -139,11 +145,12 @@ test('inbox normalization drops invalid rows, masks previews, flags blocked', ()
     {id: uuid(12), other: {id: uuid(4), username: '  '}, unreadCount: 9},
     {id: uuid(13), otherId: uuid(5), otherUsername: 'snake_case', unread_count: 10000},
   ]});
-  assert.deepEqual(threads.map((t) => t.id), [uuid(11), uuid(10), uuid(13)]);
-  assert.equal(threads[0].blocked, true);
-  assert.equal(threads[0].lastBody, '[removed: private payment details]');
-  assert.equal(threads[1].listingId, uuid(20));
-  assert.equal(threads[2].unreadCount, 999);
+  // Unread first, blocked last (WS4 inbox polish).
+  assert.deepEqual(threads.map((t) => t.id), [uuid(10), uuid(13), uuid(11)]);
+  assert.equal(threads[2].blocked, true);
+  assert.equal(threads[2].lastBody, '[removed: private payment details]');
+  assert.equal(threads[0].listingId, uuid(20));
+  assert.equal(threads[1].unreadCount, 999);
   // Blocked threads never inflate the unread badge.
   assert.equal(dmUnreadTotal(threads), 3 + 999);
   assert.deepEqual(normalizeDmThreads(null), []);

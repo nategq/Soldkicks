@@ -18,9 +18,9 @@ import MultiSellerAuctionPanel from './MultiSellerAuctionPanel';
 type Bid={id:number;amount_cents:number;bidder:{username:string}|null};
 type ModeratedRoom=Room&{moderation_ended_at?:string|null;moderation_stream_ended_at?:string|null};
 
-export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null,directAuctionPanel=false,livePilot=false,liveMultiSeller=false,verifiedAuctionUser=false,auctionReadAvailable=true,liveMerch=false}:{
+export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=null,directAuctionPanel=false,livePilot=false,liveMultiSeller=false,verifiedAuctionUser=false,auctionReadAvailable=true,liveMerch=false,liveModerationEnabled=false}:{
   initial:ModeratedRoom;hostHandle:string|null;userId:string|null;ownsRoom:boolean;
-  directAuctionPanel?:boolean;livePilot?:boolean;liveMultiSeller?:boolean;verifiedAuctionUser?:boolean;auctionReadAvailable?:boolean;liveMerch?:boolean;
+  directAuctionPanel?:boolean;livePilot?:boolean;liveMultiSeller?:boolean;verifiedAuctionUser?:boolean;auctionReadAvailable?:boolean;liveMerch?:boolean;liveModerationEnabled?:boolean;
   moderator?:{adminId:string;hostId:string}|null;
 }){
   const [room,setRoom]=useState(initial);
@@ -104,7 +104,7 @@ export default function LiveRoom({initial,hostHandle,userId,ownsRoom,moderator=n
         </section>}
       </div>
       <aside aria-label="Live chat" className="panel min-w-0">
-        <LiveChat room={room} userId={userId}/>
+        <LiveChat room={room} userId={userId} phase12ModerationEnabled={liveModerationEnabled}/>
       </aside>
     </div>
   </section>;
