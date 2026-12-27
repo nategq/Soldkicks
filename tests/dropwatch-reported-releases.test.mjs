@@ -17,7 +17,7 @@ test('reported records remain photo-free and independently sourced; official inc
     assert(links.every(u=>u.protocol==='https:'&&!u.username&&!u.password&&!u.hash));
     assert(new Set(links.map(u=>u.hostname)).size>=2);
   }
-  assert.equal(official.length,4);
+  assert.equal(official.length,3); // Apex promoted to confirmed feed 2026-12-27
   for(const row of official){
     assert.equal(row.sku,null);assert.ok(!('imageUrl' in row));
     assert.ok(row.reportedDate? /^\d{4}-\d{2}(?:-\d{2})?$/.test(row.reportedDate):row.windowYear&&row.windowLabel);

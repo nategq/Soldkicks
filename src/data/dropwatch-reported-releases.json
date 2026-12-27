@@ -109,22 +109,6 @@
   },
   {
     "brand": "Nike",
-    "name": "Nike Apex",
-    "sku": null,
-    "colorway": null,
-    "reportedDate": "2027-01",
-    "retailUsd": null,
-    "official": true,
-    "sources": [
-      [
-        "Nike official race-day footwear announcement",
-        "https://about.nike.com/en/newsroom/releases/nike-debuts-a-race-day-system-of-speed-designed-for-every-runner"
-      ]
-    ],
-    "voteId": "ae3432a2-fa68-4dcf-a6c4-2338edf1bb01"
-  },
-  {
-    "brand": "Nike",
     "name": "Nike Vaporfly 5",
     "sku": null,
     "colorway": null,
@@ -197,5 +181,43 @@
       ]
     ],
     "voteId": "3dd340f5-aa3a-42d6-ba38-3ca4b8d9a0f4"
+  },
+  {
+    "brand": "Nike",
+    "name": "Kobe Air Force 1 Low “Dark Grey”",
+    "sku": "IB0018-008",
+    "colorway": "Dark Grey/Black",
+    "reportedDate": "2027-01-02",
+    "retailUsd": 125,
+    "sources": [
+      [
+        "Sole Retriever reporting",
+        "https://www.soleretriever.com/news/articles/nike-kobe-air-force-1-dark-grey-release-date-january-2027"
+      ],
+      [
+        "Just Fresh Kicks Kobe calendar",
+        "https://justfreshkicks.com/nike-kobe-release-dates/"
+      ]
+    ],
+    "voteId": "5cb76124-b0cd-4e43-8cd9-d37774419ad5"
+  },
+  {
+    "brand": "Nike",
+    "name": "Caitlin 1 “3x Black”",
+    "sku": "IH7423-001",
+    "colorway": "Black/Metallic Silver-Racer Blue",
+    "reportedDate": "2027-01-05",
+    "retailUsd": 140,
+    "sources": [
+      [
+        "SneakerFiles reporting",
+        "https://www.sneakerfiles.com/nike-caitlin-1-3x-black/"
+      ],
+      [
+        "Hypebeast reporting (date/price disputed)",
+        "https://hypebeast.com/2026/9/nike-caitlin-1-3x-black-ih7423-001-first-look-release-info"
+      ]
+    ],
+    "voteId": "cca718b5-b9d5-4f3a-b416-eead09cb5682"
   }
 ]

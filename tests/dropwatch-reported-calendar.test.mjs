@@ -6,8 +6,8 @@ import reported from '../src/data/dropwatch-reported-releases.json' with {type:'
 const today='2026-12-22';
 test('reviewed first-party feed provides unique style/day/MSRP facts for current and January 2027 without fake dates or times',()=>{
   const rows=approved.filter(x=>x.release_date>=today);
-  assert.equal(rows.length,20);
-  assert.equal(new Set(rows.map(x=>x.brand.toLowerCase()+'|'+x.style_code_sku)).size,20);
+  assert.equal(rows.length,25);
+  assert.equal(new Set(rows.map(x=>x.brand.toLowerCase()+'|'+x.style_code_sku)).size,25);
   assert.deepEqual([...new Set(rows.map(x=>x.brand))].sort(),['ASICS','Jordan','New Balance','Nike','PUMA']);
   assert.ok(rows.every(x=>x.style_code_sku&&x.retail_price_cents>0&&x.source_url.startsWith('https:')&&(x.release_at===null||!Number.isNaN(Date.parse(x.release_at)))));
   assert.ok(rows.some(x=>x.release_date==='2027-01-05'));
@@ -15,11 +15,11 @@ test('reviewed first-party feed provides unique style/day/MSRP facts for current
 });
 test('roadmap preserves actual date precision, unknown SKU, reported February/March and late-2027 window; duplicate confirmed SKUs omitted',()=>{
   const rows=selectReportedRoadmap(reported,today,[]);
-  assert.equal(rows.length,11);
+  assert.equal(rows.length,12);
   assert.ok(rows.some(x=>x.reportedDate==='2027-02-13'));
   assert.ok(rows.some(x=>x.reportedDate==='2027-03-13'));
   assert.equal(rows.at(-1).windowLabel,'Fall 2027');assert.equal(rows.at(-1).reportedDate,null);
-  assert.equal(rows.find(x=>x.name==='Nike Apex').sku,null);
+  assert.equal(rows.some(x=>x.name==='Nike Apex'),false); // promoted to confirmed feed 2026-12-27
   assert.equal(selectReportedRoadmap(reported,today,['jf9225-001']).some(x=>x.sku==='JF9225-001'),false);
   assert.equal(selectReportedRoadmap(reported,today,[],'asics').length,1);
 });
