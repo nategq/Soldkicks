@@ -1,3 +1,8 @@
+-- Pre-Phase-11 hold-model suite: run only against a schema WITHOUT
+-- supabase/release-candidates/ordinary-live-autopay-setup-only.sql applied.
+-- Post-conversion successor: tests/ordinary-live-autopay-setup-only.sql
+-- (hosted schema) and tests/ordinary-live-autopay-setup-only.test.mjs
+-- (executable PGlite fixture).
 begin;
 insert into auth.users(id) values
   (md5('auto-seller')::uuid),(md5('auto-second')::uuid),(md5('auto-winner')::uuid),(md5('auto-outsider')::uuid);

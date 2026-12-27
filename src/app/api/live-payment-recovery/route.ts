@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {account,admin,endpoint,RequestError,stripe,viewer} from '@/lib/server';
+import {winnerChargeStripeAccount} from '@/lib/live-auction-payment-policy';
 
 const activeMode=()=>process.env.STRIPE_MODE==='live';
 
@@ -16,13 +17,14 @@ export async function GET(request:Request){
   if(parsed.data) query.eq('sneaker_listings.stream_id',parsed.data);
   const auto=admin().from('orders').select('id,listing_id,sneaker_title,live_auction_payments!inner(state),sneaker_listings!inner(stream_id,status)')
     .eq('seller_id',seller.id).eq('payment_livemode',activeMode()).eq('status','pending')
-    .in('live_auction_payments.state',['declined','needs_action']).eq('sneaker_listings.status','active').limit(20);
+    .in('live_auction_payments.state',['declined','needs_action','canceled']).eq('sneaker_listings.status','active').limit(20);
   if(parsed.data)auto.eq('sneaker_listings.stream_id',parsed.data);
   const [legacy,automatic]=await Promise.all([query,auto]);
   const {data,error}=legacy;
   if(error||automatic.error) return Response.json({error:'Payment alerts are unavailable'},{status:503});
   return Response.json([...data.map(order=>({id:order.id,listingId:order.listing_id,title:order.sneaker_title||'Winning live auction'})),
     ...automatic.data.map(order=>({id:order.id,listingId:order.listing_id,title:order.sneaker_title||'Winning live auction',
+      state:order.live_auction_payments[0]?.state,
       needsAction:order.live_auction_payments[0]?.state==='needs_action'}))],
     {headers:{'Cache-Control':'private, no-store'}});
 }
@@ -32,20 +34,31 @@ export const POST=endpoint(async request=>{
   if(!seller.seller_verified) throw new RequestError('Complete seller verification first',403);
   const {orderId}=z.object({orderId:z.uuid()}).strict().parse(await request.json());
   const client=admin();
-  const automatic=await client.from('orders').select('stripe_payment_intent_id,live_auction_payments!inner(state)')
+  const automatic=await client.from('orders').select('stripe_payment_intent_id,amount_cents,stripe_account_id,live_auction_payments!inner(state)')
     .eq('id',orderId).eq('seller_id',seller.id).eq('payment_livemode',activeMode()).eq('status','pending').maybeSingle();
   if(automatic.error)throw automatic.error;
   if(automatic.data){
     const id=automatic.data.stripe_payment_intent_id;
-    if(!id||!['declined','needs_action'].includes(automatic.data.live_auction_payments[0]?.state))
+    if(!id||!['declined','needs_action','canceled'].includes(automatic.data.live_auction_payments[0]?.state))
       throw new RequestError('Payment is still processing. Do not restart yet.',409);
     const billing=stripe();
-    let intent=await billing.paymentIntents.retrieve(id);
-    if(intent.livemode!==activeMode()||intent.capture_method!=='manual'||!intent.metadata.soldkicks_live_hold||
-      (intent.metadata.soldkicks_auto_order_id&&intent.metadata.soldkicks_auto_order_id!==orderId)||intent.amount_received>0||
+    // Provisional charge type: direct charges would need the seller's
+    // Stripe-Account header here (see liveWinnerChargeType).
+    const stripeAccount=winnerChargeStripeAccount(automatic.data.stripe_account_id??'');
+    const intentOptions=stripeAccount?{stripeAccount}:{};
+    let intent=await billing.paymentIntents.retrieve(id,{},intentOptions);
+    // New winner charges are automatic-capture with order metadata from
+    // creation; legacy manual-capture holds drain through the same restart.
+    const automaticCharge=intent.capture_method==='automatic'&&
+      intent.metadata.soldkicks_auto_order_id===orderId;
+    const legacyHold=intent.capture_method==='manual'&&Boolean(intent.metadata.soldkicks_live_hold)&&
+      (!intent.metadata.soldkicks_auto_order_id||intent.metadata.soldkicks_auto_order_id===orderId);
+    if(intent.livemode!==activeMode()||(!automaticCharge&&!legacyHold)||
+      intent.amount!==automatic.data.amount_cents||intent.amount_received>0||
       !['requires_payment_method','requires_confirmation','requires_action','canceled'].includes(intent.status))
       throw new RequestError('The payment is no longer safe to restart.',409);
-    if(intent.status!=='canceled')intent=await billing.paymentIntents.cancel(id,{}, {idempotencyKey:'live-winner-restart-'+orderId});
+    if(intent.status!=='canceled')intent=await billing.paymentIntents.cancel(id,{},
+      {...intentOptions,idempotencyKey:'live-winner-restart-'+orderId});
     if(intent.status!=='canceled')throw new RequestError('Stripe did not close the unpaid payment.',409);
     const done=await client.rpc('restart_automatic_live_bid',{p_order:orderId,p_seller:seller.id,p_intent:id,p_mode:activeMode()});
     if(done.error)throw done.error;

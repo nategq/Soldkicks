@@ -18,12 +18,27 @@ import {normalizeScanVector,safeReferencePath} from '@/lib/public-smartscan';
 import {catalogVector,coverageRatio,parseLearningStats} from './learning-report';
 import {assertIdentityEditPreservesAngles} from './identity-preservation';
 import {verifiedProductUrl} from '@/lib/smartscan-manufacturer.mjs';
+import {evaluateCatalogMutation} from '@/lib/smartscan-catalog-admin-policy.mjs';
+import {catalogPreprocessAccepted,selectSeedCandidates,smartScanSeedingEnabled} from '@/lib/smartscan-seed-policy.mjs';
 export const dynamic='force-dynamic';
 const learningSandbox=()=>process.env.VERCEL_ENV==='preview'&&process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'')==='https://uorfkmptxsgwdkezacyc.supabase.co';
 async function authorize(){
  const user=await viewer();
  if(!user||!hasSoldKicksAdminAccess(user))redirect('/admin');
  return user;
+}
+// G3 audit trail (supabase/release-candidates/soldkicks-smartscan-catalog-audit.sql).
+// Locked-entry mutations fail closed until the audit table exists; other
+// mutations log the failure rather than blocking routine catalog work.
+async function writeCatalogAudit(entry:{catalogId:string|null,actorId:string,action:string,before:unknown,after:unknown,reason?:string|null},required=false){
+ const {error}=await admin().from('smartscan_catalog_audit').insert({
+  catalog_id:entry.catalogId,actor_id:entry.actorId,action:entry.action,
+  before:entry.before??null,after:entry.after??null,reason:entry.reason?.trim()||null,
+ });
+ if(error){
+  if(required)throw new Error('Catalog audit log is unavailable; the locked-entry change was not made. Apply the audit release candidate first.');
+  console.error('SmartScan catalog audit write failed',error.code);
+ }
 }
 const upcMessages:Record<string,string>={
  mapped:'UPC mapped without changing the catalog entry.',
@@ -72,7 +87,7 @@ const angleMessages:Record<string,string>={
 };
 async function saveApprovedAngle(form:FormData){
  'use server';
- await authorize();
+ const actor=await authorize();
  if(!smartScanApprovedReferencesEnabled())redirect('/admin/catalog');
  const row=z.object({id:z.uuid(),style:z.string().min(1).max(64),view:z.enum(angleChoices)})
    .safeParse(Object.fromEntries(['id','style','view'].map(key=>[key,form.get(key)])));
@@ -84,6 +99,7 @@ async function saveApprovedAngle(form:FormData){
    ||typeof raw!=='string'||!raw||raw.length>16000)return done('invalid');
  let vector:number[]|null=null;
  try{vector=normalizeScanVector(z.array(z.number().finite()).length(512).parse(JSON.parse(raw)));}catch{/* no write */}
+ if(vector&&!catalogPreprocessAccepted(form.get('reference_preprocess')))return done('invalid');
  const bytes=new Uint8Array(await photo.arrayBuffer());
  if(!vector||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return done('invalid');
  const client=admin();
@@ -110,6 +126,9 @@ async function saveApprovedAngle(form:FormData){
    provenance:'SoldKicks admin approved this distinct exact-style photo for public catalog display and local visual indexing.',
  });
  if(save.error)return done(save.error.code==='23505'?'duplicate':'unavailable');
+ await writeCatalogAudit({catalogId:id,actorId:actor.id,action:'add_angle',before:null,
+  after:{style_code:style,viewpoint:view,reference_photo_path:path,photo_sha256:hash,
+   preprocess_version:typeof form.get('reference_preprocess')==='string'?String(form.get('reference_preprocess')):null}});
  revalidatePath('/admin/catalog');
  return done('saved');
 }
@@ -127,54 +146,89 @@ function ApprovedAngleForm({id,style}:{id:string;style:string}){
 }
 async function mutate(form:FormData){
  'use server';
- await authorize();
+ const actor=await authorize();
  const id=z.uuid().parse(form.get('id'));
  const action=z.enum(['save','approve','delete','reject']).parse(form.get('action'));
  const client=admin();
+ const {data:previous,error:readError}=await client.from('sneaker_catalog')
+  .select('brand,model,colorway,style_code,description,review_status,verified_by_admin,reference_photo_path,embedding_model,retail_price_cents')
+  .eq('id',id).single();
+ if(readError||!previous)throw new Error('Catalog entry unavailable');
+ const unlockReason=typeof form.get('unlock_reason')==='string'?String(form.get('unlock_reason')).slice(0,400):null;
+ const policyInput={
+  action,previous,sandbox:learningSandbox(),
+  unlockVerified:form.get('unlock_verified')==='on',unlockReason,
+  typedStyleCode:typeof form.get('confirm_style_code')==='string'?String(form.get('confirm_style_code')):null,
+ };
  if(action==='delete'){
-  if(learningSandbox())throw new Error('Permanent deletion is disabled for this Sandbox workflow. Use Reject to retain the record.');
+  const decision=evaluateCatalogMutation(policyInput);
+  if(!decision.ok)throw new Error(decision.error);
+  await writeCatalogAudit({catalogId:id,actorId:actor.id,action:'delete',before:previous,after:null,reason:unlockReason},decision.locked);
   const {error}=await client.from('sneaker_catalog').delete().eq('id',id);
   if(error)throw new Error('Catalog deletion failed');
- }else{
-  const fields=z.object({brand:z.string().trim().min(1).max(64),model:z.string().trim().min(1).max(100),colorway:z.string().trim().max(150),style_code:z.string().trim().min(1).max(64),description:z.string().trim().max(1800)}).parse(Object.fromEntries(['brand','model','colorway','style_code','description'].map(k=>[k,form.get(k)])));
-  const {data:previous,error:readError}=await client.from('sneaker_catalog').select('brand,model,colorway,style_code,reference_photo_path,embedding_model').eq('id',id).single();
-  if(readError)throw new Error('Catalog entry unavailable');
-  const photo=form.get('reference_photo');
-  const changed=previous.brand!==fields.brand||previous.model!==fields.model||previous.colorway!==fields.colorway||previous.style_code!==fields.style_code;
-  // Check before any asset upload or catalog write. A concurrent transactional
-  // reidentity workflow would also need to lock this row and its angle approval.
-  await assertIdentityEditPreservesAngles(smartScanApprovedReferencesEnabled(),changed,()=>client.from('smartscan_verified_angles')
-    .select('id').eq('catalog_id',id).eq('approved',true).limit(1));
-  const hasExistingVisual=Boolean(previous.reference_photo_path||previous.embedding_model);
-  if(learningSandbox()&&changed&&hasExistingVisual&&(!(photo instanceof File)||!photo.size))
-    throw new Error('Attach a verified replacement reference to change the identity; the existing photo and embedding are preserved.');
-  let referencePhotoPath:string|undefined;
-  let referenceVector:number[]|null=null;
-  if(photo instanceof File&&photo.size>0){
-    const ext:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
-    if(!ext[photo.type]||photo.size>750000||form.get('photo_rights')!=='on')throw new Error('Upload an authorized JPG, PNG or WebP under 750 KB.');
-    const bytes=new Uint8Array(await photo.arrayBuffer());
-    const valid=photo.type==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:photo.type==='image/png'?bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71:String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
-    if(!valid)throw new Error('Invalid reference image.');
-    const raw=form.get('reference_vector');
-    if(typeof raw==='string'&&raw&&raw.length<=16_000){
-      try{
-        const vector=z.array(z.number().finite()).length(512).parse(JSON.parse(raw));
-        referenceVector=normalizeScanVector(vector);
-      }catch{throw new Error('The visual reference is invalid. Re-select the photo.');}
-    }
-    if(learningSandbox()&&previous.embedding_model&&!referenceVector)throw new Error('Supply a valid new embedding to replace the existing reference; the earlier embedding is preserved.');
-    // Generic catalog permission is not a license for another public surface.
-    // Only newly uploaded files with an explicit DropWatch attestation get this provenance marker.
-    referencePhotoPath='catalog/'+(form.get('dropwatch_photo_rights')==='on'?'dropwatch-approved-':'')+crypto.randomUUID()+'.'+ext[photo.type];
-    const {error}=await client.storage.from('sneaker-photos').upload(referencePhotoPath,bytes,{contentType:photo.type,upsert:false});
-    if(error)throw new Error('Reference photo upload failed');
-  }
-  const retail=String(form.get('retail_price')??'').trim();
-  const retailPrice=retail?z.coerce.number().positive().max(10000).parse(retail):null;
-  const {error}=await client.from('sneaker_catalog').update({...fields,retail_price_cents:retailPrice===null?null:Math.round(retailPrice*100),...(referencePhotoPath?{reference_photo_path:referencePhotoPath}:changed?{reference_photo_path:null}:{}),...(referencePhotoPath||changed?{image_embedding:referenceVector?JSON.stringify(referenceVector):null,embedding_model:referenceVector?'openai/clip-vit-base-patch32':null}:{}),...(action==='approve'?{review_status:'approved'}:action==='reject'?{review_status:'rejected'}:changed?{review_status:'pending'}:{})}).eq('id',id);
-  if(error)throw new Error('Catalog update failed');
+  revalidatePath('/admin/catalog');
+  return;
  }
+ const fields=z.object({brand:z.string().trim().min(1).max(64),model:z.string().trim().min(1).max(100),colorway:z.string().trim().max(150),style_code:z.string().trim().min(1).max(64),description:z.string().trim().max(1800)}).parse(Object.fromEntries(['brand','model','colorway','style_code','description'].map(k=>[k,form.get(k)])));
+ const photo=form.get('reference_photo');
+ const hasPhoto=photo instanceof File&&photo.size>0;
+ const changed=previous.brand!==fields.brand||previous.model!==fields.model||(previous.colorway??'')!==fields.colorway||previous.style_code!==fields.style_code;
+ // Parse the supplied vector before the policy check so a photo without a
+ // usable embedding cannot silently replace an existing indexed reference.
+ let referenceVector:number[]|null=null;
+ if(hasPhoto){
+  const raw=form.get('reference_vector');
+  if(typeof raw==='string'&&raw&&raw.length<=16_000){
+   try{
+    referenceVector=normalizeScanVector(z.array(z.number().finite()).length(512).parse(JSON.parse(raw)));
+   }catch{throw new Error('The visual reference is invalid. Re-select the photo.');}
+  }
+  if(referenceVector&&!catalogPreprocessAccepted(form.get('reference_preprocess')))
+   throw new Error('The visual reference used unexpected preprocessing. Re-select the photo.');
+ }
+ const decision=evaluateCatalogMutation({...policyInput,identityChanged:changed,
+  hasReplacementPhoto:hasPhoto,hasReplacementVector:Boolean(referenceVector)});
+ if(!decision.ok)throw new Error(decision.error);
+ // Check before any asset upload or catalog write. A concurrent transactional
+ // reidentity workflow would also need to lock this row and its angle approval.
+ await assertIdentityEditPreservesAngles(smartScanApprovedReferencesEnabled(),changed,()=>client.from('smartscan_verified_angles')
+   .select('id').eq('catalog_id',id).eq('approved',true).limit(1));
+ let referencePhotoPath:string|undefined;
+ let photoSha256:string|null=null;
+ if(hasPhoto){
+   const ext:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+   if(!ext[photo.type]||photo.size>750000||form.get('photo_rights')!=='on')throw new Error('Upload an authorized JPG, PNG or WebP under 750 KB.');
+   const bytes=new Uint8Array(await photo.arrayBuffer());
+   const valid=photo.type==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:photo.type==='image/png'?bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71:String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
+   if(!valid)throw new Error('Invalid reference image.');
+   photoSha256=createHash('sha256').update(bytes).digest('hex');
+   // Generic catalog permission is not a license for another public surface.
+   // Only newly uploaded files with an explicit DropWatch attestation get this provenance marker.
+   referencePhotoPath='catalog/'+(form.get('dropwatch_photo_rights')==='on'?'dropwatch-approved-':'')+crypto.randomUUID()+'.'+ext[photo.type];
+   const {error}=await client.storage.from('sneaker-photos').upload(referencePhotoPath,bytes,{contentType:photo.type,upsert:false});
+   if(error)throw new Error('Reference photo upload failed');
+ }
+ const retail=String(form.get('retail_price')??'').trim();
+ const retailPrice=retail?z.coerce.number().positive().max(10000).parse(retail):null;
+ const reviewStatus=decision.forcePending?'pending':action==='approve'?'approved':action==='reject'?'rejected':undefined;
+ const update={...fields,retail_price_cents:retailPrice===null?null:Math.round(retailPrice*100),
+  ...(referencePhotoPath?{reference_photo_path:referencePhotoPath}:changed?{reference_photo_path:null}:{}),
+  ...(referencePhotoPath||changed?{image_embedding:referenceVector?JSON.stringify(referenceVector):null,embedding_model:referenceVector?'openai/clip-vit-base-patch32':null}:{}),
+  ...(reviewStatus?{review_status:reviewStatus}:{}),
+  ...(decision.clearVerified?{verified_by_admin:false}:{})};
+ if(decision.locked)
+  await writeCatalogAudit({catalogId:id,actorId:actor.id,action:'unlock_'+action,before:previous,
+   after:{...fields,review_status:reviewStatus??previous.review_status,verified_by_admin:!decision.clearVerified,
+    reference_photo_path:referencePhotoPath??previous.reference_photo_path,photo_sha256:photoSha256,
+    preprocess_version:typeof form.get('reference_preprocess')==='string'?String(form.get('reference_preprocess')):null},
+   reason:unlockReason},true);
+ const {error}=await client.from('sneaker_catalog').update(update).eq('id',id);
+ if(error)throw new Error('Catalog update failed');
+ if(!decision.locked)
+  await writeCatalogAudit({catalogId:id,actorId:actor.id,action,before:previous,
+   after:{...fields,review_status:reviewStatus??previous.review_status,
+    reference_photo_path:referencePhotoPath??previous.reference_photo_path,photo_sha256:photoSha256,
+    preprocess_version:typeof form.get('reference_preprocess')==='string'?String(form.get('reference_preprocess')):null}});
  revalidatePath('/admin/catalog');
 }
 async function reviewPublicCandidate(form:FormData){
@@ -204,7 +258,7 @@ async function reviewPublicCandidate(form:FormData){
 }
 async function stageCatalogReference(form:FormData){
  'use server';
- await authorize();
+ const actor=await authorize();
  const row=z.object({
    brand:z.string().trim().min(1).max(64),model:z.string().trim().min(1).max(100),
    colorway:z.string().trim().max(150),style_code:z.string().trim().toUpperCase().regex(/^(?=[A-Z0-9-]*[0-9])[A-Z0-9]{3,19}(?:-[A-Z0-9]{2,8})?$/),
@@ -214,9 +268,11 @@ async function stageCatalogReference(form:FormData){
  if(!source||form.get('identity_verified')!=='on')
    throw new Error('Use a supported manufacturer product page and verify the exact model and SKU before staging.');
  const result=await admin().from('sneaker_catalog').insert({brand:row.brand,model:row.model,colorway:row.colorway||null,
-   style_code:row.style_code,description:'Product identity: '+source,review_status:'pending'});
+   style_code:row.style_code,description:'Product identity: '+source,review_status:'pending'}).select('id').single();
  if(result.error?.code==='23505')throw new Error('That SKU already has a catalog entry. Review the existing entry instead.');
- if(result.error)throw new Error('Catalog entry could not be staged.');
+ if(result.error||!result.data)throw new Error('Catalog entry could not be staged.');
+ await writeCatalogAudit({catalogId:result.data.id,actorId:actor.id,action:'stage',before:null,
+  after:{brand:row.brand,model:row.model,style_code:row.style_code,review_status:'pending',source}});
  revalidatePath('/admin/catalog');
  redirect('/admin/catalog?staged=1');
 }
@@ -412,6 +468,31 @@ async function FootwearLibraryAdmin({query}:{query:string}){
    {footwearLibrarySuggestionsEnabled()&&<LibrarySuggestions/>}
  </section>;
 }
+
+// G2 read-only seed queue, behind SMARTSCAN_CATALOG_SEEDING=enabled (default
+// off). Permission verification comes first: a DropWatch photo may seed the
+// catalog only when an admin attests its permission covers catalog display
+// AND derived embedding (DropWatch display rights alone do not). This queue
+// performs no writes; the seed write action stays disabled until the
+// provenance release candidate is applied and attestations are recorded.
+async function DropWatchSeedQueue(){
+ const client=admin();
+ const [{data:releases,error:releaseError},{data:catalog,error:catalogError}]=await Promise.all([
+  client.from('releases').select('id,brand,style_code_sku,published,image_path,image_url,stockx_image_url')
+   .eq('published',true).order('release_date',{ascending:false}).limit(100),
+  client.from('sneaker_catalog').select('id,brand,style_code,review_status,verified_by_admin,reference_photo_path,embedding_model').limit(500),
+ ]);
+ if(releaseError||catalogError)return <section className="panel"><h2>DropWatch seed queue</h2><p role="status">Seed candidates are temporarily unavailable.</p></section>;
+ const {eligible,held}=selectSeedCandidates({releases:releases??[],catalog:catalog??[]});
+ const byReason=new Map<string,number>();
+ for(const item of held)byReason.set(item.reason,(byReason.get(item.reason)??0)+1);
+ return <section className="panel space-y-2" aria-label="DropWatch seed queue">
+  <h2>DropWatch seed queue (read-only)</h2>
+  <p className="muted text-sm">Only admin-uploaded DropWatch photos can seed SmartScan. Before any photo enters the appearance index, verify its permission covers catalog display and derived embedding, and record the rights basis and attribution. External StockX/RSS/SneakerDB photos are excluded, ambiguous matches are held, and approved or locked catalog records are never overwritten. Seeded identities stay pending until explicit approval.</p>
+  <p>{eligible.length} attested candidate(s) ready · {held.length} held</p>
+  {held.length>0&&<ul className="list-inside list-disc text-sm">{[...byReason.entries()].map(([reason,count])=><li key={reason}>{reason.replaceAll('_',' ')}: {count}</li>)}</ul>}
+ </section>;
+}
 export default async function Catalog({searchParams}:{searchParams:Promise<{page?:string;staged?:string;merge?:string;inspect?:string;q?:string;upc?:string;angle?:string;crowd?:string}>}){
  await authorize();
  const params=await searchParams;
@@ -420,7 +501,7 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{page
  const library=footwearLibraryEnabled();
  const q=(library||smartScanApprovedReferencesEnabled())?(params.q??'').slice(0,64).replace(/[^\p{L}\p{N} -]/gu,' ').trim():'';
  const pageHref=(target:number)=>'?'+new URLSearchParams({page:String(target),...(q?{q}:{})});
- let records=admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,embedding_model,retail_price_cents,reference_photo_path');
+ let records=admin().from('sneaker_catalog').select('id,brand,model,colorway,style_code,description,review_status,verified_by_admin,embedding_model,retail_price_cents,reference_photo_path');
  if(q)records=records.or(['brand','model','colorway','style_code'].map(field=>field+'.ilike.*'+q+'*').join(','));
  const {data,error}=await records.order('review_status',{ascending:false}).order('id').range((page-1)*25,page*25-1);
  if(error)throw new Error('Catalog unavailable');
@@ -430,8 +511,8 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{page
  const vector=catalogVector(inspectedRow?.data?.image_embedding);
  const usage=capacity as {database_bytes:number;storage_bytes:number;total:number;approved:number;pending:number}|null;
  const meters=usage?[{label:'Database',used:Number(usage.database_bytes),limit:500000000},{label:'File storage',used:Number(usage.storage_bytes),limit:1000000000}]:[];
- return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{library&&<FootwearLibraryAdmin query={q}/>}<section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={pageHref(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={pageHref(page+1)}>Next</Link>}</nav>{learningSandbox()&&<CommunityLearning/>}<CrowdCatalogQueue notice={params.crowd}/><PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{smartScanApprovedReferencesEnabled()&&params.angle&&Object.hasOwn(angleMessages,params.angle)&&<p id="angle-result" role="status">{angleMessages[params.angle]}</p>}{learningSandbox()&&params.upc&&Object.hasOwn(upcMessages,params.upc)&&<p id="upc-result" role="status">{upcMessages[params.upc]}</p>}{data.map(row=><Fragment key={row.id}><form action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label><label><input type="checkbox" name="dropwatch_photo_rights"/> I own this exact-style photo or have permission to publish it on SoldKicks DropWatch™, including any required attribution.</label><p className="muted text-xs">The option applies only to this upload. Use a photo cleared for display without a separate credit, or use the dedicated DropWatch release review for a source that needs credit. Approve the catalog identity to use the photo publicly.</p>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={footwearLibraryReferenceUrl(row.reference_photo_path,process.env.NEXT_PUBLIC_SUPABASE_URL)??admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption><p className="text-xs"><ReferencePhotoCredit path={row.reference_photo_path}/></p></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
+ return <main className="mx-auto max-w-5xl space-y-4"><Link href="/admin">← Back to Admin</Link><h1>SoldKicks SmartScan™ Catalog</h1><p>Scan. Identify. Discover.</p><p>Review product identity before approval. Similarity vectors are suggestions, not proof of authenticity.</p>{library&&<FootwearLibraryAdmin query={q}/>}<section className="panel space-y-2"><h2>Catalog memory &amp; capacity</h2>{usage?<><p>{usage.total} sneakers · {usage.approved} approved · {usage.pending} pending</p>{meters.map(m=>{const percent=m.used/m.limit*100;return <div key={m.label}><p>{m.label}: {(m.used/1000000).toFixed(1)} MB / {m.limit/1000000} MB ({percent.toFixed(1)}%)</p><progress className="w-full" max={100} value={Math.min(100,percent)}/>{percent>=70&&<p role="alert" className="text-amber-300">{percent>=95?'Critical':percent>=85?'High':'Warning'}: review storage usage before adding more data.</p>}</div>;})}<p className="muted text-xs">Estimated project usage against free-tier targets; provider billing dashboard is authoritative.</p></>:<p>Capacity data unavailable.</p>}</section><nav className="flex flex-wrap gap-3" aria-label="Catalog pages">{page>1&&<Link href={pageHref(page-1)}>Previous</Link>}<span>Page {page}</span>{data.length===25&&<Link href={pageHref(page+1)}>Next</Link>}</nav>{smartScanSeedingEnabled()&&<DropWatchSeedQueue/>}{learningSandbox()&&<CommunityLearning/>}<CrowdCatalogQueue notice={params.crowd}/><PublicCandidates/>{params.merge==='staged'&&<p role="status">Merge proposal staged. Both catalog records remain intact.</p>}{params.staged==='1'&&<p role="status">Verified SKU staged for review. It is not public yet.</p>}<StageCatalogReference/>{smartScanApprovedReferencesEnabled()&&params.angle&&Object.hasOwn(angleMessages,params.angle)&&<p id="angle-result" role="status">{angleMessages[params.angle]}</p>}{learningSandbox()&&params.upc&&Object.hasOwn(upcMessages,params.upc)&&<p id="upc-result" role="status">{upcMessages[params.upc]}</p>}{data.map(row=><Fragment key={row.id}><form action={mutate} className="panel grid gap-3"><input type="hidden" name="id" value={row.id}/><strong>{row.review_status}{row.verified_by_admin?' · Locked (admin-verified)':''} · {row.embedding_model?'Visual reference':'No visual reference'}</strong>{['brand','model','colorway','style_code','description'].map(key=><label key={key}>{key.replaceAll('_',' ')}<input name={key} defaultValue={String(row[key as keyof typeof row]??'')} required={['brand','model','style_code'].includes(key)} maxLength={key==='description'?1800:key==='colorway'?150:key==='model'?100:64}/></label>)}<label>Original U.S. retail (USD)<input name="retail_price" type="number" min=".01" max="10000" step=".01" defaultValue={row.retail_price_cents==null?'':row.retail_price_cents/100}/></label><CatalogReferenceInput/><label><input type="checkbox" name="photo_rights"/> I have permission to display this image as a catalog reference.</label><label><input type="checkbox" name="dropwatch_photo_rights"/> I own this exact-style photo or have permission to publish it on SoldKicks DropWatch™, including any required attribution.</label><p className="muted text-xs">The option applies only to this upload. Use a photo cleared for display without a separate credit, or use the dedicated DropWatch release review for a source that needs credit. Approve the catalog identity to use the photo publicly.</p>{safeReferencePath(row.reference_photo_path)&&<figure className="space-y-1"><Image unoptimized width={216} height={152} className="rounded border border-zinc-700 object-contain" alt={`${row.brand} ${row.model} catalog reference`} src={footwearLibraryReferenceUrl(row.reference_photo_path,process.env.NEXT_PUBLIC_SUPABASE_URL)??admin().storage.from('sneaker-photos').getPublicUrl(row.reference_photo_path).data.publicUrl}/><figcaption>{row.review_status==='approved'?'Approved reference':'Reference awaiting approval'}</figcaption><p className="text-xs"><ReferencePhotoCredit path={row.reference_photo_path}/></p></figure>}<p className="break-all text-xs">Catalog ID: <code>{row.id}</code></p>{row.embedding_model&&<div>
    <p>Visual embedding model: <code>{row.embedding_model}</code></p>
    {params.inspect===row.id?(vector?<details><summary>Stored reference vector ({vector.length} dimensions)</summary><code className="break-all text-xs">{JSON.stringify(vector)}</code></details>:<p>No readable reference vector.</p>):<Link href={pageHref(page)+'&inspect='+row.id}>Inspect reference vector</Link>}
-  </div>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button>{!learningSandbox()&&<button name="action" value="delete">Delete permanently</button>}</div></form>{smartScanApprovedReferencesEnabled()&&row.review_status==='approved'&&<ApprovedAngleForm id={row.id} style={row.style_code}/>}{learningSandbox()&&row.review_status==='approved'&&<ReviewedUpcForm id={row.id} style={row.style_code}/>}</Fragment>)}</main>;
+  </div>}{row.verified_by_admin&&<fieldset className="grid gap-2 rounded border border-amber-700 p-3"><legend>Locked entry</legend><label><input type="checkbox" name="unlock_verified"/> Unlock this admin-verified entry for this change</label><label>Unlock reason (required, at least 12 characters)<input name="unlock_reason" maxLength={400}/></label><p className="muted text-xs">Changing brand, model, colorway, or style code clears the lock and returns the entry to pending review.</p></fieldset>}{(row.verified_by_admin||row.review_status==='approved')&&<label>Type the style code ({row.style_code}) to permanently delete<input name="confirm_style_code" maxLength={64} autoComplete="off"/></label>}<div className="flex flex-wrap gap-2"><button name="action" value="save">Save edits</button><button className="primary" name="action" value="approve">Approve</button><button name="action" value="reject">Reject</button>{!learningSandbox()&&<button name="action" value="delete">Delete permanently</button>}</div></form>{smartScanApprovedReferencesEnabled()&&row.review_status==='approved'&&<ApprovedAngleForm id={row.id} style={row.style_code}/>}{learningSandbox()&&row.review_status==='approved'&&<ReviewedUpcForm id={row.id} style={row.style_code}/>}</Fragment>)}</main>;
 }

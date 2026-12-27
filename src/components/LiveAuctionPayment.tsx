@@ -2,7 +2,7 @@
 
 import {useEffect,useState,type FormEvent} from 'react';
 import {send} from '@/lib/market';
-import type {LivePaymentState} from '@/lib/live-auction-payment-policy';
+import {liveBidFreeNotice,type LivePaymentState} from '@/lib/live-auction-payment-policy';
 
 const labels:Record<LivePaymentState,string>={
   processing:'Payment processing',
@@ -41,7 +41,7 @@ export function LiveBidSetup({roomId,onCancel}:{roomId?:string;onCancel:()=>void
       <label>ZIP code<input required name="postal" pattern="[0-9]{5}(-[0-9]{4})?" autoComplete="shipping postal-code"/></label>
     </div>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required className="mt-1 size-4"/>
-      I agree to save my card and shipping details for bidding. Bidding is free with no authorization hold; only the winning bidder is charged, automatically, for the winning bid.
+      I agree to save my card and shipping details for bidding. {liveBidFreeNotice}
     </label>
     {error&&<p role="alert" className="text-sm text-orange-400">{error}</p>}
     <div className="flex flex-wrap gap-2">
@@ -94,7 +94,7 @@ export default function LiveAuctionPayment({listingId,seller=false,onRestart}:{l
   const state=entry?.state;
   const failed=state==='declined'||state==='needs_action'||state==='canceled';
   const sellerLabel=state==='paid'?'Paid · Sold':state==='declined'?'Payment declined · Not sold':
-    state==='needs_action'?'Additional authentication required · Not sold':state==='canceled'?'Payment canceled · Not sold':state==='restarted'?'Auction restarted':'Payment pending · Not sold yet — do not ship';
+    state==='needs_action'?'Buyer approval required · Not sold':state==='canceled'?'Payment canceled · Not sold':state==='restarted'?'Auction restarted':'Payment processing · Do not ship yet';
   const tone=state==='paid'?'border-emerald-500/60 text-emerald-300':failed?'border-orange-500/70 text-orange-300':'border-zinc-700';
   return <section className={'space-y-2 rounded-lg border p-3 '+tone} aria-label="Winning bid payment">
     <p role="status" aria-atomic="true" className={seller?'text-sm font-semibold':'text-sm'}>

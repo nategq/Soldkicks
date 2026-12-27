@@ -2,8 +2,11 @@
 -- private scheduler endpoint. Before running, provision the target's
 -- CRON_SECRET in Supabase Vault as soldkicks_live_auction_cron_secret.
 -- Never paste a production secret into source, logs, or chat.
--- This endpoint is only requested when a winning capture or unused hold release is due.
--- The app feature switch remains separate.
+-- This endpoint is only requested when a winner settlement or legacy hold
+-- release is due. Settlement/release drain even when new bidding is gated
+-- off (env flag and/or live_auction_controls); the probe itself is unchanged
+-- by the Phase 11 setup-only conversion. Webhook subscriptions must also
+-- include payment_intent.canceled.
 do $$
 begin
   if not exists(select 1 from vault.decrypted_secrets where name='soldkicks_live_auction_cron_secret') then

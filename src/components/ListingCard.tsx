@@ -1,7 +1,7 @@
 'use client';
 import OrdinaryBetaShippingForm from './OrdinaryBetaShippingForm';
 import AddToShoppingBag from '@/components/AddToShoppingBag';
-import {useContext,useEffect,useState} from 'react';
+import {useContext,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import LocalizedListingSize from './LocalizedListingSize';
 import ListingSizePicker from './ListingSizePicker';
@@ -14,7 +14,7 @@ import AdminRemoveListing from './AdminListingModeration';
 import {CheckoutAvailability} from '@/components/CheckoutAvailability';
 import {useRouter} from 'next/navigation';
 import LiveAuctionPayment,{LiveBidSetup} from '@/components/LiveAuctionPayment';
-import {liveBidHoldNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
+import {liveBidFreeNotice,liveBidSetupRequired} from '@/lib/live-auction-payment-policy';
 import {storefrontPreviewNotice,storefrontTestCardRequired} from '@/lib/storefront-bid-window';
 import {stripeHostedTestCheckoutUrl} from '@/lib/storefront-preview-policy';
 import {boxLabels,conditionLabels,dollars,listingSize,send,type Listing} from '@/lib/market';
@@ -43,6 +43,10 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
   const isSaved=saved.some(entry=>entry.id===item.id);
   const [note,setNote]=useState('');
   const [busy,setBusy]=useState(false);
+  // One request UUID per bid tap: a retry of the same tap (lost response)
+  // reuses it so the server returns the original bid; a new amount, round,
+  // or listing is a new intent and gets a fresh UUID.
+  const bidRequest=useRef<{id:string;listingId:string;amountCents:number;roundStartedAt:string|null|undefined}|null>(null);
   const [showSetup,setShowSetup]=useState(false);
   const [showShipTo,setShowShipTo]=useState(false);
   const seconds=item.ends_at && now!==null?Math.max(0,Math.ceil((Date.parse(item.ends_at)-now)/1000)):null;
@@ -74,8 +78,17 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
           return;
         }
       }
+      let requestId:string|undefined;
+      if(path==='bids'&&item.live_auto_payment){
+        const prior=bidRequest.current;
+        if(!prior||prior.listingId!==item.id||prior.amountCents!==nextBidCents||
+          prior.roundStartedAt!==item.live_round_started_at)
+          bidRequest.current={id:crypto.randomUUID(),listingId:item.id,amountCents:nextBidCents,roundStartedAt:item.live_round_started_at};
+        requestId=bidRequest.current!.id;
+      }
       const data=await send(path,{listingId:item.id,roomId,...(path==='bids'&&item.live_auto_payment?
-        {amountCents:nextBidCents,roundStartedAt:item.live_round_started_at}:path==='bids'&&storefrontBid?{amountCents:nextBidCents,...(storefrontCheckout?{setupSessionId,consent:true}:{})}:{})});
+        {amountCents:nextBidCents,roundStartedAt:item.live_round_started_at,requestId}:path==='bids'&&storefrontBid?{amountCents:nextBidCents,...(storefrontCheckout?{setupSessionId,consent:true}:{})}:{})});
+      if(path==='bids')bidRequest.current=null;
       if(path==='checkout') window.location.assign(data.url);
       else {setNote(storefrontBid?'Preview bid placed. No real payment was collected.':'Bid placed.');if(storefrontBid)router.refresh();}
     } catch(error){const message=(error as Error).message;setNote(message);
@@ -133,8 +146,8 @@ export default function ListingCard({item,userId,now,compact=false,roomId,liveOf
             <input type="checkbox" className="!w-auto" checked={consent} onChange={event=>setConsent(event.target.checked)}/>
             <span>I agree to save a Stripe test card and pay {dollars(nextBidCents)} in Sandbox if this bid wins. Complete test setup, then return here to confirm your bid.</span>
           </label>}
-          <button disabled={busy||userId===item.seller_id||userId!==null&&(userId===item.high_bidder_id||testSettlement&&!consent)} className="primary" aria-describedby={item.live_auto_payment?'live-hold-'+item.id:storefrontBid?'storefront-preview-'+item.id:undefined} onClick={()=>act('bids')}>{busy&&(item.live_auto_payment||storefrontBid)?'Checking card…':storefrontBid?'Preview bid · '+dollars(nextBidCents):item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>
-          {item.live_auto_payment&&<p id={'live-hold-'+item.id} className="muted text-xs">{liveBidHoldNotice}</p>}
+          <button disabled={busy||userId===item.seller_id||userId!==null&&(userId===item.high_bidder_id||testSettlement&&!consent)} className="primary" aria-describedby={item.live_auto_payment?'live-free-bid-'+item.id:storefrontBid?'storefront-preview-'+item.id:undefined} onClick={()=>act('bids')}>{busy&&item.live_auto_payment?'Placing bid…':busy&&storefrontBid?'Checking card…':storefrontBid?'Preview bid · '+dollars(nextBidCents):item.live_auto_payment?'Bid '+dollars(nextBidCents):item.high_bid_cents?'Bid +$5':'Place bid · '+dollars(item.price_cents)}</button>
+          {item.live_auto_payment&&<p id={'live-free-bid-'+item.id} className="muted text-xs">{liveBidFreeNotice}</p>}
         </div>}
         {item.listing_type==='buy_now'&&!item.ordinary_buy_now&&!grouped&&canBuy&&userId!==item.seller_id&&<AddToShoppingBag listingId={item.id}/>}
         {canBuy&&!checkoutEnabled&&<span className="muted text-sm">Preview · checkout not available</span>}

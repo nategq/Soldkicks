@@ -40,21 +40,13 @@ export async function recognize(payload:{code?:string;label?:string;image?:{mime
         response=await generate(model);
         if(!retryable(response.status))break;
       }
-    }else{
-      let available:{name:string;supportedGenerationMethods?:string[]}[]=[];
-      try{
-        const discovery=await fetch(base+'/models?pageSize=100',{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000)});
-        if(discovery.ok)available=(await discovery.json()).models??[];
-      }catch{/* Try known Flash alternatives if discovery is temporarily unavailable. */}
-      const discovered=available.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/^models\/gemini-[\w.-]+-flash(?:-[\w.-]+)?$/.test(m.name)&&!/embedding|image|audio|tts|live|robotics/i.test(m.name)).map(m=>m.name.slice(7));
-      const preferred=['gemini-2.5-flash-lite','gemini-2.0-flash'];
-      const candidates=[...new Set([...preferred.filter(m=>!discovered.length||discovered.includes(m)),...discovered,configured])].filter(m=>m!==configured);
-      for(const model of candidates.slice(0,3)){
-        await new Promise(resolve=>setTimeout(resolve,500));
-        await response.body?.cancel().catch(()=>{});
-        try{response=await generate(model);}catch{continue;}
-        if(!retryable(response.status))break;
-      }
+    }else if(response.status!==429){
+      // G4: at most one fallback attempt, no model-discovery fan-out, and
+      // never retry a 429 (quota) response against another model.
+      const fallback=configured==='gemini-2.5-flash-lite'?'gemini-2.5-flash':'gemini-2.5-flash-lite';
+      await new Promise(resolve=>setTimeout(resolve,500));
+      await response.body?.cancel().catch(()=>{});
+      response=await generate(fallback);
     }
   }
   if(!response.ok) throw new Error(`Gemini returned HTTP ${response.status}`);
