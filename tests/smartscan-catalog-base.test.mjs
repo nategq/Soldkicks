@@ -63,3 +63,64 @@ test('catalog base RC applies idempotently from empty and locks down privileges'
     values($1,'dropwatch_release','DropWatch display only',array['dropwatch_display'],$2,'clip-q8-center-v1',gen_random_uuid())`,
     [row.id,'b'.repeat(64)]),/rights_surfaces/);
 });
+
+test('catalog base RC replaces production-shaped smartscan_visual_matches (42P13 regression)',async t=>{
+  const db=new PGlite({extensions:{vector}});
+  t.after(()=>db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema storage;
+    create table storage.objects(metadata jsonb);
+    create schema extensions;
+    create extension vector with schema extensions;
+    create table public.sneaker_catalog (
+      id uuid primary key default gen_random_uuid(),
+      brand text not null, model text not null, style_code text not null,
+      review_status text not null default 'pending',
+      embedding_model text,
+      image_embedding extensions.vector(512)
+    );
+    create or replace function public.smartscan_visual_matches(
+      query_embedding extensions.vector,
+      min_similarity double precision DEFAULT 0.90)
+    returns table(catalog_id uuid, similarity double precision)
+    language sql stable set search_path to 'public','extensions' as $function$
+      select c.id, 1-(c.image_embedding <=> query_embedding)
+      from public.sneaker_catalog c
+      where c.review_status='approved'
+        and c.embedding_model='openai/clip-vit-base-patch32'
+        and c.image_embedding is not null
+        and 1-(c.image_embedding <=> query_embedding)>=min_similarity
+      order by c.image_embedding <=> query_embedding limit 5
+    $function$;
+    revoke execute on function public.smartscan_visual_matches(extensions.vector,double precision) from public,anon,authenticated;
+    grant execute on function public.smartscan_visual_matches(extensions.vector,double precision) to service_role;
+  `);
+  const q=(sql,params=[])=>db.query(sql,params).then(r=>r.rows);
+  await q(`insert into public.sneaker_catalog(brand,model,style_code,review_status,image_embedding,embedding_model)
+    values('Nike','Prod Demo','QA2200-001','approved',$1,'openai/clip-vit-base-patch32')`,[basis(0)]);
+
+  await db.exec(base); // corrected RC must replace prod function without 42P13
+  await db.exec(base); // idempotent re-run
+
+  const [meta]=await q(`select pg_get_function_arguments(p.oid) as args,
+      p.proconfig::text as config,
+      has_function_privilege('anon','public.smartscan_visual_matches(extensions.vector,double precision)','EXECUTE') as anon_match,
+      has_function_privilege('service_role','public.smartscan_visual_matches(extensions.vector,double precision)','EXECUTE') as service_match
+    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.proname='smartscan_visual_matches'`);
+  assert.match(meta.args,/DEFAULT 0\.90/);
+  assert.match(meta.config,/search_path=/);
+  assert.equal(meta.anon_match,false);
+  assert.equal(meta.service_match,true);
+
+  const byDefault=await q('select * from public.smartscan_visual_matches($1)',[basis(0)]);
+  assert.equal(byDefault.length,1);
+  const explicit=await q('select * from public.smartscan_visual_matches($1,0.89)',[basis(0)]);
+  assert.equal(explicit.length,1);
+  const belowRange=await q('select * from public.smartscan_visual_matches($1,0.50)',[basis(0)]);
+  assert.equal(belowRange.length,0);
+  const wrongDims=await q('select * from public.smartscan_visual_matches($1,0.89)',
+    [JSON.stringify([1,0,0])]);
+  assert.equal(wrongDims.length,0);
+});

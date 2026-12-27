@@ -27,6 +27,9 @@ begin
   if fn is not null and fn not like '%clip-vit-base-patch32%' then
     raise exception 'existing smartscan_visual_matches does not pin the CLIP model; reconcile manually';
   end if;
+  if fn is not null and fn like '%DEFAULT%' and fn not like '%DEFAULT 0.90%' then
+    raise exception 'existing smartscan_visual_matches has a divergent min_similarity default; reconcile manually';
+  end if;
 end
 $preflight$;
 
@@ -85,7 +88,7 @@ create index if not exists sneaker_catalog_embedding_hnsw
   on public.sneaker_catalog using hnsw (image_embedding extensions.vector_cosine_ops)
   where review_status='approved' and image_embedding is not null;
 
-create or replace function public.smartscan_visual_matches(query_embedding extensions.vector,min_similarity double precision)
+create or replace function public.smartscan_visual_matches(query_embedding extensions.vector,min_similarity double precision default 0.90)
 returns table(catalog_id uuid,similarity double precision)
 language sql stable security invoker set search_path='' as $$
   select item.id, 1-(item.image_embedding operator(extensions.<=>) query_embedding)
