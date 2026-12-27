@@ -4,7 +4,6 @@ import {isAuctionPreviewScope} from './soldkicks-direct-auction-preview-scope.mj
 
 const id=(x,p)=>typeof x==='string'&&new RegExp('^'+p+'_[A-Za-z0-9_]{3,140}$').test(x);
 const key=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
-const ref=x=>typeof x==='string'?x:x?.id;
 const metadataKey='soldkicks_private_auction_qa_buyer';
 const setupVersion='soldkicks-direct-auction-card-v1';
 
@@ -18,12 +17,16 @@ export function buildMultiSellerSandboxBuyerStripeProvider({scope,stripe}){
   return buildAuctionBuyerStripeProvider({scope,stripe});
 }
 
-export function buildLiveAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
+export function buildLiveAuctionBuyerStripeProvider({scope,stripe}){
   if(!isLiveAuctionBrowserScope(scope))throw Error('Auction buyer connection is unavailable');
-  return buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent});
+  return buildAuctionBuyerStripeProvider({scope,stripe});
 }
 
-function buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
+// Setup-only buyer provider: reserve a seller-scoped Customer and run the
+// card SetupIntent/Checkout flow. There is deliberately no entry-hold
+// authorization here; bidding needs only the saved payment method and the
+// winner alone is charged by settlement.
+function buildAuctionBuyerStripeProvider({scope,stripe}){
   if(!stripe)throw Error('Auction buyer connection is unavailable');
   const live=isLiveAuctionBrowserScope(scope);
   const multi=isMultiSellerSandboxBuyerScope(scope);
@@ -95,69 +98,6 @@ function buildAuctionBuyerStripeProvider({scope,stripe,bindLiveHoldIntent}){
       const session=await stripe.checkout.sessions.retrieve(sessionId,expand?{expand}:{},account);
       if(session?.livemode!==live||session.id!==sessionId)throw Error('Auction Sandbox setup is unavailable');
       return {stripeAccount:seller,session};
-    },
-    async authorizeAndRelease(input){
-      const {roundId,buyerId,consentId,sellerAccount,customerId,paymentMethodId,amountCents,currency,
-        replayUntil,idempotencyKey}=input;
-      if(multi&&roundId!==scope.roundId||![roundId,consentId].every(key)||!buyerAllowed(buyerId)||!id(customerId,'cus')||!id(paymentMethodId,'pm')||
-        amountCents!==1000||currency!=='usd'||!idempotencyKey?.startsWith('sk-entry-v1-')||
-        !key(idempotencyKey.slice(12))||!(Date.now()<Date.parse(replayUntil)))
-        throw Error('Auction Sandbox authorization is unavailable');
-      await assertSeller(sellerAccount);
-      await readCustomer(customerId,buyerId);
-      const pm=await stripe.paymentMethods.retrieve(paymentMethodId,{},account);
-      if(pm?.id!==paymentMethodId||pm.livemode!==live||pm.type!=='card'||ref(pm.customer)!==customerId)
-        throw Error('Auction Sandbox card is unavailable');
-      const attempt=idempotencyKey.slice(12);
-      const metadata=live?{sk_auction_verification:'pilot_live',sk_round:roundId,sk_consent:consentId,
-        sk_buyer:buyerId,sk_attempt:attempt}:{sk_auction_verification:'sandbox',sk_round:roundId,sk_consent:consentId};
-      if(live&&typeof bindLiveHoldIntent!=='function')throw Error('Live authorization recording is unavailable');
-      const created=await stripe.paymentIntents.create({amount:1000,currency:'usd',customer:customerId,
-        payment_method:paymentMethodId,capture_method:'manual',
-        // Endive rejects the legacy writable list. Keep the authorized
-        // card-only upper bound on this isolated multi-seller Sandbox path.
-        ...(multi?{allowed_payment_method_types:['card']}:{payment_method_types:['card']}),
-        ...(live?{confirm:false}:{off_session:true,confirm:true}),metadata},
-        {...account,idempotencyKey:live?idempotencyKey+'-create':idempotencyKey});
-      if(!id(created?.id,'pi')||created.livemode!==live)throw Error('Auction authorization mode did not match');
-      if(live){
-        // Persist the exact Stripe object before the call that may leave an issuer hold.
-        if(await bindLiveHoldIntent({p_round:roundId,p_buyer:buyerId,p_consent:consentId,p_attempt:attempt,
-          p_seller_account:seller,p_customer:customerId,p_method:paymentMethodId,p_intent:created.id})!==true)
-          throw Error('Live authorization could not be bound');
-        const bound=await stripe.paymentIntents.retrieve(created.id,{},account);
-        if(bound?.id!==created.id||bound.livemode!==true||bound.amount!==1000||bound.currency!=='usd'||
-          bound.capture_method!=='manual'||bound.amount_received!==0||ref(bound.customer)!==customerId||
-          ref(bound.payment_method)!==paymentMethodId||bound.application_fee_amount!=null||
-          bound.transfer_data!=null||bound.on_behalf_of!=null||Object.keys(metadata).some(k=>bound.metadata?.[k]!==metadata[k]))
-          throw Error('Live authorization binding did not match');
-        if(bound.status==='requires_confirmation'&&bound.amount_capturable===0)
-          await stripe.paymentIntents.confirm(created.id,{off_session:true},{...account,idempotencyKey:idempotencyKey+'-confirm'});
-      }
-      async function current(){
-        const i=await stripe.paymentIntents.retrieve(created.id,{expand:['latest_charge']},account);
-        const c=i?.latest_charge;
-        if(i?.id!==created.id||i.livemode!==live||i.amount!==1000||i.currency!=='usd'||i.capture_method!=='manual'||
-          i.amount_received!==0||ref(i.customer)!==customerId||ref(i.payment_method)!==paymentMethodId||
-          i.transfer_data!=null||i.on_behalf_of!=null||i.application_fee_amount!=null||
-          Object.keys(metadata).some(k=>i.metadata?.[k]!==metadata[k])||
-          c?.object!=='charge'||!id(c.id,'ch')||c.livemode!==live||ref(c.payment_intent)!==i.id||
-          c.amount!==1000||c.currency!=='usd'||c.captured!==false||c.amount_captured!==0||
-          c.status!=='succeeded'||c.payment_method_details?.type!=='card')
-          throw Error('Stripe Sandbox has not proven a zero-capture authorization');
-        return i;
-      }
-      let intent=await current();
-      if(intent.status==='requires_capture'&&intent.amount_capturable===1000){
-        await stripe.paymentIntents.cancel(intent.id,{}, {...account,idempotencyKey:idempotencyKey+'-release'});
-        intent=await current();
-      }
-      if(intent.status!=='canceled'||intent.amount_capturable!==0)
-        throw Error('Stripe Sandbox has not confirmed authorization release');
-      return {authenticatedProvider:true,sellerAccount:seller,customerId,paymentMethodId,
-        intentId:intent.id,idempotencyKey,liveMode:live,captureMethod:'manual',status:'canceled',
-        currency:'usd',authorizedCents:1000,releasedCents:1000,capturedCents:0,capturableCents:0,
-        checkedAt:new Date().toISOString()};
     }
   };
 }

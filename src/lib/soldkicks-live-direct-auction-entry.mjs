@@ -47,7 +47,7 @@ export function createDirectAuctionEntry(bindings){
   // flag, environment fallback, Stripe initialization or legacy delegation.
   const ready=bindings?.mode==='isolated-fixture'&&!process.env.VERCEL_ENV&&[
     bindings.viewVerifiedSession,bindings.checkBidTradeAccess,bindings.authorizeSchedulerRequest,
-    bindings.serviceRpc,bindings.loadBuyerConsent,bindings.holdProvider?.authorizeAndRelease,
+    bindings.serviceRpc,bindings.loadBuyerConsent,
     bindings.settlementStore?.openProviderAttempt,bindings.settlementStore?.bindIntent,
     bindings.provider?.createIntent,bindings.provider?.retrieveIntent,bindings.provider?.confirmIntent,
   ].every(fn=>typeof fn==='function')&&typeof bindings.origin==='string'&&
@@ -68,7 +68,7 @@ export function createDirectAuctionEntry(bindings){
           return json('unavailable',404);
         return result(await placeCanonicalAuctionBid(body,{
           serviceRpc:bindings.serviceRpc,loadVerifiedViewer:async()=>account,
-          loadBuyerConsent:bindings.loadBuyerConsent,holdProvider:bindings.holdProvider,
+          loadBuyerConsent:bindings.loadBuyerConsent,
         }),knownBidStates);
       }catch{return json('review',503);}
     },

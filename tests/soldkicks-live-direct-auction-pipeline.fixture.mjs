@@ -15,9 +15,6 @@ const release=name=>fixture('../supabase/release-candidates/soldkicks-live-direc
 const names={
   read_exact_room_round:['p_room','p_round'],
   read_bid_retry:['p_room','p_round','p_buyer','p_bid'],
-  reserve_entry:['p_round','p_buyer','p_consent','p_seller_account','p_customer','p_method'],
-  record_released_entry:['p_round','p_buyer','p_attempt','p_seller_account','p_customer','p_method',
-    'p_intent','p_status','p_currency','p_authorized','p_released','p_captured','p_live','p_checked_at'],
   write_verified_bid:['p_round','p_buyer','p_bid','p_amount'],
   acquire_mapped_round:['p_room','p_round'],
   read_exact_claim:['p_round','p_claim'],
@@ -33,7 +30,30 @@ test('two-buyer timer retries after lost Stripe responses, then verified replay 
   await db.exec(`create table public.live_streams(id uuid primary key,seller_id uuid,status text,pinned_listing_id uuid);
     create table public.sneaker_listings(id uuid primary key,seller_id uuid,listing_type text,status text,is_official boolean,is_dropship boolean);`);
   await db.exec(await release('due-round'));await db.exec(await release('writer'));await db.exec(await release('pipeline'));
-  await db.exec(await release('durable-settlement'));
+  await db.exec(await release('durable-settlement'));await db.exec(await release('entry-hold-recovery'));
+  // Minimal setup-consent/shipping/admission surface so the real setup-only
+  // candidate applies; the full admission helpers are covered by the
+  // production-operator fixture. Shipping proof is a real row lookup here.
+  await db.exec(`create table soldkicks_auction_direct.host_preparations(
+      round_id uuid primary key,room_id uuid,listing_id uuid,seller_id uuid,seller_account text,
+      buyer_a uuid,buyer_b uuid,state text);
+    create table soldkicks_auction_direct.buyer_setup_consent(
+      round_id uuid,room_id uuid,buyer_id uuid,account_id text,consent_id uuid unique,
+      customer_id text,payment_method_id text,state text,verified_at timestamptz,
+      primary key(round_id,buyer_id));
+    create table soldkicks_auction_direct.buyer_shipping_evidence(
+      round_id uuid,room_id uuid,buyer_id uuid,consent_id uuid,primary key(round_id,buyer_id));
+    create function soldkicks_auction_direct.lock_pilot_admission(uuid,text) returns boolean
+      language sql as $$select true$$;
+    create function soldkicks_auction_direct.pilot_confirmed_actor(uuid) returns boolean
+      language sql as $$select true$$;
+    create function soldkicks_auction_direct.pilot_roster_member(uuid,uuid,text,uuid,uuid,uuid)
+      returns boolean language sql as $$select $6 in ($4,$5)$$;
+    create function public.soldkicks_auction_has_buyer_shipping(uuid,uuid,uuid,uuid)
+      returns boolean language sql as $$select exists(select 1 from
+        soldkicks_auction_direct.buyer_shipping_evidence s
+        where s.room_id=$1 and s.round_id=$2 and s.buyer_id=$3 and s.consent_id=$4)$$;`);
+  await db.exec(await release('setup-only-bidding'));
   await db.query("insert into live_streams values ($1,$2,'live',$3)",[roomId,seller,listing]);
   await db.query("insert into sneaker_listings values ($1,$2,'live_auction','active',false,false)",[listing,seller]);
   await db.query(`insert into soldkicks_auction_direct.due_rounds
@@ -46,23 +66,23 @@ test('two-buyer timer retries after lost Stripe responses, then verified replay 
     return (await db.query('select public.'+name+'('+params.map((_,i)=>'$'+(i+1)).join(',')+') as value',
       params.map(p=>args[p]))).rows[0].value;
   };
-  // Hold confirmations and Stripe winning payments are simulated; the production
-  // SQL reader/writer, timer, freeze and exact card binding below are real.
-  const holds=[];
+  // Stripe winning payments are simulated; the production SQL reader/writer,
+  // timer, freeze and exact card binding below are real. Bidding is
+  // setup-only: no hold provider is supplied at all.
   const consent={ [first]:{consentId:id(21),customerId:'cus_FirstBuyer',paymentMethodId:'pm_FirstBuyer'},
     [second]:{consentId:id(22),customerId:'cus_SecondBuyer',paymentMethodId:'pm_SecondBuyer'} };
-  const bid=(buyerId,n,amountCents,proof='exact')=>placeCanonicalAuctionBid({roomId,roundId,bidId:id(n),amountCents},{
+  await db.query(`insert into soldkicks_auction_direct.host_preparations
+    values($1,$2,$3,$4,$5,$6,$7,'published')`,[roundId,roomId,listing,seller,account,first,second]);
+  for(const buyerId of [first,second]){
+    await db.query(`insert into soldkicks_auction_direct.buyer_setup_consent
+      values($1,$2,$3,$4,$5,$6,$7,'ready',clock_timestamp()-interval '1 minute')`,
+      [roundId,roomId,buyerId,account,consent[buyerId].consentId,consent[buyerId].customerId,consent[buyerId].paymentMethodId]);
+    await db.query(`insert into soldkicks_auction_direct.buyer_shipping_evidence values($1,$2,$3,$4)`,
+      [roundId,roomId,buyerId,consent[buyerId].consentId]);
+  }
+  const bid=(buyerId,n,amountCents)=>placeCanonicalAuctionBid({roomId,roundId,bidId:id(n),amountCents},{
     serviceRpc,loadVerifiedViewer:async()=>({id:buyerId,emailVerified:true}),
     loadBuyerConsent:async query=>({...query,...consent[buyerId],acceptedPaymentTerms:true}),
-    holdProvider:{authorizeAndRelease:async h=>{
-      holds.push(h);
-      assert.ok(h.idempotencyKey.startsWith('sk-entry-v1-'));
-      return {authenticatedProvider:true,sellerAccount:proof==='exact'?h.sellerAccount:'acct_WrongSeller',
-        idempotencyKey:h.idempotencyKey,customerId:h.customerId,paymentMethodId:h.paymentMethodId,
-        intentId:'pi_Entry'+h.customerId.replace('cus_',''),liveMode:true,captureMethod:'manual',
-        status:'canceled',currency:'usd',authorizedCents:1000,releasedCents:1000,
-        capturedCents:0,capturableCents:0,checkedAt:new Date().toISOString()};
-    }}
   });
   const settlementStore=buildAuctionSettlementStore(serviceRpc);
   let intent;
@@ -91,21 +111,23 @@ test('two-buyer timer retries after lost Stripe responses, then verified replay 
     },
   }};
   assert.equal((await processMappedAuctionTick({roomId,roundId},deps)).state,'not_due');
-  assert.equal((await bid(first,101,999)).state,'not_a_raise');assert.equal(holds.length,0);
-  let out=await bid(first,101,1000,'wrong-account');
-  assert.equal(out.state,'verification_pending');
-  const firstAttempt=holds[0].idempotencyKey;
+  assert.equal((await bid(first,101,999)).state,'not_a_raise');
+  // Consent + saved card + shipping alone accept the bid; no entry attempt
+  // or hold evidence is created for any bidder, winner or not.
   assert.equal((await bid(first,101,1000)).state,'accepted');
-  assert.equal(holds[1].idempotencyKey,firstAttempt);
   assert.equal((await bid(second,102,1050)).state,'not_a_raise');
   assert.equal((await bid(second,102,1200)).state,'accepted');
   assert.equal((await bid(first,103,1400)).state,'accepted');
   assert.equal((await bid(second,104,1600)).state,'accepted');
-  assert.deepEqual(holds.map(h=>h.buyerId),[first,first,second]);
   assert.equal((await bid(first,101,1000)).state,'accepted');
   assert.equal((await bid(first,101,1500)).state,'conflict');
-  assert.deepEqual((await db.query('select authorized_cents,released_cents,captured_cents from soldkicks_auction_direct.entry_evidence')).rows,
-    [{authorized_cents:1000,released_cents:1000,captured_cents:0},{authorized_cents:1000,released_cents:1000,captured_cents:0}]);
+  assert.equal((await db.query('select count(*)::int as n from soldkicks_auction_direct.entry_attempts')).rows[0].n,0);
+  assert.equal((await db.query('select count(*)::int as n from soldkicks_auction_direct.entry_evidence')).rows[0].n,0);
+  // Reserve creation is closed by the setup-only candidate.
+  assert.deepEqual((await db.query(
+    'select public.soldkicks_auction_reserve_entry($1,$2,$3,$4,$5,$6) as v',
+    [roundId,first,consent[first].consentId,account,consent[first].customerId,consent[first].paymentMethodId])).rows[0].v,
+    {outcome:'unavailable'});
   // Use the SQL clock to observe expiry; the simulated host clock is not authority.
   const dbDue=async()=>(await db.query('select clock_timestamp()>=closes_at as due from soldkicks_auction_direct.due_rounds where round_id=$1',[roundId])).rows[0].due;
   for(let i=0;i<100&&!await dbDue();i++)await sleep(50);

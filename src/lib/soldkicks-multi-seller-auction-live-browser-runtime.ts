@@ -5,7 +5,10 @@ import {buildMultiSellerLiveBrowser,liveMultiSellerRoomEnvironment,verifiedIndep
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const prefix='soldkicks_auction_multi_live_';
 const readonlyOrEligibility=new Set(['soldkicks_auction_read_multi_seller_binding','soldkicks_auction_record_multi_seller_eligibility']);
-const allowed=new Set(['assert_scope','browser_room','browser_actor','browser_prepare','browser_prepare_v2','browser_cancel','browser_setup','publish','write_bid','write_bid_v2','reserve_entry_hold','bind_entry_hold','finish_entry_hold_cleanup','record_entry']);
+// Setup-only bidding: no entry-hold RPCs are reachable from the browser
+// runtime. Legacy hold cleanup runs through the scheduler route's own
+// two-name allowlist (list/finish_entry_hold_cleanup), not this port.
+const allowed=new Set(['assert_scope','browser_room','browser_actor','browser_prepare','browser_prepare_v2','browser_cancel','browser_setup','publish','write_bid','write_bid_v2']);
 async function rpc(name:string,args:Record<string,unknown>){
  if(!liveMultiSellerRoomEnvironment(process.env)||(!readonlyOrEligibility.has(name)&&(!name.startsWith(prefix)||!allowed.has(name.slice(prefix.length)))))
    throw Error('Independent auction unavailable');

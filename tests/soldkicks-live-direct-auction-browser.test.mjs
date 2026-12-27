@@ -35,7 +35,7 @@ function fixture({actor=buyerId,ready=true,emailVerified=true,room=roomId}={}){
         return {stripeAccount:seller,session:{id:'cs_live_synthetic',mode:'setup',livemode:true,customer:'cus_synthetic',
           metadata:params.metadata,status:'open',url:'https://checkout.stripe.com/c/setup/synthetic'}};
       },
-      readSession:async()=>null,authorizeAndRelease:async()=>null,
+      readSession:async()=>null,
     }});
   return {entry,calls};
 }
@@ -88,41 +88,12 @@ test('live Checkout setup is buyer, seller, room/round and durable consent bound
   assert.equal(stale.calls.some(([n])=>['customer','checkout'].includes(n)),false);
 });
 
-test('production provider binds exact live $10 Intent before confirming, then only releases the same hold',async()=>{
+test('production provider is setup-only: no entry-hold authorization surface',async()=>{
   const {buildLiveAuctionBuyerStripeProvider}=await import('../src/lib/soldkicks-direct-auction-preview-provider.mjs');
-  const held={roundId,buyerId,consentId,sellerAccount:seller,customerId:'cus_synthetic',paymentMethodId:'pm_synthetic',
-    amountCents:1000,currency:'usd',replayUntil:new Date(Date.now()+60000).toISOString(),idempotencyKey:'sk-entry-v1-'+listingId};
-  const events=[];let intent,allowBind=false;
-  const transport={
-    accounts:{retrieve:async id=>id?{id,type:'standard',country:'US',details_submitted:true,charges_enabled:true,payouts_enabled:true,
-      capabilities:{card_payments:'active'},controller:{stripe_dashboard:{type:'full'},fees:{payer:'account'},losses:{payments:'stripe'}},
-      requirements:{disabled_reason:null,currently_due:[],past_due:[],pending_verification:[]}}:{id:scope.platformAccountId}},
-    customers:{retrieve:async id=>({id,livemode:true,metadata:{soldkicks_private_auction_live_buyer:buyerId}})},
-    paymentMethods:{retrieve:async id=>({id,type:'card',livemode:true,customer:held.customerId})},
-    paymentIntents:{
-      async create(p,o){assert.equal(p.confirm,false);assert.equal(o.stripeAccount,seller);
-        assert.equal(o.idempotencyKey,held.idempotencyKey+'-create');events.push('create');
-        intent??={...p,id:'pi_synthetic',livemode:true,status:'requires_confirmation',amount_received:0,amount_capturable:0};
-        return intent;},
-      async retrieve(_id,p){return p.expand?{...intent,latest_charge:{object:'charge',id:'ch_synthetic',
-        livemode:true,payment_intent:intent.id,amount:1000,currency:'usd',captured:false,amount_captured:0,status:'succeeded',
-        payment_method_details:{type:'card'}}}:intent;},
-      async confirm(_id,p,o){assert.equal(p.off_session,true);assert.equal(o.idempotencyKey,held.idempotencyKey+'-confirm');
-        events.push('confirm');intent.status='requires_capture';intent.amount_capturable=1000;},
-      async cancel(_id,p,o){assert.deepEqual(p,{});assert.equal(o.idempotencyKey,held.idempotencyKey+'-release');
-        events.push('release');intent.status='canceled';intent.amount_capturable=0;},
-    },
-  };
-  const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:transport,bindLiveHoldIntent:async p=>{
-    assert.deepEqual(p,{p_round:roundId,p_buyer:buyerId,p_consent:consentId,p_attempt:listingId,p_seller_account:seller,
-      p_customer:held.customerId,p_method:held.paymentMethodId,p_intent:'pi_synthetic'});
-    events.push('bind');return allowBind;
-  }});
-  await assert.rejects(provider.authorizeAndRelease(held),/could not be bound/);
-  assert.deepEqual(events,['create','bind']);allowBind=true;
-  assert.deepEqual((await provider.authorizeAndRelease(held)).capturedCents,0);
-  assert.equal((await provider.authorizeAndRelease(held)).status,'canceled');
-  assert.deepEqual(events,['create','bind','create','bind','confirm','release','create','bind']);
+  const provider=buildLiveAuctionBuyerStripeProvider({scope,stripe:{}});
+  assert.equal(provider.authorizeAndRelease,undefined);
+  for(const fn of ['requireSeller','reserveCustomer','createSetupSession','readSession'])
+    assert.equal(typeof provider[fn],'function',fn);
 });
 
 test('actual Stream token entry authorizes only canonical broadcast delegate and preserves legacy ownership',async()=>{

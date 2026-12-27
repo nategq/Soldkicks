@@ -1,5 +1,7 @@
 -- Dormant exact winner 3DS write lane, after independent writer and terminal.
 -- Does not enable the runtime, authorize payout, mark paid, release or relist.
+-- Setup-only bidding: the winner needs a buyer proof (verified account, saved
+-- card, shipping), never a $10 entry hold, so no entry_proofs join below.
 begin;
 set local lock_timeout='3s';
 set local statement_timeout='12s';
@@ -43,7 +45,6 @@ returns jsonb language sql stable security definer set search_path='' as $f$
  join soldkicks_auction_direct.multi_live_stock_locks s on s.round_id=r.round_id and s.listing_id=r.listing_id
  join soldkicks_auction_direct.multi_live_buyer_proofs b on b.round_id=c.round_id and b.buyer_id=c.buyer_id
     and b.consent_id=c.consent_id and b.seller_account=r.seller_account
- join soldkicks_auction_direct.multi_live_entry_proofs e on e.round_id=b.round_id and e.buyer_id=b.buyer_id
  join public.live_streams room on room.id=r.room_id and room.seller_id=r.seller_id and room.moderation_ended_at is null
  join public.sneaker_listings lot on lot.id=r.listing_id and lot.seller_id=r.seller_id and lot.status='queued'
    and lot.listing_type='live_auction' and not lot.is_official and not lot.is_dropship

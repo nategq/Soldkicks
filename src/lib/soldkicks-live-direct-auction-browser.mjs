@@ -10,7 +10,7 @@ const method=x=>typeof x==='string'&&/^pm_[A-Za-z0-9]{4,120}$/.test(x);
 
 export function buildLiveAuctionBrowser({scope,viewVerifiedSession,checkTradeAccess,assertLiveReady,rpc,provider,runHost}){
   if(!isLiveAuctionBrowserScope(scope)||![viewVerifiedSession,checkTradeAccess,assertLiveReady,rpc,runHost,
-    provider?.reserveCustomer,provider?.createSetupSession,provider?.readSession,provider?.authorizeAndRelease].every(f=>typeof f==='function'))
+    provider?.reserveCustomer,provider?.createSetupSession,provider?.readSession].every(f=>typeof f==='function'))
     return buildDirectAuctionBrowserEntry(undefined);
   const seller=scope.sellerAccountId, host=scope.hostId, merchant=scope.merchantProfileId;
   const buyerEligible=id=>id!==host&&id!==merchant;
@@ -82,7 +82,7 @@ export function buildLiveAuctionBrowser({scope,viewVerifiedSession,checkTradeAcc
             const r=await get(a);
             return r?.state==='ready'&&method(r.paymentMethodId)?{roundId:r.roundId,buyerId:actorId,sellerAccount:seller,
               consentId:r.consentId,customerId:r.customerId,paymentMethodId:r.paymentMethodId,acceptedPaymentTerms:true}:null;
-          },holdProvider:provider,
+          },
         });
       },
     })(request);

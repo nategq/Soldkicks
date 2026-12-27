@@ -19,7 +19,7 @@ const allowedBidOutcomes=new Set(['accepted','unavailable','verification_require
 const readRoom='soldkicks_auction_read_exact_room_round';
 
 export async function placeCanonicalAuctionBid({roomId,roundId,bidId,amountCents},deps){
-  const {serviceRpc,loadVerifiedViewer,loadBuyerConsent,holdProvider}=deps;
+  const {serviceRpc,loadVerifiedViewer,loadBuyerConsent}=deps;
   const scope=deps.previewScope;
   const multi=isMultiSellerSandboxBuyerScope(scope);
   const hostedSandbox=isAuctionPreviewScope(scope)||multi;
@@ -44,32 +44,14 @@ export async function placeCanonicalAuctionBid({roomId,roundId,bidId,amountCents
     if(c?.roundId!==roundId||c?.buyerId!==actor.id||c?.sellerAccount!==room.sellerAccount||
        c?.acceptedPaymentTerms!==true||!key(c?.consentId)||!valid(c?.customerId,/^cus_[A-Za-z0-9]{4,120}$/)||
        !valid(c?.paymentMethodId,/^pm_[A-Za-z0-9]{4,120}$/))return status('verification_required');
-    const common={p_round:roundId,p_buyer:actor.id,p_seller_account:room.sellerAccount,
-      p_customer:c.customerId,p_method:c.paymentMethodId};
-    const a=await serviceRpc('soldkicks_auction_reserve_entry',{...common,p_consent:c.consentId});
-    if(a?.outcome==='reserved'){
-      if(!key(a.attemptKey)||!Number.isFinite(Date.parse(a.replayUntil)))return status('review');
-      // The provider port must re-read an immutable seller-scoped manual hold,
-      // confirm no capture and confirm release; this port invokes no winner payment.
-      const h=await holdProvider.authorizeAndRelease({
-        roundId,buyerId:actor.id,consentId:c.consentId,sellerAccount:room.sellerAccount,
-        customerId:c.customerId,paymentMethodId:c.paymentMethodId,amountCents:1000,currency:'usd',
-        replayUntil:a.replayUntil,idempotencyKey:'sk-entry-v1-'+a.attemptKey
-      });
-      if(h?.authenticatedProvider!==true||h?.sellerAccount!==room.sellerAccount||
-         h?.idempotencyKey!=='sk-entry-v1-'+a.attemptKey||h?.customerId!==c.customerId||
-         h?.paymentMethodId!==c.paymentMethodId||!valid(h?.intentId,/^pi_[A-Za-z0-9_]{4,120}$/)||
-         h?.liveMode!==!hostedSandbox||h?.captureMethod!=='manual'||h?.status!=='canceled'||h?.currency!=='usd'||
-         h?.authorizedCents!==1000||h?.releasedCents!==1000||h?.capturedCents!==0||h?.capturableCents!==0||
-         !Number.isFinite(Date.parse(h?.checkedAt)))return status('verification_pending');
-      const observed=await serviceRpc('soldkicks_auction_record_released_entry',{...common,
-        p_attempt:a.attemptKey,p_intent:h.intentId,p_status:h.status,p_currency:h.currency,
-        p_authorized:h.authorizedCents,p_released:h.releasedCents,p_captured:h.capturedCents,
-        p_live:h.liveMode,p_checked_at:h.checkedAt});
-      if(observed?.outcome!=='released')return status('verification_pending');
-    }else if(a?.outcome!=='released'){
-      return status(['unavailable','conflict'].includes(a?.outcome)?a.outcome:'verification_pending');
-    }
+    // Setup-only bidding: verified account + saved payment method + shipping/
+    // consent (validated above via loadBuyerConsent) are sufficient. No entry
+    // reservation and no authorization hold are created for any bidder; only
+    // the winner is charged, by the existing settlement path. The database
+    // write_verified_bid must accept this setup-only entry (ready
+    // buyer_setup_consent + shipping) without released-entry proof; see
+    // supabase/release-candidates/soldkicks-live-direct-auction-setup-only-bidding.sql
+    // (review-only candidate, gates stay closed until it is applied).
     const bid=await serviceRpc('soldkicks_auction_write_verified_bid',
       {p_round:roundId,p_buyer:actor.id,p_bid:bidId,p_amount:amountCents});
     if(!allowedBidOutcomes.has(bid?.outcome))return status('review');

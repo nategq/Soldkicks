@@ -17,7 +17,7 @@ const s='cs_test_buyer';
 function fixture(){
   const log=[],now=Date.now(),snap={roomId:room,roundId:round,buyerId:actor,accountId:seller,consentId:consent,
     customerId:customer,sessionId:null,paymentMethodId:null,state:'reserved',mayReplay:true};
-  let record=null,checked=false,storedBid=null,metadata=null,wrongMode=false,foreignView=false;
+  let record=null,storedBid=null,metadata=null,foreignView=false;
   const base='soldkicks_auction_preview_';
   const rpc=async(name,p)=>{
     assert.ok(name.startsWith(base));
@@ -31,9 +31,8 @@ function fixture(){
     if(name===base+'read_exact_room_round')return {roomId:room,roundId:round,sellerId:scope.hostId,sellerAccount:seller,
       state:'open',serverNow:new Date(now).toISOString(),openedAt:new Date(now-1000).toISOString(),
       closesAt:new Date(now+30000).toISOString(),nextCents:1000};
-    if(name===base+'reserve_entry')return checked?{outcome:'released'}:
-      {outcome:'reserved',attemptKey:attempt,replayUntil:new Date(now+10000).toISOString()};
-    if(name===base+'record_released_entry'){assert.equal(p.p_live,false);checked=true;return {outcome:'released'};}
+    if(name===base+'reserve_entry'||name===base+'record_released_entry')
+      assert.fail('setup-only bidding must not reserve or record a hold entry: '+name);
     if(name===base+'write_verified_bid'){storedBid={bidId:p.p_bid,amountCents:p.p_amount};return {...storedBid,outcome:'accepted'};}
     throw Error('Unexpected RPC');
   };
@@ -47,18 +46,15 @@ function fixture(){
     readSession:async()=>({stripeAccount:seller,session:{id:s,livemode:false,mode:'setup',status:'complete',customer,metadata,
       setup_intent:{id:'seti_Proof',livemode:false,usage:'off_session',status:'succeeded',customer,metadata,
         payment_method:{id:method,livemode:false,type:'card',customer}}}}),
-    authorizeAndRelease:async p=>{
-      log.push(['hold',p]);
-      return {authenticatedProvider:true,customerId:customer,paymentMethodId:method,sellerAccount:seller,
-        idempotencyKey:p.idempotencyKey,intentId:'pi_Canceled',liveMode:wrongMode,captureMethod:'manual',status:'canceled',
-        currency:'usd',authorizedCents:1000,releasedCents:1000,capturedCents:0,capturableCents:0,checkedAt:new Date(now).toISOString()};
-    },
   };
+  // The provider deliberately has no authorizeAndRelease: bidding must
+  // succeed on consent + saved card alone, with no hold ever requested.
+  assert.equal(provider.authorizeAndRelease,undefined);
   return {browser:buildHostedAuctionPreviewBuyerAdapters({scope,provider,rpc}),log,
-    switchMode:()=>{wrongMode=true;},switchView:()=>{foreignView=true;}};
+    switchView:()=>{foreignView=true;}};
 }
 
-test('signed buyer setup, seller-scoped card proof, one canceled hold and exact bid retry share Preview store',async()=>{
+test('signed buyer setup, seller-scoped card proof and exact bid retry share Preview store with no hold',async()=>{
   const t=fixture();
   assert.deepEqual(await t.browser.setup({...input,consentVersion:ack}),{state:'setup',url:'https://checkout.stripe.com/c/pay'});
   assert.deepEqual(await t.browser.verify(input),{state:'ready'});
@@ -66,11 +62,11 @@ test('signed buyer setup, seller-scoped card proof, one canceled hold and exact 
   assert.deepEqual(await t.browser.bid({...input,bidId:bid,amountCents:1000}),{state:'accepted',bidId:bid,amountCents:1000});
   const next=u(8);
   assert.deepEqual(await t.browser.bid({...input,bidId:next,amountCents:2000}),{state:'accepted',bidId:next,amountCents:2000});
-  assert.equal(t.log.filter(([name])=>name==='hold').length,1);
+  assert.equal(t.log.some(([name])=>name==='hold'||name.endsWith('reserve_entry')||name.endsWith('record_released_entry')),false);
   assert.equal(t.log.filter(([name])=>name.endsWith('write_verified_bid')).length,2);
 });
 
-test('wrong actor, room projection or live verification evidence cannot escape the Sandbox',async()=>{
+test('wrong actor or room projection cannot escape the Sandbox',async()=>{
   const t=fixture();
   assert.deepEqual(await t.browser.setup({...input,actorId:scope.hostId,consentVersion:ack}),{state:'unavailable'});
   assert.deepEqual(t.log,[]);
@@ -79,8 +75,6 @@ test('wrong actor, room projection or live verification evidence cannot escape t
   assert.equal(t.log.some(([name])=>name==='customer'),false);
   const x=fixture();
   await x.browser.setup({...input,consentVersion:ack});await x.browser.verify(input);
-  x.switchMode();
-  assert.deepEqual(await x.browser.bid({...input,bidId:bid,amountCents:1000}),{state:'verification_pending'});
-  assert.equal(x.log.some(([name])=>name.endsWith('record_released_entry')),false);
-  assert.equal(x.log.some(([name])=>name.endsWith('write_verified_bid')),false);
+  assert.deepEqual(await x.browser.bid({...input,bidId:bid,amountCents:1000}),{state:'accepted',bidId:bid,amountCents:1000});
+  assert.equal(x.log.some(([name])=>name.endsWith('reserve_entry')||name.endsWith('record_released_entry')),false);
 });
