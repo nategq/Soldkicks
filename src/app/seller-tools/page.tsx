@@ -3,8 +3,9 @@ import Link from 'next/link';
 import ListingCheck from '@/components/ListingCheck';
 
 export const metadata: Metadata = {
-  title: 'Seller Tools | SoldKicks',
+  title: 'Seller Tools',
   description: 'Find SmartScan, listing tools, and seller account setup on SoldKicks.',
+  alternates: { canonical: '/seller-tools' },
 };
 
 const sellerTools = [

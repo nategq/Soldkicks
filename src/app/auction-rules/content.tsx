@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {liveBidFreeNotice} from '@/lib/live-auction-payment-policy';
 
-export const metadata={title:'Auction Rules',description:'How SoldKicks bids and winning payments work.'};
+export const metadata={title:'Auction Rules',description:'How SoldKicks bids and winning payments work.',alternates:{canonical:'/auction-rules'}};
 
 export default function AuctionRules(){
   return <article className="mx-auto max-w-2xl space-y-6">

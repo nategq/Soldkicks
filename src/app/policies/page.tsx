@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {policyPanels} from '@/lib/info-panels';
 
-export const metadata={title:'SoldKicks Policies'};
+export const metadata={title:'SoldKicks Policies',alternates:{canonical:'/policies'}};
 
 export default function Policies(){
   return <article className="mx-auto max-w-3xl space-y-5">
