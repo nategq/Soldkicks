@@ -35,30 +35,20 @@ export function liveWinnerFeeCents(amountCents:number){
   return Math.floor((amountCents*700+5000)/10000);
 }
 
-// PROVISIONAL charge type, pending the owner's destination-vs-direct-charge
-// comparison (2026-12-26). This is NOT a final owner-approved model. The
-// whole settlement lane keys off this single switch so the decision stays
-// reversible while every gate is off:
-//   'destination' (current): PaymentIntent on the platform account with
-//     transfer_data.destination = seller and application_fee_amount = 7%.
-//   'direct': PaymentIntent created on the seller's connected account.
-// To flip to 'direct' (separate reviewed change, rehearsal first):
-//   1. Set liveWinnerChargeType='direct' here — winnerChargeCreateParams
-//      then omits transfer_data and winnerChargeStripeAccount returns the
-//      seller account, which callers pass as the Stripe-Account header
-//      (stripeAccount request option) on create/confirm/retrieve/cancel.
-//   2. Clone the buyer's saved payment method onto each seller account
-//      (paymentMethods.create with customer + payment_method, under the
-//      seller's Stripe-Account header) and confirm with the cloned PM id;
-//      platform customer/PM ids do not work on a connected account.
-//   3. Accept Connect-scoped webhook events for these intents (the webhook
-//      route currently rejects connected-account events except
-//      account.updated/payouts), retrieve them under the seller's
-//      Stripe-Account header in the webhook sync, and rework refund/receipt
-//      paths that assume platform-scope intents.
-// The 7% application fee and all bid/consent/feedback/restart logic are
-// identical either way; no SQL change is needed to flip.
-export const liveWinnerChargeType:'destination'|'direct'='destination';
+// Direct Charges (owner decision 2026-12-26, 21:12 EST): the winner
+// PaymentIntent is created on the seller's connected account
+// (Stripe-Account header) with application_fee_amount = 7% (700bps).
+// No transfer_data/destination charge: refunds, disputes and negative
+// balances debit the seller's balance, not the sole-proprietor platform.
+// The buyer's saved card lives on the platform, so settlement clones the
+// payment method onto the seller account first (see processLiveWinner);
+// Connect-scoped webhook events for these intents are accepted and
+// retrieved under the seller's Stripe-Account header. Gates stay closed:
+// LIVE_AUCTION_AUTOPAY_ENABLED default off + DB controls default false +
+// release-candidate SQL not applied. Fee-payer/liability: seller accounts
+// are created with fees_collector=stripe / losses_collector=stripe
+// (ordinary lane config); verify in test mode before activation.
+export const liveWinnerChargeType='direct' as const;
 
 export type WinnerChargeClaim={
   order_id:string;amount_cents:number;fee_cents:number;stripe_account_id:string;
@@ -66,22 +56,23 @@ export type WinnerChargeClaim={
   shipping:{name:string;address:{line1:string;line2?:string;city:string;state:string;postal_code:string;country:string}};
 };
 
-// Stripe-Account header value for winner-intent calls, if the provisional
-// charge type needs one. Undefined for destination charges.
+// Stripe-Account header value for winner-intent calls (direct charge).
 export function winnerChargeStripeAccount(sellerStripeAccountId:string):string|undefined{
-  return liveWinnerChargeType==='direct'?sellerStripeAccountId:undefined;
+  return sellerStripeAccountId;
 }
 
 // Single decision point for how the winner PaymentIntent is created:
 // unconfirmed, automatic capture, metadata from birth, 7% fee either way.
-export function winnerChargeCreateParams(claim:WinnerChargeClaim,listingId:string){
+export function winnerChargeCreateParams(claim:WinnerChargeClaim,listingId:string,clonedPaymentMethod?:string){
   return {
-    amount:claim.amount_cents,currency:'usd' as const,customer:claim.buyer_customer,
-    payment_method:claim.buyer_payment_method,allowed_payment_method_types:['card'],
+    amount:claim.amount_cents,currency:'usd' as const,
+    // Direct charge: no platform customer on the seller account; the
+    // cloned payment method (created under the seller's Stripe-Account
+    // header) is confirmed off-session at settlement.
+    payment_method:clonedPaymentMethod??claim.buyer_payment_method,
+    allowed_payment_method_types:['card'],
     capture_method:'automatic' as const,shipping:claim.shipping,
     application_fee_amount:claim.fee_cents,
-    ...(liveWinnerChargeType==='destination'
-      ?{transfer_data:{destination:claim.stripe_account_id}}:{}),
     metadata:{soldkicks_auto_order_id:claim.order_id,soldkicks_live_listing:listingId},
   };
 }

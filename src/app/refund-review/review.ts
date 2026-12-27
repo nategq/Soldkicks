@@ -30,25 +30,40 @@ export async function review(orderId:string,form:FormData) {
       const record=await client.from('refund_cases').select('refund_id,status').eq('order_id',id)
         .in('status',['Processing','Needs attention']).single();
       if (record.error) throw record.error;
-      const order=await client.from('orders').select('stripe_session_id,stripe_payment_intent_id,payment_livemode,amount_cents,is_official').eq('id',id).in('status',paidOrderStatuses).single();
+      const order=await client.from('orders').select('stripe_session_id,stripe_payment_intent_id,payment_livemode,amount_cents,is_official,stripe_account_id').eq('id',id).in('status',paidOrderStatuses).single();
       if (order.error) throw order.error;
       const livemode=orderStripeMode(order.data);
       const billing=stripeForMode(livemode);
+      // Direct charge: independent-seller refunds live on the seller's
+      // connected account. Legacy destination-charge orders (preview era)
+      // fall back to the platform context when the seller-context lookup
+      // finds nothing.
+      const sellerOptions=!order.data.is_official&&order.data.stripe_account_id
+        ?{stripeAccount:order.data.stripe_account_id}:undefined;
+      let legacyDestination=false;
+      const retrieveWithFallback=async<T>(fn:(options?:{stripeAccount:string})=>Promise<T>):Promise<T>=>{
+        if(!sellerOptions)return fn(undefined);
+        try{return await fn(sellerOptions);}
+        catch(error){
+          if((error as {code?:string})?.code!=='resource_missing')throw error;
+          legacyDestination=true;return fn(undefined);
+        }
+      };
       if (record.data.refund_id) {
-        const refund=await billing.refunds.retrieve(record.data.refund_id);
+        const refund=await retrieveWithFallback(options=>billing.refunds.retrieve(record.data.refund_id!,{},options));
         if(refund.amount!==order.data.amount_cents||refund.metadata?.order_id!==id)
           throw new Error('Refund mismatch');
         await recordRefund(id,refund);
       } else {
         let paymentIntent:string;
         if(order.data.stripe_payment_intent_id){
-          const intent=await billing.paymentIntents.retrieve(order.data.stripe_payment_intent_id);
+          const intent=await retrieveWithFallback(options=>billing.paymentIntents.retrieve(order.data.stripe_payment_intent_id!,{},options));
           if(intent.metadata.soldkicks_auto_order_id!==id||intent.amount_received!==order.data.amount_cents||
             intent.livemode!==order.data.payment_livemode||intent.status!=='succeeded')throw new Error('Payment mismatch');
           paymentIntent=intent.id;
         }else{
           if(!order.data.stripe_session_id)throw new Error('Missing Checkout session');
-          const session=await billing.checkout.sessions.retrieve(order.data.stripe_session_id);
+          const session=await retrieveWithFallback(options=>billing.checkout.sessions.retrieve(order.data.stripe_session_id!,{},options));
           if(session.livemode!==livemode||session.mode!=='payment'||session.currency!=='usd'||session.metadata?.order_id!==id||session.amount_total!==order.data.amount_cents||
             session.payment_status!=='paid'||typeof session.payment_intent!=='string')throw new Error('Payment mismatch');
           if(order.data.is_official){
@@ -59,13 +74,15 @@ export async function review(orderId:string,form:FormData) {
           }
           paymentIntent=session.payment_intent;
         }
-        const refunds=await billing.refunds.list({payment_intent:paymentIntent,limit:100});
+        const refundOptions=legacyDestination?undefined:sellerOptions;
+        const refunds=await billing.refunds.list({payment_intent:paymentIntent,limit:100},refundOptions);
         const prior=refunds.data.find(refund=>refund.metadata?.order_id===id && refund.amount===order.data.amount_cents);
         if (!prior && refunds.data.length) throw new Error('Existing Stripe refund requires reconciliation');
         const refund=prior??await billing.refunds.create({
           payment_intent:paymentIntent,amount:order.data.amount_cents,
-          ...refundPaymentData(order.data.is_official),metadata:{order_id:id},
-        },{idempotencyKey:'soldkicks-full-refund-'+id});
+          ...(legacyDestination?{reverse_transfer:true,refund_application_fee:true}:refundPaymentData(order.data.is_official)),
+          metadata:{order_id:id},
+        },{...refundOptions,idempotencyKey:'soldkicks-full-refund-'+id});
         await recordRefund(id,refund);
       }
     }
