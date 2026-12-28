@@ -128,3 +128,31 @@ Homepage cache lookup resilience: production reported an intermittent three-seco
 - Reported roadmap: Kobe Air Force 1 Low "Dark Grey" `IB0018-008` (reported Jan 2, $125) and Caitlin 1 "3x Black" `IH7423-001` (reported Jan 5, $140; some outlets list Jan 28 / $150, so it stays reported) added with named sources and permanent vote IDs.
 - Not promoted: January Jordans (AJ8 "Hornets" `JF9225-001`, AJ4 "Spotlight" `HV0823-002`, AJ3 "Utility" `IX0198-001`, AJ12 "Obsidian" `CT8013-401`) have no Nike US launch page yet — non-US SNKRS listings and outlet reports do not confirm a U.S. date/price for this US-only calendar, so they remain reported. Vaporposite Pro `JF3430-001` (Jan 15, $200, official SNKRS page) is a football cleat and was not promoted, per the cleat precedent above. Air Max 95 Big Bubble "Dalmatian" `JA6021-001` has conflicting reported U.S. dates and stays out until Nike posts a U.S. date.
 - Photo supply for the new records follows the existing path only: exact-SKU StockX/TG4 candidates under the documented rights gates and budget caps, RSS candidates private without a publisher license, or admin-attested uploads. No Nike product imagery is copied or hotlinked.
+
+### Dec. 27, 2026 (evening): Mind 001 colorway completion, Jordan reported additions
+
+- Approved feed extended from 69 to 73 records with four Nike Mind 001
+  colorways for Jan. 7, 2027 at $95, each with its official Nike US product
+  page confirming style code, colorway and price, and the exact Jan. 7 date
+  from SNKRS-feed calendars (Just Drops, updated Dec. 27, 2026 1:31 p.m. ET)
+  and authorized-retailer launch calendars: `HQ4307-003` Light Smoke
+  Grey/Photon Dust/Hyper Crimson/Chrome, `HQ4307-702` Lemon Twist/Electric
+  Green/Metallic Platinum (Hibbett calendar Jan. 7, 10 a.m. ET), women's
+  `HQ4309-001` Black/Hyper Crimson/White/Chrome and women's `HQ4309-602`
+  Neo Pink/White/Pink Spell. Date-only records; no launch time stored.
+  January confirmed Nike supply rises from 5 to 9 once the daily import runs.
+- Not promoted: Mind 001 SE `IX5079-001` (reported price/date conflict:
+  $95 Jan. 7 vs $105 Jan. 1/Feb. 28) and Air Max 95 Big Bubble "Dalmatian"
+  `JA6021-001` (conflicting reported U.S. dates) stay out until Nike posts a
+  consistent U.S. date/price. January Jordans still have no Nike US launch
+  page, so none were promoted to confirmed.
+- Reported roadmap: PSG x Air Jordan 5 "Off White" `JU4907-100` (reported
+  Jan. 16, $215) and Air Jordan 4 "Musik" `JA8136-200` (reported Jan. 30,
+  $230) added with two named reporting sources each and permanent vote IDs.
+  Reported entries remain unconfirmed: no buy button, no alert.
+- Photos: no change. The rolling StockX ledger was at its 30/30 budget cap,
+  so no further exact-SKU captures were made; RSS candidates without a
+  documented publisher license stay private. New records display
+  "Photo pending" until a verified-rights exact-SKU photo is captured within
+  budget or an admin-attested upload is provided. Featured 50/25/25 remains
+  supply-limited (upcoming confirmed Jordan supply is still 1).
