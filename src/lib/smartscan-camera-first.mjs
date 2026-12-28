@@ -16,7 +16,9 @@ export function releaseDateLabel(value, source){
 /** @param {{method?:string,confidence?:string|null,alternatives?:number}} [opts] */
 export function confidenceReason({method, confidence, alternatives}={}){
   if (method==='barcode') return 'Matched by barcode';
-  if (method==='label') return 'Matched by box label';
+  if (method==='label'||method==='style_code') return 'Matched by box label';
+  if (method==='similar') return 'Similar styles — pick yours';
+  if (method==='search') return 'Catalog search result — confirm the details';
   if (alternatives>0 && confidence!=='exact') return 'Similar styles — pick yours';
   if (method==='visual') return 'Visual match — confirm the details';
   return 'Confirm the details';

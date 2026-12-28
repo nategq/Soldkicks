@@ -104,6 +104,7 @@ const aliases={
   '@/lib/server':server,
   '@/lib/official-checkout-policy':new URL('../src/lib/official-checkout-policy.ts',import.meta.url).href,
   '@/lib/orders':new URL('../src/lib/orders.ts',import.meta.url).href,
+  '@/lib/checkout-routing':new URL('../src/lib/checkout-routing.ts',import.meta.url).href,
   '@/lib/soldkicks-buyer-receipt.mjs':new URL('../src/lib/soldkicks-buyer-receipt.mjs',import.meta.url).href,
   '@/lib/soldkicks-multi-seller-order-evidence-http.mjs':multiEvidence,
   '@/lib/soldkicks-multi-seller-order-evidence-runtime':multiEvidence,

@@ -132,3 +132,64 @@ export const CATALOG_REFERENCE_PREPROCESS=PREPROCESS_VERSIONS.center;
 export function catalogPreprocessAccepted(declared){
   return declared===CATALOG_REFERENCE_PREPROCESS;
 }
+
+// Seed canary manifest validation (docs/smartscan-seed-canary.md). A canary
+// is 1-3 SKUs, rights-confirmed only, reviewed before any seed write, with
+// a written rollback note. Validation only: this never seeds, never opens
+// a gate, and a SmartScan match identifies the model — it is never an
+// authenticity claim, so manifests may not carry one.
+const seedPhotoPathPattern=/^(?:catalog|releases)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}\.(?:webp|jpg|jpeg|png)$/i;
+/** @param {unknown} path */
+export function isSafeSeedPhotoPath(path){
+  return typeof path==='string'&&seedPhotoPathPattern.test(path)&&!path.includes('..');
+}
+const seedStyleKey=value=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+
+/**
+ * @param {{reviewerId?:string|null,rollbackNote?:string|null,
+ *   authenticityClaim?:unknown,
+ *   items?:Array<{brand?:string|null,styleCode?:string|null,photoPath?:string|null,
+ *     exactSkuVerified?:boolean,rightsSurfaces?:unknown,rightsBasis?:string|null,
+ *     attribution?:string|null,reviewerId?:string|null}>}} manifest
+ * @returns {{valid:boolean,errors:string[],
+ *   held:Array<{styleCode:string|null,reason:string}>}}
+ */
+export function validateSeedCanaryManifest(manifest){
+  const errors=[];
+  const held=[];
+  const items=Array.isArray(manifest?.items)?manifest.items:[];
+  if(items.length<1||items.length>3)
+    errors.push('A seed canary covers 1-3 SKUs; got '+items.length+'.');
+  if(manifest?.authenticityClaim)
+    errors.push('SmartScan identifies the model only; a canary manifest must not claim authenticity.');
+  if(!(manifest?.rollbackNote??'').trim()||manifest.rollbackNote.trim().length<10)
+    errors.push('Record a rollback note describing how the canary seed is undone.');
+  const seenStyles=new Map();
+  const seenPhotos=new Map();
+  items.forEach((item,index)=>{
+    const label='Item '+(index+1)+(item?.styleCode?' ('+item.styleCode+')':'');
+    if(!item?.brand?.trim())errors.push(label+': brand is required.');
+    if(!seedStyleKey(item?.styleCode))errors.push(label+': exact style code is required.');
+    if(!isSafeSeedPhotoPath(item?.photoPath))
+      errors.push(label+': photo path must be an admin-uploaded catalog/ or releases/ image path, never an external URL.');
+    for(const error of validateSeedAttestation({
+      exactSkuVerified:item?.exactSkuVerified,
+      rightsSurfaces:item?.rightsSurfaces,
+      rightsBasis:item?.rightsBasis,
+      attribution:item?.attribution,
+      reviewerId:item?.reviewerId??manifest?.reviewerId,
+    }))errors.push(label+': '+error);
+    const style=seedStyleKey(item?.styleCode);
+    if(style){
+      if(seenStyles.has(style))held.push({styleCode:item.styleCode,reason:'duplicate_style_code'});
+      else seenStyles.set(style,index);
+    }
+    if(item?.photoPath){
+      if(seenPhotos.has(item.photoPath))held.push({styleCode:item?.styleCode??null,reason:'duplicate_photo_path'});
+      else seenPhotos.set(item.photoPath,index);
+    }
+  });
+  // Duplicate identities are held for manual review, never guessed; a
+  // manifest with held items is not valid to seed from.
+  return {valid:errors.length===0&&held.length===0,errors,held};
+}

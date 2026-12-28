@@ -25,3 +25,22 @@ export function refundPaymentData(official:boolean) {
   // reverse. Official platform charge: plain refund.
   return official?{}:{refund_application_fee:true};
 }
+
+// Read/write an object that may live on the seller's connected account
+// (direct charge) or, for legacy destination-charge/official orders, on
+// the platform. Try the seller context first; only a resource_missing
+// there falls back to the platform context. Returns the options that
+// succeeded so a follow-up write (e.g. expiring a Checkout session)
+// stays in the same context the object was found in.
+export async function directFirst<T>(
+  stripeAccount:string|undefined,
+  fn:(options:{stripeAccount:string}|undefined)=>Promise<T>,
+):Promise<{value:T;options:{stripeAccount:string}|undefined}> {
+  if(!stripeAccount) return {value:await fn(undefined),options:undefined};
+  const options={stripeAccount};
+  try { return {value:await fn(options),options}; }
+  catch(error){
+    if((error as {code?:string})?.code!=='resource_missing') throw error;
+    return {value:await fn(undefined),options:undefined};
+  }
+}

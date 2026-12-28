@@ -157,8 +157,12 @@ export async function POST(request:Request) {
         if (linked.data) await recordRefund(id,refund);
       }
     }
-    if (event.type==='charge.refunded' || event.type==='charge.updated' || event.type==='refund.updated' ||
-        event.type==='refund.created' || event.type==='refund.failed' || event.type==='payment_intent.succeeded') {
+    // Official charges live on the platform, so their events carry no
+    // event.account. Direct-charge refund events are Connect-scoped and
+    // were reconciled above; looking their intent up on the platform
+    // would throw resource_missing and make Stripe retry forever.
+    if (!event.account && (event.type==='charge.refunded' || event.type==='charge.updated' || event.type==='refund.updated' ||
+        event.type==='refund.created' || event.type==='refund.failed' || event.type==='payment_intent.succeeded')) {
       const object=event.data.object;
       const intent='payment_intent' in object?object.payment_intent:object.id;
       if(typeof intent==='string' && (event.type!=='payment_intent.succeeded' || event.data.object.metadata?.official_order_id)){

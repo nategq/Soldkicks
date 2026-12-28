@@ -219,5 +219,43 @@
       ]
     ],
     "voteId": "cca718b5-b9d5-4f3a-b416-eead09cb5682"
+  },
+  {
+    "brand": "Jordan",
+    "name": "PSG x Air Jordan 5 “Off White”",
+    "sku": "JU4907-100",
+    "colorway": "Off White/Obsidian-Sail-Deep Royal Blue",
+    "reportedDate": "2027-01-16",
+    "retailUsd": 215,
+    "sources": [
+      [
+        "Sneaker Bar Detroit reporting",
+        "https://sneakerbardetroit.com/psg-air-jordan-5-2027/"
+      ],
+      [
+        "Hypebeast reporting",
+        "https://hypebeast.com/2026/12/psg-paris-saint-germain-air-jordan-5-off-white-obsidian-ju4907-100-release-info"
+      ]
+    ],
+    "voteId": "8c89126f-4d5a-4d76-80f3-5271d88ff7ab"
+  },
+  {
+    "brand": "Jordan",
+    "name": "Air Jordan 4 “Musik”",
+    "sku": "JA8136-200",
+    "colorway": "Desert Khaki/Black-Metallic Gold",
+    "reportedDate": "2027-01-30",
+    "retailUsd": 230,
+    "sources": [
+      [
+        "SneakerFiles reporting",
+        "https://www.sneakerfiles.com/air-jordan-4-musik/"
+      ],
+      [
+        "Sneaker News reporting",
+        "https://sneakernews.com/2026/05/20/air-jordan-4-musik-ja8136-200/?amp"
+      ]
+    ],
+    "voteId": "fd677797-e2db-4b9e-8ae4-abd9fb077354"
   }
 ]

@@ -13,9 +13,7 @@ export const scanImageTypes = ['image/jpeg', 'image/png', 'image/webp'] as const
 export const maxScanImageBytes = 2 * 1024 * 1024;
 export const styleCodePattern = /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/;
 
-// Keep the exact stored code first, while allowing Puma's printed swatch separator.
-export function scanStyleAliases(value:string){
-  const alternate=value.replace(/^(\d{6})[-_](\d{2})$/,(_,part,swatch)=>
-    part+(value.includes('_')?'-':'_')+swatch);
-  return [...new Set([value,alternate])];
-}
+// Keep the exact stored code first, then bounded separator variants
+// (DD1391-100 / DD1391_100 / "DD1391 100" / dd1391.100 / DD1391100 and
+// Puma's printed swatch form). Exact lookup fails closed on collisions.
+export {styleCodeAliases as scanStyleAliases} from './smartscan-search.mjs';
