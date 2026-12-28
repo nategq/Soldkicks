@@ -14,7 +14,7 @@
 import Link from 'next/link';
 import {useEffect,useState,type FormEvent} from 'react';
 import {
-  anyPhase12Gate,dmReadPayload,dmSendPayload,dmUnreadCount,dmUnreadTotal,
+  anyPhase12Gate,dmBlockPayload,dmReadPayload,dmSendPayload,dmUnreadCount,dmUnreadTotal,
   muteAuthorPayload,muteRoomPayload,normalizeCommunityMessages,
   normalizeDmThreads,normalizeMuteList,pinPayload,roomSearchPath,
   type CommunityMessageRow,type DmThread,type MuteList,type Phase12Gates,
@@ -112,6 +112,21 @@ export default function CommunityPhase12({gates,room,viewerId}:{
     finally{setBusy(false);}
   }
 
+  async function blockThreadMember(){
+    if(!activeThread||busy)return;
+    const payload=dmBlockPayload(activeThread.other.id,true);
+    if(!payload)return;
+    setBusy(true);setNotice('');
+    try{
+      await post(payload);
+      setThreads(list=>list?.map(entry=>entry.id===activeThread.id
+        ?{...entry,blocked:true,unreadCount:0}:entry)??list);
+      setNotice('@'+activeThread.other.username+' blocked. They can no longer message you.');
+      setActiveThread(undefined);setThreadMessages([]);setDraft('');
+    }catch{setNotice('Could not block that member. Please try again later.');}
+    finally{setBusy(false);}
+  }
+
   async function unpin(message:CommunityMessageRow){
     const payload=pinPayload(message.id,false);
     if(!payload||busy)return;
@@ -171,12 +186,14 @@ export default function CommunityPhase12({gates,room,viewerId}:{
         <span className="muted min-w-0 flex-1 truncate text-sm">{thread.lastBody}</span>
         {thread.blocked
           ?<span className="muted text-xs">Blocked</span>
-          :<button type="button" className="min-h-10 p-1 text-xs" disabled={busy} onClick={()=>void openThread(thread)}>Open</button>}
+          :<button type="button" className="min-h-11 px-2 text-xs" disabled={busy} onClick={()=>void openThread(thread)}>Open</button>}
       </div>)}
       {activeThread&&<div className="space-y-2">
         <p className="text-sm font-semibold">Conversation with @{activeThread.other.username}
           {threadUnread>0?' · '+threadUnread+' from them':''}
-          <button type="button" className="ml-2 min-h-10 p-1 text-xs" onClick={()=>setActiveThread(undefined)}>Close</button>
+          <button type="button" className="ml-2 min-h-11 px-2 text-xs" onClick={()=>setActiveThread(undefined)}>Close</button>
+          <button type="button" className="ml-1 min-h-11 px-2 text-xs" disabled={busy}
+            onClick={()=>void blockThreadMember()}>Block @{activeThread.other.username}</button>
         </p>
         <div aria-label="Direct message thread" className="max-h-64 space-y-2 overflow-auto overscroll-contain rounded-lg border border-zinc-700 p-2">
           {!threadMessages.length&&<p className="muted text-sm">No messages yet. Say hello.</p>}
@@ -190,7 +207,10 @@ export default function CommunityPhase12({gates,room,viewerId}:{
             <textarea className="w-full resize-y" rows={2} maxLength={1000} value={draft}
               onChange={event=>setDraft(event.currentTarget.value)}
               placeholder="Never share payment or contact details"/></label>
-          <button type="submit" className="primary min-h-11" disabled={busy||!draft.trim()}>Send message</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" className="primary min-h-11" disabled={busy||!draft.trim()}>Send message</button>
+            <span className="muted text-xs" aria-label={draft.length+' of 1000 characters'}>{draft.length}/1000</span>
+          </div>
         </form>
       </div>}
     </section>}

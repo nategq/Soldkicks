@@ -14,6 +14,7 @@ import {hostedPrivateAuctionRehearsalRole,hostedAuctionPreviewPanelAvailable} fr
 import {canReadLiveAuctionVerification,isLiveAuctionVerificationRoom,liveAuctionVerificationRoomId,liveAuctionVerificationStudioPath} from '@/lib/soldkicks-live-auction-browser-verification.mjs';
 import Link from 'next/link';
 import MultiSellerAuctionPanel from './MultiSellerAuctionPanel';
+import {communityPhase12FeatureEnabled} from '@/lib/community-contract';
 
 export async function generateMetadata({params}:{params:Promise<{streamId:string}>}){
   const {streamId}=await params;
@@ -57,5 +58,5 @@ export default async function RoomPage({params}:{params:Promise<{streamId:string
   const verifiedUser=Boolean(user?.id&&user?.email_confirmed_at&&!user?.is_anonymous);
   return <LiveRoom livePilot={livePilot} liveMultiSeller={surface==='multi'} verifiedAuctionUser={verifiedUser}
     liveMerch={process.env.SOLDKICKS_LIVE_ROOM_MERCH==='enabled'} auctionReadAvailable={surface!=='unavailable'} initial={initial} hostHandle={host?.username??null} userId={user?.id??null}
-    ownsRoom={ownsRoom} moderator={moderator} directAuctionPanel={surface!=='legacy'}/>;
+    ownsRoom={ownsRoom} moderator={moderator} liveModerationEnabled={communityPhase12FeatureEnabled('liveModeration')} directAuctionPanel={surface!=='legacy'}/>;
 }

@@ -126,11 +126,15 @@ be used to bypass them.
 3. Smoke-test the RPC read-only (guest + signed-in): each filter, each sort,
    grouped-size card, empty page with `total_count > 0`, streetwear ignoring
    `p_size`.
-4. Only then wire the UI to pass `serverSearch: true` (and rewire the legacy
-   homepage-brand/budget branch if those URLs should use full-catalog
-   search too).
+4. Only then enable the double gate: `SOLDKICKS_MARKETPLACE_SERVER_SEARCH=enabled`
+   **and** `SOLDKICKS_MARKETPLACE_SEARCH_SQL=applied`
+   (`marketplaceServerSearchReadiness` in `src/lib/homepage-brand-links.mjs`).
+   Either flag alone keeps the legacy browse path, so flipping the feature
+   flag before the SQL is mounted cannot break the marketplace. The
+   homepage brand/budget links and the marketplace page already consume
+   this gate.
 
-Rollback: stop passing `serverSearch` (instant, app-side), then optionally
+Rollback: unset either gate flag (instant, app-side), then optionally
 drop the function and indexes — exact statements are commented at the end of
 the SQL file. The legacy RPCs are untouched throughout.
 

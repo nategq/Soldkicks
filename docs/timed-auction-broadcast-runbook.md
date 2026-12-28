@@ -35,8 +35,15 @@ to a pilot account or administrator.
 3. Apply timed-auction SQL (owner authorization) and wire the live
    settlement worker to the generalized table; rehearse in Stripe test mode
    end-to-end (decline, 3DS, pending, restart, second chance).
-4. Replace pilot broadcast pinning with `broadcastEligibility` in the live
-   host entry path; host moderation + viewer report/block UI (Phase 4).
+4. ~~Replace pilot broadcast pinning with `broadcastEligibility` in the live
+   host entry path; host moderation + viewer report/block UI.~~ Done in code
+   (WS4): studio entry, `/api/rooms` prepare/start and the stream-token
+   camera path use `broadcastHostEntry`/`assertPublicBroadcastHost` once
+   `SOLDKICKS_PUBLIC_SELLER_BROADCAST=enabled` (pilot pinning unchanged while
+   closed; the emergency stop also blocks pilot starts). LiveChat
+   report/block/host-moderation UI is fed from the
+   `SOLDKICKS_COMMUNITY_PHASE12` + `SOLDKICKS_LIVE_PHASE12_MODERATION`
+   double gate. Both remain off until the SQL/moderation prerequisites pass.
 5. Hosted E2E + iPhone/Android/desktop device QA, including mobile
    broadcasting.
 6. Owner flips gates deliberately, stepwise, watching payment feedback and

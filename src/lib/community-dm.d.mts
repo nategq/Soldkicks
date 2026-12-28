@@ -32,6 +32,8 @@ export function dmOpenPayload(userId: string, listingId?: string | null):
   {action: 'dm-open'; userId: string; listingId?: string} | null;
 export function dmSendPayload(threadId: string, body: string):
   {action: 'dm-send'; threadId: string; body: string} | null;
+export function dmBlockPayload(userId: string, active: boolean):
+  {action: 'block'; userId: string; active: boolean} | null;
 export function dmReadPayload(threadId: string, messageId?: string | number | null):
   {action: 'dm-read'; threadId: string; messageId?: string} | null;
 export function pinPayload(messageId: string | number, active: boolean):

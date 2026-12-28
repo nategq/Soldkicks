@@ -1,0 +1,12 @@
+/* Mobile overflow containment (WS4): long handles, titles and chat text
+   wrap inside the shell instead of widening the page. Kept out of the
+   approved globals.css baseline; layouts, Knicks branding, logo and
+   navigation are unchanged. overflow-x:clip keeps sticky bars working. */
+html, body { overflow-x: clip; }
+img, svg, canvas { max-width: 100%; }
+.panel, .shell { overflow-wrap: break-word; }
+pre { max-width: 100%; overflow-x: auto; }
+@media (max-width: 767px) {
+  button, .button { max-width: 100%; white-space: normal; }
+  h1 { overflow-wrap: anywhere; }
+}
