@@ -156,3 +156,26 @@ Homepage cache lookup resilience: production reported an intermittent three-seco
   "Photo pending" until a verified-rights exact-SKU photo is captured within
   budget or an admin-attested upload is provided. Featured 50/25/25 remains
   supply-limited (upcoming confirmed Jordan supply is still 1).
+
+### Dec. 27, 2026 (late): Mind 001 SE promoted on official evidence
+
+- Approved feed extended from 73 to 74 records with women's Nike Mind 001
+  SE `IX5079-001` Platinum Tint/Photon Dust/Black/Metallic Platinum for
+  Jan. 7, 2027 at $95. The earlier price/date conflict is resolved by
+  Nike's own US product page (style code, colorway and $95 confirmed
+  Dec. 27) plus the SNKRS-feed calendar listing Jan. 7, $95 (Just Drops,
+  updated Dec. 27, 2026 2:23 p.m. ET); stale $105 / Jan. 1 / Feb. 28
+  retailer reports are superseded. Date-only record; no launch time
+  stored. January confirmed Nike supply rises from 9 to 10 once the daily
+  import runs. This completes SNKRS-feed coverage through Jan. 15 except
+  the Vaporposite Pro cleat (excluded by precedent); January Jordans
+  still have no Nike US launch page, so confirmed Jordan supply stays 1
+  and featured 50/25/25 remains Jordan-supply-limited.
+- Photos: no change and none publishable today. Rolling StockX ledger
+  verified 30/30 (oldest in window Dec. 3, relief ~Jan. 3), TG4 budget
+  ledger still 0 reserved, 7 RSS candidates remain private without a
+  documented publisher license, and zero StockX catalog entries match
+  imageless upcoming releases, so the admin-approval path has nothing
+  verified-rights to publish. New record displays "Photo pending" until
+  a verified-rights exact-SKU photo is captured within budget or an
+  admin-attested upload is provided.
