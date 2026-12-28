@@ -25,7 +25,7 @@ import {categoryLabel,releaseDateLabel,confidenceReason,nextScanAngle} from '@/l
 import {marketValueDisplay} from '@/lib/smartscan-market-value.mjs';
 
 type Confidence='exact'|'possible'|null;
-type Selected={match:Match;confidence:Confidence;token?:string};
+type Selected={match:Match;confidence:Confidence;token?:string;matchReason?:Lookup['matchReason']};
 type Captured={photo:File;initial?:Match;code?:string;size?:string;embedding?:number[]};
 
 const cameraShoeCheck:CameraSubjectCheck={
@@ -198,7 +198,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
 
   function select(match:Match,result:Lookup){
     selectionVersion.current++;
-    setSelected({match,confidence:result.confidence??'possible',token:match.verificationToken??result.verificationToken});
+    setSelected({match,confidence:result.confidence??'possible',token:match.verificationToken??result.verificationToken,matchReason:result.matchReason});
     setConfirmState(undefined);
     setFeedbackNote('');
     setEditModel(match.model??'');
@@ -741,7 +741,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
               ?dollars.format(current.retailPrice):'Retail price unverified'}</dd>
           </div>
         </dl>
-        <p className="text-xs text-[#e1edf8]">{confidenceReason({method:current.source==='catalog'?'visual':undefined,confidence:selected?.confidence,alternatives:closest.length})}</p>
+        <p className="text-xs text-[#e1edf8]">{confidenceReason({method:selected?.matchReason??(current.source==='catalog'?'visual':undefined),confidence:selected?.confidence,alternatives:closest.length})}</p>
         <p className="text-xs text-[#e1edf8]">{marketValueDisplay([]).label}. Market value appears only from SoldKicks completed sales, labelled with source and date — never from retail price.</p>
         {selected?.confidence!=='exact'&&nextScanAngle({confidence:selected?.confidence})&&
           <p className="text-xs text-[#e1edf8]">{nextScanAngle({confidence:selected?.confidence})?.prompt}</p>}
@@ -784,7 +784,7 @@ export default function SharedScanner({disabled=false,onDraftMatch,getVideoSourc
 
     {closest.length>0&&(correction||!chosen)&&<details open className="rounded-xl border border-[#006BB6]/45 p-3">
       <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">Not this shoe? Pick closest match</summary>
-      <MatchList matches={closest} label="Closest catalog matches" onSelect={match=>select(match,{matches:[match],confidence:'possible'})}/>
+      <MatchList matches={closest} label="Closest catalog matches" onSelect={match=>select(match,{matches:[match],confidence:'possible',matchReason:'similar'})}/>
     </details>}
 
     <section aria-label="Search or correct the match" className="space-y-3 rounded-xl border border-[#006BB6]/45 bg-zinc-950/85 p-3 sm:p-4">

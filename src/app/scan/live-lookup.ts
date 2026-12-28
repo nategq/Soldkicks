@@ -9,8 +9,10 @@ export type ScanMatch={
   category?:string|null;releaseDate?:string|null;
 };
 export type PendingScanMatch={id:string;brand:string;model:string;colorway:string|null;sku:string|null;approvals:number};
+// How the catalog match was found; identification only, never authenticity.
+export type ScanMatchReason='style_code'|'barcode'|'visual'|'similar'|'search'|'none';
 export type ScanLookup={
-  matches:ScanMatch[];pending?:PendingScanMatch;alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;paidVisionToken?:string;startupError?:string;
+  matches:ScanMatch[];pending?:PendingScanMatch;alternatives?:ScanMatch[];ambiguousCode?:boolean;confidence?:'exact'|'possible'|null;matchReason?:ScanMatchReason;verificationToken?:string;visualAvailable?:boolean;visionAvailable?:boolean;paidVisionToken?:string;startupError?:string;
 };
 type ScanStage='Matching catalog'|'Barcode detected. Matching catalog'|'Style code detected. Matching catalog'|'Waiting for Gemini consent';
 type LookupRequest=(body:object,signal:AbortSignal)=>Promise<ScanLookup>;

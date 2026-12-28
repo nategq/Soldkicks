@@ -51,7 +51,7 @@ test('community learning is scoped to Sandbox unless separately activated on pro
 test('existing exact lookup is authoritative and customer images are not stored by community SQL',()=>{
   const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
   const route=read('src/app/api/smartscan/public/route.ts');
-  assert.match(route,/const exact=Boolean\(matched\);[\s\S]+if\(!matched&&vector\)/);
+  assert.match(route,/const exact=Boolean\(matched\);[\s\S]+if\(!matched&&vectors\.length\)/);
   assert.match(route,/applyCommunityVisualRank\(data,learned.data/);
   const migration=read('supabase/sandbox-migrations/20261205101500_smartscan_community_learning.sql');
   assert.doesNotMatch(migration,/alter table public\.sneaker_catalog|update public\.sneaker_catalog|delete from|drop table|image_embedding|bytea/i);
