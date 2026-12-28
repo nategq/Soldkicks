@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {account,admin,endpoint,RequestError,stripe,viewer} from '@/lib/server';
 import {winnerChargeStripeAccount} from '@/lib/live-auction-payment-policy';
+import {directFirst} from '@/lib/checkout-routing';
 
 const activeMode=()=>process.env.STRIPE_MODE==='live';
 
@@ -64,7 +65,7 @@ export const POST=endpoint(async request=>{
     if(done.error)throw done.error;
     return {restarted:done.data===true};
   }
-  const {data:order,error}=await client.from('orders').select('stripe_session_id')
+  const {data:order,error}=await client.from('orders').select('stripe_session_id,stripe_account_id')
     .eq('id',orderId).eq('seller_id',seller.id).eq('is_official',false)
     .eq('payment_livemode',activeMode()).not('live_payment_declined_at','is',null)
     .is('live_payment_relisted_at',null).in('status',['pending','expired']).maybeSingle();
@@ -72,8 +73,14 @@ export const POST=endpoint(async request=>{
   if(!order?.stripe_session_id) throw new RequestError('This checkout is no longer eligible for restart.',409);
   const billing=stripe();
   const sessionId=order.stripe_session_id;
-  const readSession=()=>billing.checkout.sessions.retrieve(sessionId,{expand:['payment_intent']});
-  let session=await readSession();
+  // Direct charge: the declined Checkout session lives on the seller's
+  // connected account. Legacy destination-charge sessions fall back to
+  // the platform context (resource_missing only).
+  const found=await directFirst(order.stripe_account_id||undefined,
+    options=>billing.checkout.sessions.retrieve(sessionId,{expand:['payment_intent']},options));
+  const sessionOptions=found.options;
+  const readSession=()=>billing.checkout.sessions.retrieve(sessionId,{expand:['payment_intent']},sessionOptions);
+  let session=found.value;
   function checkUnpaid(){
     const intent=session.payment_intent;
     if(session.livemode!==activeMode() || session.metadata?.order_id!==orderId ||
@@ -84,7 +91,7 @@ export const POST=endpoint(async request=>{
   }
   checkUnpaid();
   if(session.status==='open'){
-    try{await billing.checkout.sessions.expire(session.id);}
+    try{await billing.checkout.sessions.expire(session.id,{},sessionOptions);}
     catch{
       // A concurrent seller action or natural expiration can win this race.
       session=await readSession();
